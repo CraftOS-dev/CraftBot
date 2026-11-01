@@ -943,25 +943,38 @@ class MCPServerConnection:
             )
             return
 
-        response = await self._transport.send_request("tools/list", {})
+        tools_data: List[Dict[str, Any]] = []
+        cursor: Optional[str] = None
+        seen_cursors = set()
 
-        if "error" in response:
-            error_info = response.get("error", {})
-            if isinstance(error_info, dict):
-                error_msg = error_info.get("message", str(error_info))
-            else:
-                error_msg = str(error_info)
-            logger.warning(
-                f"[MCPServer:{self.config.name}] Failed to list tools: {error_msg}"
-            )
-            return
+        # tools/list is paginated: keep following nextCursor until the server
+        # stops returning one, otherwise every tool past the first page is lost.
+        while True:
+            params: Dict[str, Any] = {"cursor": cursor} if cursor else {}
+            response = await self._transport.send_request("tools/list", params)
 
-        result = response.get("result", {})
-        tools_data = result.get("tools", [])
+            if "error" in response:
+                error_info = response.get("error", {})
+                if isinstance(error_info, dict):
+                    error_msg = error_info.get("message", str(error_info))
+                else:
+                    error_msg = str(error_info)
+                logger.warning(
+                    f"[MCPServer:{self.config.name}] Failed to list tools: {error_msg}"
+                )
+                return
+
+            result = response.get("result", {})
+            tools_data.extend(result.get("tools", []))
+
+            cursor = result.get("nextCursor")
+            if not cursor or cursor in seen_cursors:
+                break
+            seen_cursors.add(cursor)
 
         if not tools_data:
             logger.debug(
-                f"[MCPServer:{self.config.name}] Server returned empty tools list. Response: {response}"
+                f"[MCPServer:{self.config.name}] Server returned an empty tools list"
             )
 
         self._tools = [MCPTool.from_dict(t) for t in tools_data]
