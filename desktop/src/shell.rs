@@ -88,6 +88,7 @@ pub fn create(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> {
 
 /// Bring the window to the front.
 pub fn show(app: &AppHandle) {
+    app.state::<Agent>().window_shown();
     if let Some(w) = app.get_webview_window(MAIN) {
         let _ = w.unminimize();
         let _ = w.show();

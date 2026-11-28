@@ -13,6 +13,7 @@
 
 mod agent;
 mod location;
+mod login;
 mod permissions;
 mod setup;
 mod shell;
@@ -49,7 +50,9 @@ fn main() {
                 location::remember(&loc);
                 app.state::<Agent>().set_location(loc);
             }
-            shell::show(app);
+            if !args.hidden {
+                shell::show(app);
+            }
         }))
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -62,7 +65,7 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(Agent::new(location))
+        .manage(Agent::new(location, hidden))
         .invoke_handler(tauri::generate_handler![
             setup::state,
             setup::primary,
@@ -71,6 +74,7 @@ fn main() {
         ])
         .setup(move |app| {
             shell::create(app.handle(), hidden)?;
+            login::refresh();
             if let Err(e) = tray::create(app.handle()) {
                 // No tray (a desktop without one): closing the window
                 // must then quit, or the app would be unreachable.

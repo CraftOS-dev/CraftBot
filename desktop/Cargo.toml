@@ -25,6 +25,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Install, start, stop and state: the setup window's own code.
 craftbot-launcher-core = { path = "../launcher/core" }
+# Open at Login (src/login.rs). Used directly, not through
+# tauri-plugin-autostart, which writes the path unquoted.
+auto-launch = "0.6"
 
 # WebKitGTK ships with getUserMedia off, and has no permission prompt of its
 # own; src/permissions.rs turns the one on and supplies the other. Versions

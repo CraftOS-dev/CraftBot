@@ -102,6 +102,10 @@ struct Inner {
     /// (or a second launch names another one). Any later stop was asked
     /// for, so the page offers Start instead of undoing it.
     auto_started: bool,
+    /// Opened at login, in the tray: CraftBot's own login item starts the
+    /// agent, and the app waits for its window to open before starting it,
+    /// so the two never race.
+    wait_for_window: bool,
 }
 
 enum Action {
@@ -112,7 +116,7 @@ enum Action {
 }
 
 impl Agent {
-    pub fn new(location: Option<Location>) -> Self {
+    pub fn new(location: Option<Location>, hidden: bool) -> Self {
         let target = InstallRecord::load_any()
             .map(|r| r.install_dir)
             .unwrap_or_else(paths::default_install_dir);
@@ -129,12 +133,19 @@ impl Agent {
                 showing_ui: false,
                 down_polls: 0,
                 auto_started: false,
+                wait_for_window: hidden,
             }),
         }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The window opened: from here on the app starts a stopped CraftBot
+    /// as at any launch.
+    pub fn window_shown(&self) {
+        self.lock().wait_for_window = false;
     }
 
     pub fn view(&self) -> View {
@@ -256,6 +267,7 @@ impl Agent {
                 }
                 if phase == Phase::Stopped
                     && !inner.auto_started
+                    && !inner.wait_for_window
                     && inner.busy.is_none()
                     && inner.error.is_none()
                 {

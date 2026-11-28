@@ -3,10 +3,10 @@
 //! working (schedules, proactive tasks) whether or not the app is open.
 
 use crate::agent::{self, Agent, Phase, Task};
-use crate::shell;
+use crate::{login, shell};
 use launcher_core::logger;
 use std::sync::Mutex;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_opener::OpenerExt;
@@ -17,6 +17,7 @@ struct Items {
     start: MenuItem<Wry>,
     stop: MenuItem<Wry>,
     restart: MenuItem<Wry>,
+    login: CheckMenuItem<Wry>,
     /// What the items last showed, so an unchanged state is not re-sent.
     shown: Mutex<Option<(Phase, bool)>>,
 }
@@ -28,6 +29,14 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let start = MenuItem::with_id(app, "start", "Start", false, None::<&str>)?;
     let stop = MenuItem::with_id(app, "stop", "Stop", false, None::<&str>)?;
     let restart = MenuItem::with_id(app, "restart", "Restart", false, None::<&str>)?;
+    let login = CheckMenuItem::with_id(
+        app,
+        "login",
+        "Open at Login",
+        true,
+        login::is_on(),
+        None::<&str>,
+    )?;
     let log = MenuItem::with_id(app, "log", "Open Log", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(
@@ -42,6 +51,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             &stop,
             &restart,
             &PredefinedMenuItem::separator(app)?,
+            &login,
             &log,
             &quit,
         ],
@@ -75,6 +85,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         start,
         stop,
         restart,
+        login,
         shown: Mutex::new(None),
     });
     Ok(())
@@ -92,6 +103,16 @@ fn on_menu(app: &AppHandle, id: &str) {
         "start" => agent::run(app, Task::Start),
         "stop" => agent::run(app, Task::Stop),
         "restart" => agent::run(app, Task::Restart),
+        "login" => {
+            let items = app.state::<Items>();
+            // The click has already flipped the check mark.
+            let on = items.login.is_checked().unwrap_or(false);
+            match login::set(on) {
+                Ok(()) => logger::log(&format!("open at login: {on}")),
+                Err(e) => logger::log(&format!("could not change open at login: {e}")),
+            }
+            let _ = items.login.set_checked(login::is_on());
+        }
         "log" => {
             let path = app.state::<Agent>().log_file();
             if let Err(e) = app.opener().open_path(path.to_string_lossy(), None::<&str>) {

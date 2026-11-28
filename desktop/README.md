@@ -19,6 +19,7 @@ Until CraftBot runs, the window shows the app's own page (`ui/`):
 |---|---|
 | not installed | offers **Install CraftBot**: the setup window's pipeline (`launcher/core`), then `craftbot.py install` |
 | stopped when the app opens | starts it (`craftbot.py start --no-open-browser`) |
+| stopped when the app opens at login | waits: CraftBot's own login item starts it; if not, the app does once its window opens |
 | stopped later (tray, terminal) | offers **Start CraftBot**; a stop someone asked for is not undone |
 | starting | waits for `.agent-ready` |
 | running | shows its UI |
@@ -28,9 +29,17 @@ State comes from the files run.py writes (`craftbot.pid`, `.agent-ready`,
 terminal or the login item.
 
 Closing the window hides it; the agent keeps working (schedules, proactive
-tasks). The tray has Open, Open in Browser, Start, Stop, Restart, Open Log and
-Quit. **Quit** closes the app, not CraftBot. A second launch brings the
-existing window forward.
+tasks). The tray has Open, Open in Browser, Start, Stop, Restart, Open at
+Login, Open Log and Quit. **Quit** closes the app, not CraftBot. A second
+launch brings the existing window forward.
+
+**Open at Login** (off until turned on) starts the app at sign-in, in the
+tray (`--hidden`, `src/login.rs`): a Run value `CraftBot Desktop` on Windows,
+`~/.config/autostart/CraftBot Desktop.desktop` on Linux, a LaunchAgent
+`dev.craftos.craftbot` on macOS. It is the app's own entry, apart from the
+one CraftBot writes to start the agent at login. Tauri's Windows uninstaller
+deletes the Run value named after the product, `CraftBot`, which is the
+agent's; `packaging/windows/hooks.nsh` keeps that one and removes the app's.
 
 ### Which CraftBot
 
@@ -125,11 +134,13 @@ desktop/
   ui/                      the app's page: install, start, errors
   icons/                   generated from craftbot_logo_1.png (tauri icon)
   packaging/macos/         Info.plist usage strings, entitlements
+  packaging/windows/       uninstaller hooks: login entries
   src/main.rs              plugins, window, tray, poll thread
   src/agent.rs             CraftBot's state and the jobs that change it
   src/location.rs          which CraftBot: --dir, desktop.json, launcher.json
   src/shell.rs             the window: navigation, links, downloads, capability
   src/permissions.rs       camera, microphone and screen requests
   src/tray.rs              the tray menu
+  src/login.rs             Open at Login
   src/setup.rs             commands for the app's page
 ```
