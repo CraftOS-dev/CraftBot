@@ -64,7 +64,7 @@ pub fn poll() -> Snapshot {
 }
 
 /// Either `{"pid": N, ...}` or a bare integer.
-fn read_pid(path: &Path) -> Option<u32> {
+pub fn read_pid(path: &Path) -> Option<u32> {
     parse_pid(&std::fs::read_to_string(path).ok()?)
 }
 

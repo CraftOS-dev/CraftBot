@@ -704,15 +704,87 @@ def _build_run_args(extra: List[str], service_mode: bool = True) -> List[str]:
 
 
 def _open_browser_detached(url: str) -> None:
-    """Open the UI in the user's browser.
+    """Open the UI: in the CraftBot desktop app when it is installed, else in
+    the user's browser.
 
     cmd_start only calls this once run.py has reported the UI as reachable
     (ui.json), so there is nothing left to poll for.
     """
+    if _open_desktop_app():
+        return
     try:
         webbrowser.open(url)
     except Exception as e:
         print(f"  {DIM}Could not open a browser ({e}). Open {url} yourself.{RESET}")
+
+
+# CRAFTBOT_DESKTOP_APP names the desktop app's executable, or turns the
+# hand-over off ("0", "off") so the UI opens in the browser as before.
+_DESKTOP_APP_ENV = "CRAFTBOT_DESKTOP_APP"
+
+
+def _desktop_app() -> Optional[List[str]]:
+    """The command that opens the CraftBot desktop app (desktop/), if it is
+    installed where its installers put it."""
+    override = os.environ.get(_DESKTOP_APP_ENV, "").strip()
+    if override.lower() in ("0", "off", "no", "false"):
+        return None
+    if override:
+        return [override] if os.path.isfile(override) else None
+    if _PLATFORM == "darwin":
+        for root in ("/Applications", os.path.expanduser("~/Applications")):
+            bundle = os.path.join(root, "CraftBot.app")
+            if os.path.isdir(bundle):
+                return ["open", "-a", bundle, "--args"]
+        return None
+    if _PLATFORM == "win32":
+        local = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
+        exe = os.path.join(local, "CraftBot", "craftbot-desktop.exe")
+        return [exe] if os.path.isfile(exe) else None
+    found = shutil.which("craftbot-desktop")
+    return [found] if found else None
+
+
+def _open_desktop_app() -> bool:
+    """Hand over to the desktop app, telling it which CraftBot this is: a
+    source checkout is driven exactly like an installed copy. The app shows
+    this CraftBot's UI, or starts it first. False when there is no app."""
+    if IS_FROZEN:
+        return False
+    command = _desktop_app()
+    if not command:
+        return False
+    command = command + [
+        "--dir",
+        BASE_DIR,
+        "--python",
+        _installed_python(),
+        f"--state-root={paths.STATE_ROOT.resolve()}",
+    ]
+    try:
+        if _PLATFORM == "win32":
+            flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+            subprocess.Popen(
+                command,
+                creationflags=flags,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+            )
+        else:
+            subprocess.Popen(
+                command,
+                start_new_session=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+            )
+        return True
+    except OSError as e:
+        print(f"  {DIM}Could not open the CraftBot app ({e}).{RESET}")
+        return False
 
 
 _CLI_RETIRED = (

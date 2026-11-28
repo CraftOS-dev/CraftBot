@@ -7,15 +7,23 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 static LOG: OnceLock<Mutex<Option<File>>> = OnceLock::new();
+static SILENT: AtomicBool = AtomicBool::new(false);
+
+/// Write nothing from now on. For the unit tests of crates built on this
+/// one, which must not write into the real user profile either.
+pub fn silence() {
+    SILENT.store(true, Ordering::SeqCst);
+}
 
 fn handle() -> &'static Mutex<Option<File>> {
     LOG.get_or_init(|| {
         // Unit tests must not write into the real user profile.
-        if cfg!(test) {
+        if cfg!(test) || SILENT.load(Ordering::SeqCst) {
             return Mutex::new(None);
         }
         let path = crate::paths::launcher_log();
@@ -34,6 +42,9 @@ fn handle() -> &'static Mutex<Option<File>> {
 /// Append one line, timestamped. Never fails; a log that cannot be written
 /// must not stop an install.
 pub fn log(line: &str) {
+    if SILENT.load(Ordering::SeqCst) {
+        return;
+    }
     if let Ok(mut guard) = handle().lock() {
         if let Some(file) = guard.as_mut() {
             let _ = writeln!(file, "{}  {}", stamp(), line);
@@ -43,6 +54,9 @@ pub fn log(line: &str) {
 
 /// Append raw subprocess output (already a complete line).
 pub fn raw(line: &str) {
+    if SILENT.load(Ordering::SeqCst) {
+        return;
+    }
     if let Ok(mut guard) = handle().lock() {
         if let Some(file) = guard.as_mut() {
             let _ = writeln!(file, "    {line}");

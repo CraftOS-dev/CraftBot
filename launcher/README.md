@@ -68,7 +68,7 @@ start, removed on exit; checked against a live process) for "running", and
 `.agent-ready` for "running and actually serving" versus "still starting".
 
 Before anything is downloaded the launcher checks the macOS version
-(`MIN_MACOS` in `src/preflight.rs`, also the bundle's
+(`MIN_MACOS` in `core/src/preflight.rs`, also the bundle's
 `LSMinimumSystemVersion`), that the install location does not hold the
 user's data, and that the drive holding the data root (which receives the
 packages and runtimes) has `MIN_FREE_GB` (3 GB) free.
@@ -115,12 +115,12 @@ Windows downloads use Schannel so certificate chains resolve on a fresh
 machine, including roots Windows retrieves on demand. Other platforms use
 rustls with the OS trust store.
 
-Every download (`src/download.rs`) is retried up to three times with
+Every download (`core/src/download.rs`) is retried up to three times with
 backoff. `CraftBot-src.zip` is verified by SHA-256 against the
 `CraftBot-src.zip.sha256` asset the release publishes beside it; the Python
 runtime comes from the release metadata described above and is accepted
 only once the unpacked interpreter reports Python 3.10. The proxy is chosen
-per URL (`src/proxy.rs`):
+per URL (`core/src/proxy.rs`):
 `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` with `NO_PROXY`, otherwise the OS
 setting (Windows Internet Options, macOS `scutil --proxy`, GNOME gsettings).
 Configuration scripts (PAC) are not evaluated; set `HTTPS_PROXY` instead.
@@ -233,24 +233,28 @@ selects GPU rendering; `SLINT_BACKEND=winit-software` selects software rendering
 
 ## Layout
 
+Everything without a window is the `core` library, which the desktop app
+(`desktop/`) is built on as well. `cargo test` here runs both crates.
+
 ```
 launcher/
-  Cargo.toml
-  build.rs              compiles the UI, bakes in the version, Windows icon
+  Cargo.toml            the window; a workspace with core/
+  build.rs              compiles the UI, Windows icon
   ui/app.slint          the window — layout, palette, buttons, progress
   assets/               logo mark (two blink frames) and the .ico
   src/main.rs           window ↔ state wiring, headless mode
-  src/state.rs          installed / stopped / starting / running
-  src/install.rs        the jobs behind the buttons
-  src/python.rs         the Python sidecar
-  src/payload.rs        CraftBot-src.zip: locate, download, extract, mark
-  src/craftbot.rs       running craftbot.py and streaming its output
-  src/paths.rs          every path, mirrored from app/paths.py and craftbot.py
-  src/record.rs         launcher.json
-  src/download.rs       HTTP with progress, retries, checksums, mirrors
-  src/proxy.rs          proxy choice: variables, NO_PROXY, the OS setting
-  src/preflight.rs      checks before any download (MIN_MACOS)
-  src/logger.rs         launcher.log
+  core/build.rs         bakes in the version
+  core/src/state.rs     installed / stopped / starting / running
+  core/src/install.rs   the jobs behind the buttons
+  core/src/python.rs    the Python sidecar
+  core/src/payload.rs   CraftBot-src.zip: locate, download, extract, mark
+  core/src/craftbot.rs  running craftbot.py and streaming its output
+  core/src/paths.rs     every path, mirrored from app/paths.py and craftbot.py
+  core/src/record.rs    launcher.json
+  core/src/download.rs  HTTP with progress, retries, checksums, mirrors
+  core/src/proxy.rs     proxy choice: variables, NO_PROXY, the OS setting
+  core/src/preflight.rs checks before any download (MIN_MACOS)
+  core/src/logger.rs    launcher.log
   packaging/macos/bundle.sh     the .app; Developer ID or ad-hoc signing
   packaging/linux/check_binary.sh   glibc floor and linked-library check
   packaging/patch_craftbot.py   the two craftbot.py edits

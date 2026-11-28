@@ -218,3 +218,50 @@ def test_open_command_names_this_install(tmp_path, monkeypatch):
 )
 def test_desktop_entry_arguments_are_quoted_per_spec(arg, expected):
     assert craftbot._desktop_entry_arg(arg) == expected
+
+
+# ─── The desktop app ─────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def no_desktop_app(monkeypatch):
+    monkeypatch.setenv("CRAFTBOT_DESKTOP_APP", "off")
+
+
+def test_desktop_app_can_be_named_or_turned_off(tmp_path, monkeypatch):
+    app = tmp_path / "craftbot-desktop"
+    app.write_text("")
+    monkeypatch.setenv("CRAFTBOT_DESKTOP_APP", str(app))
+    assert craftbot._desktop_app() == [str(app)]
+    monkeypatch.setenv("CRAFTBOT_DESKTOP_APP", str(tmp_path / "missing"))
+    assert craftbot._desktop_app() is None
+    monkeypatch.setenv("CRAFTBOT_DESKTOP_APP", "off")
+    assert craftbot._desktop_app() is None
+
+
+def test_the_app_is_told_which_craftbot_to_drive(tmp_path, monkeypatch):
+    started = []
+    monkeypatch.setattr(craftbot, "IS_FROZEN", False)
+    monkeypatch.setattr(craftbot, "_desktop_app", lambda: ["/opt/craftbot-desktop"])
+    monkeypatch.setattr(craftbot, "_installed_python", lambda: "/runtime/python3")
+    monkeypatch.setattr(craftbot.paths, "STATE_ROOT", tmp_path)
+    monkeypatch.setattr(craftbot.subprocess, "Popen", lambda cmd, **kw: started.append(cmd))
+    opened = []
+    monkeypatch.setattr(craftbot.webbrowser, "open", lambda url: opened.append(url))
+
+    craftbot._open_browser_detached("http://localhost:7925")
+
+    assert opened == []
+    assert started == [[
+        "/opt/craftbot-desktop",
+        "--dir", craftbot.BASE_DIR,
+        "--python", "/runtime/python3",
+        f"--state-root={tmp_path.resolve()}",
+    ]]
+
+
+def test_without_the_app_the_browser_opens(no_desktop_app, monkeypatch):
+    opened = []
+    monkeypatch.setattr(craftbot.webbrowser, "open", lambda url: opened.append(url))
+    craftbot._open_browser_detached("http://localhost:7925")
+    assert opened == ["http://localhost:7925"]

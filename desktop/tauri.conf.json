@@ -1,0 +1,43 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "CraftBot",
+  "mainBinaryName": "craftbot-desktop",
+  "identifier": "dev.craftos.craftbot",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "CraftOS",
+    "copyright": "CraftOS",
+    "homepage": "https://github.com/CraftOS-dev/CraftBot",
+    "category": "Productivity",
+    "shortDescription": "AI agent that builds and runs its own tools",
+    "longDescription": "CraftBot is an AI agent that works alongside you: it runs tasks, remembers your preferences, connects to your apps and builds its own tools. This app runs it in its own window.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "infoPlist": "packaging/macos/Info.plist",
+      "entitlements": "packaging/macos/entitlements.plist"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}
