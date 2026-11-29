@@ -1,0 +1,35 @@
+{
+  "name": "craftbot",
+  "version": "0.0.0-dev",
+  "description": "Install and run CraftBot, the AI agent that builds and runs its own tools",
+  "license": "MIT",
+  "author": "CraftOS",
+  "homepage": "https://github.com/CraftOS-dev/CraftBot#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CraftOS-dev/CraftBot.git",
+    "directory": "npm"
+  },
+  "bugs": "https://github.com/CraftOS-dev/CraftBot/issues",
+  "keywords": [
+    "craftbot",
+    "ai",
+    "agent",
+    "assistant"
+  ],
+  "type": "module",
+  "bin": {
+    "craftbot": "bin/craftbot.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "checksums.json"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

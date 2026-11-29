@@ -1,0 +1,112 @@
+name: npm
+
+# The `craftbot` npm package (npm/): tested on every change to it, and
+# published for every release tag once the Release workflow has attached the
+# installers it downloads. Publishing is separate from the Release workflow
+# so a failed publish cannot block a release; rerun it with workflow_dispatch.
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths:
+      - "npm/**"
+      - ".github/workflows/npm.yml"
+  pull_request:
+    paths:
+      - "npm/**"
+      - ".github/workflows/npm.yml"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish, e.g. v1.4.6"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: "18" }
+          - { os: ubuntu-latest, node: "24" }
+          - { os: macos-latest, node: "24" }
+          - { os: windows-latest, node: "24" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Test
+        working-directory: npm
+        run: npm test
+
+  publish:
+    name: Publish
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # npm trusted publishing (no token) and the provenance statement.
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: Update npm
+        run: npm install -g npm@latest
+
+      - name: Wait for the release's installers
+        run: |
+          want="CraftBotInstaller-linux-x86_64 CraftBotInstaller-linux-aarch64 CraftBotInstaller-macos.zip CraftBotInstaller-windows.exe"
+          for _ in $(seq 1 120); do
+            have=$(gh release view "$TAG" --json assets -q '.assets[].name' 2>/dev/null || true)
+            missing=""
+            for name in $want; do
+              grep -qx "$name" <<<"$have" || missing="$missing $name"
+            done
+            [ -z "$missing" ] && exit 0
+            sleep 30
+          done
+          echo "::error::the release for $TAG still lacks:$missing"
+          exit 1
+
+      - name: Stamp the version and checksums
+        run: |
+          gh release download "$TAG" -p 'CraftBotInstaller-*' -D installers
+          node npm/scripts/stamp.mjs "$TAG" installers
+
+      - name: Publish
+        working-directory: npm
+        env:
+          # Empty unless the secret exists; npm then uses trusted publishing.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if npm view "craftbot@$version" version >/dev/null 2>&1; then
+            echo "craftbot $version is already published"
+            exit 0
+          fi
+          # A pre-release (1.5.0-rc.1) must not become `latest`.
+          case "$version" in
+            *-*) dist_tag=next ;;
+            *) dist_tag=latest ;;
+          esac
+          npm publish --provenance --access public --tag "$dist_tag"
