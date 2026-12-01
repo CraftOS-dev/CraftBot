@@ -772,11 +772,13 @@
     "title": "Security",
     "subtitle": "Protect your computer, keys and data",
     "loading": "Loading security settings...",
+    "about": "About {{name}}",
     "autoMode": {
       "label": "Auto mode",
       "desc": "Run actions without asking first",
       "askTitle": "Ask before",
       "askAfterUntrusted": "Acting on outside content",
+      "askAfterUntrustedTip": "After the agent reads an email, web page or someone else's message, it asks before any action that changes something. Instructions hidden in that content can't act on their own.",
       "timeout": "Deny if unanswered after",
       "seconds_one": "{{count}} second",
       "seconds_other": "{{count}} seconds",
@@ -825,24 +827,28 @@
     },
     "fields": {
       "verify_mcp_servers": {
-        "label": "Only start MCP servers saved in Settings"
+        "label": "Only start MCP servers saved in Settings",
+        "tip": "If an MCP server's entry is changed outside Settings, for example by a command, it won't start until you confirm it in Security check."
       },
       "protect_secret_files": {
-        "label": "Protect key files"
+        "label": "Protect key files",
+        "tip": "The agent can't read or change CraftBot's settings, API keys, MCP config or security files."
       },
       "extra_protected_paths": {
         "label": "Also protect",
         "placeholder": "/path/to/file-or-folder"
       },
       "confine_writes": {
-        "label": "Keep file changes in the workspace"
+        "label": "Keep file changes in the workspace",
+        "tip": "The agent can only create or change files in its workspace and any extra folders you add."
       },
       "workspace_paths": {
         "label": "Extra workspace folders",
         "placeholder": "/path/to/folder"
       },
       "network_guard": {
-        "label": "Block requests to local networks"
+        "label": "Block requests to local networks",
+        "tip": "Web tools and the Mini Browser can't reach this computer, your local network or cloud metadata addresses. Shell commands are not covered."
       },
       "allowed_domains": {
         "label": "Allowed domains",
@@ -850,54 +856,69 @@
         "empty": "All public sites"
       },
       "third_party_reader": {
-        "label": "Use a third-party page reader"
+        "label": "Use a third-party page reader",
+        "tip": "When a page can't be read directly, its address is sent to r.jina.ai to read it. Turn off to keep the pages the agent visits private."
       },
       "scrub_child_env": {
-        "label": "Hide API keys from tools"
+        "label": "Hide API keys from tools",
+        "tip": "Shell commands and MCP servers don't get CraftBot's API keys. MCP servers only get the variables you set for them."
       },
       "log_prompts": {
-        "label": "Log full prompts"
+        "label": "Log full prompts",
+        "tip": "Saves the full text of prompts and responses for debugging. When off, only the model, token counts and timing are saved."
       },
       "retention_days": {
         "label": "Keep logs for",
         "forever": "Forever",
         "days_one": "{{count}} day",
-        "days_other": "{{count}} days"
+        "days_other": "{{count}} days",
+        "tip": "Deletes log files and saved prompts older than this. Chats, memory and the audit log are kept."
       },
       "email_allowed_senders": {
         "label": "Allowed email senders",
         "placeholder": "name@example.com",
-        "empty": "All senders"
+        "empty": "All senders",
+        "tip": "Only emails from these addresses reach the agent. Sender addresses can be faked, so this filters email but doesn't prove who sent it."
       },
       "protect_os_credentials": {
-        "label": "Protect system credentials"
+        "label": "Protect system credentials",
+        "tip": "The agent can't read .env files, or change SSH keys, cloud credentials, system account files or shell startup files."
       },
       "guard_memory": {
-        "label": "Guard memory files"
+        "label": "Guard memory files",
+        "tip": "If outside content or another program changes USER.md, SOUL.md or MEMORY.md, the file is left out of the agent's prompt until you approve it in Security check."
       },
       "check_commands": {
-        "label": "Review risky commands"
+        "label": "Review risky commands",
+        "tip": "Commands that could do damage, like deleting many files or piping a download into a shell, need your approval. With Auto mode on, a reviewer model decides."
       },
       "check_mcp_packages": {
-        "label": "Check MCP packages for malware"
+        "label": "Check MCP packages for malware",
+        "tip": "Before an MCP server starts with npx, uvx or pipx, its package is checked against the OSV malware database. Known malware is blocked."
       },
       "scan_skills": {
-        "label": "Scan skills before installing"
+        "label": "Scan skills before installing",
+        "tip": "New skills are scanned for harmful code before they install. Serious findings block the install."
       },
       "verify_downloads": {
-        "label": "Verify downloads"
+        "label": "Verify downloads",
+        "tip": "Programs CraftBot downloads, like Node.js, Python and Ollama, must match the publisher's checksum or they're deleted."
       },
       "redact_tool_output": {
-        "label": "Hide secrets in tool results"
+        "label": "Hide secrets in tool results",
+        "tip": "API keys, tokens, passwords and private keys in command output or files are masked before the model sees them."
       },
       "strip_chat_tokens": {
-        "label": "Strip chat tokens from outside content"
+        "label": "Strip chat tokens from outside content",
+        "tip": "Removes model control tokens from emails, web pages and messages. These can trick local models (Ollama, LM Studio) into reading text as a new instruction."
       },
       "limit_third_party_runs": {
-        "label": "Limit what others' messages can do"
+        "label": "Limit what others' messages can do",
+        "tip": "When someone else's message starts a task, the agent can only read and tell you about it, or reply where auto-reply is allowed."
       },
       "limit_scheduled_runs": {
-        "label": "Limit what scheduled tasks can do"
+        "label": "Limit what scheduled tasks can do",
+        "tip": "Scheduled tasks can't change schedules or CraftBot's setup. A task whose instruction tries to override the agent's rules or leak secrets isn't saved or run."
       }
     },
     "list": {

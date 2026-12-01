@@ -44,6 +44,14 @@
   color: var(--text-primary);
 }
 
+/* A label and its ⓘ, kept together. */
+.labelTip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .rowDesc {
   font-size: var(--text-xs);
   color: var(--text-muted);

@@ -772,11 +772,13 @@
     "title": "보안",
     "subtitle": "컴퓨터, 키, 데이터를 보호합니다",
     "loading": "보안 설정을 불러오는 중...",
+    "about": "{{name}} 정보",
     "autoMode": {
       "label": "자동 모드",
       "desc": "묻지 않고 작업 실행",
       "askTitle": "실행 전 확인",
       "askAfterUntrusted": "외부 콘텐츠를 읽은 후의 작업",
+      "askAfterUntrustedTip": "에이전트가 이메일, 웹 페이지 또는 다른 사람의 메시지를 읽은 뒤에는 무언가를 바꾸는 작업 전에 확인합니다. 그 내용에 숨겨진 지시가 스스로 실행되지 않습니다.",
       "timeout": "응답이 없으면 자동 거부까지",
       "seconds_one": "{{count}}초",
       "seconds_other": "{{count}}초",
@@ -825,24 +827,28 @@
     },
     "fields": {
       "verify_mcp_servers": {
-        "label": "설정에서 저장한 MCP 서버만 시작"
+        "label": "설정에서 저장한 MCP 서버만 시작",
+        "tip": "MCP 서버 항목이 설정 밖에서(예: 명령으로) 변경되면, 보안 점검에서 확인할 때까지 시작되지 않습니다."
       },
       "protect_secret_files": {
-        "label": "키 파일 보호"
+        "label": "키 파일 보호",
+        "tip": "에이전트가 CraftBot의 설정, API 키, MCP 구성, 보안 파일을 읽거나 변경할 수 없습니다."
       },
       "extra_protected_paths": {
         "label": "추가 보호",
         "placeholder": "/path/to/file-or-folder"
       },
       "confine_writes": {
-        "label": "파일 변경을 작업 공간으로 제한"
+        "label": "파일 변경을 작업 공간으로 제한",
+        "tip": "에이전트는 작업 공간과 추가한 폴더 안에서만 파일을 만들거나 변경할 수 있습니다."
       },
       "workspace_paths": {
         "label": "추가 작업 공간 폴더",
         "placeholder": "/path/to/folder"
       },
       "network_guard": {
-        "label": "로컬 네트워크 요청 차단"
+        "label": "로컬 네트워크 요청 차단",
+        "tip": "웹 도구와 미니 브라우저는 이 컴퓨터, 로컬 네트워크, 클라우드 메타데이터 주소에 접근할 수 없습니다. 셸 명령은 해당되지 않습니다."
       },
       "allowed_domains": {
         "label": "허용된 도메인",
@@ -850,54 +856,69 @@
         "empty": "모든 공개 사이트"
       },
       "third_party_reader": {
-        "label": "타사 페이지 리더 사용"
+        "label": "타사 페이지 리더 사용",
+        "tip": "페이지를 직접 읽을 수 없으면 주소를 r.jina.ai로 보내 읽습니다. 에이전트가 방문하는 페이지를 비공개로 유지하려면 끄세요."
       },
       "scrub_child_env": {
-        "label": "도구에서 API 키 숨기기"
+        "label": "도구에서 API 키 숨기기",
+        "tip": "셸 명령과 MCP 서버는 CraftBot의 API 키를 받지 않습니다. MCP 서버는 설정한 변수만 받습니다."
       },
       "log_prompts": {
-        "label": "전체 프롬프트 기록"
+        "label": "전체 프롬프트 기록",
+        "tip": "디버깅을 위해 프롬프트와 응답의 전체 텍스트를 저장합니다. 끄면 모델, 토큰 수, 소요 시간만 저장합니다."
       },
       "retention_days": {
         "label": "로그 보관 기간",
         "forever": "영구",
         "days_one": "{{count}}일",
-        "days_other": "{{count}}일"
+        "days_other": "{{count}}일",
+        "tip": "이 기간보다 오래된 로그 파일과 저장된 프롬프트를 삭제합니다. 채팅, 메모리, 감사 로그는 유지됩니다."
       },
       "email_allowed_senders": {
         "label": "허용된 이메일 발신자",
         "placeholder": "name@example.com",
-        "empty": "모든 발신자"
+        "empty": "모든 발신자",
+        "tip": "이 주소에서 온 이메일만 에이전트에 전달됩니다. 보낸 사람 주소는 위조될 수 있으므로 이메일을 걸러 낼 뿐, 보낸 사람을 증명하지는 않습니다."
       },
       "protect_os_credentials": {
-        "label": "시스템 자격 증명 보호"
+        "label": "시스템 자격 증명 보호",
+        "tip": "에이전트가 .env 파일을 읽을 수 없고, SSH 키, 클라우드 자격 증명, 시스템 계정 파일, 셸 시작 파일을 변경할 수 없습니다."
       },
       "guard_memory": {
-        "label": "메모리 파일 보호"
+        "label": "메모리 파일 보호",
+        "tip": "외부 콘텐츠나 다른 프로그램이 USER.md, SOUL.md 또는 MEMORY.md를 변경하면, 보안 점검에서 승인할 때까지 해당 파일은 에이전트의 프롬프트에서 제외됩니다."
       },
       "check_commands": {
-        "label": "위험한 명령 검토"
+        "label": "위험한 명령 검토",
+        "tip": "많은 파일 삭제나 다운로드를 셸로 바로 실행하는 것처럼 피해를 줄 수 있는 명령은 승인이 필요합니다. 자동 모드가 켜져 있으면 검토 모델이 결정합니다."
       },
       "check_mcp_packages": {
-        "label": "MCP 패키지 악성코드 확인"
+        "label": "MCP 패키지 악성코드 확인",
+        "tip": "MCP 서버가 npx, uvx 또는 pipx로 시작되기 전에 패키지를 OSV 악성코드 데이터베이스에서 확인합니다. 알려진 악성코드는 차단됩니다."
       },
       "scan_skills": {
-        "label": "설치 전에 스킬 검사"
+        "label": "설치 전에 스킬 검사",
+        "tip": "새 스킬은 설치 전에 유해한 코드가 있는지 검사합니다. 심각한 문제가 발견되면 설치를 막습니다."
       },
       "verify_downloads": {
-        "label": "다운로드 검증"
+        "label": "다운로드 검증",
+        "tip": "CraftBot이 다운로드하는 프로그램(Node.js, Python, Ollama 등)은 배포자의 체크섬과 일치해야 하며, 그렇지 않으면 삭제됩니다."
       },
       "redact_tool_output": {
-        "label": "도구 결과의 비밀 숨기기"
+        "label": "도구 결과의 비밀 숨기기",
+        "tip": "명령 출력이나 파일에 있는 API 키, 토큰, 비밀번호, 개인 키는 모델이 보기 전에 가려집니다."
       },
       "strip_chat_tokens": {
-        "label": "외부 콘텐츠의 채팅 토큰 제거"
+        "label": "외부 콘텐츠의 채팅 토큰 제거",
+        "tip": "이메일, 웹 페이지, 메시지에서 모델 제어 토큰을 제거합니다. 이 토큰은 로컬 모델(Ollama, LM Studio)이 텍스트를 새 지시로 읽게 만들 수 있습니다."
       },
       "limit_third_party_runs": {
-        "label": "다른 사람 메시지로 할 수 있는 일 제한"
+        "label": "다른 사람 메시지로 할 수 있는 일 제한",
+        "tip": "다른 사람의 메시지로 작업이 시작되면 에이전트는 읽고 알려 주기만 할 수 있으며, 자동 응답이 허용된 곳에서는 답장도 할 수 있습니다."
       },
       "limit_scheduled_runs": {
-        "label": "예약 작업으로 할 수 있는 일 제한"
+        "label": "예약 작업으로 할 수 있는 일 제한",
+        "tip": "예약 작업은 일정이나 CraftBot 설정을 변경할 수 없습니다. 에이전트 규칙을 무시하게 하거나 비밀을 유출하려는 지시가 담긴 작업은 저장되거나 실행되지 않습니다."
       }
     },
     "list": {

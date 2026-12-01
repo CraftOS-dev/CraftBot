@@ -17,7 +17,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Badge, Button, ConfirmModal } from '../../components/ui'
+import { Badge, Button, ConfirmModal, InfoTip } from '../../components/ui'
 import { useConfirmModal, usePersistedState } from '../../hooks'
 import i18n from '../../i18n/config'
 import { formatDateTime, formatNumber } from '../../i18n/format'
@@ -198,11 +198,21 @@ export function SecuritySettings() {
 
   const label = (key: ToggleKey | ListKey | 'retention_days') => t(`settings:security.fields.${key}.label`)
 
+  // A label with its ⓘ: what the setting does, on hover or focus.
+  const withTip = (text: string, tip: string) => (
+    <span className={sec.labelTip}>
+      <span className={sec.rowLabel}>{text}</span>
+      <InfoTip label={t('settings:security.about', { name: text })} lines={[tip]} />
+    </span>
+  )
+  const fieldTip = (key: ToggleKey | 'email_allowed_senders' | 'retention_days') =>
+    withTip(label(key), t(`settings:security.fields.${key}.tip`))
+
   // A protection; a list that only applies while it is on shows under it.
   const toggleRow = (key: ToggleKey, list?: ListKey) => (
     <div className={sec.item} key={key}>
       <div className={sec.row}>
-        <span className={sec.rowLabel}>{label(key)}</span>
+        {fieldTip(key)}
         <input
           type="checkbox"
           className={styles.toggle}
@@ -215,10 +225,11 @@ export function SecuritySettings() {
     </div>
   )
 
-  const listField = (key: ListKey, nested = false) => (
+  const listField = (key: ListKey, nested = false, heading?: ReactNode) => (
     <ListField
       key={key}
       label={label(key)}
+      heading={heading}
       nested={nested}
       placeholder={t(`settings:security.fields.${key}.placeholder`)}
       emptyText={isAllowList(key) ? t(`settings:security.fields.${key}.empty`) : undefined}
@@ -276,14 +287,20 @@ export function SecuritySettings() {
                     <span>{t(`settings:security.effects.${effect}`)}</span>
                   </label>
                 ))}
-                <label className={sec.check}>
-                  <input
-                    type="checkbox"
-                    checked={policy.ask_after_untrusted}
-                    onChange={e => update('ask_after_untrusted', e.target.checked)}
+                <span className={sec.labelTip}>
+                  <label className={sec.check}>
+                    <input
+                      type="checkbox"
+                      checked={policy.ask_after_untrusted}
+                      onChange={e => update('ask_after_untrusted', e.target.checked)}
+                    />
+                    <span>{t('settings:security.autoMode.askAfterUntrusted')}</span>
+                  </label>
+                  <InfoTip
+                    label={t('settings:security.about', { name: t('settings:security.autoMode.askAfterUntrusted') })}
+                    lines={[t('settings:security.autoMode.askAfterUntrustedTip')]}
                   />
-                  <span>{t('settings:security.autoMode.askAfterUntrusted')}</span>
-                </label>
+                </span>
               </div>
             </div>
             <div className={sec.item}>
@@ -380,7 +397,7 @@ export function SecuritySettings() {
             {group('messages', <>
               {toggleRow('limit_third_party_runs')}
               {toggleRow('limit_scheduled_runs')}
-              <div className={sec.item}>{listField('email_allowed_senders')}</div>
+              <div className={sec.item}>{listField('email_allowed_senders', false, fieldTip('email_allowed_senders'))}</div>
             </>)}
             {group('tools', <>
               {toggleRow('check_commands')}
@@ -394,7 +411,13 @@ export function SecuritySettings() {
               {toggleRow('log_prompts')}
               <div className={sec.item}>
                 <div className={sec.row}>
-                  <label htmlFor="security-retention" className={sec.rowLabel}>{label('retention_days')}</label>
+                  <span className={sec.labelTip}>
+                    <label htmlFor="security-retention" className={sec.rowLabel}>{label('retention_days')}</label>
+                    <InfoTip
+                      label={t('settings:security.about', { name: label('retention_days') })}
+                      lines={[t('settings:security.fields.retention_days.tip')]}
+                    />
+                  </span>
                   <select
                     id="security-retention"
                     className={sec.select}
@@ -424,6 +447,8 @@ export function SecuritySettings() {
 
 interface ListFieldProps {
   label: string
+  /** Shown in place of the label, e.g. the label with its ⓘ. */
+  heading?: ReactNode
   nested: boolean
   placeholder: string
   emptyText?: string
@@ -432,7 +457,7 @@ interface ListFieldProps {
 }
 
 /** Paths, domains or addresses: entries as chips, then an add box. */
-function ListField({ label, nested, placeholder, emptyText, items, onChange }: ListFieldProps) {
+function ListField({ label, heading, nested, placeholder, emptyText, items, onChange }: ListFieldProps) {
   const { t } = useTranslation(['settings'])
   const [draft, setDraft] = useState('')
   const [duplicate, setDuplicate] = useState(false)
@@ -458,7 +483,7 @@ function ListField({ label, nested, placeholder, emptyText, items, onChange }: L
   return (
     <div className={`${sec.list} ${nested ? sec.listNested : ''}`}>
       <div className={sec.row}>
-        <span className={nested ? sec.listLabel : sec.rowLabel}>{label}</span>
+        {heading ?? <span className={nested ? sec.listLabel : sec.rowLabel}>{label}</span>}
         {items.length === 0 && emptyText && <span className={sec.chipEmpty}>{emptyText}</span>}
       </div>
       <div className={sec.chips}>
