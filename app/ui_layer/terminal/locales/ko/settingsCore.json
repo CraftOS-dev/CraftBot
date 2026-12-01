@@ -599,9 +599,6 @@
       "network_guard": {
         "label": "로컬 네트워크 요청 차단"
       },
-      "third_party_reader": {
-        "label": "타사 페이지 리더 사용"
-      },
       "scrub_child_env": {
         "label": "도구에서 API 키 숨기기"
       },
@@ -640,9 +637,6 @@
       },
       "limit_third_party_runs": {
         "label": "다른 사람 메시지로 할 수 있는 일 제한"
-      },
-      "limit_scheduled_runs": {
-        "label": "예약 작업으로 할 수 있는 일 제한"
       }
     },
     "keepForever": "영구",

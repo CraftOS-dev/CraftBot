@@ -42,12 +42,6 @@ from agent_core import action
             "example": 5000,
             "description": "Maximum content length in characters returned inline. Content beyond this is saved to content_file — use grep_files to search it or read_file with offset/limit to paginate through it. Defaults to 5000. Pass 0 to return all content inline (use sparingly — large pages waste tokens).",
         },
-        "use_jina_fallback": {
-            "type": "boolean",
-            "required": False,
-            "example": True,
-            "description": "Use Jina Reader API as fallback for JS-rendered sites when static extraction yields too little content. Defaults to True.",
-        },
     },
     output_schema={
         "status": {
@@ -204,12 +198,6 @@ def web_fetch(input_data: dict) -> dict:
     if max_content_length < 0:
         max_content_length = 5000
     unlimited = max_content_length == 0
-    use_jina_fallback = input_data.get("use_jina_fallback", True)
-    from app.security.policy import get_policy
-
-    # Settings > Security: the third-party reader (r.jina.ai) receives the URL.
-    if not get_policy().third_party_reader:
-        use_jina_fallback = False
     session_id = input_data.get("_session_id", "")
 
     # --- Validate URL ---
@@ -361,32 +349,6 @@ def web_fetch(input_data: dict) -> dict:
 
                 if len(bs_content) > len(content_md or ""):
                     content_md = bs_content
-            except Exception:
-                pass
-
-        # === Jina Reader API Fallback ===
-        if use_jina_fallback and (
-            not content_md or len(content_md) < min_content_length
-        ):
-            try:
-                jina_url = f"https://r.jina.ai/{url}"
-                jina_headers = {
-                    "Accept": "text/plain",
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-                }
-                jina_response = requests.get(
-                    jina_url, headers=jina_headers, timeout=timeout
-                )
-
-                if jina_response.status_code == 200:
-                    jina_content = jina_response.text.strip()
-                    if jina_content and len(jina_content) > min_content_length:
-                        content_md = jina_content
-
-                        if not title:
-                            title_match = re.match(r"^#\s*(.+?)[\n\r]", jina_content)
-                            if title_match:
-                                title = title_match.group(1).strip()
             except Exception:
                 pass
 

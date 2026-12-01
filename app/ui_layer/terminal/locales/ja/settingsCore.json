@@ -599,9 +599,6 @@
       "network_guard": {
         "label": "ローカルネットワークへのリクエストをブロック"
       },
-      "third_party_reader": {
-        "label": "サードパーティのページリーダーを使用"
-      },
       "scrub_child_env": {
         "label": "ツールから API キーを隠す"
       },
@@ -640,9 +637,6 @@
       },
       "limit_third_party_runs": {
         "label": "他人のメッセージでできることを制限"
-      },
-      "limit_scheduled_runs": {
-        "label": "スケジュールタスクでできることを制限"
       }
     },
     "keepForever": "無期限",

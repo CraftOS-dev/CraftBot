@@ -75,7 +75,6 @@ def test_tools_files_network_and_env_are_untouched(default_store, tmp_path):
 
     assert check_file_access(tmp_path / "anything", write=True) is None
     assert not guard_active()
-    assert default_store.policy.third_party_reader
     env = {"PATH": "/bin", "AWS_SECRET_ACCESS_KEY": "kept"}
     assert child_environment({"A": "1"}, env) == {**env, "A": "1"}
     assert _prompts_logged()

@@ -820,7 +820,7 @@
         "files": "Berkas",
         "content": "Konten",
         "network": "Jaringan",
-        "messages": "Pesan dan jadwal",
+        "messages": "Pesan",
         "tools": "Alat",
         "logs": "Log"
       }
@@ -854,10 +854,6 @@
         "label": "Hanya izinkan situs ini",
         "placeholder": "example.com",
         "empty": "Semua situs publik"
-      },
-      "third_party_reader": {
-        "label": "Pakai r.jina.ai jika halaman tidak terbaca",
-        "tip": "Jika agen tidak mendapat cukup teks dari halaman, agen meminta r.jina.ai membacanya, sehingga layanan itu melihat alamatnya. Matikan agar alamat tetap privat."
       },
       "scrub_child_env": {
         "label": "Jauhkan kunci API dari perintah dan server MCP",
@@ -915,10 +911,6 @@
       "limit_third_party_runs": {
         "label": "Hanya baca dan laporkan pesan orang lain",
         "tip": "Jika orang lain mengirim pesan ke agen lewat aplikasi terhubung, tugas itu hanya bisa membaca dan memberi tahu Anda. Tugas itu tidak bisa menjalankan perintah, mengubah file, atau mengirim apa pun, kecuali balasan jika Anda mengizinkan balasan otomatis."
-      },
-      "limit_scheduled_runs": {
-        "label": "Cegah tugas terjadwal mengubah pengaturan CraftBot",
-        "tip": "Tugas terjadwal tidak bisa menambah, mengubah, atau menghapus jadwal, atau menghubungkan dan memutus integrasi. Jadwal yang instruksinya mencoba mengabaikan aturan agen atau mengirim rahasia akan ditolak."
       }
     },
     "list": {

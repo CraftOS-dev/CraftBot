@@ -51,7 +51,6 @@ const RETENTION_OPTIONS = [0, 7, 14, 30, 90, 180, 365]
 
 type ToggleKey =
   | 'limit_third_party_runs'
-  | 'limit_scheduled_runs'
   | 'check_commands'
   | 'verify_mcp_servers'
   | 'check_mcp_packages'
@@ -64,7 +63,6 @@ type ToggleKey =
   | 'guard_memory'
   | 'confine_writes'
   | 'network_guard'
-  | 'third_party_reader'
   | 'scrub_child_env'
   | 'log_prompts'
 
@@ -392,11 +390,9 @@ export function SecuritySettings() {
             </>)}
             {group('network', <>
               {toggleRow('network_guard', 'allowed_domains')}
-              {toggleRow('third_party_reader')}
             </>)}
             {group('messages', <>
               {toggleRow('limit_third_party_runs')}
-              {toggleRow('limit_scheduled_runs')}
               <div className={sec.item}>{listField('email_allowed_senders', false, fieldTip('email_allowed_senders'))}</div>
             </>)}
             {group('tools', <>

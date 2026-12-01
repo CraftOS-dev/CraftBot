@@ -820,7 +820,7 @@
         "files": "Archivos",
         "content": "Contenido",
         "network": "Red",
-        "messages": "Mensajes y tareas programadas",
+        "messages": "Mensajes",
         "tools": "Herramientas",
         "logs": "Registros"
       }
@@ -854,10 +854,6 @@
         "label": "Permitir solo estos sitios",
         "placeholder": "example.com",
         "empty": "Todos los sitios públicos"
-      },
-      "third_party_reader": {
-        "label": "Usar r.jina.ai si una página no se puede leer",
-        "tip": "Si el agente no obtiene suficiente texto de una página, pide a r.jina.ai que la lea, así que ese servicio ve la dirección. Desactívalo para mantener las direcciones privadas."
       },
       "scrub_child_env": {
         "label": "No pasar claves de API a comandos ni servidores MCP",
@@ -915,10 +911,6 @@
       "limit_third_party_runs": {
         "label": "Solo leer y avisar de los mensajes de otros",
         "tip": "Cuando otra persona escribe al agente desde una app conectada, esa tarea solo puede leer y avisarte. No puede ejecutar comandos, cambiar archivos ni enviar nada, salvo respuestas donde permitiste la respuesta automática."
-      },
-      "limit_scheduled_runs": {
-        "label": "Impedir que las tareas programadas cambien la configuración",
-        "tip": "Las tareas programadas no pueden crear, cambiar ni quitar programaciones, ni conectar o desconectar integraciones. Se rechaza una programación cuya instrucción intente saltarse las reglas del agente o enviar secretos."
       }
     },
     "list": {

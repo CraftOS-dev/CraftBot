@@ -52,7 +52,6 @@ class RunState:
     interactive: bool = True
     # The platform the owner is talking on, when not the local interface.
     remote_platform: str = ""
-    source: str = ""
     # Started by a third party's message, not the owner.
     third_party: bool = False
     # The owner allowed conversational replies to that third party.
@@ -88,7 +87,7 @@ class RunRegistry:
         with self._lock:
             state = self._runs.get(session_id)
             if state is None or starts_run:
-                state = RunState(source=source)
+                state = RunState()
                 self._runs[session_id] = state
                 state.interactive = source not in UNATTENDED_SOURCES
                 state.remote_platform = "" if platform == LOCAL_INTERFACE else platform

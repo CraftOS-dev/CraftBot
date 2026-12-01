@@ -599,9 +599,6 @@
       "network_guard": {
         "label": "封鎖對本機網路的請求"
       },
-      "third_party_reader": {
-        "label": "使用第三方網頁讀取服務"
-      },
       "scrub_child_env": {
         "label": "對工具隱藏 API 金鑰"
       },
@@ -640,9 +637,6 @@
       },
       "limit_third_party_runs": {
         "label": "限制他人訊息可執行的操作"
-      },
-      "limit_scheduled_runs": {
-        "label": "限制排程工作可執行的操作"
       }
     },
     "keepForever": "永久",

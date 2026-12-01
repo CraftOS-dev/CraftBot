@@ -28,7 +28,6 @@ export interface SecurityPolicy {
   approval_timeout_s: number
   /** Start MCP servers only as saved through Settings. */
   limit_third_party_runs: boolean
-  limit_scheduled_runs: boolean
   check_commands: boolean
   verify_mcp_servers: boolean
   check_mcp_packages: boolean
@@ -44,7 +43,6 @@ export interface SecurityPolicy {
   workspace_paths: string[]
   network_guard: boolean
   allowed_domains: string[]
-  third_party_reader: boolean
   scrub_child_env: boolean
   log_prompts: boolean
   retention_days: number

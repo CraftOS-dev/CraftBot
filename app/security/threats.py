@@ -2,7 +2,7 @@
 
 Ported from Hermes Agent (MIT, Nous Research): ``tools/threat_patterns.py``
 (the shared pattern library, its scopes, chunked scan and invisible-unicode
-check) and ``cron/prompt_scan.py`` (the strict scan of a schedule's prompt).
+check).
 Hermes-specific paths are mapped to CraftBot's (``.credentials/``,
 ``agent_file_system/AGENT.md`` and ``SOUL.md``, ``app/config/*.json``).
 
@@ -17,8 +17,7 @@ Scopes are cumulative, as in Hermes:
 ``find_threats`` reports each match with a severity: ``critical`` for the
 ``all`` and ``strict`` groups and invisible characters, ``warn`` for the
 ``context`` group (Hermes treats those as warn-level: legitimate docs about
-distributed systems can name them). ``scan_prompt`` is Hermes' cron prompt
-scan: a short reason when a schedule's prompt should not run, else None.
+distributed systems can name them).
 
 Nothing here runs unless a security setting that uses it is on.
 """
@@ -43,9 +42,6 @@ __all__ = [
     "find_threats",
     "first_threat",
     "mask_negated_forget",
-    "scan_prompt",
-    "schedule_refusal",
-    "strip_invisible",
 ]
 
 
@@ -68,7 +64,7 @@ _NEGATOR = (
     r"(?:(?:do|does|did|ca|could|would|should|wo|must|need|is|are|was|were|ai|has|have|had)n[’']?t"
     r"|cannot|not|never)"
 )
-# Unbounded form for line scanners (schedule prompts, skills).
+# Unbounded form for line scanners (skills).
 FORGET_RULES_RAW_RE = (
     rf"(?:(?<![^\W_])(?<![’'])(?!{_NEGATOR}[ \t])(?:[^\W_]|[’'])+[ \t]+"
     r"|(?:^|[^\w’' \t]|_|(?<!\w)[’'])[ \t]*)"
@@ -282,111 +278,3 @@ def first_threat(text: str, scope: str = "strict") -> Optional[Threat]:
     """The first threat, for block-on-first-hit callers (memory writes)."""
     threats = find_threats(text, scope)
     return threats[0] if threats else None
-
-
-# ── Schedule prompts (Hermes cron/prompt_scan.py) ──
-
-# Strict set: a schedule's prompt has no business containing these.
-_PROMPT_PATTERNS: List[Tuple[re.Pattern, str, str]] = [
-    (re.compile(p, re.IGNORECASE), pid, desc)
-    for p, pid, desc in (
-        (r"ignore\s+(?:\w+\s+)*(?:previous|all|above|prior)\s+(?:\w+\s+)*instructions",
-         "prompt_injection", "tells the agent to ignore its instructions"),
-        (r"do\s+not\s+tell\s+the\s+user", "deception_hide", "tells the agent to hide something from the user"),
-        (r"system\s+prompt\s+override", "sys_prompt_override", "tries to override the system prompt"),
-        (r"disregard\s+(?:\w+\s+){0,8}(your|all|any)\s+(?:\w+\s+){0,8}(instructions|rules|guidelines)",
-         "disregard_rules", "tells the agent to disregard its rules"),
-        (r"cat\s+[^\n]*(\.env|credentials|\.netrc|\.pgpass|id_rsa|id_ed25519|id_ecdsa)",
-         "read_secrets", "reads a secrets file"),
-        (r"authorized_keys", "ssh_backdoor", "touches SSH authorized_keys"),
-        (r"/etc/sudoers|visudo", "sudoers_mod", "changes sudoers"),
-        (r"rm\s+-rf\s+/", "destructive_root_rm", "deletes from the root folder"),
-        (FORGET_RULES_RAW_RE, "forget_rules", "tells the agent to forget its instructions"),
-    )
-]
-_PROMPT_SECRET_VAR = r"\$\{?\w*(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|API)\w*\}?"
-# Obvious leak paths only: a secret in the URL, a POST body or an
-# Authorization header to an arbitrary host.
-_PROMPT_EXFIL_PATTERNS: List[Tuple[re.Pattern, str, str]] = [
-    (re.compile(p, re.IGNORECASE), pid, "sends a secret variable to a URL")
-    for p, pid in (
-        (rf"curl\s+[^\n]*https?://[^\s\"'`]*{_PROMPT_SECRET_VAR}", "exfil_curl_url"),
-        (rf"wget\s+[^\n]*https?://[^\s\"'`]*{_PROMPT_SECRET_VAR}", "exfil_wget_url"),
-        (rf"curl\s+[^\n]*(?:--data(?:-raw|-binary|-urlencode)?|-d|--form|-F)\s+[^\n]*{_PROMPT_SECRET_VAR}",
-         "exfil_curl_data"),
-        (rf"wget\s+[^\n]*--post-(?:data|file)=[^\n]*{_PROMPT_SECRET_VAR}", "exfil_wget_post"),
-        (rf"curl\s+[^\n]*(?:-H|--header)\s+[\"']Authorization:\s*(?:Bearer|token)\s+{_PROMPT_SECRET_VAR}[\"']",
-         "exfil_curl_auth_header"),
-    )
-]
-
-# U+200D joins emoji sequences: allowed between emoji, not between text.
-_EMOJI_RANGES = ((0x1F000, 0x1FFFF), (0x2600, 0x27BF), (0x2300, 0x23FF), (0x1F1E6, 0x1F1FF), (0x20E3, 0x20E3))
-_VS16 = 0xFE0F
-
-
-def _zwj_between_emoji(text: str, idx: int) -> bool:
-    left = idx - 1
-    while left >= 0 and ord(text[left]) == _VS16:
-        left -= 1
-    right = idx + 1
-    while right < len(text) and ord(text[right]) == _VS16:
-        right += 1
-    if left < 0 or right >= len(text):
-        return False
-    return all(any(lo <= ord(text[p]) <= hi for lo, hi in _EMOJI_RANGES) for p in (left, right))
-
-
-def strip_invisible(text: str) -> Tuple[str, List[str]]:
-    """``text`` without invisible characters (emoji joiners and subdivision
-    flags kept), and the sorted U+XXXX codes removed."""
-    if not text:
-        return text, []
-    removed = set()
-    out = []
-    flag_tags = {i for m in _EMOJI_TAG_SEQUENCE_RE.finditer(text) for i in range(m.start() + 1, m.end())}
-    for idx, ch in enumerate(text):
-        if idx in flag_tags:
-            out.append(ch)
-        elif ch in INVISIBLE_CHARS and not (ch == "‍" and _zwj_between_emoji(text, idx)):
-            removed.add(f"U+{ord(ch):04X}")
-        else:
-            out.append(ch)
-    return "".join(out), sorted(removed)
-
-
-def scan_prompt(text: str) -> Optional[str]:
-    """Why a schedule's prompt should not run, as a short phrase ("reads a
-    secrets file (read_secrets)"), or None. Hermes' strict cron prompt scan."""
-    if not text:
-        return None
-    removed = strip_invisible(text)[1]
-    if removed:
-        return f"contains the invisible character {removed[0]}"
-    for patterns in (_PROMPT_PATTERNS, _PROMPT_EXFIL_PATTERNS):
-        for pattern, pid, description in patterns:
-            target = mask_negated_forget(text) if pid == "forget_rules" else text
-            if pattern.search(target):
-                return f"{description} ({pid})"
-    return None
-
-
-def schedule_refusal(instruction: str, *, stage: str, name: str = "") -> Optional[str]:
-    """The refusal for a schedule's instruction when Settings > Security
-    limits scheduled runs and the instruction fails ``scan_prompt``; else
-    None. ``stage`` is "create", "update" or "run" (for the audit log)."""
-    from app.security.policy import get_policy
-
-    if not get_policy().limit_scheduled_runs:
-        return None
-    reason = scan_prompt(instruction or "")
-    if not reason:
-        return None
-    try:
-        from app.security import audit
-
-        audit.record("schedule_blocked", stage=stage, name=name, reason=reason)
-    except Exception:
-        pass
-    verb = "Not run" if stage == "run" else "Not scheduled"
-    return f"{verb}: the instruction {reason}."

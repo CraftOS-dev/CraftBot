@@ -43,7 +43,6 @@ How an action is classified comes from what the action declares about itself (it
 | Keep the agent's file tools away from keys and security settings | Off | On | On |
 | File tools write only in the workspace | Off | Off | On |
 | Web tools reach public internet only, every redirect checked | First request only (as before) | On | On |
-| Third-party page reader (r.jina.ai) | On | On | Off |
 | Keep CraftBot's keys out of tools: MCP servers get only basic system variables plus their own; commands get your environment without CraftBot's keys | Off | On | On |
 | File tools never write SSH, cloud or system credentials or login files, and never read `.env` files | Off | On | On |
 | Hide secret-shaped text (keys, tokens, private keys) in tool results from the model | Off | On | On |
@@ -51,7 +50,6 @@ How an action is classified comes from what the action declares about itself (it
 | Keep memory and profile files written from outside content out of the prompt | Off | On | On |
 | The built-in browser can't open private addresses either (part of the network guard) | Off | On | On |
 | A run started by someone else's message may only read and notify you | Off | On | On |
-| A scheduled task can't change schedules or CraftBot's setup; schedule prompts are scanned | Off | On | On |
 | Review risky commands | Off | On | On |
 | Look up MCP server packages in the OSV malware database before starting them | Off | On | On |
 | Scan skills before installing or enabling them | Off | On | On |
@@ -67,7 +65,6 @@ Changing any single setting shows the level as **Custom**; **Reset** returns to 
 
 - **Review risky commands.** A command matching Hermes Agent's dangerous-command list (recursive deletes, piping a download into a shell, uploading `.env` or `$..._KEY`, cloud metadata addresses, writes to `~/.ssh`, shell startup files or `/etc`, force pushes) or containing hidden characters is checked before it runs. With Auto mode off you get an approval card saying why. With Auto mode on a reviewer model, using your configured AI provider, allows it or refuses it (OpenClaw's command reviewer); a command that tries to talk to the reviewer, an error or no answer counts as a refusal. Commands that set `PATH`, `LD_PRELOAD`, `NODE_OPTIONS` and similar variables are refused (OpenClaw's list).
 - **Limit what others' messages can do.** A run started by a message from someone else (WhatsApp, Telegram, Slack, Discord, email) may read and tell you with `send_message`, nothing with an effect. A reply you allowed for a Telegram contact still goes out. Your own messages are never limited.
-- **Limit what scheduled tasks can do.** A schedule or cron run can't add, change or remove schedules or integrations (Hermes' cron rule). A schedule's prompt is scanned when it is created and each time it runs; a flagged one is not run, and cron history shows it failed.
 - **Guard memory files.** `USER.md`, `SOUL.md` and `MEMORY.md` written by the agent in a run that read outside content or was started by someone else, written with planted instructions, or changed outside CraftBot after its last recorded write, are left out of the prompt (OpenClaw's memory provenance). Messages from others and replies in those runs are not distilled into memory. The Security check lists such files; review them, then Fix to trust them. Saving a whole file in Settings also trusts it. Files already there when you turn this on stay trusted.
 - **Scan skills.** A skill installed from a folder or git, created in Settings or written by the agent is scanned first (OpenClaw's skill scanner with Hermes' rules). A critical finding, such as piping a download into a shell, harvesting environment variables or writing into CraftBot's own instruction files, stops the install; warnings are listed with the result.
 - **Check MCP packages.** Before an `npx`, `uvx` or `pipx` MCP server starts, its package is looked up in OSV for known malware (Hermes). A hit stops it; a failed lookup lets it start.

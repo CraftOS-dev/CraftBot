@@ -599,9 +599,6 @@
       "network_guard": {
         "label": "Blokir permintaan ke jaringan lokal"
       },
-      "third_party_reader": {
-        "label": "Gunakan pembaca halaman pihak ketiga"
-      },
       "scrub_child_env": {
         "label": "Sembunyikan kunci API dari alat"
       },
@@ -640,9 +637,6 @@
       },
       "limit_third_party_runs": {
         "label": "Batasi yang bisa dilakukan pesan orang lain"
-      },
-      "limit_scheduled_runs": {
-        "label": "Batasi yang bisa dilakukan tugas terjadwal"
       }
     },
     "keepForever": "Selamanya",

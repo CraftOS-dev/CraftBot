@@ -820,7 +820,7 @@
         "files": "檔案",
         "content": "內容",
         "network": "網路",
-        "messages": "訊息與排程",
+        "messages": "訊息",
         "tools": "工具",
         "logs": "日誌"
       }
@@ -854,10 +854,6 @@
         "label": "只允許這些網站",
         "placeholder": "example.com",
         "empty": "所有公開網站"
-      },
-      "third_party_reader": {
-        "label": "頁面讀不出時使用 r.jina.ai",
-        "tip": "如果智慧代理無法從頁面取得足夠的文字，會請 r.jina.ai 讀取，因此該服務會看到網址。關閉後網址保持私密。"
       },
       "scrub_child_env": {
         "label": "不向指令和 MCP 伺服器傳遞 API 金鑰",
@@ -915,10 +911,6 @@
       "limit_third_party_runs": {
         "label": "他人的訊息只讀取並通知我",
         "tip": "當他人透過已連結的應用程式傳訊息給智慧代理時，該任務只能讀取並通知你。它不能執行指令、修改檔案或傳送任何內容，但在你允許自動回覆的地方可以回覆。"
-      },
-      "limit_scheduled_runs": {
-        "label": "禁止排程任務變更 CraftBot 設定",
-        "tip": "排程任務無法新增、變更或刪除排程，也無法連結或中斷整合。指令試圖繞過智慧代理規則或外傳機密的排程會被拒絕。"
       }
     },
     "list": {

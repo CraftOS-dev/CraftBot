@@ -599,9 +599,6 @@
       "network_guard": {
         "label": "Bloquear solicitudes a redes locales"
       },
-      "third_party_reader": {
-        "label": "Usar un lector de páginas externo"
-      },
       "scrub_child_env": {
         "label": "Ocultar las claves API a las herramientas"
       },
@@ -640,9 +637,6 @@
       },
       "limit_third_party_runs": {
         "label": "Limitar lo que pueden hacer los mensajes de otros"
-      },
-      "limit_scheduled_runs": {
-        "label": "Limitar lo que pueden hacer las tareas programadas"
       }
     },
     "keepForever": "Para siempre",

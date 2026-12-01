@@ -820,7 +820,7 @@
         "files": "文件",
         "content": "内容",
         "network": "网络",
-        "messages": "消息和定时任务",
+        "messages": "消息",
         "tools": "工具",
         "logs": "日志"
       }
@@ -854,10 +854,6 @@
         "label": "只允许这些网站",
         "placeholder": "example.com",
         "empty": "所有公开网站"
-      },
-      "third_party_reader": {
-        "label": "页面读不出时使用 r.jina.ai",
-        "tip": "如果智能体无法从页面获取足够的文字，会请 r.jina.ai 读取，因此该服务会看到网址。关闭后网址保持私密。"
       },
       "scrub_child_env": {
         "label": "不向命令和 MCP 服务器传递 API 密钥",
@@ -915,10 +911,6 @@
       "limit_third_party_runs": {
         "label": "他人的消息只读取并通知我",
         "tip": "当他人通过已连接的应用给智能体发消息时，该任务只能读取并通知你。它不能运行命令、修改文件或发送任何内容，但在你允许自动回复的地方可以回复。"
-      },
-      "limit_scheduled_runs": {
-        "label": "禁止定时任务更改 CraftBot 设置",
-        "tip": "定时任务无法添加、更改或删除计划，也无法连接或断开集成。指令试图绕过智能体规则或外发机密的计划会被拒绝。"
       }
     },
     "list": {

@@ -85,13 +85,10 @@ class SecurityPolicy:
     ask_after_untrusted: bool = False
     approval_timeout_s: int = 300
 
-    # ── Messages and schedules ──
+    # ── Messages ──
     # A run a third party's message started may only read and notify the
     # user (OpenClaw's owner-only tools, applied by effect).
     limit_third_party_runs: bool = False
-    # A scheduled run cannot change schedules or CraftBot's setup, and a
-    # schedule's prompt is scanned for injection (Hermes cron safety).
-    limit_scheduled_runs: bool = False
 
     # ── Commands ──
     # Commands matching Hermes' dangerous-command list, hidden characters or
@@ -131,7 +128,6 @@ class SecurityPolicy:
     # ── Network ──
     network_guard: bool = False
     allowed_domains: Tuple[str, ...] = ()
-    third_party_reader: bool = True
 
     # ── Secrets and data ──
     scrub_child_env: bool = False
@@ -156,7 +152,6 @@ class SecurityPolicy:
         return (
             not self.auto_mode
             or self.limit_third_party_runs
-            or self.limit_scheduled_runs
             or self.check_commands
         )
 
@@ -185,7 +180,6 @@ _PRESETS: Dict[SecurityLevel, Dict[str, Any]] = {
         "network_guard": True,
         "scrub_child_env": True,
         "limit_third_party_runs": True,
-        "limit_scheduled_runs": True,
         "check_commands": True,
         "check_mcp_packages": True,
         "scan_skills": True,
@@ -204,10 +198,8 @@ _PRESETS: Dict[SecurityLevel, Dict[str, Any]] = {
         "protect_secret_files": True,
         "confine_writes": True,
         "network_guard": True,
-        "third_party_reader": False,
         "scrub_child_env": True,
         "limit_third_party_runs": True,
-        "limit_scheduled_runs": True,
         "check_commands": True,
         "check_mcp_packages": True,
         "scan_skills": True,

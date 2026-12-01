@@ -32,7 +32,6 @@ from agent_core.utils.logger import logger
 from app.security import audit
 from app.security.approvals import ApprovalBroker, Decision, broker as default_broker
 from app.security.content import RunRegistry, runs as default_runs, wrap_untrusted
-from app.triggers.sources import TriggerSource
 from app.security.policy import (
     ContentSource,
     Effect,
@@ -46,17 +45,6 @@ _DENIAL_LIMIT = 3
 # a PowerShell script (always read as Windows).
 COMMAND_KEYS = ("command", "script")
 _WINDOWS_ONLY_KEYS = frozenset({"script"})
-
-# Runs the scheduler starts (Hermes: cron runs get no scheduling tools).
-SCHEDULED_SOURCES = frozenset(
-    s.value
-    for s in (
-        TriggerSource.SCHEDULED,
-        TriggerSource.SCHEDULED_ONCE,
-        TriggerSource.SCHEDULED_IMMEDIATE,
-        TriggerSource.CRON_JOB,
-    )
-)
 
 # What a third party's run may still do when the owner allowed replies to
 # that contact; the integration limits it to replying (telegram_feedback.py).
@@ -267,12 +255,6 @@ class SecurityGate:
                     "This run was started by a message from a third party, so "
                     "it may only read and notify the user"
                 )
-        if (
-            policy.limit_scheduled_runs
-            and run.source in SCHEDULED_SOURCES
-            and Effect.CHANGE_AGENT in effects
-        ):
-            return "A scheduled task cannot change schedules or CraftBot's setup"
         return ""
 
     async def _review_by_model(

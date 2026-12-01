@@ -143,42 +143,6 @@ def test_a_limited_action_is_audited(store, tmp_path):
     assert "refused_run_limit" in outcomes
 
 
-# ── scheduled runs ──
-
-
-def _scheduled_run(runs, source=TriggerSource.CRON_JOB.value):
-    runs.turn_started("s1", source=source, origin={}, starts_run=True)
-
-
-def test_a_scheduled_run_cannot_change_schedules_when_limited(store):
-    store.update({"limit_scheduled_runs": True})
-    gate, runs, _ = _gate()
-    for source in (
-        TriggerSource.CRON_JOB.value,
-        TriggerSource.SCHEDULED.value,
-        TriggerSource.SCHEDULED_ONCE.value,
-    ):
-        _scheduled_run(runs, source)
-        out = _review(gate, _action("cron_job_add", ["change_agent"]))
-        assert out and out["error_code"] == "run_limited"
-        # Its ordinary work is untouched.
-        assert _review(gate, _action("run_shell", ["execute"])) is None
-
-
-def test_scheduled_runs_unlimited_by_default_and_owner_runs_never(store):
-    gate, runs, _ = _gate()
-    _scheduled_run(runs)
-    assert _review(gate, _action("cron_job_add", ["change_agent"])) is None
-    store.update({"limit_scheduled_runs": True})
-    runs.turn_started(
-        "s1",
-        source=TriggerSource.USER_MESSAGE.value,
-        origin={"platform": "CraftBot Interface"},
-        starts_run=True,
-    )
-    assert _review(gate, _action("cron_job_add", ["change_agent"])) is None
-
-
 # ── per-command session grants ──
 
 

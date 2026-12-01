@@ -820,7 +820,7 @@
         "files": "Files",
         "content": "Content",
         "network": "Network",
-        "messages": "Messages and schedules",
+        "messages": "Messages",
         "tools": "Tools",
         "logs": "Logs"
       }
@@ -854,10 +854,6 @@
         "label": "Only allow these sites",
         "placeholder": "example.com",
         "empty": "All public sites"
-      },
-      "third_party_reader": {
-        "label": "Use r.jina.ai when a page can't be read",
-        "tip": "If the agent can't get enough text from a page, it asks r.jina.ai to read it, so that service sees the address. Turn off to keep addresses private."
       },
       "scrub_child_env": {
         "label": "Keep API keys out of commands and MCP servers",
@@ -915,10 +911,6 @@
       "limit_third_party_runs": {
         "label": "Only read and report others' messages",
         "tip": "When someone else messages the agent through a connected app, that task can only read and tell you about it. It can't run commands, change files or send anything, except replies where you allowed auto-reply."
-      },
-      "limit_scheduled_runs": {
-        "label": "Stop scheduled tasks changing CraftBot's setup",
-        "tip": "Scheduled tasks can't add, change or remove schedules, or connect or disconnect integrations. A schedule whose instruction tries to override the agent's rules or send out secrets is refused."
       }
     },
     "list": {

@@ -599,9 +599,6 @@
       "network_guard": {
         "label": "阻止访问本地网络"
       },
-      "third_party_reader": {
-        "label": "使用第三方网页读取服务"
-      },
       "scrub_child_env": {
         "label": "向工具隐藏 API 密钥"
       },
@@ -640,9 +637,6 @@
       },
       "limit_third_party_runs": {
         "label": "限制他人消息可执行的操作"
-      },
-      "limit_scheduled_runs": {
-        "label": "限制定时任务可执行的操作"
       }
     },
     "keepForever": "永久",
