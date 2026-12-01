@@ -777,8 +777,8 @@
       "label": "Mode otomatis",
       "desc": "Jalankan tindakan tanpa bertanya",
       "askTitle": "Tanya sebelum",
-      "askAfterUntrusted": "Bertindak atas konten luar",
-      "askAfterUntrustedTip": "Setelah agen membaca email, halaman web, atau pesan orang lain, agen bertanya sebelum tindakan apa pun yang mengubah sesuatu. Instruksi tersembunyi dalam konten itu tidak bisa bertindak sendiri.",
+      "askAfterUntrusted": "Apa pun setelah membaca konten luar",
+      "askAfterUntrustedTip": "Setelah tugas membaca email, halaman web, atau pesan orang lain, setiap tindakan yang melakukan sesuatu akan bertanya dulu, bukan hanya yang dicentang. Ini berlaku sampai Anda memulai tugas baru.",
       "timeout": "Tolak jika tidak dijawab dalam",
       "seconds_one": "{{count}} detik",
       "seconds_other": "{{count}} detik",
@@ -811,7 +811,7 @@
       },
       "strict": {
         "name": "Ketat",
-        "desc": "Juga menjaga file di ruang kerja"
+        "desc": "Juga membatasi penulisan file ke ruang kerja"
       }
     },
     "advanced": {
@@ -827,98 +827,98 @@
     },
     "fields": {
       "verify_mcp_servers": {
-        "label": "Hanya jalankan server MCP yang disimpan di Pengaturan",
-        "tip": "Jika entri server MCP diubah di luar Pengaturan, misalnya oleh sebuah perintah, server tidak akan dimulai sampai Anda mengonfirmasinya di Pemeriksaan keamanan."
+        "label": "Blokir server MCP yang diubah di luar Pengaturan",
+        "tip": "CraftBot mengingat setiap server MCP seperti yang disimpan di Pengaturan. Jika perintah atau alamatnya berubah dengan cara lain, misalnya lewat perintah shell, server tidak dimulai sampai Anda mengonfirmasinya di Pemeriksaan keamanan."
       },
       "protect_secret_files": {
-        "label": "Lindungi berkas kunci",
-        "tip": "Agen tidak bisa membaca atau mengubah pengaturan, kunci API, konfigurasi MCP, atau file keamanan CraftBot."
+        "label": "Blokir akses ke kunci dan pengaturan CraftBot",
+        "tip": "Alat file agen tidak bisa membuka atau mengedit pengaturan, kunci API, login tersimpan, konfigurasi MCP, atau file keamanan CraftBot. Perintah shell masih bisa menjangkaunya."
       },
       "extra_protected_paths": {
-        "label": "Lindungi juga",
+        "label": "Blokir juga",
         "placeholder": "/path/ke/berkas-atau-folder"
       },
       "confine_writes": {
-        "label": "Batasi perubahan berkas di ruang kerja",
-        "tip": "Agen hanya bisa membuat atau mengubah file di ruang kerjanya dan folder tambahan yang Anda tambahkan."
+        "label": "Hanya izinkan menulis file di ruang kerja",
+        "tip": "Alat file hanya bisa membuat atau mengedit file di ruang kerja agen dan folder yang Anda tambahkan. Perintah shell tetap bisa menulis di mana saja."
       },
       "workspace_paths": {
-        "label": "Folder ruang kerja tambahan",
+        "label": "Izinkan menulis juga di",
         "placeholder": "/path/ke/folder"
       },
       "network_guard": {
-        "label": "Blokir permintaan ke jaringan lokal",
-        "tip": "Alat web dan Peramban Mini tidak bisa menjangkau komputer ini, jaringan lokal Anda, atau alamat metadata cloud. Perintah shell tidak tercakup."
+        "label": "Blokir jaringan lokal Anda dari alat web",
+        "tip": "Permintaan web dan Peramban Mini tidak bisa menjangkau komputer ini, jaringan lokal Anda, atau alamat metadata cloud, bahkan lewat pengalihan. Perintah shell tidak tercakup."
       },
       "allowed_domains": {
-        "label": "Domain yang diizinkan",
+        "label": "Hanya izinkan situs ini",
         "placeholder": "example.com",
         "empty": "Semua situs publik"
       },
       "third_party_reader": {
-        "label": "Gunakan pembaca halaman pihak ketiga",
-        "tip": "Jika halaman tidak bisa dibaca langsung, alamatnya dikirim ke r.jina.ai untuk dibaca. Matikan agar halaman yang dikunjungi agen tetap privat."
+        "label": "Pakai r.jina.ai jika halaman tidak terbaca",
+        "tip": "Jika agen tidak mendapat cukup teks dari halaman, agen meminta r.jina.ai membacanya, sehingga layanan itu melihat alamatnya. Matikan agar alamat tetap privat."
       },
       "scrub_child_env": {
-        "label": "Sembunyikan kunci API dari alat",
-        "tip": "Perintah shell dan server MCP tidak menerima kunci API CraftBot. Server MCP hanya menerima variabel yang Anda atur untuknya."
+        "label": "Jauhkan kunci API dari perintah dan server MCP",
+        "tip": "Perintah shell tidak menerima kunci API CraftBot di lingkungannya. Server MCP hanya menerima variabel sistem dasar dan yang ada di konfigurasinya sendiri."
       },
       "log_prompts": {
-        "label": "Catat prompt lengkap",
-        "tip": "Menyimpan teks lengkap prompt dan respons untuk debugging. Jika mati, hanya model, jumlah token, dan waktu yang disimpan."
+        "label": "Simpan prompt dan balasan lengkap",
+        "tip": "Setiap prompt dan balasan yang dikirim ke model AI disimpan di komputer ini untuk debugging. Jika mati, hanya model, jumlah token, dan waktu yang disimpan."
       },
       "retention_days": {
-        "label": "Simpan log selama",
-        "forever": "Selamanya",
+        "label": "Hapus log dan prompt tersimpan setelah",
+        "forever": "Tidak pernah",
         "days_one": "{{count}} hari",
         "days_other": "{{count}} hari",
-        "tip": "Menghapus file log dan prompt tersimpan yang lebih lama dari ini. Chat, memori, dan log audit tetap disimpan."
+        "tip": "File log dan prompt tersimpan yang lebih lama dari ini dihapus. Chat, memori, dan log audit tidak pernah dihapus."
       },
       "email_allowed_senders": {
-        "label": "Pengirim email yang diizinkan",
+        "label": "Hanya baca email dari",
         "placeholder": "nama@contoh.com",
         "empty": "Semua pengirim",
-        "tip": "Hanya email dari alamat ini yang sampai ke agen. Alamat pengirim bisa dipalsukan, jadi ini menyaring email tetapi tidak membuktikan siapa pengirimnya."
+        "tip": "Hanya email dari alamat persis ini yang sampai ke agen; kosongkan untuk semua. Alamat pengirim bisa dipalsukan, jadi ini menyaring email tetapi tidak membuktikan siapa pengirimnya."
       },
       "protect_os_credentials": {
-        "label": "Lindungi kredensial sistem",
-        "tip": "Agen tidak bisa membaca file .env, atau mengubah kunci SSH, kredensial cloud, file akun sistem, atau file startup shell."
+        "label": "Blokir perubahan kredensial SSH dan cloud",
+        "tip": "Alat file tidak bisa mengedit kunci SSH, login cloud dan paket (AWS, gcloud, Docker, npm), file akun sistem, atau file startup shell, dan tidak bisa membaca file .env. Perintah shell masih bisa menjangkaunya."
       },
       "guard_memory": {
-        "label": "Jaga berkas memori",
-        "tip": "Jika konten luar atau program lain mengubah USER.md, SOUL.md, atau MEMORY.md, file itu dikeluarkan dari prompt agen sampai Anda menyetujuinya di Pemeriksaan keamanan."
+        "label": "Tahan perubahan memori dari konten luar",
+        "tip": "Jika USER.md, SOUL.md, atau MEMORY.md diubah oleh tugas yang membaca konten luar, atau oleh program lain, file itu tidak lagi dimuat ke prompt agen sampai Anda menyetujuinya di Pemeriksaan keamanan."
       },
       "check_commands": {
-        "label": "Tinjau perintah berisiko",
-        "tip": "Perintah yang bisa merusak, seperti menghapus banyak file atau mengalirkan unduhan ke shell, perlu persetujuan Anda. Jika Mode otomatis aktif, model peninjau yang memutuskan."
+        "label": "Periksa perintah berbahaya sebelum dijalankan",
+        "tip": "Perintah yang bisa merusak, seperti hapus rekursif, mengalirkan unduhan ke shell, atau karakter tersembunyi, perlu persetujuan Anda. Jika Mode otomatis aktif, model AI kedua yang menyetujui atau menolaknya."
       },
       "check_mcp_packages": {
-        "label": "Periksa paket MCP dari malware",
-        "tip": "Sebelum server MCP dimulai dengan npx, uvx, atau pipx, paketnya diperiksa di basis data malware OSV. Malware yang dikenal diblokir."
+        "label": "Blokir paket MCP yang ditandai malware",
+        "tip": "Sebelum server MCP dimulai dengan npx, uvx, atau pipx, paketnya dicari di basis data malware OSV milik Google. Hanya malware yang terkonfirmasi yang diblokir; jika pencarian gagal, server tetap dimulai."
       },
       "scan_skills": {
-        "label": "Pindai keahlian sebelum dipasang",
-        "tip": "Skill baru dipindai untuk kode berbahaya sebelum dipasang. Temuan serius memblokir pemasangan."
+        "label": "Blokir skill dengan kode berbahaya",
+        "tip": "Skill dipindai sebelum dipasang. Temuan serius, seperti mengirim rahasia atau membuka shell jarak jauh, menghentikan pemasangan; temuan kecil ditampilkan sebagai peringatan."
       },
       "verify_downloads": {
-        "label": "Verifikasi unduhan",
-        "tip": "Program yang diunduh CraftBot, seperti Node.js, Python, dan Ollama, harus cocok dengan checksum penerbit atau akan dihapus."
+        "label": "Verifikasi program yang diunduh CraftBot",
+        "tip": "Node.js, Python, cloudflared, dan installer Ollama harus cocok dengan checksum penerbitnya saat diunduh CraftBot, atau file dihapus. File yang diunduh agen untuk Anda tidak diperiksa."
       },
       "redact_tool_output": {
-        "label": "Sembunyikan rahasia di hasil alat",
-        "tip": "Kunci API, token, kata sandi, dan kunci privat dalam output perintah atau file disamarkan sebelum model melihatnya."
+        "label": "Samarkan kata sandi dan kunci yang dibaca agen",
+        "tip": "Kunci API, token, kata sandi, dan kunci privat dalam output perintah, file, dan hasil alat lainnya disamarkan sebelum model AI melihatnya."
       },
       "strip_chat_tokens": {
-        "label": "Hapus token chat dari konten luar",
-        "tip": "Menghapus token kontrol model dari email, halaman web, dan pesan. Token ini bisa menipu model lokal (Ollama, LM Studio) agar membaca teks sebagai instruksi baru."
+        "label": "Hapus penanda giliran chat dari konten luar",
+        "tip": "Email, halaman web, dan pesan bisa membawa token seperti <|im_start|> yang membuat model lokal (Ollama, LM Studio) menganggap teks sebagai instruksi baru. Token itu diganti dengan [REMOVED_SPECIAL_TOKEN]."
       },
       "limit_third_party_runs": {
-        "label": "Batasi yang bisa dilakukan pesan orang lain",
-        "tip": "Jika pesan orang lain memulai tugas, agen hanya bisa membacanya dan memberi tahu Anda, atau membalas jika balasan otomatis diizinkan."
+        "label": "Hanya baca dan laporkan pesan orang lain",
+        "tip": "Jika orang lain mengirim pesan ke agen lewat aplikasi terhubung, tugas itu hanya bisa membaca dan memberi tahu Anda. Tugas itu tidak bisa menjalankan perintah, mengubah file, atau mengirim apa pun, kecuali balasan jika Anda mengizinkan balasan otomatis."
       },
       "limit_scheduled_runs": {
-        "label": "Batasi yang bisa dilakukan tugas terjadwal",
-        "tip": "Tugas terjadwal tidak bisa mengubah jadwal atau pengaturan CraftBot. Tugas yang instruksinya mencoba mengabaikan aturan agen atau membocorkan rahasia tidak disimpan atau dijalankan."
+        "label": "Cegah tugas terjadwal mengubah pengaturan CraftBot",
+        "tip": "Tugas terjadwal tidak bisa menambah, mengubah, atau menghapus jadwal, atau menghubungkan dan memutus integrasi. Jadwal yang instruksinya mencoba mengabaikan aturan agen atau mengirim rahasia akan ditolak."
       }
     },
     "list": {

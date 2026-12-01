@@ -777,8 +777,8 @@
       "label": "自動模式",
       "desc": "無需詢問即可執行動作",
       "askTitle": "執行前詢問",
-      "askAfterUntrusted": "讀取外部內容後的動作",
-      "askAfterUntrustedTip": "智慧代理讀取電子郵件、網頁或他人的訊息後，在執行任何會變更內容的操作前都會先詢問。這些內容中隱藏的指令無法自行生效。",
+      "askAfterUntrusted": "讀取外部內容後的任何操作",
+      "askAfterUntrustedTip": "任務一旦讀取了電子郵件、網頁或他人的訊息，之後每個會做事的操作都會先詢問，而不只是勾選的那些。直到你開始新任務為止。",
       "timeout": "無人回應時自動拒絕",
       "seconds_one": "{{count}} 秒",
       "seconds_other": "{{count}} 秒",
@@ -811,7 +811,7 @@
       },
       "strict": {
         "name": "嚴格",
-        "desc": "並將檔案限制在工作區內"
+        "desc": "也會把檔案寫入限制在工作區內"
       }
     },
     "advanced": {
@@ -827,98 +827,98 @@
     },
     "fields": {
       "verify_mcp_servers": {
-        "label": "僅啟動在設定中儲存的 MCP 伺服器",
-        "tip": "如果 MCP 伺服器的項目在設定之外被變更（例如被某個指令變更），在你於安全性檢查中確認之前它不會啟動。"
+        "label": "封鎖在設定之外被修改的 MCP 伺服器",
+        "tip": "CraftBot 會記住每個在設定中儲存的 MCP 伺服器。如果其指令或位址透過其他方式（例如 Shell 指令）被修改，在你於安全性檢查中確認之前它不會啟動。"
       },
       "protect_secret_files": {
-        "label": "保護金鑰檔案",
-        "tip": "智慧代理無法讀取或變更 CraftBot 的設定、API 金鑰、MCP 設定或安全性檔案。"
+        "label": "封鎖存取 CraftBot 的金鑰和設定",
+        "tip": "智慧代理的檔案工具無法開啟或編輯 CraftBot 的設定、API 金鑰、已儲存的登入資訊、MCP 設定或安全性檔案。Shell 指令仍可存取它們。"
       },
       "extra_protected_paths": {
-        "label": "額外保護",
+        "label": "另外封鎖",
         "placeholder": "/path/to/file-or-folder"
       },
       "confine_writes": {
-        "label": "將檔案變更限制在工作區內",
-        "tip": "智慧代理只能在其工作區和你新增的額外資料夾中建立或變更檔案。"
+        "label": "只允許在工作區內寫入檔案",
+        "tip": "檔案工具只能在智慧代理的工作區和你新增的資料夾中建立或編輯檔案。Shell 指令仍可寫入任何位置。"
       },
       "workspace_paths": {
-        "label": "額外的工作區資料夾",
+        "label": "另外允許寫入",
         "placeholder": "/path/to/folder"
       },
       "network_guard": {
-        "label": "封鎖對本機網路的請求",
-        "tip": "網頁工具和迷你瀏覽器無法連到這台電腦、你的區域網路或雲端中繼資料位址。不包括 Shell 指令。"
+        "label": "封鎖網頁工具存取你的區域網路",
+        "tip": "網頁請求和迷你瀏覽器無法連到這台電腦、你的區域網路或雲端中繼資料位址，經過重新導向也不行。不包括 Shell 指令。"
       },
       "allowed_domains": {
-        "label": "允許的網域",
+        "label": "只允許這些網站",
         "placeholder": "example.com",
         "empty": "所有公開網站"
       },
       "third_party_reader": {
-        "label": "使用第三方網頁讀取服務",
-        "tip": "無法直接讀取某個頁面時，會把其位址傳送到 r.jina.ai 讀取。關閉後，智慧代理造訪的頁面將保持私密。"
+        "label": "頁面讀不出時使用 r.jina.ai",
+        "tip": "如果智慧代理無法從頁面取得足夠的文字，會請 r.jina.ai 讀取，因此該服務會看到網址。關閉後網址保持私密。"
       },
       "scrub_child_env": {
-        "label": "對工具隱藏 API 金鑰",
-        "tip": "Shell 指令和 MCP 伺服器不會取得 CraftBot 的 API 金鑰。MCP 伺服器只會取得你為其設定的變數。"
+        "label": "不向指令和 MCP 伺服器傳遞 API 金鑰",
+        "tip": "Shell 指令的環境中不含 CraftBot 的 API 金鑰。MCP 伺服器只取得基本的系統變數和其自身設定中的變數。"
       },
       "log_prompts": {
-        "label": "記錄完整提示",
-        "tip": "儲存提示和回覆的全文以便偵錯。關閉時只儲存模型、權杖數和耗時。"
+        "label": "儲存完整的提示和回覆",
+        "tip": "傳送給 AI 模型的每則提示和回覆都會儲存在本機以便偵錯。關閉時只儲存模型、權杖數和耗時。"
       },
       "retention_days": {
-        "label": "日誌保留時間",
-        "forever": "永久",
+        "label": "記錄檔和已儲存提示的刪除時間",
+        "forever": "永不",
         "days_one": "{{count}} 天",
         "days_other": "{{count}} 天",
-        "tip": "刪除早於此時間的記錄檔和已儲存的提示。聊天、記憶和稽核記錄會保留。"
+        "tip": "早於此時間的記錄檔和已儲存的提示會被刪除。聊天、記憶和稽核記錄永不刪除。"
       },
       "email_allowed_senders": {
-        "label": "允許的郵件寄件者",
+        "label": "只讀取以下寄件者的郵件",
         "placeholder": "name@example.com",
         "empty": "所有寄件者",
-        "tip": "只有來自這些位址的電子郵件會送達智慧代理。寄件者位址可以偽造，因此這只能篩選郵件，無法證明寄件者身分。"
+        "tip": "只有來自這些完整位址的電子郵件會送達智慧代理；留空則全部接收。寄件者位址可以偽造，因此這只能篩選郵件，無法證明寄件者身分。"
       },
       "protect_os_credentials": {
-        "label": "保護系統憑證",
-        "tip": "智慧代理無法讀取 .env 檔案，也無法變更 SSH 金鑰、雲端憑證、系統帳戶檔案或 Shell 啟動檔案。"
+        "label": "封鎖編輯 SSH 和雲端憑證",
+        "tip": "檔案工具無法編輯 SSH 金鑰、雲端和套件登入資訊（AWS、gcloud、Docker、npm）、系統帳戶檔案或 Shell 啟動檔案，也無法讀取 .env 檔案。Shell 指令仍可存取它們。"
       },
       "guard_memory": {
-        "label": "保護記憶檔案",
-        "tip": "如果外部內容或其他程式變更了 USER.md、SOUL.md 或 MEMORY.md，該檔案會被排除在智慧代理的提示之外，直到你在安全性檢查中核准。"
+        "label": "暫扣來自外部內容的記憶修改",
+        "tip": "如果讀取過外部內容的任務或其他程式修改了 USER.md、SOUL.md 或 MEMORY.md，該檔案將不再載入智慧代理的提示，直到你在安全性檢查中核准。"
       },
       "check_commands": {
-        "label": "審查高風險指令",
-        "tip": "可能造成破壞的指令（例如刪除大量檔案或把下載內容直接交給 Shell 執行）需要你的核准。開啟自動模式時，由審查模型決定。"
+        "label": "執行前檢查危險指令",
+        "tip": "可能造成破壞的指令（如遞迴刪除、把下載內容直接交給 Shell 執行或含隱藏字元）需要你的核准。開啟自動模式時，由另一個 AI 模型核准或拒絕。"
       },
       "check_mcp_packages": {
-        "label": "檢查 MCP 套件是否含惡意軟體",
-        "tip": "MCP 伺服器透過 npx、uvx 或 pipx 啟動前，會在 OSV 惡意軟體資料庫中檢查其套件。已知的惡意軟體會被封鎖。"
+        "label": "封鎖被標記為惡意軟體的 MCP 套件",
+        "tip": "MCP 伺服器透過 npx、uvx 或 pipx 啟動前，會在 Google 的 OSV 惡意軟體資料庫中查詢其套件。只封鎖已確認的惡意軟體；查詢失敗時伺服器照常啟動。"
       },
       "scan_skills": {
-        "label": "安裝前掃描技能",
-        "tip": "新技能在安裝前會被掃描是否含有有害程式碼。發現嚴重問題時會阻止安裝。"
+        "label": "封鎖含有害程式碼的技能",
+        "tip": "技能在安裝前會被掃描。嚴重問題（如外傳機密或開啟遠端 Shell）會阻止安裝，較輕的問題顯示為警告。"
       },
       "verify_downloads": {
-        "label": "驗證下載檔案",
-        "tip": "CraftBot 下載的程式（如 Node.js、Python 和 Ollama）必須與發行者的總和檢查碼一致，否則會被刪除。"
+        "label": "驗證 CraftBot 下載的程式",
+        "tip": "CraftBot 下載 Node.js、Python、cloudflared 和 Ollama 安裝程式時，檔案必須與發行者的總和檢查碼一致，否則會被刪除。智慧代理為你下載的檔案不在檢查範圍內。"
       },
       "redact_tool_output": {
-        "label": "隱藏工具結果中的金鑰",
-        "tip": "指令輸出或檔案中的 API 金鑰、權杖、密碼和私密金鑰，會在模型看到之前被遮蔽。"
+        "label": "遮蔽智慧代理讀到的密碼和金鑰",
+        "tip": "指令輸出、檔案和其他工具結果中的 API 金鑰、權杖、密碼和私密金鑰，會在 AI 模型看到之前被遮蔽。"
       },
       "strip_chat_tokens": {
-        "label": "移除外部內容中的聊天標記",
-        "tip": "從電子郵件、網頁和訊息中移除模型控制權杖。這些權杖可能誘使本機模型（Ollama、LM Studio）把文字當成新指令。"
+        "label": "移除外部內容中的對話輪次標記",
+        "tip": "電子郵件、網頁和訊息可能帶有 <|im_start|> 之類的權杖，會讓本機模型（Ollama、LM Studio）把文字當成新指令。這些權杖會被替換為 [REMOVED_SPECIAL_TOKEN]。"
       },
       "limit_third_party_runs": {
-        "label": "限制他人訊息可執行的操作",
-        "tip": "當他人的訊息啟動任務時，智慧代理只能讀取並通知你，或在允許自動回覆的地方回覆。"
+        "label": "他人的訊息只讀取並通知我",
+        "tip": "當他人透過已連結的應用程式傳訊息給智慧代理時，該任務只能讀取並通知你。它不能執行指令、修改檔案或傳送任何內容，但在你允許自動回覆的地方可以回覆。"
       },
       "limit_scheduled_runs": {
-        "label": "限制排程工作可執行的操作",
-        "tip": "排程任務無法變更排程或 CraftBot 的設定。指令試圖繞過智慧代理規則或洩漏機密的任務不會被儲存或執行。"
+        "label": "禁止排程任務變更 CraftBot 設定",
+        "tip": "排程任務無法新增、變更或刪除排程，也無法連結或中斷整合。指令試圖繞過智慧代理規則或外傳機密的排程會被拒絕。"
       }
     },
     "list": {

@@ -777,8 +777,8 @@
       "label": "自动模式",
       "desc": "无需询问即可执行操作",
       "askTitle": "执行前询问",
-      "askAfterUntrusted": "读取外部内容后的操作",
-      "askAfterUntrustedTip": "智能体读取邮件、网页或他人的消息后，在执行任何会更改内容的操作前都会先询问。这些内容中隐藏的指令无法自行生效。",
+      "askAfterUntrusted": "读取外部内容后的任何操作",
+      "askAfterUntrustedTip": "任务一旦读取了邮件、网页或他人的消息，之后每个会做事的操作都会先询问，而不只是勾选的那些。直到你开始新任务为止。",
       "timeout": "无人响应时自动拒绝",
       "seconds_one": "{{count}} 秒",
       "seconds_other": "{{count}} 秒",
@@ -811,7 +811,7 @@
       },
       "strict": {
         "name": "严格",
-        "desc": "并将文件限制在工作区内"
+        "desc": "还会把文件写入限制在工作区内"
       }
     },
     "advanced": {
@@ -827,98 +827,98 @@
     },
     "fields": {
       "verify_mcp_servers": {
-        "label": "仅启动在设置中保存的 MCP 服务器",
-        "tip": "如果 MCP 服务器的条目在设置之外被更改（例如被某个命令更改），在你于安全检查中确认之前它不会启动。"
+        "label": "阻止在设置之外被修改的 MCP 服务器",
+        "tip": "CraftBot 会记住每个在设置中保存的 MCP 服务器。如果其命令或地址通过其他方式（例如 Shell 命令）被修改，在你于安全检查中确认之前它不会启动。"
       },
       "protect_secret_files": {
-        "label": "保护密钥文件",
-        "tip": "智能体无法读取或更改 CraftBot 的设置、API 密钥、MCP 配置或安全文件。"
+        "label": "阻止访问 CraftBot 的密钥和设置",
+        "tip": "智能体的文件工具无法打开或编辑 CraftBot 的设置、API 密钥、已保存的登录信息、MCP 配置或安全文件。Shell 命令仍可访问它们。"
       },
       "extra_protected_paths": {
-        "label": "额外保护",
+        "label": "另外阻止",
         "placeholder": "/path/to/file-or-folder"
       },
       "confine_writes": {
-        "label": "将文件更改限制在工作区内",
-        "tip": "智能体只能在其工作区和你添加的额外文件夹中创建或更改文件。"
+        "label": "只允许在工作区内写入文件",
+        "tip": "文件工具只能在智能体的工作区和你添加的文件夹中创建或编辑文件。Shell 命令仍可写入任何位置。"
       },
       "workspace_paths": {
-        "label": "额外的工作区文件夹",
+        "label": "另外允许写入",
         "placeholder": "/path/to/folder"
       },
       "network_guard": {
-        "label": "阻止访问本地网络",
-        "tip": "网页工具和迷你浏览器无法访问本机、你的局域网或云元数据地址。不包括 Shell 命令。"
+        "label": "阻止网页工具访问你的局域网",
+        "tip": "网页请求和迷你浏览器无法访问本机、你的局域网或云元数据地址，经过重定向也不行。不包括 Shell 命令。"
       },
       "allowed_domains": {
-        "label": "允许的域名",
+        "label": "只允许这些网站",
         "placeholder": "example.com",
         "empty": "所有公开网站"
       },
       "third_party_reader": {
-        "label": "使用第三方网页读取服务",
-        "tip": "无法直接读取某个页面时，会把其地址发送到 r.jina.ai 读取。关闭后，智能体访问的页面将保持私密。"
+        "label": "页面读不出时使用 r.jina.ai",
+        "tip": "如果智能体无法从页面获取足够的文字，会请 r.jina.ai 读取，因此该服务会看到网址。关闭后网址保持私密。"
       },
       "scrub_child_env": {
-        "label": "向工具隐藏 API 密钥",
-        "tip": "Shell 命令和 MCP 服务器不会获得 CraftBot 的 API 密钥。MCP 服务器只会获得你为其设置的变量。"
+        "label": "不向命令和 MCP 服务器传递 API 密钥",
+        "tip": "Shell 命令的环境中不含 CraftBot 的 API 密钥。MCP 服务器只获得基本的系统变量和其自身配置中的变量。"
       },
       "log_prompts": {
-        "label": "记录完整提示词",
-        "tip": "保存提示和回复的全文以便调试。关闭时只保存模型、令牌数和耗时。"
+        "label": "保存完整的提示和回复",
+        "tip": "发送给 AI 模型的每条提示和回复都会保存在本机以便调试。关闭时只保存模型、令牌数和耗时。"
       },
       "retention_days": {
-        "label": "日志保留时间",
-        "forever": "永久",
+        "label": "日志和已保存的提示删除时间",
+        "forever": "从不",
         "days_one": "{{count}} 天",
         "days_other": "{{count}} 天",
-        "tip": "删除早于此时间的日志文件和已保存的提示。聊天、记忆和审计日志会保留。"
+        "tip": "早于此时间的日志文件和已保存的提示会被删除。聊天、记忆和审计日志永不删除。"
       },
       "email_allowed_senders": {
-        "label": "允许的邮件发件人",
+        "label": "只读取以下发件人的邮件",
         "placeholder": "name@example.com",
         "empty": "所有发件人",
-        "tip": "只有来自这些地址的邮件会发送给智能体。发件人地址可以伪造，因此这只能筛选邮件，不能证明发件人身份。"
+        "tip": "只有来自这些完整地址的邮件会发送给智能体；留空则全部接收。发件人地址可以伪造，因此这只能筛选邮件，不能证明发件人身份。"
       },
       "protect_os_credentials": {
-        "label": "保护系统凭据",
-        "tip": "智能体无法读取 .env 文件，也无法更改 SSH 密钥、云凭据、系统账户文件或 Shell 启动文件。"
+        "label": "阻止编辑 SSH 和云凭据",
+        "tip": "文件工具无法编辑 SSH 密钥、云和软件包登录信息（AWS、gcloud、Docker、npm）、系统账户文件或 Shell 启动文件，也无法读取 .env 文件。Shell 命令仍可访问它们。"
       },
       "guard_memory": {
-        "label": "保护记忆文件",
-        "tip": "如果外部内容或其他程序更改了 USER.md、SOUL.md 或 MEMORY.md，该文件会被排除在智能体的提示之外，直到你在安全检查中批准。"
+        "label": "暂扣来自外部内容的记忆修改",
+        "tip": "如果读取过外部内容的任务或其他程序修改了 USER.md、SOUL.md 或 MEMORY.md，该文件将不再载入智能体的提示，直到你在安全检查中批准。"
       },
       "check_commands": {
-        "label": "审查高风险命令",
-        "tip": "可能造成破坏的命令（例如删除大量文件或把下载内容直接交给 Shell 执行）需要你的批准。开启自动模式时，由审查模型决定。"
+        "label": "运行前检查危险命令",
+        "tip": "可能造成破坏的命令（如递归删除、把下载内容直接交给 Shell 执行或含隐藏字符）需要你的批准。开启自动模式时，由另一个 AI 模型批准或拒绝。"
       },
       "check_mcp_packages": {
-        "label": "检查 MCP 包是否含恶意软件",
-        "tip": "MCP 服务器通过 npx、uvx 或 pipx 启动前，会在 OSV 恶意软件数据库中检查其软件包。已知恶意软件会被阻止。"
+        "label": "阻止被标记为恶意软件的 MCP 软件包",
+        "tip": "MCP 服务器通过 npx、uvx 或 pipx 启动前，会在 Google 的 OSV 恶意软件数据库中查询其软件包。只阻止已确认的恶意软件；查询失败时服务器照常启动。"
       },
       "scan_skills": {
-        "label": "安装前扫描技能",
-        "tip": "新技能在安装前会被扫描是否含有有害代码。发现严重问题时会阻止安装。"
+        "label": "阻止含有害代码的技能",
+        "tip": "技能在安装前会被扫描。严重问题（如外发机密或打开远程 Shell）会阻止安装，较轻的问题显示为警告。"
       },
       "verify_downloads": {
-        "label": "校验下载文件",
-        "tip": "CraftBot 下载的程序（如 Node.js、Python 和 Ollama）必须与发布者的校验和一致，否则会被删除。"
+        "label": "校验 CraftBot 下载的程序",
+        "tip": "CraftBot 下载 Node.js、Python、cloudflared 和 Ollama 安装程序时，文件必须与发布者的校验和一致，否则会被删除。智能体为你下载的文件不在检查范围内。"
       },
       "redact_tool_output": {
-        "label": "隐藏工具结果中的密钥",
-        "tip": "命令输出或文件中的 API 密钥、令牌、密码和私钥会在模型看到之前被遮盖。"
+        "label": "遮盖智能体读到的密码和密钥",
+        "tip": "命令输出、文件和其他工具结果中的 API 密钥、令牌、密码和私钥，会在 AI 模型看到之前被遮盖。"
       },
       "strip_chat_tokens": {
-        "label": "移除外部内容中的聊天标记",
-        "tip": "从邮件、网页和消息中移除模型控制令牌。这些令牌可能诱使本地模型（Ollama、LM Studio）把文本当作新指令。"
+        "label": "移除外部内容中的对话轮次标记",
+        "tip": "邮件、网页和消息可能带有 <|im_start|> 之类的令牌，会让本地模型（Ollama、LM Studio）把文本当作新指令。这些令牌会被替换为 [REMOVED_SPECIAL_TOKEN]。"
       },
       "limit_third_party_runs": {
-        "label": "限制他人消息可执行的操作",
-        "tip": "当他人的消息启动任务时，智能体只能读取并通知你，或在允许自动回复的地方回复。"
+        "label": "他人的消息只读取并通知我",
+        "tip": "当他人通过已连接的应用给智能体发消息时，该任务只能读取并通知你。它不能运行命令、修改文件或发送任何内容，但在你允许自动回复的地方可以回复。"
       },
       "limit_scheduled_runs": {
-        "label": "限制定时任务可执行的操作",
-        "tip": "定时任务无法更改计划或 CraftBot 的设置。指令试图绕过智能体规则或泄露机密的任务不会被保存或运行。"
+        "label": "禁止定时任务更改 CraftBot 设置",
+        "tip": "定时任务无法添加、更改或删除计划，也无法连接或断开集成。指令试图绕过智能体规则或外发机密的计划会被拒绝。"
       }
     },
     "list": {

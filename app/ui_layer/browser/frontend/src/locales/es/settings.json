@@ -777,8 +777,8 @@
       "label": "Modo automático",
       "desc": "Ejecuta acciones sin preguntar",
       "askTitle": "Preguntar antes de",
-      "askAfterUntrusted": "Actuar sobre contenido externo",
-      "askAfterUntrustedTip": "Después de que el agente lea un correo, una página web o un mensaje de otra persona, pregunta antes de cualquier acción que cambie algo. Las instrucciones ocultas en ese contenido no pueden actuar por sí solas.",
+      "askAfterUntrusted": "Cualquier acción tras leer contenido externo",
+      "askAfterUntrustedTip": "Cuando una tarea lee un correo, una página web o el mensaje de otra persona, toda acción que haga algo pregunta antes, no solo las marcadas. Dura hasta que inicies una tarea nueva.",
       "timeout": "Denegar si no hay respuesta en",
       "seconds_one": "{{count}} segundo",
       "seconds_other": "{{count}} segundos",
@@ -811,7 +811,7 @@
       },
       "strict": {
         "name": "Estricto",
-        "desc": "Además, mantiene los archivos en el espacio de trabajo"
+        "desc": "Además limita la escritura de archivos al espacio de trabajo"
       }
     },
     "advanced": {
@@ -827,98 +827,98 @@
     },
     "fields": {
       "verify_mcp_servers": {
-        "label": "Iniciar solo servidores MCP guardados en Ajustes",
-        "tip": "Si la entrada de un servidor MCP se cambia fuera de Ajustes, por ejemplo con un comando, no se iniciará hasta que lo confirmes en Comprobación de seguridad."
+        "label": "Bloquear servidores MCP cambiados fuera de Ajustes",
+        "tip": "CraftBot recuerda cada servidor MCP tal como se guardó en Ajustes. Si su comando o dirección cambia de otra forma, por ejemplo con un comando de la shell, no se inicia hasta que lo confirmes en Comprobación de seguridad."
       },
       "protect_secret_files": {
-        "label": "Proteger archivos de claves",
-        "tip": "El agente no puede leer ni cambiar los ajustes, las claves de API, la configuración de MCP ni los archivos de seguridad de CraftBot."
+        "label": "Bloquear el acceso a las claves y ajustes de CraftBot",
+        "tip": "Las herramientas de archivos del agente no pueden abrir ni editar los ajustes, claves de API, inicios de sesión guardados, configuración de MCP ni archivos de seguridad de CraftBot. Los comandos de la shell sí pueden llegar a ellos."
       },
       "extra_protected_paths": {
-        "label": "Proteger también",
+        "label": "Bloquear también",
         "placeholder": "/ruta/al/archivo-o-carpeta"
       },
       "confine_writes": {
-        "label": "Mantener los cambios de archivos en el espacio de trabajo",
-        "tip": "El agente solo puede crear o cambiar archivos en su espacio de trabajo y en las carpetas adicionales que añadas."
+        "label": "Escribir archivos solo en el espacio de trabajo",
+        "tip": "Las herramientas de archivos solo pueden crear o editar archivos en el espacio de trabajo del agente y en las carpetas que añadas. Los comandos de la shell pueden escribir en cualquier sitio."
       },
       "workspace_paths": {
-        "label": "Carpetas de trabajo adicionales",
+        "label": "Permitir escribir también en",
         "placeholder": "/ruta/a/la/carpeta"
       },
       "network_guard": {
-        "label": "Bloquear solicitudes a redes locales",
-        "tip": "Las herramientas web y el Mininavegador no pueden acceder a este equipo, a tu red local ni a direcciones de metadatos de la nube. No cubre los comandos de la shell."
+        "label": "Bloquear tu red local a las herramientas web",
+        "tip": "Las solicitudes web y el Mininavegador no pueden acceder a este equipo, a tu red local ni a direcciones de metadatos de la nube, ni siquiera mediante redirecciones. Los comandos de la shell no están cubiertos."
       },
       "allowed_domains": {
-        "label": "Dominios permitidos",
+        "label": "Permitir solo estos sitios",
         "placeholder": "example.com",
         "empty": "Todos los sitios públicos"
       },
       "third_party_reader": {
-        "label": "Usar un lector de páginas externo",
-        "tip": "Cuando una página no se puede leer directamente, su dirección se envía a r.jina.ai para leerla. Desactívalo para mantener privadas las páginas que visita el agente."
+        "label": "Usar r.jina.ai si una página no se puede leer",
+        "tip": "Si el agente no obtiene suficiente texto de una página, pide a r.jina.ai que la lea, así que ese servicio ve la dirección. Desactívalo para mantener las direcciones privadas."
       },
       "scrub_child_env": {
-        "label": "Ocultar las claves API a las herramientas",
-        "tip": "Los comandos de la shell y los servidores MCP no reciben las claves de API de CraftBot. Los servidores MCP solo reciben las variables que les configures."
+        "label": "No pasar claves de API a comandos ni servidores MCP",
+        "tip": "Los comandos de la shell no reciben las claves de API de CraftBot en su entorno. Los servidores MCP solo reciben variables básicas del sistema y las de su propia configuración."
       },
       "log_prompts": {
-        "label": "Registrar los prompts completos",
-        "tip": "Guarda el texto completo de prompts y respuestas para depurar. Si está desactivado, solo se guardan el modelo, los tokens y los tiempos."
+        "label": "Guardar prompts y respuestas completos",
+        "tip": "Cada prompt y respuesta enviados al modelo de IA se guardan en este equipo para depurar. Si está desactivado, solo se guardan el modelo, los tokens y los tiempos."
       },
       "retention_days": {
-        "label": "Conservar registros durante",
-        "forever": "Siempre",
+        "label": "Eliminar registros y prompts guardados después de",
+        "forever": "Nunca",
         "days_one": "{{count}} día",
         "days_other": "{{count}} días",
-        "tip": "Elimina los archivos de registro y los prompts guardados más antiguos que esto. Los chats, la memoria y el registro de auditoría se conservan."
+        "tip": "Se eliminan los archivos de registro y los prompts guardados más antiguos que esto. Los chats, la memoria y el registro de auditoría nunca se eliminan."
       },
       "email_allowed_senders": {
-        "label": "Remitentes de correo permitidos",
+        "label": "Leer solo correos de",
         "placeholder": "nombre@ejemplo.com",
         "empty": "Todos los remitentes",
-        "tip": "Solo los correos de estas direcciones llegan al agente. Las direcciones de remitente se pueden falsificar, así que esto filtra el correo pero no prueba quién lo envió."
+        "tip": "Solo llegan al agente los correos de estas direcciones exactas; déjalo vacío para todos. Una dirección de remitente se puede falsificar, así que esto filtra el correo pero no prueba quién lo envió."
       },
       "protect_os_credentials": {
-        "label": "Proteger credenciales del sistema",
-        "tip": "El agente no puede leer archivos .env ni cambiar claves SSH, credenciales de la nube, archivos de cuentas del sistema o archivos de inicio de la shell."
+        "label": "Bloquear cambios en credenciales SSH y de la nube",
+        "tip": "Las herramientas de archivos no pueden editar claves SSH, accesos a la nube y a paquetes (AWS, gcloud, Docker, npm), archivos de cuentas del sistema ni archivos de inicio de la shell, ni leer archivos .env. Los comandos de la shell sí pueden llegar a ellos."
       },
       "guard_memory": {
-        "label": "Proteger archivos de memoria",
-        "tip": "Si contenido externo u otro programa cambia USER.md, SOUL.md o MEMORY.md, el archivo queda fuera del prompt del agente hasta que lo apruebes en Comprobación de seguridad."
+        "label": "Retener cambios de memoria hechos desde contenido externo",
+        "tip": "Si USER.md, SOUL.md o MEMORY.md los cambia una tarea que leyó contenido externo, u otro programa, el archivo deja de cargarse en el prompt del agente hasta que lo apruebes en Comprobación de seguridad."
       },
       "check_commands": {
-        "label": "Revisar comandos de riesgo",
-        "tip": "Los comandos que pueden causar daños, como borrar muchos archivos o pasar una descarga a una shell, necesitan tu aprobación. Con el modo automático activado, decide un modelo revisor."
+        "label": "Revisar comandos peligrosos antes de ejecutarlos",
+        "tip": "Los comandos que pueden causar daños, como borrados recursivos, pasar una descarga a una shell o caracteres ocultos, necesitan tu aprobación. Con el modo automático activado, otro modelo de IA los aprueba o rechaza."
       },
       "check_mcp_packages": {
-        "label": "Buscar malware en paquetes MCP",
-        "tip": "Antes de que un servidor MCP se inicie con npx, uvx o pipx, su paquete se comprueba en la base de datos de malware OSV. El malware conocido se bloquea."
+        "label": "Bloquear paquetes MCP marcados como malware",
+        "tip": "Antes de que un servidor MCP se inicie con npx, uvx o pipx, su paquete se busca en la base de datos de malware OSV de Google. Solo se bloquea el malware confirmado; si la consulta falla, el servidor se inicia."
       },
       "scan_skills": {
-        "label": "Analizar habilidades antes de instalarlas",
-        "tip": "Las habilidades nuevas se analizan en busca de código dañino antes de instalarse. Los hallazgos graves bloquean la instalación."
+        "label": "Bloquear habilidades con código dañino",
+        "tip": "Las habilidades se analizan antes de instalarse. Los hallazgos graves, como enviar secretos o abrir una shell remota, detienen la instalación; los menores se muestran como avisos."
       },
       "verify_downloads": {
-        "label": "Verificar descargas",
-        "tip": "Los programas que descarga CraftBot, como Node.js, Python y Ollama, deben coincidir con la suma de comprobación del editor o se eliminan."
+        "label": "Verificar los programas que descarga CraftBot",
+        "tip": "Node.js, Python, cloudflared y el instalador de Ollama deben coincidir con la suma de comprobación de su editor cuando CraftBot los descarga, o el archivo se elimina. Los archivos que el agente descarga para ti no se comprueban."
       },
       "redact_tool_output": {
-        "label": "Ocultar secretos en los resultados",
-        "tip": "Las claves de API, tokens, contraseñas y claves privadas en la salida de comandos o en archivos se ocultan antes de que el modelo los vea."
+        "label": "Ocultar contraseñas y claves que lee el agente",
+        "tip": "Las claves de API, tokens, contraseñas y claves privadas en la salida de comandos, archivos y otros resultados de herramientas se ocultan antes de que el modelo de IA los vea."
       },
       "strip_chat_tokens": {
-        "label": "Quitar tokens de chat del contenido externo",
-        "tip": "Quita los tokens de control del modelo de correos, páginas web y mensajes. Pueden engañar a los modelos locales (Ollama, LM Studio) para que lean texto como una nueva instrucción."
+        "label": "Quitar marcadores de turno de chat del contenido externo",
+        "tip": "Correos, páginas web y mensajes pueden traer tokens como <|im_start|> que hacen que los modelos locales (Ollama, LM Studio) traten el texto como una instrucción nueva. Se sustituyen por [REMOVED_SPECIAL_TOKEN]."
       },
       "limit_third_party_runs": {
-        "label": "Limitar lo que pueden hacer los mensajes de otros",
-        "tip": "Cuando el mensaje de otra persona inicia una tarea, el agente solo puede leerlo y avisarte, o responder donde la respuesta automática esté permitida."
+        "label": "Solo leer y avisar de los mensajes de otros",
+        "tip": "Cuando otra persona escribe al agente desde una app conectada, esa tarea solo puede leer y avisarte. No puede ejecutar comandos, cambiar archivos ni enviar nada, salvo respuestas donde permitiste la respuesta automática."
       },
       "limit_scheduled_runs": {
-        "label": "Limitar lo que pueden hacer las tareas programadas",
-        "tip": "Las tareas programadas no pueden cambiar horarios ni la configuración de CraftBot. Una tarea cuya instrucción intente saltarse las reglas del agente o filtrar secretos no se guarda ni se ejecuta."
+        "label": "Impedir que las tareas programadas cambien la configuración",
+        "tip": "Las tareas programadas no pueden crear, cambiar ni quitar programaciones, ni conectar o desconectar integraciones. Se rechaza una programación cuya instrucción intente saltarse las reglas del agente o enviar secretos."
       }
     },
     "list": {
