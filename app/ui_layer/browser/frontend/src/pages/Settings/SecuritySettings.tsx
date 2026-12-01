@@ -356,7 +356,7 @@ export function SecuritySettings() {
                   <Icon size={16} className={sec.levelIcon} />
                   <span className={sec.levelName}>{levelName(level)}</span>
                   {active && policy.customized && (
-                    <Badge variant="warning">{t('settings:security.level.custom')}</Badge>
+                    <span className={sec.levelCustom}>{t('settings:security.level.custom')}</span>
                   )}
                 </span>
                 <span className={sec.levelDesc}>{t(`settings:security.level.${level}.desc`)}</span>
