@@ -81,21 +81,6 @@ export interface SecurityCheck {
   fix_id: string | null
 }
 
-export interface AuditEntry {
-  ts: number
-  event: string
-  prev: string
-  [field: string]: unknown
-}
-
-export interface AuditView {
-  entries: AuditEntry[]
-  intact: boolean
-  count: number
-  brokenAt: number | null
-  path: string
-}
-
 interface SecurityState {
   policy: SecurityPolicy | null
   /** Each level's preset, for showing what switching level changes. */
@@ -110,7 +95,6 @@ interface SecurityState {
   approvals: ApprovalRequest[]
   checks: SecurityCheck[]
   hasLoadedChecks: boolean
-  audit: AuditView | null
 }
 
 const initialState: SecurityState = {
@@ -124,7 +108,6 @@ const initialState: SecurityState = {
   approvals: [],
   checks: [],
   hasLoadedChecks: false,
-  audit: null,
 }
 
 interface StatePayload {
@@ -168,9 +151,6 @@ const securitySlice = createSlice({
       state.checks = action.payload
       state.hasLoadedChecks = true
     },
-    setAudit(state, action: PayloadAction<AuditView>) {
-      state.audit = action.payload
-    },
     setSecurityError(state, action: PayloadAction<string | null>) {
       state.error = action.payload
     },
@@ -183,7 +163,6 @@ export const {
   removeApproval,
   setApprovals,
   setChecks,
-  setAudit,
   setSecurityError,
 } = securitySlice.actions
 
@@ -215,26 +194,4 @@ register('security_check', (data, dispatch) => {
   const d = data as { success: boolean; checks?: SecurityCheck[]; error?: string }
   if (d.checks) dispatch(setChecks(d.checks))
   if (!d.success) dispatch(setSecurityError(d.error || 'The fix did not apply'))
-})
-
-register('security_audit', (data, dispatch) => {
-  const d = data as {
-    success: boolean
-    entries: AuditEntry[]
-    intact: boolean
-    count: number
-    broken_at: number | null
-    path: string
-  }
-  if (d.success) {
-    dispatch(
-      setAudit({
-        entries: d.entries || [],
-        intact: d.intact,
-        count: d.count,
-        brokenAt: d.broken_at,
-        path: d.path,
-      }),
-    )
-  }
 })

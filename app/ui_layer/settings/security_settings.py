@@ -81,19 +81,6 @@ def pending_approvals() -> Dict[str, Any]:
     return {"success": True, "requests": broker.pending()}
 
 
-def audit_entries(limit: int = 200) -> Dict[str, Any]:
-    log = audit.get_log()
-    intact, count, broken = log.verify()
-    return {
-        "success": True,
-        "entries": list(reversed(log.entries(limit))),
-        "intact": intact,
-        "count": count,
-        "broken_at": broken,
-        "path": str(log.path),
-    }
-
-
 def run_security_check() -> Dict[str, Any]:
     from app.security.checks import run_checks
 

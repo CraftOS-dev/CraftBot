@@ -930,21 +930,6 @@
         "warn": "警告",
         "fail": "問題"
       }
-    },
-    "audit": {
-      "title": "監査ログ",
-      "intact_one": "改ざんなし · {{count}} 件",
-      "intact_other": "改ざんなし · {{count}} 件",
-      "broken": "{{line}} 行目で変更されています",
-      "empty": "まだ記録はありません。",
-      "loading": "監査ログを読み込み中...",
-      "showing": "{{total}} 件中、最新 {{shown}} 件",
-      "refresh": "更新",
-      "events": {
-        "action_approval": "操作の承認",
-        "security_settings_changed": "設定の変更",
-        "security_check_fixed": "チェック項目の修正"
-      }
     }
   }
 }

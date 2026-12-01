@@ -930,21 +930,6 @@
         "warn": "Peringatan",
         "fail": "Masalah"
       }
-    },
-    "audit": {
-      "title": "Log audit",
-      "intact_one": "Utuh · {{count}} catatan",
-      "intact_other": "Utuh · {{count}} catatan",
-      "broken": "Diubah di baris {{line}}",
-      "empty": "Belum ada yang tercatat.",
-      "loading": "Memuat log audit...",
-      "showing": "{{shown}} terbaru dari {{total}}",
-      "refresh": "Segarkan",
-      "events": {
-        "action_approval": "Persetujuan tindakan",
-        "security_settings_changed": "Pengaturan diubah",
-        "security_check_fixed": "Pemeriksaan diperbaiki"
-      }
     }
   }
 }

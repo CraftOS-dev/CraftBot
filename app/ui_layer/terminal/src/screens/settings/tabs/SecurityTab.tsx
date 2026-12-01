@@ -2,7 +2,7 @@
  * Settings > Security: Auto mode (and, when it is off, which actions ask
  * first), the security level (Standard / Enhanced / Strict, "Custom" when
  * settings were changed on top of it), the Advanced settings, the security
- * check with its fixes, the audit log and reset (confirmed).
+ * check with its fixes, and reset (confirmed).
  *
  * Every change is sent at once (`security_set_level`, `security_update`,
  * `security_reset`); the backend answers every window with the new state,
@@ -35,7 +35,6 @@ import {
   withEffect,
 } from '../securityLogic'
 
-const AUDIT_SHOWN = 5
 /** The check status column: a mark and a word. */
 const STATUS_WIDTH = 10
 
@@ -44,7 +43,7 @@ const CHECK_TONE: Record<SecurityCheck['status'], Tone> = { ok: 'success', info:
 const isSpaceOrEnter = (input: string, key: Key) => key.return || input === ' '
 
 export function SecurityTab() {
-  const { t, i18n } = useTranslation('settingsCore')
+  const { t } = useTranslation('settingsCore')
   const { active, width, height } = useTab()
   const form = useForm()
   const [flash, say] = useFlash()
@@ -56,13 +55,11 @@ export function SecurityTab() {
   const error = useAppSelector(s => s.security.error)
   const checks = useAppSelector(s => s.security.checks)
   const loadedChecks = useAppSelector(s => s.security.hasLoadedChecks)
-  const audit = useAppSelector(s => s.security.audit)
   const [advanced, setAdvanced] = useState(false)
   const [checking, setChecking] = useState(false)
 
   useResource(RESOURCES.securityState)
   useResource(RESOURCES.securityChecks)
-  useResource(RESOURCES.securityAudit)
 
   // This tab's own requests in flight: their replies flash a result line.
   const saving = useRef(0)
@@ -297,36 +294,6 @@ export function SecurityTab() {
       disabled: checking,
       onRun: runCheck,
     })
-
-    // ── Audit log ──
-    rows.push({ kind: 'heading', text: t('security.auditTitle') })
-    if (!audit) {
-      rows.push({ kind: 'note', text: t('security.auditLoading') })
-    } else {
-      rows.push({
-        kind: 'info',
-        label: t('security.auditRecords'),
-        value: t('security.records', { count: audit.count }),
-        detail: audit.intact ? t('security.auditIntact') : t('security.auditBroken', { line: audit.brokenAt ?? '?' }),
-        tone: audit.intact ? 'normal' : 'error',
-      })
-      rows.push({ kind: 'info', label: t('security.auditFile'), value: audit.path, tone: 'muted' })
-      for (const [i, entry] of audit.entries.slice(0, AUDIT_SHOWN).entries()) {
-        const when = new Date(entry.ts * 1000).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' })
-        const outcome = typeof entry.outcome === 'string' ? entry.outcome : typeof entry.action === 'string' ? entry.action : ''
-        rows.push({
-          kind: 'item',
-          id: `audit:${i}`,
-          dim: true,
-          cells: [
-            { text: when, width: Math.max(16, cells(when) + 2), tone: 'muted' },
-            { text: entry.event, width: 26 },
-            { text: outcome, tone: 'muted' },
-          ],
-        })
-      }
-      rows.push({ kind: 'action', id: 'auditRefresh', label: t('security.auditRefresh'), onRun: () => send('security_audit_list') })
-    }
 
     // ── Reset ──
     rows.push({ kind: 'heading', text: t('security.resetTitle') })

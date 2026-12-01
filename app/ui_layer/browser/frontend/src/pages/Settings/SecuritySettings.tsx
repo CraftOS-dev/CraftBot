@@ -17,15 +17,13 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Badge, Button, ConfirmModal, InfoTip } from '../../components/ui'
+import { Button, ConfirmModal, InfoTip } from '../../components/ui'
 import { useConfirmModal, usePersistedState } from '../../hooks'
 import i18n from '../../i18n/config'
-import { formatDateTime, formatNumber } from '../../i18n/format'
 import { RESOURCES, useResource } from '../../store/resources'
 import { useAppSelector } from '../../store/hooks'
 import { UI_STATE } from '../../store/uiState'
 import type {
-  AuditEntry,
   SecurityCheck,
   SecurityEffect,
   SecurityLevel,
@@ -73,14 +71,6 @@ type AllowListKey = 'allowed_domains' | 'email_allowed_senders'
 const isAllowList = (key: ListKey): key is AllowListKey =>
   key === 'allowed_domains' || key === 'email_allowed_senders'
 
-const AUDIT_EVENTS = ['action_approval', 'security_settings_changed', 'security_check_fixed'] as const
-type KnownAuditEvent = (typeof AUDIT_EVENTS)[number]
-const AUDIT_SHOWN = 50
-const AUDIT_HIDDEN_FIELDS = new Set(['ts', 'event', 'prev'])
-
-const isKnownAuditEvent = (event: string): event is KnownAuditEvent =>
-  (AUDIT_EVENTS as readonly string[]).includes(event)
-
 // "30 seconds", "5 minutes", "1 hour".
 function formatTimeout(seconds: number): string {
   if (seconds >= 3600 && seconds % 3600 === 0) {
@@ -100,35 +90,6 @@ function formatRetention(days: number): string {
 
 function withCurrent(options: number[], current: number): number[] {
   return options.includes(current) ? options : [...options, current].sort((a, b) => a - b)
-}
-
-function auditEventLabel(event: string): string {
-  if (isKnownAuditEvent(event)) return i18n.t(`settings:security.audit.events.${event}`)
-  const text = event.replace(/_/g, ' ')
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
-/** Setting names as the page shows them, for "changed" in the audit log. */
-const SETTING_LABELS: Record<string, string> = {
-  level: 'settings:security.level.title',
-  auto_mode: 'settings:security.autoMode.label',
-  approval_effects: 'settings:security.autoMode.askTitle',
-  ask_after_untrusted: 'settings:security.autoMode.askAfterUntrusted',
-  approval_timeout_s: 'settings:security.autoMode.timeout',
-}
-
-function settingLabel(key: string): string {
-  const id = SETTING_LABELS[key] ?? `settings:security.fields.${key}.label`
-  if (i18n.exists(id)) return String(i18n.t(id as never))
-  // A setting older records name that is no longer on the page.
-  const text = key.replace(/_/g, ' ')
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
-function auditValue(value: unknown): string {
-  if (Array.isArray(value)) return value.map(v => (typeof v === 'string' ? v : JSON.stringify(v))).join(', ')
-  if (value !== null && typeof value === 'object') return JSON.stringify(value)
-  return String(value)
 }
 
 type Send = (type: string, data?: Record<string, unknown>) => void
@@ -432,7 +393,6 @@ export function SecuritySettings() {
       </div>
 
       <SecurityCheckSection send={send} onMessage={onMessage} />
-      <AuditLogSection send={send} onMessage={onMessage} />
 
       <ConfirmModal {...confirmModalProps} />
     </div>
@@ -613,105 +573,6 @@ function SecurityCheckSection({ send, onMessage }: { send: Send; onMessage: OnMe
             )
           })}
         </div>
-      )}
-    </div>
-  )
-}
-
-// ── Audit log ──────────────────────────────────────────────────────
-
-function AuditLogSection({ send, onMessage }: { send: Send; onMessage: OnMessage }) {
-  const { t } = useTranslation(['settings'])
-  useResource(RESOURCES.securityAudit)
-  const audit = useAppSelector(state => state.security.audit)
-  const [refreshing, setRefreshing] = useState(false)
-
-  useEffect(() => onMessage('security_audit', () => setRefreshing(false)), [onMessage])
-
-  const refresh = () => {
-    setRefreshing(true)
-    send('security_audit_list')
-  }
-
-  const entries: AuditEntry[] = audit ? audit.entries.slice(0, AUDIT_SHOWN) : []
-
-  return (
-    <div className={styles.subsection}>
-      <div className={sec.titleRow}>
-        <h4 className={styles.subsectionTitle}>{t('settings:security.audit.title')}</h4>
-        {audit && audit.count > 0 && (
-          audit.intact ? (
-            <Badge variant="success">{t('settings:security.audit.intact', { count: audit.count })}</Badge>
-          ) : (
-            <Badge variant="error">
-              {t('settings:security.audit.broken', { line: formatNumber(audit.brokenAt ?? 0) })}
-            </Badge>
-          )
-        )}
-        <span className={sec.titleSpacer} />
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={refresh}
-          disabled={refreshing}
-          aria-label={t('settings:security.audit.refresh')}
-          icon={<RefreshCw size={14} className={refreshing ? styles.spinning : undefined} />}
-        />
-      </div>
-
-      {!audit ? (
-        <div className={styles.loadingState}>
-          <Loader2 size={20} className={styles.spinning} />
-          <span>{t('settings:security.audit.loading')}</span>
-        </div>
-      ) : entries.length === 0 ? (
-        <div className={styles.emptyState}>
-          <p>{t('settings:security.audit.empty')}</p>
-        </div>
-      ) : (
-        <>
-          <div className={sec.auditList}>
-            {entries.map((entry, index) => {
-              const fields = Object.entries(entry).filter(([key]) => !AUDIT_HIDDEN_FIELDS.has(key))
-              return (
-                <div key={`${entry.ts}-${index}`} className={sec.auditEntry}>
-                  <span className={sec.auditTime}>
-                    {formatDateTime(new Date(entry.ts * 1000), {
-                      month: 'short',
-                      day: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      second: '2-digit',
-                      hourCycle: 'h23',
-                    })}
-                  </span>
-                  <span className={sec.auditEvent}>{auditEventLabel(entry.event)}</span>
-                  {fields.length > 0 && (
-                    <span className={sec.auditFields}>
-                      {fields.map(([key, value]) =>
-                        key === 'changed' && Array.isArray(value) ? (
-                          <span key={key} className={sec.auditChanged}>{value.map(v => settingLabel(String(v))).join(', ')}</span>
-                        ) : (
-                          <span key={key}>
-                            <span className={sec.auditFieldKey}>{key}:</span> {auditValue(value)}
-                          </span>
-                        ),
-                      )}
-                    </span>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-          {audit.entries.length > entries.length && (
-            <span className={sec.auditCount}>
-              {t('settings:security.audit.showing', {
-                shown: formatNumber(entries.length),
-                total: formatNumber(audit.count),
-              })}
-            </span>
-          )}
-        </>
       )}
     </div>
   )

@@ -48,12 +48,6 @@ export const RESOURCES = {
     resource: 'security',
     request: (send) => send({ type: 'security_check_run' }),
   },
-  /** Settings → Security → Audit log. */
-  securityAudit: {
-    key: 'securityAudit',
-    resource: 'security',
-    request: (send) => send({ type: 'security_audit_list' }),
-  },
   // ── Proactive ──
   proactiveMode: {
     key: 'proactiveMode',

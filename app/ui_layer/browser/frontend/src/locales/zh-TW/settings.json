@@ -930,21 +930,6 @@
         "warn": "警告",
         "fail": "問題"
       }
-    },
-    "audit": {
-      "title": "稽核記錄",
-      "intact_one": "完整 · {{count}} 筆紀錄",
-      "intact_other": "完整 · {{count}} 筆紀錄",
-      "broken": "在第 {{line}} 行遭到變更",
-      "empty": "尚無任何記錄。",
-      "loading": "正在載入稽核記錄…",
-      "showing": "最新 {{shown}} 筆，共 {{total}} 筆",
-      "refresh": "重新整理",
-      "events": {
-        "action_approval": "操作核准",
-        "security_settings_changed": "設定已變更",
-        "security_check_fixed": "檢查項目已修正"
-      }
     }
   }
 }

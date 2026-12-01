@@ -930,21 +930,6 @@
         "warn": "Advertencia",
         "fail": "Problema"
       }
-    },
-    "audit": {
-      "title": "Registro de auditoría",
-      "intact_one": "Íntegro · {{count}} registro",
-      "intact_other": "Íntegro · {{count}} registros",
-      "broken": "Cambiado en la línea {{line}}",
-      "empty": "Todavía no hay nada registrado.",
-      "loading": "Cargando el registro de auditoría...",
-      "showing": "Últimas {{shown}} de {{total}}",
-      "refresh": "Actualizar",
-      "events": {
-        "action_approval": "Aprobación de acción",
-        "security_settings_changed": "Ajustes cambiados",
-        "security_check_fixed": "Comprobación corregida"
-      }
     }
   }
 }

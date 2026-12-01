@@ -253,7 +253,6 @@ _SECURITY_MESSAGES = frozenset(
         "security_reset",
         "security_approval_response",
         "security_approvals_list",
-        "security_audit_list",
         "security_check_run",
         "security_check_fix",
     }
@@ -4992,8 +4991,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
         elif msg_type == "security_approvals_list":
             reply_type, result = "security_approvals_pending", sec.pending_approvals()
-        elif msg_type == "security_audit_list":
-            reply_type, result = "security_audit", sec.audit_entries()
         elif msg_type == "security_check_run":
             reply_type, result = "security_check", sec.run_security_check()
         elif msg_type == "security_check_fix":

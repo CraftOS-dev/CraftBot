@@ -930,21 +930,6 @@
         "warn": "경고",
         "fail": "문제"
       }
-    },
-    "audit": {
-      "title": "감사 로그",
-      "intact_one": "변경 없음 · 기록 {{count}}개",
-      "intact_other": "변경 없음 · 기록 {{count}}개",
-      "broken": "{{line}}번째 줄에서 변경됨",
-      "empty": "아직 기록된 내용이 없습니다.",
-      "loading": "감사 로그를 불러오는 중...",
-      "showing": "전체 {{total}}개 중 최근 {{shown}}개",
-      "refresh": "새로 고침",
-      "events": {
-        "action_approval": "작업 승인",
-        "security_settings_changed": "설정 변경",
-        "security_check_fixed": "점검 항목 수정"
-      }
     }
   }
 }

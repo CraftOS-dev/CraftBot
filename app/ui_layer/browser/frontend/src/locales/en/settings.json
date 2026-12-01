@@ -930,21 +930,6 @@
         "warn": "Warning",
         "fail": "Problem"
       }
-    },
-    "audit": {
-      "title": "Audit log",
-      "intact_one": "Intact · {{count}} record",
-      "intact_other": "Intact · {{count}} records",
-      "broken": "Changed at line {{line}}",
-      "empty": "Nothing recorded yet.",
-      "loading": "Loading the audit log...",
-      "showing": "Latest {{shown}} of {{total}}",
-      "refresh": "Refresh",
-      "events": {
-        "action_approval": "Action approval",
-        "security_settings_changed": "Settings changed",
-        "security_check_fixed": "Check fixed"
-      }
     }
   }
 }

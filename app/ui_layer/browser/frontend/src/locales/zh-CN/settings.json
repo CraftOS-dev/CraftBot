@@ -930,21 +930,6 @@
         "warn": "警告",
         "fail": "问题"
       }
-    },
-    "audit": {
-      "title": "审计日志",
-      "intact_one": "完整 · {{count}} 条记录",
-      "intact_other": "完整 · {{count}} 条记录",
-      "broken": "在第 {{line}} 行被更改",
-      "empty": "暂无记录。",
-      "loading": "正在加载审计日志…",
-      "showing": "最新 {{shown}} 条，共 {{total}} 条",
-      "refresh": "刷新",
-      "events": {
-        "action_approval": "操作批准",
-        "security_settings_changed": "设置已更改",
-        "security_check_fixed": "检查项已修复"
-      }
     }
   }
 }
