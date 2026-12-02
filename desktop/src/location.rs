@@ -53,8 +53,18 @@ impl Location {
             && self.python.is_file()
     }
 
+    /// Where run.py records the running CraftBot. Releases before 1.4.5
+    /// wrote it beside craftbot.py rather than under the state root; read
+    /// that one when it is the only one there, or an older install that is
+    /// running looks stopped and every Start restarts it.
     pub fn pid_file(&self) -> PathBuf {
-        self.state_root.join("craftbot.pid")
+        let current = self.state_root.join("craftbot.pid");
+        let legacy = self.dir.join("craftbot.pid");
+        if !current.is_file() && legacy.is_file() {
+            legacy
+        } else {
+            current
+        }
     }
 
     pub fn ready_file(&self) -> PathBuf {
@@ -280,6 +290,27 @@ mod tests {
         assert_eq!(loc.args(&["stop"]), vec!["stop"]);
         loc.explicit_state_root = true;
         assert_eq!(loc.args(&["stop"]), vec!["stop", "--state-root=/s"]);
+    }
+
+    #[test]
+    fn an_older_install_is_found_by_its_pid_file_beside_craftbot_py() {
+        quiet();
+        let dir = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let loc = Location {
+            dir: dir.path().to_path_buf(),
+            python: "/p".into(),
+            state_root: root.path().to_path_buf(),
+            explicit_state_root: false,
+        };
+        // Neither: the current place, for run.py to write.
+        assert_eq!(loc.pid_file(), root.path().join("craftbot.pid"));
+        // Only the old place: read it.
+        std::fs::write(dir.path().join("craftbot.pid"), "1").unwrap();
+        assert_eq!(loc.pid_file(), dir.path().join("craftbot.pid"));
+        // Both: the current one wins.
+        std::fs::write(root.path().join("craftbot.pid"), "2").unwrap();
+        assert_eq!(loc.pid_file(), root.path().join("craftbot.pid"));
     }
 
     #[test]

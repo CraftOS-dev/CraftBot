@@ -31,6 +31,9 @@ use tauri::{AppHandle, Manager};
 /// and the UI reconnects by itself.
 const DOWN_POLLS: u32 = 3;
 
+/// How many polls to wait for the UI to answer before showing it anyway.
+const UI_WAIT_POLLS: u32 = 60;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Phase {
@@ -98,6 +101,8 @@ struct Inner {
     /// The window shows CraftBot's UI (rather than the app's page).
     showing_ui: bool,
     down_polls: u32,
+    /// Polls spent waiting for a running CraftBot's UI to answer.
+    ui_wait_polls: u32,
     /// Start CraftBot by itself only when the app finds it stopped at launch
     /// (or a second launch names another one). Any later stop was asked
     /// for, so the page offers Start instead of undoing it.
@@ -132,6 +137,7 @@ impl Agent {
                 target,
                 showing_ui: false,
                 down_polls: 0,
+                ui_wait_polls: 0,
                 auto_started: false,
                 wait_for_window: hidden,
             }),
@@ -231,6 +237,16 @@ impl Agent {
     fn tick(&self) -> Vec<Action> {
         let location = self.location();
         let phase = probe(location.as_ref());
+        let url = location
+            .as_ref()
+            .and_then(|l| paths::ui_url_in(&l.state_root))
+            .unwrap_or_else(|| paths::DEFAULT_BROWSER_URL.to_string());
+        // .agent-ready can come before the backend answers the UI, most of
+        // all on a first start: a UI shown then gives up waiting and asks
+        // the user to retry. Ask the same thing the UI asks first, and only
+        // while there is a UI to show; outside the lock, as it waits.
+        let needs_ui = phase == Phase::Running && !self.lock().showing_ui;
+        let answers = needs_ui && ui_answers(&url);
         let mut inner = self.lock();
         let mut actions = Vec::new();
         let changed = inner.phase != phase;
@@ -242,18 +258,24 @@ impl Agent {
                 // a terminal) and is not undone here.
                 inner.auto_started = true;
                 if !inner.showing_ui && inner.busy.is_none() {
-                    inner.showing_ui = true;
-                    inner.error = None;
-                    inner.status.clear();
-                    let url = location
-                        .as_ref()
-                        .and_then(|l| paths::ui_url_in(&l.state_root))
-                        .unwrap_or_else(|| paths::DEFAULT_BROWSER_URL.to_string());
-                    actions.push(Action::ShowUi(url));
+                    inner.ui_wait_polls += 1;
+                    // Never hold the UI back for good: an older CraftBot may
+                    // not serve this endpoint at all.
+                    if answers || inner.ui_wait_polls >= UI_WAIT_POLLS {
+                        if !answers {
+                            logger::log("the UI did not answer in time; showing it anyway");
+                        }
+                        inner.showing_ui = true;
+                        inner.ui_wait_polls = 0;
+                        inner.error = None;
+                        inner.status.clear();
+                        actions.push(Action::ShowUi(url));
+                    }
                 }
             }
             Phase::Starting => {
                 inner.down_polls = 0;
+                inner.ui_wait_polls = 0;
                 inner.auto_started = true;
             }
             Phase::Stopped | Phase::NotInstalled => {
@@ -377,6 +399,52 @@ fn probe(location: Option<&Location>) -> Phase {
     }
 }
 
+/// Whether the UI at `url` can reach its backend: the session token it
+/// fetches before connecting answers 200. A plain HTTP/1.1 request over
+/// loopback, so nothing beyond std is needed.
+fn ui_answers(url: &str) -> bool {
+    use std::io::{Read, Write};
+    use std::net::{TcpStream, ToSocketAddrs};
+    let Some(host_port) = url
+        .strip_prefix("http://")
+        .map(|rest| rest.split('/').next().unwrap_or(rest))
+    else {
+        return false;
+    };
+    let Some(addr) = host_port
+        .to_socket_addrs()
+        .ok()
+        .and_then(|mut addrs| addrs.next())
+    else {
+        return false;
+    };
+    let timeout = Duration::from_millis(800);
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, timeout) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let request = format!(
+        "GET /api/session-token HTTP/1.1\r\nHost: {host_port}\r\nConnection: close\r\n\r\n"
+    );
+    if stream.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut head = [0u8; 16];
+    let Ok(n) = stream.read(&mut head) else {
+        return false;
+    };
+    status_is_ok(&head[..n])
+}
+
+/// "HTTP/1.1 200 …"
+fn status_is_ok(head: &[u8]) -> bool {
+    std::str::from_utf8(head)
+        .ok()
+        .and_then(|s| s.split_whitespace().nth(1))
+        == Some("200")
+}
+
 /// Start the poll thread.
 pub fn spawn(app: AppHandle) {
     std::thread::Builder::new()
@@ -478,4 +546,28 @@ fn craftbot_py(agent: &Agent, args: &[&str], what: &str) -> Result<(), String> {
         text.push_str(&line);
     }
     Err(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_200_counts_as_answering() {
+        assert!(status_is_ok(b"HTTP/1.1 200 OK\r\n"));
+        assert!(!status_is_ok(b"HTTP/1.1 502 Bad"));
+        assert!(!status_is_ok(b""));
+    }
+
+    #[test]
+    fn nothing_listening_is_not_answering() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        // The listener above is dropped: nothing is on that port now.
+        assert!(!ui_answers(&format!("http://127.0.0.1:{port}")));
+        assert!(!ui_answers("https://localhost:7925"));
+    }
 }
