@@ -227,16 +227,12 @@ fn find_python(state_root: &Path) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// `p` made absolute, without resolving it. Not `fs::canonicalize`: on
+/// Windows that returns `\\?\C:\…` paths, which would become the working
+/// directory, CRAFTBOT_PYTHON and --state-root of every craftbot.py run, and
+/// cmd.exe (npm.cmd and the like) refuses such a working directory.
 fn absolute(p: &Path) -> PathBuf {
-    std::fs::canonicalize(p).unwrap_or_else(|_| {
-        if p.is_absolute() {
-            p.to_path_buf()
-        } else {
-            std::env::current_dir()
-                .map(|cwd| cwd.join(p))
-                .unwrap_or_else(|_| p.to_path_buf())
-        }
-    })
+    std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
 #[cfg(test)]
@@ -322,5 +318,15 @@ mod tests {
             ..Args::default()
         };
         assert_eq!(args.location(), None);
+    }
+
+    #[test]
+    fn paths_are_made_absolute_without_the_verbatim_prefix() {
+        let here = absolute(Path::new("."));
+        assert!(here.is_absolute());
+        assert!(!here.to_string_lossy().starts_with(r"\\?\"));
+        let named = absolute(Path::new("some/where"));
+        assert!(named.is_absolute());
+        assert!(named.ends_with("some/where"));
     }
 }

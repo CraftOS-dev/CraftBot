@@ -27,7 +27,7 @@ serde_json = "1"
 craftbot-launcher-core = { path = "../launcher/core" }
 # Open at Login (src/login.rs). Used directly, not through
 # tauri-plugin-autostart, which writes the path unquoted.
-auto-launch = "0.6"
+auto-launch = "=0.6.0"
 
 # WebKitGTK ships with getUserMedia off, and has no permission prompt of its
 # own; src/permissions.rs turns the one on and supplies the other. Versions

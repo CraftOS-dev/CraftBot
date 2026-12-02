@@ -8,7 +8,9 @@
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 
 /// The Windows Run value and Linux autostart file; the macOS LaunchAgent
-/// label. packaging/windows/hooks.nsh removes the Windows one on uninstall.
+/// label. Uninstalling removes the Windows one: Tauri's uninstaller (it is
+/// the product name there, tauri.windows.conf.json) and
+/// packaging/windows/hooks.nsh.
 #[cfg(not(target_os = "macos"))]
 const NAME: &str = "CraftBot Desktop";
 #[cfg(target_os = "macos")]

@@ -37,9 +37,15 @@ launch brings the existing window forward.
 tray (`--hidden`, `src/login.rs`): a Run value `CraftBot Desktop` on Windows,
 `~/.config/autostart/CraftBot Desktop.desktop` on Linux, a LaunchAgent
 `dev.craftos.craftbot` on macOS. It is the app's own entry, apart from the
-one CraftBot writes to start the agent at login. Tauri's Windows uninstaller
-deletes the Run value named after the product, `CraftBot`, which is the
-agent's; `packaging/windows/hooks.nsh` keeps that one and removes the app's.
+one CraftBot writes to start the agent at login (`CraftBot`). Uninstalling
+the app removes its own entry (Tauri's uninstaller and
+`packaging/windows/hooks.nsh`) and leaves the agent's alone.
+
+On Windows the product is named **CraftBot Desktop**
+(`tauri.windows.conf.json`): the installer's default folder is then
+`%LOCALAPPDATA%\CraftBot Desktop`, apart from CraftBot's own data root,
+`%LOCALAPPDATA%\CraftBot`, which holds settings and runtimes and which the
+legacy installer's uninstall empties.
 
 ### Which CraftBot
 
@@ -52,9 +58,12 @@ driven exactly like an installed copy.
 
 `craftbot.py open` (the desktop shortcut) and `craftbot.py start` open the
 app instead of a browser tab once it is installed: `/Applications` or
-`~/Applications` on macOS, `%LOCALAPPDATA%\CraftBot` on Windows,
-`craftbot-desktop` on `PATH` on Linux. `CRAFTBOT_DESKTOP_APP` names another
-executable, or `off` keeps the browser.
+`~/Applications` on macOS; on Windows the folder the installer recorded
+(`HKCU\Software\CraftOS\CraftBot Desktop`), else `%LOCALAPPDATA%\CraftBot
+Desktop`; `craftbot-desktop` on `PATH` on Linux, when there is a display.
+`CRAFTBOT_DESKTOP_APP` names another executable, or `off` keeps the
+browser. If the app does not start (it exits with an error within two
+seconds), the browser opens as before.
 
 ### What a browser does that a bare webview does not
 
@@ -129,7 +138,7 @@ exists in a release build.
 
 ```
 desktop/
-  Cargo.toml, build.rs, tauri.conf.json
+  Cargo.toml, build.rs, tauri.conf.json (tauri.windows.conf.json: Windows name)
   capabilities/page.json   what the app's own page may call
   ui/                      the app's page: install, start, errors
   icons/                   generated from craftbot_logo_1.png (tauri icon)

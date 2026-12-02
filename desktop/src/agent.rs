@@ -98,8 +98,13 @@ struct Inner {
     error: Option<(String, String)>,
     setup_failed: bool,
     target: PathBuf,
-    /// The window shows CraftBot's UI (rather than the app's page).
-    showing_ui: bool,
+    /// The address of the CraftBot UI the window shows; None while it shows
+    /// the app's page. Compared with ui.json on every poll, so the window
+    /// follows CraftBot to new ports and to another CraftBot.
+    shown_url: Option<String>,
+    /// A second launch named another CraftBot: what the window shows belongs
+    /// to the one driven before.
+    location_changed: bool,
     down_polls: u32,
     /// Polls spent waiting for a running CraftBot's UI to answer.
     ui_wait_polls: u32,
@@ -113,6 +118,7 @@ struct Inner {
     wait_for_window: bool,
 }
 
+#[derive(Debug, PartialEq)]
 enum Action {
     ShowUi(String),
     ShowPage,
@@ -135,7 +141,8 @@ impl Agent {
                 error: None,
                 setup_failed: false,
                 target,
-                showing_ui: false,
+                shown_url: None,
+                location_changed: false,
                 down_polls: 0,
                 ui_wait_polls: 0,
                 auto_started: false,
@@ -202,6 +209,7 @@ impl Agent {
             inner.location = Some(loc);
             inner.error = None;
             inner.auto_started = false;
+            inner.location_changed = true;
         }
     }
 
@@ -218,6 +226,21 @@ impl Agent {
         self.location()
             .and_then(|loc| paths::ui_url_in(&loc.state_root))
             .unwrap_or_else(|| paths::DEFAULT_BROWSER_URL.to_string())
+    }
+
+    /// The page's Open CraftBot button: the UI's address, to show now
+    /// without waiting for it to answer. Recorded as shown, so the poll does
+    /// not load it a second time once its wait runs out.
+    pub fn open_ui(&self) -> String {
+        let url = self.ui_url();
+        let mut inner = self.lock();
+        inner.shown_url = Some(url.clone());
+        inner.location_changed = false;
+        inner.ui_wait_polls = 0;
+        inner.down_polls = 0;
+        inner.error = None;
+        inner.status.clear();
+        url
     }
 
     pub fn log_file(&self) -> PathBuf {
@@ -237,39 +260,64 @@ impl Agent {
     fn tick(&self) -> Vec<Action> {
         let location = self.location();
         let phase = probe(location.as_ref());
-        let url = location
+        // run.py rewrites ui.json on every start: its ports move when another
+        // program holds 7925/7926.
+        let ui_file_url = location
             .as_ref()
-            .and_then(|l| paths::ui_url_in(&l.state_root))
-            .unwrap_or_else(|| paths::DEFAULT_BROWSER_URL.to_string());
+            .and_then(|l| paths::ui_url_in(&l.state_root));
         // .agent-ready can come before the backend answers the UI, most of
         // all on a first start: a UI shown then gives up waiting and asks
         // the user to retry. Ask the same thing the UI asks first, and only
-        // while there is a UI to show; outside the lock, as it waits.
-        let needs_ui = phase == Phase::Running && !self.lock().showing_ui;
-        let answers = needs_ui && ui_answers(&url);
+        // when the window would move to a UI; outside the lock, as it waits.
+        let answered = {
+            let inner = self.lock();
+            // After a second launch the UI on screen is not this CraftBot's.
+            let shown = if inner.location_changed {
+                None
+            } else {
+                inner.shown_url.as_deref()
+            };
+            let url = ui_target(ui_file_url.clone(), shown);
+            (phase == Phase::Running && shown != Some(url.as_str())).then_some(url)
+        }
+        .filter(|url| ui_answers(url));
         let mut inner = self.lock();
         let mut actions = Vec::new();
         let changed = inner.phase != phase;
         inner.phase = phase;
+        if std::mem::take(&mut inner.location_changed) && inner.shown_url.take().is_some() {
+            // The UI on screen is the previous CraftBot's. A running new one
+            // replaces it just below; otherwise the page takes its place.
+            inner.down_polls = 0;
+            if phase != Phase::Running {
+                actions.push(Action::ShowPage);
+            }
+        }
         match phase {
             Phase::Running => {
                 inner.down_polls = 0;
                 // Found running: a later stop is someone's choice (the tray,
                 // a terminal) and is not undone here.
                 inner.auto_started = true;
-                if !inner.showing_ui && inner.busy.is_none() {
-                    inner.ui_wait_polls += 1;
-                    // Never hold the UI back for good: an older CraftBot may
-                    // not serve this endpoint at all.
-                    if answers || inner.ui_wait_polls >= UI_WAIT_POLLS {
-                        if !answers {
-                            logger::log("the UI did not answer in time; showing it anyway");
-                        }
-                        inner.showing_ui = true;
+                if inner.busy.is_none() {
+                    let url = ui_target(ui_file_url, inner.shown_url.as_deref());
+                    if inner.shown_url.as_deref() == Some(url.as_str()) {
                         inner.ui_wait_polls = 0;
-                        inner.error = None;
-                        inner.status.clear();
-                        actions.push(Action::ShowUi(url));
+                    } else {
+                        inner.ui_wait_polls += 1;
+                        let answers = answered.as_deref() == Some(url.as_str());
+                        // Never hold the UI back for good: an older CraftBot
+                        // may not serve this endpoint at all.
+                        if answers || inner.ui_wait_polls >= UI_WAIT_POLLS {
+                            if !answers {
+                                logger::log("the UI did not answer in time; showing it anyway");
+                            }
+                            inner.shown_url = Some(url.clone());
+                            inner.ui_wait_polls = 0;
+                            inner.error = None;
+                            inner.status.clear();
+                            actions.push(Action::ShowUi(url));
+                        }
                     }
                 }
             }
@@ -279,10 +327,11 @@ impl Agent {
                 inner.auto_started = true;
             }
             Phase::Stopped | Phase::NotInstalled => {
-                if inner.showing_ui && inner.busy.is_none() {
+                inner.ui_wait_polls = 0;
+                if inner.shown_url.is_some() && inner.busy.is_none() {
                     inner.down_polls += 1;
                     if inner.down_polls >= DOWN_POLLS {
-                        inner.showing_ui = false;
+                        inner.shown_url = None;
                         inner.down_polls = 0;
                         actions.push(Action::ShowPage);
                     }
@@ -399,25 +448,37 @@ fn probe(location: Option<&Location>) -> Phase {
     }
 }
 
+/// The UI address for a running CraftBot: ui.json's; until run.py has
+/// written it, the one already shown, else the default.
+fn ui_target(ui_file_url: Option<String>, shown: Option<&str>) -> String {
+    ui_file_url
+        .or_else(|| shown.map(str::to_string))
+        .unwrap_or_else(|| paths::DEFAULT_BROWSER_URL.to_string())
+}
+
 /// Whether the UI at `url` can reach its backend: the session token it
 /// fetches before connecting answers 200. A plain HTTP/1.1 request over
 /// loopback, so nothing beyond std is needed.
 fn ui_answers(url: &str) -> bool {
-    use std::io::{Read, Write};
-    use std::net::{TcpStream, ToSocketAddrs};
+    use std::net::ToSocketAddrs;
     let Some(host_port) = url
         .strip_prefix("http://")
         .map(|rest| rest.split('/').next().unwrap_or(rest))
     else {
         return false;
     };
-    let Some(addr) = host_port
-        .to_socket_addrs()
-        .ok()
-        .and_then(|mut addrs| addrs.next())
-    else {
+    let Ok(addrs) = host_port.to_socket_addrs() else {
         return false;
     };
+    // Every address, as a browser tries them: `localhost` resolves to ::1
+    // first on macOS and Windows, and the UI listens on 127.0.0.1 only.
+    addrs.into_iter().any(|addr| answers_at(addr, host_port))
+}
+
+/// `ui_answers` for one resolved address.
+fn answers_at(addr: std::net::SocketAddr, host_port: &str) -> bool {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
     let timeout = Duration::from_millis(800);
     let Ok(mut stream) = TcpStream::connect_timeout(&addr, timeout) else {
         return false;
@@ -551,6 +612,7 @@ fn craftbot_py(agent: &Agent, args: &[&str], what: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn only_a_200_counts_as_answering() {
@@ -561,13 +623,151 @@ mod tests {
 
     #[test]
     fn nothing_listening_is_not_answering() {
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
+        let port = dead_port();
+        assert!(!ui_answers(&format!("http://127.0.0.1:{port}")));
+        assert!(!ui_answers("https://localhost:7925"));
+    }
+
+    /// A port nothing listens on (bound, then let go).
+    fn dead_port() -> u16 {
+        std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
             .unwrap()
-            .port();
-        // The listener above is dropped: nothing is on that port now.
-        assert!(!ui_answers(&format!("http://127.0.0.1:{port}")));
-        assert!(!ui_answers("https://localhost:7925"));
+            .port()
+    }
+
+    /// A UI that answers: a loopback port replying 200 to every request.
+    fn answering_ui() -> u16 {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut request = [0u8; 512];
+                let _ = stream.read(&mut request);
+                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+            }
+        });
+        port
+    }
+
+    /// A CraftBot that `probe` sees as running (this test process holds its
+    /// pid) with its UI at `port`, or a stopped one.
+    fn craftbot(root: &Path, port: Option<u16>) -> Location {
+        let dir = root.join("src");
+        let state_root = root.join("state");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&state_root).unwrap();
+        for f in ["craftbot.py", "run.py", "python3"] {
+            std::fs::write(dir.join(f), "").unwrap();
+        }
+        if let Some(port) = port {
+            std::fs::write(
+                state_root.join("craftbot.pid"),
+                std::process::id().to_string(),
+            )
+            .unwrap();
+            std::fs::write(state_root.join(".agent-ready"), "").unwrap();
+            serve_at(&state_root, port);
+        }
+        Location {
+            python: dir.join("python3"),
+            dir,
+            state_root,
+            explicit_state_root: true,
+        }
+    }
+
+    fn serve_at(state_root: &Path, port: u16) {
+        std::fs::write(
+            state_root.join("ui.json"),
+            format!(r#"{{"url": "http://127.0.0.1:{port}"}}"#),
+        )
+        .unwrap();
+    }
+
+    /// What a poll does to the window and jobs; the tray is left out.
+    fn window(agent: &Agent) -> Vec<Action> {
+        agent
+            .tick()
+            .into_iter()
+            .filter(|a| !matches!(a, Action::Tray(..)))
+            .collect()
+    }
+
+    fn ui(port: u16) -> Action {
+        Action::ShowUi(format!("http://127.0.0.1:{port}"))
+    }
+
+    #[test]
+    fn the_window_follows_ui_json() {
+        logger::silence();
+        let tmp = tempfile::tempdir().unwrap();
+        let first = answering_ui();
+        let loc = craftbot(tmp.path(), Some(first));
+        let agent = Agent::new(Some(loc.clone()), false);
+        assert_eq!(window(&agent), vec![ui(first)]);
+        assert_eq!(window(&agent), vec![], "an unchanged UI is not reloaded");
+        // Restarted on other ports: the window goes there.
+        let moved = answering_ui();
+        serve_at(&loc.state_root, moved);
+        assert_eq!(window(&agent), vec![ui(moved)]);
+        // ui.json not rewritten yet: what is shown stays.
+        std::fs::remove_file(loc.state_root.join("ui.json")).unwrap();
+        assert_eq!(window(&agent), vec![]);
+    }
+
+    #[test]
+    fn a_second_launch_switches_the_window() {
+        logger::silence();
+        let tmp = tempfile::tempdir().unwrap();
+        let first = answering_ui();
+        let agent = Agent::new(Some(craftbot(&tmp.path().join("a"), Some(first))), false);
+        assert_eq!(window(&agent), vec![ui(first)]);
+
+        // Another running CraftBot: its UI replaces the first one's.
+        let second = answering_ui();
+        agent.set_location(craftbot(&tmp.path().join("b"), Some(second)));
+        assert_eq!(window(&agent), vec![ui(second)]);
+
+        // A stopped one: the page replaces the UI at once, and it is started.
+        agent.set_location(craftbot(&tmp.path().join("c"), None));
+        assert_eq!(window(&agent), vec![Action::ShowPage, Action::Start]);
+    }
+
+    #[test]
+    fn a_ui_that_does_not_answer_is_shown_after_the_wait() {
+        logger::silence();
+        let tmp = tempfile::tempdir().unwrap();
+        let port = dead_port();
+        let agent = Agent::new(Some(craftbot(tmp.path(), Some(port))), false);
+        for _ in 1..UI_WAIT_POLLS {
+            assert_eq!(window(&agent), vec![]);
+        }
+        assert_eq!(window(&agent), vec![ui(port)]);
+    }
+
+    #[test]
+    fn a_localhost_url_reaches_a_ui_listening_on_ipv4_only() {
+        // ui.json says localhost, which lists ::1 first on macOS and Windows;
+        // the UI binds 127.0.0.1 only.
+        let port = answering_ui();
+        assert!(ui_answers(&format!("http://localhost:{port}")));
+    }
+
+    #[test]
+    fn a_ui_opened_with_the_button_is_not_loaded_again() {
+        logger::silence();
+        let tmp = tempfile::tempdir().unwrap();
+        // Never answers, so the poll is still waiting when the page's Open
+        // CraftBot button is pressed.
+        let port = dead_port();
+        let agent = Agent::new(Some(craftbot(tmp.path(), Some(port))), false);
+        assert_eq!(window(&agent), vec![]);
+        assert_eq!(agent.open_ui(), format!("http://127.0.0.1:{port}"));
+        for _ in 0..UI_WAIT_POLLS {
+            assert_eq!(window(&agent), vec![], "the poll must not reload it");
+        }
     }
 }

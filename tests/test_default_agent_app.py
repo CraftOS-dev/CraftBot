@@ -363,6 +363,83 @@ def test_native_install_and_interrupted_retry_reuse_registered_app(
         asyncio.run(default.install_bundled_app(CODE_ROOT, tmp_path))
 
 
+def test_entry_left_by_a_removed_data_folder_is_forgotten_then_installed(
+    tmp_path, monkeypatch
+):
+    # The registry (A2APP_HOME) outlives a data folder removed by hand or by
+    # the legacy uninstaller: its board is listed as "missing". Resuming it
+    # used to read the absent manifest.json and fail the install for good.
+    from types import SimpleNamespace
+    from app.agent_app import framework
+    from app.agent_app.framework_cli import CLIResult
+
+    destination = (tmp_path / "agent-apps/kanban-board").resolve()
+    stale = {
+        "id": "old-id",
+        "name": "Kanban Board",
+        "path": str(destination),
+        "status": "missing",
+    }
+    rows = [dict(stale)]
+    calls = []
+    forget_result = CLIResult(0, '{"ok":true}', "")
+
+    async def run(surface, args, **kwargs):
+        calls.append(args[:2])
+        if args == [str(destination), "forget"]:
+            if forget_result.ok:
+                rows[:] = [r for r in rows if r["path"] != str(destination)]
+            return forget_result
+        assert args[:2] == ["install", "kanban-board"]
+        assert not destination.exists()
+        destination.mkdir(parents=True)
+        (destination / "manifest.json").write_text("{}", encoding="utf-8")
+        rows.append(
+            {
+                "id": "new-id",
+                "name": "Kanban Board",
+                "path": str(destination),
+                "status": "running",
+            }
+        )
+        return CLIResult(0, '{"ok":true}', "")
+
+    cli = SimpleNamespace(
+        home=tmp_path / "home", package_dir=tmp_path, run=AsyncMock(side_effect=run)
+    )
+    monkeypatch.setattr(framework, "configured_cli", lambda: cli)
+    monkeypatch.setattr(
+        framework,
+        "_list_apps",
+        AsyncMock(side_effect=lambda _: {"status": "success", "data": {"apps": rows}}),
+    )
+    default.prepare_install(context(tmp_path, new_install=True))
+    asyncio.run(default.install_bundled_app(CODE_ROOT, tmp_path))
+    assert calls == [[str(destination), "forget"], ["install", "kanban-board"]]
+    receipt = default._read_receipt(tmp_path)
+    assert (receipt["status"], receipt["frameworkAppId"]) == ("installed", "new-id")
+
+    # A forget the framework refuses stops the install; nothing is installed.
+    forget_result = CLIResult(1, "", "refused")
+    rows[:] = [dict(stale)]
+    calls.clear()
+    destination.joinpath("manifest.json").unlink()
+    destination.rmdir()
+    default._write_receipt(tmp_path, {"status": "pending"})
+    with pytest.raises(RuntimeError, match="refused"):
+        asyncio.run(default.install_bundled_app(CODE_ROOT, tmp_path))
+    assert calls == [[str(destination), "forget"]]
+    assert default._read_receipt(tmp_path)["status"] == "pending"
+
+    # A folder still there without a manifest is never installed over.
+    forget_result = CLIResult(0, '{"ok":true}', "")
+    destination.mkdir(parents=True)
+    (destination / "notes.txt").write_text("keep me", encoding="utf-8")
+    with pytest.raises(ValueError, match="already exists"):
+        asyncio.run(default.install_bundled_app(CODE_ROOT, tmp_path))
+    assert (destination / "notes.txt").read_text(encoding="utf-8") == "keep me"
+
+
 def test_corrupt_bundle_does_not_register_an_app(tmp_path):
     code = tmp_path / "code"
     bundle = code / default.BUNDLE_DIR

@@ -33,8 +33,10 @@ on:
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
 
+# Read-only by default: only the attach job, which uploads to the release,
+# is given write access.
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -174,9 +176,12 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
+      # --no-binary-patching: by default the bundler rewrites a marker in the
+      # main binary (the bundle type, for the updater, which this app does
+      # not use) before packing it, and that would void the signature above.
       - name: Bundle
         working-directory: desktop
-        run: npx --yes "$TAURI_CLI" bundle --bundles nsis --config "$APP_CONFIG"
+        run: npx --yes "$TAURI_CLI" bundle --bundles nsis --no-binary-patching --config "$APP_CONFIG"
 
       - name: Package
         run: |
@@ -327,6 +332,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [linux, windows, macos]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}

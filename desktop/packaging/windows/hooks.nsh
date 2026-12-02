@@ -1,24 +1,15 @@
 ; Uninstall hooks (tauri.conf.json > bundle > windows > nsis > installerHooks).
 ;
-; CraftBot's agent starts at login from the Run value "CraftBot"
-; (craftbot.py's TASK_NAME). Tauri's uninstaller deletes the Run value named
-; after the product, which is also "CraftBot": keep the agent's, and remove
-; the app's own Open at Login value, "CraftBot Desktop" (src/login.rs).
-
-!define CRAFTBOT_RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
-
-!macro NSIS_HOOK_PREUNINSTALL
-  Var /GLOBAL CraftBotAgentRun
-  ClearErrors
-  ReadRegStr $CraftBotAgentRun HKCU "${CRAFTBOT_RUN_KEY}" "CraftBot"
-!macroend
+; Open at Login (src/login.rs) writes the Run value "CraftBot Desktop" and
+; its Task Manager state under StartupApproved. On Windows the product is
+; named "CraftBot Desktop" (tauri.windows.conf.json), so Tauri's uninstaller
+; already deletes that Run value, and never the agent's own "CraftBot"
+; (craftbot.py's TASK_NAME). Both of the app's values are removed here too,
+; so the cleanup does not depend on the product name.
 
 !macro NSIS_HOOK_POSTUNINSTALL
-  ${If} $CraftBotAgentRun != ""
-    WriteRegStr HKCU "${CRAFTBOT_RUN_KEY}" "CraftBot" $CraftBotAgentRun
-  ${EndIf}
   ${If} $UpdateMode <> 1
-    DeleteRegValue HKCU "${CRAFTBOT_RUN_KEY}" "CraftBot Desktop"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "CraftBot Desktop"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "CraftBot Desktop"
   ${EndIf}
 !macroend

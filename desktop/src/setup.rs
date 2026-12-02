@@ -23,7 +23,10 @@ pub fn primary(app: AppHandle) {
         Phase::NotInstalled if view.setup_failed => agent::run(&app, Task::Repair),
         Phase::NotInstalled => agent::run(&app, Task::Install),
         Phase::Stopped => agent::run(&app, Task::Start),
-        Phase::Running => shell::show_ui(&app, &app.state::<Agent>().ui_url()),
+        Phase::Running => {
+            let url = app.state::<Agent>().open_ui();
+            shell::show_ui(&app, &url)
+        }
         Phase::Starting => {}
     }
 }

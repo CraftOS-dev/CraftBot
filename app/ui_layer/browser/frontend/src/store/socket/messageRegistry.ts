@@ -1,5 +1,5 @@
 import type { AppDispatch, RootState } from '../index'
-import { setVersion } from '../slices/connectionSlice'
+import { setInitReceived, setVersion } from '../slices/connectionSlice'
 import type { SocketEnvelope } from './types'
 
 // Inbound message routing table. Maps a backend message type to one or more
@@ -45,6 +45,7 @@ export function dispatchInbound(
 // own handlers from their slice files as they migrate.
 
 register('init', (data, dispatch) => {
+  dispatch(setInitReceived())
   const version = (data as { version?: string } | undefined)?.version
   if (typeof version === 'string') dispatch(setVersion(version))
 })
