@@ -585,9 +585,7 @@
     "switchConfirm": "Beralih ke {{level}}? Pengaturan kustom Anda kembali ke default-nya.",
     "useDefaultsConfirm": "Buang pengaturan kustom Anda dan gunakan default {{level}}?",
     "useDefaults": "Gunakan default {{level}}",
-    "advancedTitle": "Lanjutan",
-    "showAdvanced": "Tampilkan pengaturan lanjutan",
-    "hideAdvanced": "Sembunyikan pengaturan lanjutan",
+    "protectionsTitle": "Perlindungan",
     "changed": "diubah",
     "settings": {
       "protect_secret_files": {

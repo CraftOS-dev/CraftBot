@@ -196,6 +196,18 @@
 }
 
 /* ── Advanced ── */
+/* Auto mode sits under the level cards. */
+.autoMode {
+  margin-top: var(--space-4);
+}
+
+/* The settings, group after group. */
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 .group {
   display: flex;
   flex-direction: column;

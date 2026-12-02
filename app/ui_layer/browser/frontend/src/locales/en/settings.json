@@ -814,16 +814,13 @@
         "desc": "Also limits file writes to the workspace"
       }
     },
-    "advanced": {
-      "toggle": "Advanced",
-      "groups": {
-        "files": "Files",
-        "content": "Content",
-        "network": "Network",
-        "messages": "Messages",
-        "tools": "Tools",
-        "logs": "Logs"
-      }
+    "groups": {
+      "files": "Files",
+      "content": "Content",
+      "network": "Network",
+      "messages": "Messages",
+      "tools": "Tools",
+      "logs": "Logs"
     },
     "fields": {
       "verify_mcp_servers": {

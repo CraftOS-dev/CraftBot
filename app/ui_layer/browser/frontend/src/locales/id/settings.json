@@ -814,16 +814,13 @@
         "desc": "Juga membatasi penulisan file ke ruang kerja"
       }
     },
-    "advanced": {
-      "toggle": "Lanjutan",
-      "groups": {
-        "files": "Berkas",
-        "content": "Konten",
-        "network": "Jaringan",
-        "messages": "Pesan",
-        "tools": "Alat",
-        "logs": "Log"
-      }
+    "groups": {
+      "files": "Berkas",
+      "content": "Konten",
+      "network": "Jaringan",
+      "messages": "Pesan",
+      "tools": "Alat",
+      "logs": "Log"
     },
     "fields": {
       "verify_mcp_servers": {

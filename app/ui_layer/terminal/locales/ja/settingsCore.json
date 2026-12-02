@@ -585,9 +585,7 @@
     "switchConfirm": "{{level}} に切り替えますか？カスタム設定はそのレベルのデフォルトに戻ります。",
     "useDefaultsConfirm": "カスタム設定を破棄して {{level}} のデフォルトを使用しますか？",
     "useDefaults": "{{level}} のデフォルトを使用",
-    "advancedTitle": "詳細",
-    "showAdvanced": "詳細設定を表示",
-    "hideAdvanced": "詳細設定を隠す",
+    "protectionsTitle": "保護",
     "changed": "変更済み",
     "settings": {
       "protect_secret_files": {

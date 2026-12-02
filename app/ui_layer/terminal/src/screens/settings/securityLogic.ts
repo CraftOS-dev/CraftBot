@@ -1,6 +1,6 @@
 /**
  * Pure helpers of Settings > Security: the levels in order, which effects
- * ask first, the Advanced settings' order and parsing the retention input.
+ * ask first, the on/off settings' order and parsing the retention input.
  */
 import type {
   SecurityEffect,
@@ -13,8 +13,8 @@ export const SECURITY_LEVELS: readonly SecurityLevel[] = ['standard', 'enhanced'
 /** Effects that can ask first, in the page's order (app/security/policy.py Effect). */
 export const APPROVAL_EFFECTS: readonly SecurityEffect[] = ['execute', 'write_files', 'send_external', 'change_agent', 'use_credentials']
 
-/** The Advanced on/off settings, in the page's order. */
-export const ADVANCED_TOGGLES = [
+/** The on/off settings, in the page's order. */
+export const SECURITY_TOGGLES = [
   'protect_secret_files',
   'protect_os_credentials',
   'confine_writes',
@@ -31,8 +31,6 @@ export const ADVANCED_TOGGLES = [
   'verify_downloads',
   'log_prompts',
 ] as const satisfies readonly (keyof SecurityPolicy)[]
-
-export type AdvancedToggle = (typeof ADVANCED_TOGGLES)[number]
 
 /** The path and domain lists (shown read-only here). */
 export const SECURITY_LISTS = ['extra_protected_paths', 'workspace_paths', 'allowed_domains', 'email_allowed_senders'] as const satisfies readonly (keyof SecurityPolicy)[]

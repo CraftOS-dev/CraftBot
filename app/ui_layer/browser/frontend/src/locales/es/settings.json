@@ -814,16 +814,13 @@
         "desc": "Además limita la escritura de archivos al espacio de trabajo"
       }
     },
-    "advanced": {
-      "toggle": "Avanzado",
-      "groups": {
-        "files": "Archivos",
-        "content": "Contenido",
-        "network": "Red",
-        "messages": "Mensajes",
-        "tools": "Herramientas",
-        "logs": "Registros"
-      }
+    "groups": {
+      "files": "Archivos",
+      "content": "Contenido",
+      "network": "Red",
+      "messages": "Mensajes",
+      "tools": "Herramientas",
+      "logs": "Registros"
     },
     "fields": {
       "verify_mcp_servers": {

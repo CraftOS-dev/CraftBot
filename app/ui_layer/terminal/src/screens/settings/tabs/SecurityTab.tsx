@@ -1,7 +1,7 @@
 /**
- * Settings > Security: Auto mode (and, when it is off, which actions ask
- * first), the security level (Standard / Enhanced / Strict, "Custom" when
- * settings were changed on top of it), the Advanced settings, the security
+ * Settings > Security: the security level (Standard / Enhanced / Strict,
+ * "Custom" when settings were changed on top of it), Auto mode (and, when it
+ * is off, which actions ask first), each protection on its own, the security
  * check with its fixes, and reset (confirmed).
  *
  * Every change is sent at once (`security_set_level`, `security_update`,
@@ -26,7 +26,7 @@ import { useTab, useTabKeys } from '../tabContext'
 import { FormView, useForm, type FormRow, type Tone } from '../coreForm'
 import { useFlash, useInbound } from '../coreHooks'
 import {
-  ADVANCED_TOGGLES,
+  SECURITY_TOGGLES,
   APPROVAL_EFFECTS,
   SECURITY_LEVELS,
   SECURITY_LISTS,
@@ -55,7 +55,6 @@ export function SecurityTab() {
   const error = useAppSelector(s => s.security.error)
   const checks = useAppSelector(s => s.security.checks)
   const loadedChecks = useAppSelector(s => s.security.hasLoadedChecks)
-  const [advanced, setAdvanced] = useState(false)
   const [checking, setChecking] = useState(false)
 
   useResource(RESOURCES.securityState)
@@ -115,6 +114,42 @@ export function SecurityTab() {
   if (!loaded || !policy) {
     rows.push({ kind: 'note', text: t('security.loading') })
   } else {
+    // ── Level ──
+    rows.push({
+      kind: 'heading',
+      text: t('security.levelTitle'),
+      aside: policy.customized ? t('security.customAside', { level: levelName(policy.level) }) : levelName(policy.level),
+    })
+    const levelLabel = (level: SecurityLevel) =>
+      level === policy.level && policy.customized ? `${levelName(level)} (${t('security.custom')})` : levelName(level)
+    const levelWidth = Math.max(...SECURITY_LEVELS.map(level => cells(levelLabel(level)))) + 3
+    for (const level of SECURITY_LEVELS) {
+      const current = level === policy.level
+      rows.push({
+        kind: 'item',
+        id: `level:${level}`,
+        cells: [
+          { text: `${current ? g.radioOn : g.radioOff} `, width: radioWidth, tone: current ? 'brand' : 'muted' },
+          { text: levelLabel(level), bold: current, width: levelWidth },
+          { text: t(`security.levels.${level}.description`), tone: 'muted' },
+        ],
+        onKey: (input, key) => {
+          if (!isSpaceOrEnter(input, key)) return false
+          chooseLevel(level)
+          return true
+        },
+        hints: current && !policy.customized ? [] : [{ keys: 'Enter', label: t('security.hintChoose') }],
+      })
+    }
+    if (policy.customized) {
+      rows.push({
+        kind: 'action',
+        id: 'useDefaults',
+        label: t('security.useDefaults', { level: levelName(policy.level) }),
+        onRun: () => chooseLevel(policy.level),
+      })
+    }
+
     // ── Approvals ──
     rows.push({ kind: 'heading', text: t('security.approvalsTitle') })
     rows.push({
@@ -167,90 +202,46 @@ export function SecurityTab() {
       })
     }
 
-    // ── Level ──
-    rows.push({
-      kind: 'heading',
-      text: t('security.levelTitle'),
-      aside: policy.customized ? t('security.customAside', { level: levelName(policy.level) }) : levelName(policy.level),
-    })
-    const levelLabel = (level: SecurityLevel) =>
-      level === policy.level && policy.customized ? `${levelName(level)} (${t('security.custom')})` : levelName(level)
-    const levelWidth = Math.max(...SECURITY_LEVELS.map(level => cells(levelLabel(level)))) + 3
-    for (const level of SECURITY_LEVELS) {
-      const current = level === policy.level
+    // ── Protections ──
+    rows.push({ kind: 'heading', text: t('security.protectionsTitle') })
+    for (const name of SECURITY_TOGGLES) {
+      const changed = overrides.includes(name)
       rows.push({
-        kind: 'item',
-        id: `level:${level}`,
-        cells: [
-          { text: `${current ? g.radioOn : g.radioOff} `, width: radioWidth, tone: current ? 'brand' : 'muted' },
-          { text: levelLabel(level), bold: current, width: levelWidth },
-          { text: t(`security.levels.${level}.description`), tone: 'muted' },
-        ],
-        onKey: (input, key) => {
-          if (!isSpaceOrEnter(input, key)) return false
-          chooseLevel(level)
-          return true
-        },
-        hints: current && !policy.customized ? [] : [{ keys: 'Enter', label: t('security.hintChoose') }],
-      })
-    }
-    if (policy.customized) {
-      rows.push({
-        kind: 'action',
-        id: 'useDefaults',
-        label: t('security.useDefaults', { level: levelName(policy.level) }),
-        onRun: () => chooseLevel(policy.level),
-      })
-    }
-
-    // ── Advanced ──
-    rows.push({ kind: 'heading', text: t('security.advancedTitle') })
-    rows.push({
-      kind: 'action',
-      id: 'advanced',
-      label: `${advanced ? g.expanded : g.chunk} ${advanced ? t('security.hideAdvanced') : t('security.showAdvanced')}`,
-      onRun: () => setAdvanced(v => !v),
-    })
-    if (advanced) {
-      for (const name of ADVANCED_TOGGLES) {
-        const changed = overrides.includes(name)
-        rows.push({
-          kind: 'toggle',
-          id: name,
-          label: t(`security.settings.${name}.label`),
-          value: policy[name],
-          detail: changed ? t('security.changed') : undefined,
-          detailTone: 'warn',
-          onChange: on => update({ [name]: on }),
-        })
-      }
-      const days = policy.retention_days
-      const changed = overrides.includes('retention_days')
-      rows.push({
-        kind: 'text',
-        id: 'retention_days',
-        label: t('security.settings.retention_days.label'),
-        value: String(days),
-        display: days === 0 ? t('security.keepForever') : t('security.days', { count: days }),
+        kind: 'toggle',
+        id: name,
+        label: t(`security.settings.${name}.label`),
+        value: policy[name],
         detail: changed ? t('security.changed') : undefined,
         detailTone: 'warn',
-        onSubmit: v => {
-          const next = parseRetentionDays(v)
-          if (next === null) say(t('security.badDays'), 'warn')
-          else if (next !== days) update({ retention_days: next })
-        },
+        onChange: on => update({ [name]: on }),
       })
-      for (const list of SECURITY_LISTS) {
-        const values = policy[list]
-        rows.push({
-          kind: 'info',
-          label: t(`security.lists.${list}`),
-          value: values.length ? values.join(', ') : t('security.none'),
-          tone: values.length ? 'normal' : 'muted',
-        })
-      }
-      rows.push({ kind: 'note', text: t('security.listsNote') })
     }
+    const days = policy.retention_days
+    const changed = overrides.includes('retention_days')
+    rows.push({
+      kind: 'text',
+      id: 'retention_days',
+      label: t('security.settings.retention_days.label'),
+      value: String(days),
+      display: days === 0 ? t('security.keepForever') : t('security.days', { count: days }),
+      detail: changed ? t('security.changed') : undefined,
+      detailTone: 'warn',
+      onSubmit: v => {
+        const next = parseRetentionDays(v)
+        if (next === null) say(t('security.badDays'), 'warn')
+        else if (next !== days) update({ retention_days: next })
+      },
+    })
+    for (const list of SECURITY_LISTS) {
+      const values = policy[list]
+      rows.push({
+        kind: 'info',
+        label: t(`security.lists.${list}`),
+        value: values.length ? values.join(', ') : t('security.none'),
+        tone: values.length ? 'normal' : 'muted',
+      })
+    }
+    rows.push({ kind: 'note', text: t('security.listsNote') })
 
     // ── Security check ──
     const toFix = checks.filter(c => c.status === 'warn' || c.status === 'fail').length

@@ -814,16 +814,13 @@
         "desc": "还会把文件写入限制在工作区内"
       }
     },
-    "advanced": {
-      "toggle": "高级",
-      "groups": {
-        "files": "文件",
-        "content": "内容",
-        "network": "网络",
-        "messages": "消息",
-        "tools": "工具",
-        "logs": "日志"
-      }
+    "groups": {
+      "files": "文件",
+      "content": "内容",
+      "network": "网络",
+      "messages": "消息",
+      "tools": "工具",
+      "logs": "日志"
     },
     "fields": {
       "verify_mcp_servers": {

@@ -2,7 +2,6 @@ import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
-  ChevronRight,
   Info,
   Loader2,
   Plus,
@@ -11,18 +10,16 @@ import {
   Shield,
   ShieldCheck,
   ShieldPlus,
-  SlidersHorizontal,
   Wrench,
   X,
   XCircle,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button, ConfirmModal, InfoTip } from '../../components/ui'
-import { useConfirmModal, usePersistedState } from '../../hooks'
+import { useConfirmModal } from '../../hooks'
 import i18n from '../../i18n/config'
 import { RESOURCES, useResource } from '../../store/resources'
 import { useAppSelector } from '../../store/hooks'
-import { UI_STATE } from '../../store/uiState'
 import type {
   SecurityCheck,
   SecurityEffect,
@@ -99,7 +96,6 @@ export function SecuritySettings() {
   const { t } = useTranslation(['settings', 'common'])
   const { send, onMessage } = useSettingsWebSocket()
   const { modalProps: confirmModalProps, confirm } = useConfirmModal()
-  const [showAdvanced, setShowAdvanced] = usePersistedState(UI_STATE.settings.securityShowAdvanced)
 
   // Cached in securitySlice; ResourceSync refetches it whenever the settings
   // change (this tab, another window or the terminal).
@@ -199,7 +195,7 @@ export function SecuritySettings() {
 
   const group = (id: 'files' | 'content' | 'network' | 'messages' | 'tools' | 'logs', rows: ReactNode) => (
     <div className={sec.group}>
-      <div className={sec.groupTitle}>{t(`settings:security.advanced.groups.${id}`)}</div>
+      <div className={sec.groupTitle}>{t(`settings:security.groups.${id}`)}</div>
       <div className={sec.panel}>{rows}</div>
     </div>
   )
@@ -214,8 +210,50 @@ export function SecuritySettings() {
         </div>
       )}
 
+      {/* Level: presets over the settings below */}
+      <div>
+        <div className={sec.titleRow}>
+          <h4 className={styles.subsectionTitle}>{t('settings:security.level.title')}</h4>
+          {policy.customized && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<RotateCcw size={14} />}
+              onClick={() => send('security_set_level', { level: policy.level })}
+            >
+              {t('settings:security.level.reset')}
+            </Button>
+          )}
+        </div>
+        <div className={sec.levelGrid} role="radiogroup" aria-label={t('settings:security.level.title')}>
+          {LEVELS.map(level => {
+            const active = policy.level === level
+            const Icon = LEVEL_ICONS[level]
+            return (
+              <button
+                key={level}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`${sec.levelCard} ${active ? sec.levelCardActive : ''}`}
+                onClick={() => chooseLevel(level)}
+              >
+                <span className={sec.levelHead}>
+                  <Icon size={16} className={sec.levelIcon} />
+                  <span className={sec.levelName}>{levelName(level)}</span>
+                  {active && policy.customized && (
+                    <span className={sec.levelCustom}>{t('settings:security.level.custom')}</span>
+                  )}
+                </span>
+                <span className={sec.levelDesc}>{t(`settings:security.level.${level}.desc`)}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
       {/* Auto mode; off, chosen actions wait for an approval card */}
-      <div className={sec.panel}>
+      <div className={`${sec.panel} ${sec.autoMode}`}>
         <div className={sec.item}>
           <div className={sec.row}>
             <span className={sec.rowText}>
@@ -283,113 +321,57 @@ export function SecuritySettings() {
         )}
       </div>
 
-      {/* Level: presets over the protections under Advanced */}
-      <div className={styles.subsection}>
-        <div className={sec.titleRow}>
-          <h4 className={styles.subsectionTitle}>{t('settings:security.level.title')}</h4>
-          {policy.customized && (
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<RotateCcw size={14} />}
-              onClick={() => send('security_set_level', { level: policy.level })}
-            >
-              {t('settings:security.level.reset')}
-            </Button>
-          )}
-        </div>
-        <div className={sec.levelGrid} role="radiogroup" aria-label={t('settings:security.level.title')}>
-          {LEVELS.map(level => {
-            const active = policy.level === level
-            const Icon = LEVEL_ICONS[level]
-            return (
-              <button
-                key={level}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                className={`${sec.levelCard} ${active ? sec.levelCardActive : ''}`}
-                onClick={() => chooseLevel(level)}
+      {/* Each protection on its own */}
+      <div className={`${styles.subsection} ${sec.groups}`}>
+        {group('files', <>
+          {toggleRow('protect_secret_files', 'extra_protected_paths')}
+          {toggleRow('protect_os_credentials')}
+          {toggleRow('confine_writes', 'workspace_paths')}
+        </>)}
+        {group('content', <>
+          {toggleRow('redact_tool_output')}
+          {toggleRow('strip_chat_tokens')}
+          {toggleRow('guard_memory')}
+        </>)}
+        {group('network', <>
+          {toggleRow('network_guard', 'allowed_domains')}
+        </>)}
+        {group('messages', <>
+          {toggleRow('limit_third_party_runs')}
+          <div className={sec.item}>{listField('email_allowed_senders', false, fieldTip('email_allowed_senders'))}</div>
+        </>)}
+        {group('tools', <>
+          {toggleRow('check_commands')}
+          {toggleRow('scrub_child_env')}
+          {toggleRow('verify_mcp_servers')}
+          {toggleRow('check_mcp_packages')}
+          {toggleRow('scan_skills')}
+          {toggleRow('verify_downloads')}
+        </>)}
+        {group('logs', <>
+          {toggleRow('log_prompts')}
+          <div className={sec.item}>
+            <div className={sec.row}>
+              <span className={sec.labelTip}>
+                <label htmlFor="security-retention" className={sec.rowLabel}>{label('retention_days')}</label>
+                <InfoTip
+                  label={t('settings:security.about', { name: label('retention_days') })}
+                  lines={[t('settings:security.fields.retention_days.tip')]}
+                />
+              </span>
+              <select
+                id="security-retention"
+                className={sec.select}
+                value={policy.retention_days}
+                onChange={e => update('retention_days', Number(e.target.value))}
               >
-                <span className={sec.levelHead}>
-                  <Icon size={16} className={sec.levelIcon} />
-                  <span className={sec.levelName}>{levelName(level)}</span>
-                  {active && policy.customized && (
-                    <span className={sec.levelCustom}>{t('settings:security.level.custom')}</span>
-                  )}
-                </span>
-                <span className={sec.levelDesc}>{t(`settings:security.level.${level}.desc`)}</span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Advanced: each protection on its own */}
-      <div className={styles.advancedSection}>
-        <button
-          type="button"
-          className={styles.advancedToggle}
-          aria-expanded={showAdvanced}
-          onClick={() => setShowAdvanced(!showAdvanced)}
-        >
-          <SlidersHorizontal size={18} />
-          <span>{t('settings:security.advanced.toggle')}</span>
-          <ChevronRight size={14} className={`${styles.advancedChevron} ${showAdvanced ? styles.open : ''}`} />
-        </button>
-        {showAdvanced && (
-          <div className={styles.advancedContent}>
-            {group('files', <>
-              {toggleRow('protect_secret_files', 'extra_protected_paths')}
-              {toggleRow('protect_os_credentials')}
-              {toggleRow('confine_writes', 'workspace_paths')}
-            </>)}
-            {group('content', <>
-              {toggleRow('redact_tool_output')}
-              {toggleRow('strip_chat_tokens')}
-              {toggleRow('guard_memory')}
-            </>)}
-            {group('network', <>
-              {toggleRow('network_guard', 'allowed_domains')}
-            </>)}
-            {group('messages', <>
-              {toggleRow('limit_third_party_runs')}
-              <div className={sec.item}>{listField('email_allowed_senders', false, fieldTip('email_allowed_senders'))}</div>
-            </>)}
-            {group('tools', <>
-              {toggleRow('check_commands')}
-              {toggleRow('scrub_child_env')}
-              {toggleRow('verify_mcp_servers')}
-              {toggleRow('check_mcp_packages')}
-              {toggleRow('scan_skills')}
-              {toggleRow('verify_downloads')}
-            </>)}
-            {group('logs', <>
-              {toggleRow('log_prompts')}
-              <div className={sec.item}>
-                <div className={sec.row}>
-                  <span className={sec.labelTip}>
-                    <label htmlFor="security-retention" className={sec.rowLabel}>{label('retention_days')}</label>
-                    <InfoTip
-                      label={t('settings:security.about', { name: label('retention_days') })}
-                      lines={[t('settings:security.fields.retention_days.tip')]}
-                    />
-                  </span>
-                  <select
-                    id="security-retention"
-                    className={sec.select}
-                    value={policy.retention_days}
-                    onChange={e => update('retention_days', Number(e.target.value))}
-                  >
-                    {withCurrent(RETENTION_OPTIONS, policy.retention_days).map(days => (
-                      <option key={days} value={days}>{formatRetention(days)}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </>)}
+                {withCurrent(RETENTION_OPTIONS, policy.retention_days).map(days => (
+                  <option key={days} value={days}>{formatRetention(days)}</option>
+                ))}
+              </select>
+            </div>
           </div>
-        )}
+        </>)}
       </div>
 
       <SecurityCheckSection send={send} onMessage={onMessage} />

@@ -814,16 +814,13 @@
         "desc": "파일 쓰기도 작업 공간으로 제한"
       }
     },
-    "advanced": {
-      "toggle": "고급",
-      "groups": {
-        "files": "파일",
-        "content": "콘텐츠",
-        "network": "네트워크",
-        "messages": "메시지",
-        "tools": "도구",
-        "logs": "로그"
-      }
+    "groups": {
+      "files": "파일",
+      "content": "콘텐츠",
+      "network": "네트워크",
+      "messages": "메시지",
+      "tools": "도구",
+      "logs": "로그"
     },
     "fields": {
       "verify_mcp_servers": {

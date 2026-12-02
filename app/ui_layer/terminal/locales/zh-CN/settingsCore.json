@@ -585,9 +585,7 @@
     "switchConfirm": "切换到 {{level}}？你的自定义设置将恢复为该级别的默认值。",
     "useDefaultsConfirm": "放弃你的自定义设置并使用 {{level}} 的默认值？",
     "useDefaults": "使用 {{level}} 的默认值",
-    "advancedTitle": "高级",
-    "showAdvanced": "显示高级设置",
-    "hideAdvanced": "隐藏高级设置",
+    "protectionsTitle": "防护",
     "changed": "已更改",
     "settings": {
       "protect_secret_files": {

@@ -585,9 +585,7 @@
     "switchConfirm": "要切換到 {{level}} 嗎？你的自訂設定將回到該等級的預設值。",
     "useDefaultsConfirm": "要捨棄你的自訂設定並使用 {{level}} 的預設值嗎？",
     "useDefaults": "使用 {{level}} 的預設值",
-    "advancedTitle": "進階",
-    "showAdvanced": "顯示進階設定",
-    "hideAdvanced": "隱藏進階設定",
+    "protectionsTitle": "防護",
     "changed": "已變更",
     "settings": {
       "protect_secret_files": {

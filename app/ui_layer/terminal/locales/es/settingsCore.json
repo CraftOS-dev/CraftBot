@@ -585,9 +585,7 @@
     "switchConfirm": "¿Cambiar a {{level}}? Tus ajustes personalizados vuelven a sus valores predeterminados.",
     "useDefaultsConfirm": "¿Descartar tus ajustes personalizados y usar los valores predeterminados de {{level}}?",
     "useDefaults": "Usar los valores predeterminados de {{level}}",
-    "advancedTitle": "Avanzado",
-    "showAdvanced": "Mostrar ajustes avanzados",
-    "hideAdvanced": "Ocultar ajustes avanzados",
+    "protectionsTitle": "Protecciones",
     "changed": "cambiado",
     "settings": {
       "protect_secret_files": {

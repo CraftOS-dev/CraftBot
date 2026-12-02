@@ -585,9 +585,7 @@
     "switchConfirm": "{{level}}(으)로 전환할까요? 사용자 지정 설정은 해당 수준의 기본값으로 돌아갑니다.",
     "useDefaultsConfirm": "사용자 지정 설정을 버리고 {{level}} 기본값을 사용할까요?",
     "useDefaults": "{{level}} 기본값 사용",
-    "advancedTitle": "고급",
-    "showAdvanced": "고급 설정 표시",
-    "hideAdvanced": "고급 설정 숨기기",
+    "protectionsTitle": "보호",
     "changed": "변경됨",
     "settings": {
       "protect_secret_files": {

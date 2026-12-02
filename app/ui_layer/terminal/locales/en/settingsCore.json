@@ -585,9 +585,7 @@
     "switchConfirm": "Switch to {{level}}? Your custom settings go back to its defaults.",
     "useDefaultsConfirm": "Drop your custom settings and use the {{level}} defaults?",
     "useDefaults": "Use the {{level}} defaults",
-    "advancedTitle": "Advanced",
-    "showAdvanced": "Show advanced settings",
-    "hideAdvanced": "Hide advanced settings",
+    "protectionsTitle": "Protections",
     "changed": "changed",
     "settings": {
       "protect_secret_files": {

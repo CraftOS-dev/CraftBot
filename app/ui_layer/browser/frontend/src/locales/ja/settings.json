@@ -814,16 +814,13 @@
         "desc": "ファイルの書き込みもワークスペース内に限定"
       }
     },
-    "advanced": {
-      "toggle": "詳細",
-      "groups": {
-        "files": "ファイル",
-        "content": "コンテンツ",
-        "network": "ネットワーク",
-        "messages": "メッセージ",
-        "tools": "ツール",
-        "logs": "ログ"
-      }
+    "groups": {
+      "files": "ファイル",
+      "content": "コンテンツ",
+      "network": "ネットワーク",
+      "messages": "メッセージ",
+      "tools": "ツール",
+      "logs": "ログ"
     },
     "fields": {
       "verify_mcp_servers": {
