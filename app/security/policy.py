@@ -14,8 +14,8 @@ outside content as data (content.py), secret redaction in logs
 (redact.py), the audit log (audit.py) and Discord owner matching by user
 ID (craftos_integrations/providers/discord/client.py).
 
-Approval prompts are separate from levels: they appear only when the user
-turns Auto mode off (``auto_mode``), whatever the level.
+Approval prompts appear when Auto mode (``auto_mode``) is off. Strict turns
+it off; at any level the user can turn it on or off.
 """
 
 from __future__ import annotations
@@ -169,8 +169,8 @@ class SecurityPolicy:
         return data
 
 
-# Settings a preset decides. ``auto_mode`` and the path/domain lists are the
-# user's own and never change with the level.
+# Settings a preset decides. The path/domain lists are the user's own and
+# never change with the level.
 _PRESETS: Dict[SecurityLevel, Dict[str, Any]] = {
     SecurityLevel.STANDARD: {},
     SecurityLevel.ENHANCED: {
@@ -192,6 +192,7 @@ _PRESETS: Dict[SecurityLevel, Dict[str, Any]] = {
         "retention_days": 90,
     },
     SecurityLevel.STRICT: {
+        "auto_mode": False,
         "approval_effects": HIGH_RISK_EFFECTS | {Effect.WRITE_FILES},
         "ask_after_untrusted": True,
         "verify_mcp_servers": True,
@@ -215,7 +216,6 @@ _PRESETS: Dict[SecurityLevel, Dict[str, Any]] = {
 
 _USER_FIELDS = frozenset(
     {
-        "auto_mode",
         "extra_protected_paths",
         "workspace_paths",
         "allowed_domains",
@@ -327,7 +327,7 @@ class SecurityStore:
 
     def set_level(self, level: SecurityLevel, *, keep_overrides: bool = False) -> SecurityPolicy:
         """Switch level. Overrides of preset-controlled settings are dropped
-        unless asked to keep them; the user's own lists and Auto mode stay."""
+        unless asked to keep them; the user's own lists stay."""
         with self._lock:
             overrides = dict(self._stored.overrides)
             if not keep_overrides:

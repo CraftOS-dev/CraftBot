@@ -59,12 +59,13 @@ def cache_test_fetch(input_data: dict) -> dict:
 
 
 def _all_on(store: SecurityStore) -> None:
-    """Strict, and every on/off protection on, Auto mode staying on."""
+    """Strict, and every on/off protection on, with Auto mode turned back on
+    so nothing waits for an approval."""
     store.set_level(SecurityLevel.STRICT)
     toggles = {
         name: True
         for name, value in vars(SecurityPolicy()).items()
-        if isinstance(value, bool) and name not in ("customized", "auto_mode", "log_prompts")
+        if isinstance(value, bool) and name not in ("customized", "log_prompts")
     }
     store.update(toggles)
 

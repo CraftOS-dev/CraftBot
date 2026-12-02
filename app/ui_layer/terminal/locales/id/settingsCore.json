@@ -577,7 +577,7 @@
       },
       "strict": {
         "name": "Ketat",
-        "description": "Juga menjaga file di ruang kerja"
+        "description": "Meminta persetujuan dan menjaga file di ruang kerja"
       }
     },
     "hintChoose": "pilih",

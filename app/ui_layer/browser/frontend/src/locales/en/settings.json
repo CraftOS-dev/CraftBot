@@ -811,7 +811,7 @@
       },
       "strict": {
         "name": "Strict",
-        "desc": "Also limits file writes to the workspace"
+        "desc": "Asks first and limits file writes to the workspace"
       }
     },
     "groups": {

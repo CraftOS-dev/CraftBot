@@ -98,6 +98,26 @@ def test_auto_mode_on_never_asks(store):
     assert out is None and asked == []
 
 
+def test_strict_turns_auto_mode_off(store):
+    store.set_level(SecurityLevel.ENHANCED)
+    assert store.policy.auto_mode
+    store.set_level(SecurityLevel.STRICT)
+    assert not store.policy.auto_mode and store.policy.gate_active
+    assert not store.policy.customized
+    store.update({"auto_mode": True})  # turned back on: Strict, customized
+    assert store.policy.auto_mode and store.policy.customized
+    store.set_level(SecurityLevel.ENHANCED)  # the level decides again
+    assert store.policy.auto_mode and not store.policy.customized
+
+
+def test_strict_asks_before_a_high_risk_action(store):
+    store.set_level(SecurityLevel.STRICT)
+    gate, runs, asked = _gate(Decision.DENY)
+    _owner_run(runs)
+    out = asyncio.run(gate.review(_action(effects=["execute"]), {}, session_id="s1"))
+    assert out["error_code"] == "approval_denied" and len(asked) == 1
+
+
 # ── Auto mode off ──
 
 

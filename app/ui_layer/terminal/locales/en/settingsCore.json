@@ -577,7 +577,7 @@
       },
       "strict": {
         "name": "Strict",
-        "description": "Also keeps files in the workspace"
+        "description": "Asks first and keeps files in the workspace"
       }
     },
     "hintChoose": "choose",

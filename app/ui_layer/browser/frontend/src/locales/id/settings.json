@@ -811,7 +811,7 @@
       },
       "strict": {
         "name": "Ketat",
-        "desc": "Juga membatasi penulisan file ke ruang kerja"
+        "desc": "Meminta persetujuan dan membatasi penulisan file ke ruang kerja"
       }
     },
     "groups": {

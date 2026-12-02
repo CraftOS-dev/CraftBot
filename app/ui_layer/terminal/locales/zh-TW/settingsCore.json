@@ -577,7 +577,7 @@
       },
       "strict": {
         "name": "嚴格",
-        "description": "並將檔案限制在工作區內"
+        "description": "執行前先詢問，並將檔案限制在工作區內"
       }
     },
     "hintChoose": "選擇",

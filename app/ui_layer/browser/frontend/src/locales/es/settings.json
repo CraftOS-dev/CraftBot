@@ -811,7 +811,7 @@
       },
       "strict": {
         "name": "Estricto",
-        "desc": "Además limita la escritura de archivos al espacio de trabajo"
+        "desc": "Pide aprobación y limita la escritura de archivos al espacio de trabajo"
       }
     },
     "groups": {

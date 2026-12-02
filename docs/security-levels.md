@@ -1,12 +1,12 @@
 # Security levels and approvals
 
-Settings > Security controls how much the agent is allowed to do on its own. The default, **Standard** with **Auto mode on**, never prompts and refuses nothing ordinary. Raise the level or turn Auto mode off when you want more protection. A few protections have no reason to be off and are not settings; see [Always on](#always-on-at-every-level).
+Settings > Security controls how much the agent is allowed to do on its own. The default, **Standard** with **Auto mode on**, never prompts and refuses nothing ordinary. Raise the level or turn Auto mode off when you want more protection. Strict turns Auto mode off. A few protections have no reason to be off and are not settings; see [Always on](#always-on-at-every-level).
 
 ## Auto mode and approvals
 
-**Auto mode on** (default): the agent acts without asking.
+**Auto mode on** (Standard and Enhanced): the agent acts without asking.
 
-**Auto mode off**: actions that can do real damage wait for you. An approval card appears in the chat (in the browser and the terminal) showing the action and what it will run, with three choices:
+**Auto mode off** (Strict): actions that can do real damage wait for you. An approval card appears in the chat (in the browser and the terminal) showing the action and what it will run, with three choices:
 
 - **Allow once**: run this call.
 - **Allow for this session**: don't ask again in this chat. For a command this covers that exact command in that folder only.
@@ -38,6 +38,7 @@ How an action is classified comes from what the action declares about itself (it
 
 | Protection | Standard (default) | Enhanced | Strict |
 | --- | --- | --- | --- |
+| Auto mode (approval cards when off) | On | On | Off |
 | Start MCP servers only as saved in Settings | Off | On | On |
 | Ask after outside content (when Auto mode is off) | Off | On | On |
 | Keep the agent's file tools away from keys and security settings | Off | On | On |
@@ -57,7 +58,7 @@ How an action is classified comes from what the action declares about itself (it
 | Write full prompts to logs | On | Off | Off |
 | Delete old logs and recorded AI calls | Never | After 90 days | After 30 days |
 
-Changing any single setting shows the level as **Custom**; **Reset** returns to the level's defaults. Your own lists (extra protected paths, allowed folders, allowed domains, email senders) and Auto mode are kept when you switch levels.
+Changing any single setting shows the level as **Custom**; **Reset** returns to the level's defaults. Your own lists (extra protected paths, allowed folders, allowed domains, email senders) are kept when you switch levels.
 
 **Allowed email senders** (under Email) lets only the listed addresses' Gmail and Outlook messages reach the agent. Empty, the default, lets every inbox email through. A sender address can be forged, so the list narrows what arrives; marking outside content and approvals still apply to what gets through.
 

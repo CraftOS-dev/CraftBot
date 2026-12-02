@@ -577,7 +577,7 @@
       },
       "strict": {
         "name": "厳格",
-        "description": "ファイルもワークスペース内に制限"
+        "description": "実行前に確認し、ファイルをワークスペース内に制限"
       }
     },
     "hintChoose": "選択",

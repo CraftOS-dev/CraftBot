@@ -577,7 +577,7 @@
       },
       "strict": {
         "name": "Estricto",
-        "description": "Además, mantiene los archivos en el espacio de trabajo"
+        "description": "Pide aprobación y mantiene los archivos en el espacio de trabajo"
       }
     },
     "hintChoose": "elegir",

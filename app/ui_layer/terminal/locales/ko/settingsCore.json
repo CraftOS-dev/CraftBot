@@ -577,7 +577,7 @@
       },
       "strict": {
         "name": "엄격",
-        "description": "파일도 작업 공간 안에 유지"
+        "description": "실행 전에 묻고 파일을 작업 공간 안에 유지"
       }
     },
     "hintChoose": "선택",
