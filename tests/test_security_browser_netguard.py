@@ -118,7 +118,7 @@ def test_on_lets_public_and_non_http_addresses_through(store):
 def test_allowed_domains_apply_to_the_browser(store):
     store.update({"network_guard": True, "allowed_domains": ["public.test"]})
     assert netguard.refusal("https://public.test/") is None
-    assert "not in the allowed domains" in netguard.refusal("https://other.test/")
+    assert "not one of the sites the user allows" in netguard.refusal("https://other.test/")
 
 
 def test_one_lookup_answers_repeated_checks_until_the_setting_changes(store, monkeypatch):
@@ -139,12 +139,12 @@ def test_one_lookup_answers_repeated_checks_until_the_setting_changes(store, mon
     assert calls == ["public.test", "public.test"]
 
 
-def test_the_web_tools_messages_are_unchanged(store):
+def test_the_web_tools_messages(store):
     store.update({"network_guard": True})
     assert net.url_refusal("http://127.0.0.1/") == (
-        "Blocked: 127.0.0.1 resolves to 127.0.0.1 is this computer (loopback). "
-        "The agent's web tools only reach the public internet "
-        "(Settings > Security > Network)."
+        "Not run: 127.0.0.1 is on this computer, and the agent's web tools only "
+        "reach the public internet (Settings > Security > Network). Do not reach "
+        "it another way; tell the user it was blocked and why."
     )
     assert net.url_refusal("ftp://public.test/") == (
         "Only http and https URLs can be fetched, not ftp."
@@ -460,7 +460,7 @@ def test_allowed_domains_limit_the_browser(guarded):
         assert allowed["status"] == "success", allowed
         refused = guarded.op("navigate", url=site.url("/elsewhere", "other.test"))
         assert refused["status"] == "error", refused
-        assert "allowed domains" in str(refused)
+        assert "sites the user allows" in str(refused)
         _settle()
         assert site.count("/elsewhere", "other.test") == 0
     finally:

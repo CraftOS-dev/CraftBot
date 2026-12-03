@@ -63,7 +63,7 @@ def test_allowlist_matches_domains_and_subdomains(guarded):
     guarded.update({"allowed_domains": ["example"]})
     assert net.url_refusal("https://public.example/") is None
     guarded.update({"allowed_domains": ["other.org"]})
-    assert "allowed domains" in net.url_refusal("https://public.example/")
+    assert "not one of the sites the user allows" in net.url_refusal("https://public.example/")
 
 
 class _Session:

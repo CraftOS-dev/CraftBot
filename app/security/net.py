@@ -130,7 +130,8 @@ def _check_url(url: str, policy: SecurityPolicy) -> Tuple[Optional[str], Tuple[s
         return "The URL has no host.", ()
     if kind == "domain":
         return (
-            f"{host} is not in the allowed domains (Settings > Security > Network)."
+            f"Not run: {host} is not one of the sites the user allows "
+            f"(Settings > Security > Network). {_DO_NOT_WORK_AROUND}"
         ), ()
     if kind == "port":
         return "The URL has an invalid port.", ()
@@ -139,9 +140,30 @@ def _check_url(url: str, policy: SecurityPolicy) -> Tuple[Optional[str], Tuple[s
     if kind == "empty":
         return f"{host} has no address; not fetched.", ()
     return (
-        f"Blocked: {host} resolves to {address_refusal(detail)}. The agent's web tools only "
-        f"reach the public internet (Settings > Security > Network)."
+        f"Not run: {_located(host, detail)}, and the agent's web tools only "
+        f"reach the public internet (Settings > Security > Network). "
+        f"{_DO_NOT_WORK_AROUND}"
     ), ()
+
+
+# Said with every refusal, so the agent does not try curl in the shell.
+_DO_NOT_WORK_AROUND = (
+    "Do not reach it another way; tell the user it was blocked and why."
+)
+
+
+def _located(host: str, address: str) -> str:
+    """"localhost (127.0.0.1) is on this computer", "10.0.0.5 is on the
+    local network"."""
+    try:
+        ip = ipaddress.ip_address(address.split("%", 1)[0])
+    except ValueError:
+        ip = None
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    where = "this computer" if ip is not None and ip.is_loopback else "the local network"
+    subject = host if host.strip("[]") == address else f"{host} ({address})"
+    return f"{subject} is on {where}"
 
 
 def navigation_refusal(url: str, policy: Optional[SecurityPolicy] = None) -> Optional[str]:
@@ -162,21 +184,13 @@ def navigation_refusal(url: str, policy: Optional[SecurityPolicy] = None) -> Opt
     if kind == "port":
         return "the address has an invalid port"
     if kind == "domain":
-        return f"{host} is not in the allowed domains (Settings > Security > Network)"
+        return f"{host} is not one of the sites the user allows (Settings > Security > Network)"
     if kind in ("unresolved", "empty"):
         return (
             f"{host} could not be resolved, and Settings > Security > Network only "
             f"allows public addresses"
         )
-    try:
-        ip = ipaddress.ip_address(detail.split("%", 1)[0])
-    except ValueError:
-        ip = None
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
-    where = "this computer" if ip is not None and ip.is_loopback else "the local network"
-    subject = host if host.strip("[]") == detail else f"{host} ({detail})"
-    return f"{subject} is on {where}, which Settings > Security > Network blocks"
+    return f"{_located(host, detail)}, which Settings > Security > Network blocks"
 
 
 def guard_active() -> bool:
