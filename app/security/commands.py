@@ -264,7 +264,7 @@ def _posix_refusal(argv: List[str], written: List[str]) -> Optional[str]:
         if "--no-preserve-root" in flags:
             return "it deletes with --no-preserve-root"
         if recursive and any(_top_level(t) for t in operands):
-            return "it deletes a top-level folder or your home folder"
+            return "it deletes a top-level folder or the user's home folder"
     if program in ("chmod", "chown", "chgrp"):
         if {"R", "--recursive"} & flags and any(_top_level(t) for t in operands[1:] or operands):
             return f"it recursively changes {program[2:]} of a top-level folder"
