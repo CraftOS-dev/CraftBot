@@ -119,3 +119,31 @@ def test_connections_are_pinned_to_the_checked_address():
     # TLS still checks the certificate for the name, not the address.
     assert pool_kwargs["server_hostname"] == "public.example"
     assert pool_kwargs["assert_hostname"] == "public.example"
+
+
+def test_addresses_keep_the_systems_order(monkeypatch):
+    infos = [(None, None, None, None, (a, 443)) for a in ("52.1.2.3", "2600:1f18::1", "52.1.2.3")]
+    monkeypatch.setattr(net.socket, "getaddrinfo", lambda *a, **k: infos)
+    assert net._resolve("aws.example", 443) == ("52.1.2.3", "2600:1f18::1")
+
+
+def test_an_unreachable_address_falls_back_to_the_next(monkeypatch):
+    import requests
+    from urllib3.exceptions import MaxRetryError, NewConnectionError
+
+    tried = []
+
+    class Pinned:
+        def __init__(self, address):
+            self.address = address
+
+        def request(self, method, url, **kwargs):
+            tried.append(self.address)
+            if self.address.startswith("2600"):
+                reason = NewConnectionError(None, "Network is unreachable")
+                raise requests.exceptions.ConnectionError(MaxRetryError(None, url, reason))
+            return SimpleNamespace(status_code=200, is_redirect=False)
+
+    monkeypatch.setattr(net, "_pinned_session", lambda url, address: Pinned(address))
+    response = net._request_pinned("GET", "https://aws.example/", ("2600:1f18::1", "52.1.2.3"), {})
+    assert response.status_code == 200 and tried == ["2600:1f18::1", "52.1.2.3"]

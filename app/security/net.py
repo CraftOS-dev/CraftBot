@@ -67,8 +67,13 @@ def _domain_allowed(host: str, allowed: Iterable[str]) -> bool:
 
 
 def _resolve(host: str, port: int) -> Tuple[str, ...]:
-    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    return tuple(sorted({info[4][0] for info in infos}))
+    """Every address of ``host``, in the system's preferred order (which
+    puts IPv4 first on a network without IPv6)."""
+    addresses = []
+    for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+        if info[4][0] not in addresses:
+            addresses.append(info[4][0])
+    return tuple(addresses)
 
 
 def url_refusal(url: str, policy: Optional[SecurityPolicy] = None) -> Optional[str]:
@@ -215,6 +220,34 @@ def _pinned_session(url: str, address: str):
     return session
 
 
+def _never_connected(exc: Exception) -> bool:
+    """Whether a requests error happened before any byte was sent."""
+    from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, NewConnectionError
+
+    reason = exc.args[0] if exc.args else None
+    if isinstance(reason, MaxRetryError):
+        reason = reason.reason
+    return isinstance(reason, (NewConnectionError, ConnectTimeoutError))
+
+
+def _request_pinned(method: str, url: str, addresses: Tuple[str, ...], kwargs: Dict[str, Any]):
+    """Send to the first checked address that accepts a connection, as a
+    browser falls back between a host's IPv6 and IPv4 addresses."""
+    import requests
+
+    failure: Optional[Exception] = None
+    for address in addresses:
+        try:
+            return _pinned_session(url, address).request(
+                method, url, allow_redirects=False, **kwargs
+            )
+        except requests.exceptions.ConnectionError as exc:
+            if not _never_connected(exc):
+                raise
+            failure = exc
+    raise failure
+
+
 def _uses_proxy(url: str) -> bool:
     from requests.utils import get_environ_proxies
 
@@ -236,13 +269,13 @@ def guarded_request(method: str, url: str, *, allow_redirects: bool = True, sess
         refused, addresses = check_url(current_url)
         if refused:
             raise NetworkBlocked(refused)
-        hop_client = client
         if session is None and not _uses_proxy(current_url):
-            # Connect to the address just checked, not a fresh lookup.
-            hop_client = _pinned_session(current_url, addresses[0])
-        response = hop_client.request(
-            current_method, current_url, allow_redirects=False, **kwargs
-        )
+            # Connect to an address just checked, not a fresh lookup.
+            response = _request_pinned(current_method, current_url, addresses, kwargs)
+        else:
+            response = client.request(
+                current_method, current_url, allow_redirects=False, **kwargs
+            )
         if not allow_redirects or not response.is_redirect:
             return response
         location = response.headers.get("location", "")
