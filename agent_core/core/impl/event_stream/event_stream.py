@@ -14,6 +14,7 @@ APIs:
 """
 
 from __future__ import annotations
+from collections import Counter
 import copy
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -30,13 +31,16 @@ from agent_core.core.event_stream.event import (
 )
 from agent_core.core.protocols.llm import LLMInterfaceProtocol
 from agent_core.core.prompts import EVENT_STREAM_SUMMARIZATION_PROMPT
-from sklearn.feature_extraction.text import TfidfVectorizer
+from agent_core.core.impl.event_stream._stop_words import ENGLISH_STOP_WORDS
 from agent_core.utils.logger import logger
 from agent_core.decorators import profiler, OperationCategory
 from agent_core.utils.token import count_tokens
 import threading
 
 SEVERITIES = ("DEBUG", "INFO", "WARN", "ERROR")
+
+# Tokens of two or more word characters, scikit-learn's default token_pattern.
+_KEYWORD_TOKEN = re.compile(r"(?u)\b\w\w+\b")
 
 
 # Messages longer than this are externalized to a temp file and replaced with a
@@ -880,27 +884,23 @@ class EventStream:
 
     @staticmethod
     def _extract_keywords(message: str, top_n: int = 5) -> List[str]:
-        text = (message or "").strip()
-        if not text:
-            return []
+        """The ``top_n`` most frequent words and adjacent word pairs.
 
-        vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
-        try:
-            tfidf_matrix = vectorizer.fit_transform([text])
-        except ValueError:
-            return []
-
-        scores = tfidf_matrix.toarray()[0]
-        terms = vectorizer.get_feature_names_out()
-        sorted_terms = sorted(zip(scores, terms), key=lambda kv: kv[0], reverse=True)
-
-        keywords: List[str] = []
-        for _, term in sorted_terms:
-            if term and not term.isspace():
-                keywords.append(term)
-            if len(keywords) >= top_n:
-                break
-        return keywords
+        Same output as the scikit-learn ``TfidfVectorizer(stop_words="english",
+        ngram_range=(1, 2))`` this replaced: fitted on a single document, idf is
+        1 for every term and the l2 norm keeps the order, so TF-IDF ranks terms
+        by count. Ties come out in alphabetical order. Pairs are built after
+        stop words are removed, as scikit-learn does.
+        """
+        words = [
+            w
+            for w in _KEYWORD_TOKEN.findall((message or "").strip().lower())
+            if w not in ENGLISH_STOP_WORDS
+        ]
+        counts = Counter(words)
+        counts.update(" ".join(pair) for pair in zip(words, words[1:]))
+        ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        return [term for term, _ in ranked[:top_n]]
 
     # ───────────────────────── prompt accessors ──────────────────────────
 
