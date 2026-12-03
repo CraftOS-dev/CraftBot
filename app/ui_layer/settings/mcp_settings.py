@@ -67,6 +67,9 @@ def list_mcp_servers() -> List[Dict[str, Any]]:
     except Exception as exc:
         logger.error(f"Failed to load MCP config: {exc}")
         return []
+    from app.security.mcp_trust import held_back
+
+    held = held_back()
     servers = []
     for server in config.mcp_servers:
         platform_blocked = not _path_usable_on_current_platform(
@@ -88,6 +91,8 @@ def list_mcp_servers() -> List[Dict[str, Any]]:
                 "action_set": server.resolved_action_set_name,
                 "env": server.env,
                 "platform_blocked": platform_blocked,
+                # Settings > Security did not start it, and why.
+                "held_back": (held.get(server.name) or {}).get("reason", ""),
             }
         )
     return servers

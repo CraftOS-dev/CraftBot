@@ -127,3 +127,27 @@ def trust_current() -> int:
     servers = _configured_servers()
     record(servers)
     return len(servers)
+
+
+# ── servers held back at their last start ──
+
+# Server name -> {"kind": "changed" | "malware", "reason": ..., "action_set": ...}.
+# Filled when a start is held back (here or by the malware check), cleared
+# when a start passes the checks; read by the Security check, the MCP page
+# and the agent's hint for a missing action set.
+_held: Dict[str, Dict[str, str]] = {}
+
+
+def note_held_back(server: Any, kind: str, reason: str) -> None:
+    name = _field(server, "name")
+    action_set = getattr(server, "resolved_action_set_name", "") or ""
+    _held[name] = {"kind": kind, "reason": reason, "action_set": action_set}
+
+
+def clear_held_back(server: Any) -> None:
+    _held.pop(_field(server, "name"), None)
+
+
+def held_back() -> Dict[str, Dict[str, str]]:
+    """Servers held back at their last start, by name."""
+    return dict(_held)

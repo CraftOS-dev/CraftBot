@@ -523,6 +523,7 @@
     "noMatch": "검색과 일치하는 서버가 없습니다.",
     "noneConfigured": "구성된 MCP 서버가 없습니다. 사용자 지정 서버를 추가하여 시작하세요.",
     "needsConfig": "구성 필요",
+    "heldBack": "시작 안 됨",
     "configure": "구성",
     "remove": "제거",
     "addServer": "서버 추가",

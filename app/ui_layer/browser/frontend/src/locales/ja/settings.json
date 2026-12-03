@@ -523,6 +523,7 @@
     "noMatch": "検索に一致するサーバーがありません。",
     "noneConfigured": "MCP サーバーが設定されていません。カスタムサーバーを追加して始めましょう。",
     "needsConfig": "設定が必要",
+    "heldBack": "未起動",
     "configure": "設定",
     "remove": "削除",
     "addServer": "サーバーを追加",

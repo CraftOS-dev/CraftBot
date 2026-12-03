@@ -182,6 +182,23 @@ def _check_mcp_changes() -> CheckResult:
     )
 
 
+def _check_mcp_malware() -> CheckResult:
+    from app.security.mcp_trust import held_back
+    from app.security.policy import get_policy
+
+    if not get_policy().check_mcp_packages:
+        return CheckResult("mcp_packages_safe", "info", "MCP packages aren't checked for malware", "")
+    blocked = sorted(name for name, entry in held_back().items() if entry["kind"] == "malware")
+    if not blocked:
+        return CheckResult("mcp_packages_safe", "ok", "No MCP package is flagged as malware", "")
+    return CheckResult(
+        "mcp_packages_safe",
+        "fail",
+        "MCP packages flagged as malware",
+        f"Not started: {', '.join(blocked)}. Remove them in Settings > MCP.",
+    )
+
+
 def _check_mcp_pins() -> CheckResult:
     from app.security import mcp_pins, mcp_trust
 
@@ -336,6 +353,7 @@ CHECKS: List[Callable[[], CheckResult]] = [
     _check_level,
     _check_auto_mode,
     _check_mcp_changes,
+    _check_mcp_malware,
     _check_mcp_pins,
     _check_memory_files,
     _check_runtime_files,

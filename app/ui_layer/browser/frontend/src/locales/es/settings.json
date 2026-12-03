@@ -523,6 +523,7 @@
     "noMatch": "Ningún servidor coincide con tu búsqueda.",
     "noneConfigured": "No hay servidores MCP configurados. Añade un servidor personalizado para empezar.",
     "needsConfig": "Requiere configuración",
+    "heldBack": "No iniciado",
     "configure": "Configurar",
     "remove": "Quitar",
     "addServer": "Añadir servidor",

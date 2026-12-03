@@ -36,6 +36,7 @@ interface MCPItem {
   action_set?: string
   env?: Record<string, string>
   needsConfig?: boolean
+  heldBack?: string
 }
 
 export function MCPSettings() {
@@ -146,7 +147,8 @@ export function MCPSettings() {
       transport: s.transport,
       action_set: s.action_set,
       env: s.env,
-      needsConfig: s.env && Object.keys(s.env).length > 0 && Object.values(s.env).some(v => !v || v.trim() === '')
+      needsConfig: s.env && Object.keys(s.env).length > 0 && Object.values(s.env).some(v => !v || v.trim() === ''),
+      heldBack: s.held_back || '',
     }))
     .sort((a, b) => localeCompare(a.name, b.name))
 
@@ -282,8 +284,11 @@ export function MCPSettings() {
                   {item.needsConfig && (
                     <Badge variant="warning">{t('settings:mcp.needsConfig')}</Badge>
                   )}
+                  {item.heldBack && (
+                    <Badge variant="error">{t('settings:mcp.heldBack')}</Badge>
+                  )}
                 </div>
-                <p className={styles.mcpItemDesc}>{item.description}</p>
+                <p className={styles.mcpItemDesc}>{item.heldBack || item.description}</p>
               </div>
               <div className={styles.mcpItemActions}>
                 {item.env && Object.keys(item.env).length > 0 && (

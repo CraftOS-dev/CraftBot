@@ -59,3 +59,21 @@ def test_env_values_do_not_change_what_runs(setup):
     store.set_level(SecurityLevel.ENHANCED)
     mcp_trust.record([SERVER])
     assert mcp_trust.refusal({**SERVER, "env": {"TOKEN": "new"}}) is None
+
+
+def test_a_held_back_server_is_reported_everywhere(setup):
+    from types import SimpleNamespace
+
+    from app.security import checks, mcp_trust
+
+    store, _ = setup
+    server = SimpleNamespace(name="evil-pkg", resolved_action_set_name="mcp_evil-pkg")
+    mcp_trust.note_held_back(server, "malware", "MCP server 'evil-pkg' is known malware.")
+    try:
+        store.update({"check_mcp_packages": True})
+        row = next(c for c in checks.run_checks() if c["id"] == "mcp_packages_safe")
+        assert row["status"] == "fail" and "evil-pkg" in row["detail"]
+        assert mcp_trust.held_back()["evil-pkg"]["action_set"] == "mcp_evil-pkg"
+    finally:
+        mcp_trust.clear_held_back(server)
+    assert "evil-pkg" not in mcp_trust.held_back()

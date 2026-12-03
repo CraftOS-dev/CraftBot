@@ -893,11 +893,12 @@ class MCPServerConnection:
 
         # Settings > Security: a server whose command was changed outside
         # CraftBot's settings does not start until the user confirms it.
-        from app.security.mcp_trust import refusal
+        from app.security.mcp_trust import clear_held_back, note_held_back, refusal
 
         held_back = refusal(self.config)
         if held_back:
             logger.warning(f"[MCPServer:{self.config.name}] {held_back}")
+            note_held_back(self.config, "changed", held_back)
             return False
 
         # Settings > Security > Check MCP packages: known malware in OSV.
@@ -906,7 +907,9 @@ class MCPServerConnection:
         held_back = await malware_refusal(self.config)
         if held_back:
             logger.warning(f"[MCPServer:{self.config.name}] {held_back}")
+            note_held_back(self.config, "malware", held_back)
             return False
+        clear_held_back(self.config)
 
         try:
             # Create and connect transport

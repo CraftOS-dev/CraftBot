@@ -523,6 +523,7 @@
     "noMatch": "没有符合搜索的服务器。",
     "noneConfigured": "尚未配置任何 MCP 服务器。添加一个自定义服务器即可开始。",
     "needsConfig": "需要配置",
+    "heldBack": "未启动",
     "configure": "配置",
     "remove": "移除",
     "addServer": "添加服务器",

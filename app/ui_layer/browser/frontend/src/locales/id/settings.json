@@ -523,6 +523,7 @@
     "noMatch": "Tidak ada server yang cocok dengan pencarian Anda.",
     "noneConfigured": "Tidak ada server MCP yang dikonfigurasi. Tambahkan server kustom untuk memulai.",
     "needsConfig": "Perlu Konfigurasi",
+    "heldBack": "Tidak dijalankan",
     "configure": "Konfigurasikan",
     "remove": "Hapus",
     "addServer": "Tambah Server",
