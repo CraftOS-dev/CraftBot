@@ -363,6 +363,26 @@ def test_risky_commands_go_to_the_reviewer_in_auto_mode(store, monkeypatch):
     assert "refused_by_reviewer" in outcomes and "allowed_by_reviewer" in outcomes
 
 
+def test_an_undecided_reviewer_hands_the_command_to_the_user(store, monkeypatch):
+    from app.security import command_review
+
+    async def reviewer(*a, **k):
+        return "ask", "the reviewer did not answer in time"
+
+    monkeypatch.setattr(command_review, "review_with_model", reviewer)
+    store.update({"check_commands": True})
+    gate, runs, asked = _gate(Decision.ALLOW_ONCE)
+    _owner(runs)
+    shell = _action("run_shell", ["execute"])
+    assert _review(gate, shell, {"command": "git push --force"}) is None
+    assert asked[0]["reason"] == "risky_command" and "could not decide" in asked[0]["reason_detail"]
+    # Nobody to ask: refused, and the agent is told it was not a judgement.
+    gate, runs, asked = _gate(None)
+    _owner(runs)
+    out = _review(gate, shell, {"command": "git push --force"})
+    assert out["error_code"] == "approval_unavailable" and "not a judgement" in out["error"]
+
+
 def test_risky_commands_ask_the_user_when_auto_mode_is_off(store, monkeypatch):
     from app.security import command_review
 

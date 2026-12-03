@@ -257,7 +257,9 @@ class SecurityGate:
 
         if not policy.gate_active:
             if risk:
-                return await self._review_by_model(policy, action, effects, input_data, command, risk, session)
+                return await self._review_by_model(
+                    policy, action, effects, input_data, run, session, command, risk
+                )
             return None
 
         if risk:
@@ -268,7 +270,18 @@ class SecurityGate:
             reason, detail = "untrusted_content", run.taint_reason
         else:
             return None
+        return await self._ask_user(
+            policy, action, effects, input_data, run, session,
+            reason=reason, detail=detail, because="Auto mode is off", tell=_TELL_USER,
+        )
 
+    async def _ask_user(
+        self, policy, action, effects, input_data, run, session: str, *,
+        reason: str, detail: str, because: str, tell: str,
+    ) -> Optional[Dict[str, Any]]:
+        """Ask the user on the card, and in their chat app when there is one.
+        None when allowed, else the refusal. ``because``: why they are asked;
+        ``tell``: what the agent should do when nobody can be asked."""
         grant = grant_key(action, input_data, effects)
         if self.approvals.is_granted(session, grant):
             self._audit(policy, action, effects, "allowed_by_session_grant", session)
@@ -281,7 +294,7 @@ class SecurityGate:
             self._audit(policy, action, effects, "refused_no_reviewer", session)
             return _blocked(
                 f"Not run: {action.display_name} needs the user's approval "
-                f"because Auto mode is off, but {unavailable}. {_TELL_USER}",
+                f"because {because}, but {unavailable}. {tell}",
                 "approval_unavailable",
             )
 
@@ -303,8 +316,8 @@ class SecurityGate:
             self._audit(policy, action, effects, "refused_no_reviewer", session)
             return _blocked(
                 f"Not run: {action.display_name} needs the user's approval "
-                f"because Auto mode is off, but the request could not be sent "
-                f"to them on {chat.platform}. {_TELL_USER}",
+                f"because {because}, but the request could not be sent "
+                f"to them on {chat.platform}. {tell}",
                 "approval_unavailable",
             )
         self._audit(policy, action, effects, f"user_{decision.value}", session)
@@ -340,10 +353,11 @@ class SecurityGate:
         return ""
 
     async def _review_by_model(
-        self, policy, action, effects, input_data, command: str, risk: str, session: str
+        self, policy, action, effects, input_data, run, session: str, command: str, risk: str
     ) -> Optional[Dict[str, Any]]:
         """Auto mode on: a reviewer model decides on a risky command
-        (OpenClaw's exec auto reviewer, Hermes' smart approvals)."""
+        (OpenClaw's exec auto reviewer, Hermes' smart approvals). When it
+        wants the user's decision or could not decide, the user is asked."""
         from app.security.command_review import review_with_model
 
         verdict, why = await review_with_model(
@@ -352,6 +366,19 @@ class SecurityGate:
         if verdict == "allow":
             self._audit(policy, action, effects, "allowed_by_reviewer", session)
             return None
+        if verdict == "ask":
+            self._audit(policy, action, effects, "reviewer_asked_user", session)
+            return await self._ask_user(
+                policy, action, effects, input_data, run, session,
+                reason="risky_command",
+                detail=f"{risk}; the command reviewer could not decide ({why})",
+                because=f"it looks risky ({risk}) and the command reviewer could not decide ({why})",
+                tell=(
+                    "This is not a judgement on the command. Nothing is waiting "
+                    "for an answer. Tell the user it was not run and why; they "
+                    "can run it themselves."
+                ),
+            )
         self._audit(policy, action, effects, "refused_by_reviewer", session)
         return _blocked(
             f"Not run: {risk}, and the command reviewer refused it ({why}). "

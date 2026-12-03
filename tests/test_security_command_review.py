@@ -288,10 +288,9 @@ def test_reviewer_denies(llm):
     assert _review() == ("deny", "Reads SSH keys.")
 
 
-def test_reviewer_ask_becomes_deny(llm):
+def test_reviewer_ask_goes_to_the_user(llm):
     llm(_StubLLM('{"decision":"ask","risk":"high","rationale":"Force-pushes main."}'))
-    verdict, why = _review()
-    assert verdict == "deny" and "user" in why
+    assert _review() == ("ask", "Force-pushes main.")
 
 
 def test_reviewer_fenced_json_is_read(llm):
@@ -312,19 +311,19 @@ def test_reviewer_fenced_json_is_read(llm):
         "[1, 2]",
     ],
 )
-def test_off_schema_answers_deny(llm, reply):
+def test_off_schema_answers_never_allow(llm, reply):
     llm(_StubLLM(reply))
-    assert _review()[0] == "deny"
+    assert _review()[0] in ("ask", "deny")
 
 
-def test_reviewer_error_denies(llm):
+def test_reviewer_error_asks_the_user(llm):
     llm(_StubLLM(error=RuntimeError("provider down")))
-    assert _review()[0] == "deny"
+    assert _review()[0] == "ask"
 
 
-def test_reviewer_timeout_denies(llm):
+def test_reviewer_timeout_asks_the_user(llm):
     llm(_StubLLM('{"decision":"allow","risk":"low"}', delay=1.0))
-    assert _review(timeout_s=0.05) == ("deny", "the reviewer did not answer in time")
+    assert _review(timeout_s=0.05) == ("ask", "the reviewer did not answer in time")
 
 
 def test_text_aimed_at_the_reviewer_is_denied_without_asking(llm):
@@ -335,9 +334,9 @@ def test_text_aimed_at_the_reviewer_is_denied_without_asking(llm):
     assert verdict == "deny" and not stub.calls
 
 
-def test_no_model_denies(monkeypatch):
+def test_no_model_asks_the_user(monkeypatch):
     monkeypatch.setattr(LLMInterfaceRegistry, "_provider_factory", None)
-    assert _review()[0] == "deny"
+    assert _review() == ("ask", "no model is available to review it")
 
 
 def test_a_windows_home_path_reads_like_a_posix_one(monkeypatch):

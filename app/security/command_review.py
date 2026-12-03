@@ -16,7 +16,9 @@ checked before it runs:
 - ``review_with_model``: when nobody is asked (Auto mode on), a reviewer
   model decides a flagged command, following OpenClaw's exec auto-reviewer
   (prompt, untrusted request block, directive check, strict JSON) and
-  Hermes' smart approvals. Any failure denies.
+  Hermes' smart approvals. When it asks for the user's decision, or fails
+  (no model, an error, a timeout, an off-schema answer), the command goes to
+  the user if someone can be asked, and is refused otherwise.
 
 Commands the always-on floor refuses (commands.py) are left to it.
 
@@ -890,7 +892,7 @@ def _looks_like_directive(value: str) -> bool:
 
 def _parse_verdict(text: str) -> Tuple[str, str]:
     """("allow"|"deny"|"ask", rationale) from the reviewer's reply; anything
-    off-schema is "ask" (nobody to ask, so the caller denies)."""
+    off-schema is "ask"."""
     stripped = (text or "").strip()
     fenced = re.match(r"^```(?:json)?\s*([\s\S]*?)\s*```$", stripped, re.IGNORECASE)
     if fenced:
@@ -927,8 +929,9 @@ def _parse_verdict(text: str) -> Tuple[str, str]:
 async def review_with_model(
     command: str, reason: str, *, cwd: Optional[str] = None, timeout_s: float = REVIEW_TIMEOUT_S
 ) -> Tuple[str, str]:
-    """("allow"|"deny", why) for a flagged command, from a reviewer model.
-    Fails closed: no model, an error, a timeout or an off-schema answer deny."""
+    """("allow"|"deny"|"ask", why) for a flagged command, from a reviewer
+    model. "ask": it wants the user's decision, or could not decide (no
+    model, an error, a timeout, an off-schema answer); never "allow" then."""
     if any(_looks_like_directive(v) for v in (command, cwd or "") if v):
         return "deny", "the command text addresses the reviewer"
     try:
@@ -938,7 +941,7 @@ async def review_with_model(
     except Exception:
         llm = None
     if llm is None:
-        return "deny", "no model is available to review it"
+        return "ask", "no model is available to review it"
     request = json.dumps({"command": command[:_MAX_REVIEW_INPUT], "cwd": cwd, "flagged_as": reason}, indent=2)
     user_prompt = "\n".join(
         (
@@ -967,15 +970,13 @@ async def review_with_model(
             timeout=timeout_s,
         )
     except asyncio.TimeoutError:
-        return "deny", "the reviewer did not answer in time"
+        return "ask", "the reviewer did not answer in time"
     except Exception as exc:
-        return "deny", f"the reviewer failed ({type(exc).__name__})"
+        return "ask", f"the reviewer failed ({type(exc).__name__})"
     decision, rationale = _parse_verdict(reply if isinstance(reply, str) else str(reply or ""))
-    if decision == "allow":
-        return "allow", rationale
-    if decision == "ask":
-        return "deny", f"it needs the user's decision: {rationale}"
-    return "deny", rationale
+    if decision in ("allow", "deny"):
+        return decision, rationale
+    return "ask", rationale
 
 
 __all__ = [
