@@ -40,6 +40,7 @@ from app.security.policy import (
     SecurityPolicy,
     get_policy,
 )
+from app.triggers.sources import TriggerSource
 
 _DENIAL_LIMIT = 3
 
@@ -179,6 +180,12 @@ class SecurityGate:
         ):
             # A text reply to the chat the owner wrote from reaches only them.
             effects = effects - {Effect.SEND_EXTERNAL}
+            if not effects:
+                return None
+        if Effect.WRITE_FILES in effects and run.source == TriggerSource.MEMORY.value:
+            # CraftBot's own memory upkeep saves its memory files; the file
+            # guard and the memory guard still apply to what it writes.
+            effects = effects - {Effect.WRITE_FILES}
             if not effects:
                 return None
 

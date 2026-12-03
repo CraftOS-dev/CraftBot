@@ -49,6 +49,8 @@ class RunState:
 
     tainted: bool = False
     taint_reason: str = ""
+    # What started the run (a TriggerSource value).
+    source: str = ""
     # Started from the local CraftBot window or terminal, by the owner.
     interactive: bool = True
     # The platform the owner is talking on, when not the local interface.
@@ -93,6 +95,7 @@ class RunRegistry:
             if state is None or starts_run:
                 state = RunState()
                 self._runs[session_id] = state
+                state.source = source
                 state.interactive = source not in UNATTENDED_SOURCES
                 state.remote_platform = "" if platform == LOCAL_INTERFACE else platform
                 if owner and state.remote_platform:

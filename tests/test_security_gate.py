@@ -327,6 +327,18 @@ def test_an_approval_that_cannot_be_sent_is_refused_at_once(store):
     assert "Nothing is waiting" in out["error"] and approvals.pending() == []
 
 
+def test_memory_upkeep_saves_its_files_at_strict(store):
+    store.set_level(SecurityLevel.STRICT)
+    gate, runs, asked = _gate(Decision.DENY)
+    runs.turn_started("m", source=TriggerSource.MEMORY.value, origin={}, starts_run=True)
+
+    def review(action):
+        return asyncio.run(gate.review(action, {}, session_id="m"))
+
+    assert review(_action("stream_edit", effects=["write_files"])) is None
+    assert review(_action("run_shell", effects=["execute"]))["error_code"] == "approval_unavailable"
+
+
 def test_no_window_open_is_refused(store):
     store.update({"auto_mode": False})
     gate, runs, _ = _gate(None)
