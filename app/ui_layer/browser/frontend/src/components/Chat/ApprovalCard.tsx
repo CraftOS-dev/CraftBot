@@ -146,6 +146,11 @@ function ApprovalCard({ request, sessionLabel }: ApprovalCardProps) {
   }
 
   const disabled = answered !== null || expired
+  const sessionHint = request.grant_scope === 'command'
+    ? t('chat:approval.allowSessionHintCommand')
+    : request.grant_scope === 'files'
+      ? t('chat:approval.allowSessionHintFiles')
+      : t('chat:approval.allowSessionHint', { action })
 
   return (
     <div
@@ -198,7 +203,7 @@ function ApprovalCard({ request, sessionLabel }: ApprovalCardProps) {
           {t('chat:approval.allowOnce')}
         </Button>
         <Button variant="secondary" size="sm" onClick={() => answer('allow_session')} disabled={disabled}
-          loading={answered === 'allow_session'} title={request.grant_scope === 'command' ? t('chat:approval.allowSessionHintCommand') : t('chat:approval.allowSessionHint', { action })}>
+          loading={answered === 'allow_session'} title={sessionHint}>
           {t('chat:approval.allowSession')}
         </Button>
         <Button variant="secondary" size="sm" className={styles.deny} onClick={() => answer('deny')} disabled={disabled}

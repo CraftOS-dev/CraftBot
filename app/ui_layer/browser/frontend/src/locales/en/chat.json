@@ -225,6 +225,7 @@
     "allowSession": "Allow for this session",
     "allowSessionHint": "Don't ask again for {{action}} in this chat until CraftBot restarts",
     "allowSessionHintCommand": "Don't ask again for this exact command in this chat until CraftBot restarts",
+    "allowSessionHintFiles": "Don't ask again for file changes in this chat until CraftBot restarts",
     "deny": "Deny",
     "notConnected": "Not connected, so your answer was not sent. Try again once CraftBot is back.",
     "waitingIn_one": "An action in {{session}} is waiting for your approval",

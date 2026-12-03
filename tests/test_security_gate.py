@@ -502,6 +502,20 @@ def test_a_sub_agents_approvals_show_and_are_granted_in_its_chat(store):
     assert len(asked) == 1
 
 
+def test_allowing_a_file_change_for_the_session_covers_every_file_change(store):
+    store.set_level(SecurityLevel.STRICT)
+    gate, runs, asked = _gate(Decision.ALLOW_SESSION)
+    _owner_run(runs)
+    write = _action("write_file", effects=["write_files"])
+    edit = _action("stream_edit", effects=["write_files"])
+    assert asyncio.run(gate.review(write, {"file_path": "a.md"}, session_id="s1")) is None
+    assert asked[0]["grant_scope"] == "files"
+    assert asyncio.run(gate.review(edit, {"file_path": "b.md"}, session_id="s1")) is None
+    # A command still asks on its own.
+    asyncio.run(gate.review(_action("run_shell", effects=["execute"]), {"command": "ls"}, session_id="s1"))
+    assert len(asked) == 2 and asked[1]["grant_scope"] == "command"
+
+
 def test_a_sub_agent_shares_its_parents_run():
     runs = RunRegistry()
     runs.turn_started(

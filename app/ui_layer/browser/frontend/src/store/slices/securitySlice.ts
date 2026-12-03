@@ -63,7 +63,7 @@ export interface ApprovalRequest {
   reason: 'high_risk' | 'untrusted_content' | 'risky_command'
   reason_detail: string
   /** What "allow for this session" covers: the action, or this exact command. */
-  grant_scope?: 'action' | 'command'
+  grant_scope?: 'action' | 'command' | 'files'
   /** The action's inputs, long values shortened. */
   inputs: Record<string, unknown>
   /** Unix seconds. */

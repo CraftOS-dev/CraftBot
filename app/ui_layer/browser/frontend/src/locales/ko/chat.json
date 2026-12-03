@@ -191,6 +191,7 @@
     "allowSession": "이 세션에서 허용",
     "allowSessionHint": "CraftBot이 다시 시작될 때까지 이 채팅에서 {{action}}에 대해 다시 묻지 않습니다",
     "allowSessionHintCommand": "CraftBot이 다시 시작될 때까지 이 채팅에서 이 명령은 다시 묻지 않기",
+    "allowSessionHintFiles": "CraftBot이 다시 시작될 때까지 이 채팅에서 파일 변경은 다시 묻지 않습니다",
     "deny": "거부",
     "notConnected": "연결되어 있지 않아 응답이 전송되지 않았습니다. CraftBot이 다시 연결되면 다시 시도하세요.",
     "waitingIn_one": "{{session}}의 작업이 승인을 기다리고 있습니다",

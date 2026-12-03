@@ -9,7 +9,7 @@ Settings > Security controls how much the agent is allowed to do on its own. The
 **Auto mode off** (Strict): actions that can do real damage wait for you. An approval card appears in the chat (in the browser and the terminal) showing the action and what it will run, with three choices:
 
 - **Allow once**: run this call.
-- **Allow for this session**: don't ask again in this chat, including its sub-agents. For a command this covers that exact command in that folder only.
+- **Allow for this session**: don't ask again in this chat, including its sub-agents. For a file change this covers every file change; for a command, that exact command in that folder only.
 - **Deny**: the action is not run, and the agent is told not to retry it.
 
 A sub-agent's approvals show in the chat that started it.

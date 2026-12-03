@@ -191,6 +191,7 @@
     "allowSession": "このセッションで許可",
     "allowSessionHint": "CraftBot が再起動するまで、このチャットでは {{action}} について再確認しません",
     "allowSessionHintCommand": "CraftBot を再起動するまで、このチャットでこのコマンドについては確認しない",
+    "allowSessionHintFiles": "CraftBot が再起動するまで、このチャットではファイルの変更について再確認しません",
     "deny": "拒否",
     "notConnected": "接続されていないため、回答は送信されませんでした。CraftBot が復帰したらもう一度お試しください。",
     "waitingIn_one": "{{session}} の操作があなたの承認を待っています",

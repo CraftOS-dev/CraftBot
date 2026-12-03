@@ -191,6 +191,7 @@
     "allowSession": "在此工作階段中允許",
     "allowSessionHint": "在 CraftBot 重新啟動前，此聊天中不再就 {{action}} 詢問",
     "allowSessionHintCommand": "在 CraftBot 重新啟動前，此聊天中不再詢問這條指令",
+    "allowSessionHintFiles": "在 CraftBot 重新啟動前，此聊天中的檔案變更不再詢問",
     "deny": "拒絕",
     "notConnected": "未連線，因此你的回覆沒有送出。請在 CraftBot 恢復後再試一次。",
     "waitingIn_one": "{{session}} 中有一個操作正在等待你核准",

@@ -65,7 +65,8 @@ class ApprovalRequest:
     expires_at: float
     # What "allow for this session" grants; not shown on the card.
     grant_key: str = ""
-    # "command" when it covers this exact command only, else "action".
+    # "command": this exact command only; "files": every file change;
+    # "action": this action.
     grant_scope: str = "action"
     # The chat app the owner is writing from (owner_chat.OwnerChat), where
     # the request is asked as well.

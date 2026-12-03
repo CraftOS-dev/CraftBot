@@ -191,6 +191,7 @@
     "allowSession": "Izinkan untuk sesi ini",
     "allowSessionHint": "Jangan tanya lagi untuk {{action}} di chat ini sampai CraftBot dimulai ulang",
     "allowSessionHintCommand": "Jangan tanya lagi untuk perintah persis ini di chat ini sampai CraftBot dimulai ulang",
+    "allowSessionHintFiles": "Jangan tanya lagi untuk perubahan file di chat ini sampai CraftBot dimulai ulang",
     "deny": "Tolak",
     "notConnected": "Tidak tersambung, jadi jawaban Anda tidak terkirim. Coba lagi setelah CraftBot kembali.",
     "waitingIn_one": "Sebuah tindakan di {{session}} menunggu persetujuan Anda",

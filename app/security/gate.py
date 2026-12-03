@@ -91,11 +91,27 @@ def command_of(input_data: Dict[str, Any]) -> Optional[str]:
     return _command_input(input_data)[1]
 
 
-def grant_key(action: Any, input_data: Dict[str, Any]) -> str:
-    """What "allow for this session" covers: the action, or for a command
-    that exact command in that folder (OpenClaw's allow-always binding)."""
+# What "allow for this session" covers, as the card describes it.
+GRANT_COMMAND, GRANT_FILES, GRANT_ACTION = "command", "files", "action"
+
+
+def grant_scope(effects: FrozenSet[Effect], input_data: Dict[str, Any]) -> str:
+    if command_of(input_data) is not None:
+        return GRANT_COMMAND
+    if effects == {Effect.WRITE_FILES}:
+        return GRANT_FILES
+    return GRANT_ACTION
+
+
+def grant_key(action: Any, input_data: Dict[str, Any], effects: FrozenSet[Effect] = frozenset()) -> str:
+    """What "allow for this session" covers: for a command, that exact
+    command in that folder (OpenClaw's allow-always binding); for an action
+    that only changes files, every file change; otherwise the action."""
+    scope = grant_scope(effects, input_data)
+    if scope == GRANT_FILES:
+        return "effect:write_files"
     command = command_of(input_data)
-    if command is None:
+    if scope == GRANT_ACTION:
         return action.name
     cwd = input_data.get("cwd") or input_data.get("working_directory") or ""
     digest = hashlib.sha256(json.dumps([command, str(cwd)]).encode("utf-8")).hexdigest()
@@ -240,7 +256,7 @@ class SecurityGate:
         else:
             return None
 
-        grant = grant_key(action, input_data)
+        grant = grant_key(action, input_data, effects)
         if self.approvals.is_granted(session, grant):
             self._audit(policy, action, effects, "allowed_by_session_grant", session)
             return None
@@ -266,7 +282,7 @@ class SecurityGate:
             inputs=input_data,
             timeout_s=policy.approval_timeout_s,
             grant_key=grant,
-            grant_scope="command" if command_of(input_data) else "action",
+            grant_scope=grant_scope(effects, input_data),
             command_keys=COMMAND_KEYS,
             chat=chat,
         )
