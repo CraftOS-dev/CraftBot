@@ -874,10 +874,10 @@
         "tip": "File log dan prompt tersimpan yang lebih lama dari ini dihapus. Chat, memori, dan log audit tidak pernah dihapus."
       },
       "email_allowed_senders": {
-        "label": "Hanya baca email dari",
+        "label": "Hanya tanggapi email baru dari",
         "placeholder": "nama@contoh.com",
         "empty": "Semua pengirim",
-        "tip": "Hanya email dari alamat persis ini yang sampai ke agen; kosongkan untuk semua. Alamat pengirim bisa dipalsukan, jadi ini menyaring email tetapi tidak membuktikan siapa pengirimnya."
+        "tip": "Hanya email baru dari alamat ini yang sampai ke agen (+tag setelah nama diabaikan); kosongkan untuk semua. Agen tetap bisa membaca kotak masuk Anda saat diminta. Alamat pengirim bisa dipalsukan, jadi ini menyaring email tetapi tidak membuktikan siapa pengirimnya."
       },
       "protect_os_credentials": {
         "label": "Blokir perubahan kredensial SSH dan cloud",

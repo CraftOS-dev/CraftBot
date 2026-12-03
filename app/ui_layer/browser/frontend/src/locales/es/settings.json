@@ -874,10 +874,10 @@
         "tip": "Se eliminan los archivos de registro y los prompts guardados más antiguos que esto. Los chats, la memoria y el registro de auditoría nunca se eliminan."
       },
       "email_allowed_senders": {
-        "label": "Leer solo correos de",
+        "label": "Actuar solo ante correos nuevos de",
         "placeholder": "nombre@ejemplo.com",
         "empty": "Todos los remitentes",
-        "tip": "Solo llegan al agente los correos de estas direcciones exactas; déjalo vacío para todos. Una dirección de remitente se puede falsificar, así que esto filtra el correo pero no prueba quién lo envió."
+        "tip": "Solo llegan al agente los correos nuevos de estas direcciones (se ignora una +etiqueta tras el nombre); déjalo vacío para todos. El agente puede seguir leyendo tu bandeja cuando se lo pidas. Una dirección de remitente se puede falsificar, así que esto filtra el correo pero no prueba quién lo envió."
       },
       "protect_os_credentials": {
         "label": "Bloquear cambios en credenciales SSH y de la nube",

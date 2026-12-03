@@ -172,7 +172,9 @@ def test_email_sender_list_is_empty_by_default_and_exact_when_set(tmp_path):
         assert _email_sender_allowed("anyone@example.com")
         store.update({"email_allowed_senders": ["Me@Example.com"]})
         assert _email_sender_allowed("me@example.com")
+        assert _email_sender_allowed("ME+work@example.com")  # a +tag is the same mailbox
         assert not _email_sender_allowed("me@example.com.evil.test")
+        assert not _email_sender_allowed("someone@example.com")
         assert not store.policy.customized  # the user's own list, not a level change
     finally:
         set_store_for_tests(None)

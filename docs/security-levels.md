@@ -65,7 +65,7 @@ How an action is classified comes from what the action declares about itself (it
 
 Changing any single setting shows the level as **Custom**; **Reset** returns to the level's defaults. Your own lists (extra protected paths, allowed folders, allowed domains, email senders) are kept when you switch levels.
 
-**Allowed email senders** (under Email) lets only the listed addresses' Gmail and Outlook messages reach the agent. Empty, the default, lets every inbox email through. A sender address can be forged, so the list narrows what arrives; marking outside content and approvals still apply to what gets through.
+**Only act on new emails from** lets only the listed addresses' new Gmail and Outlook messages reach the agent (a +tag after the name is ignored); an email left out is logged. Empty, the default, lets every new email through. The agent can still read your inbox when you ask. A sender address can be forged, so the list narrows what arrives; marking outside content and approvals still apply to what gets through.
 
 ## What the opt-in protections do
 

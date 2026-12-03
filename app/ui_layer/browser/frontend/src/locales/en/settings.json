@@ -874,10 +874,10 @@
         "tip": "Log files and saved prompts older than this are deleted. Chats, memory and the audit log are never deleted."
       },
       "email_allowed_senders": {
-        "label": "Only read emails from",
+        "label": "Only act on new emails from",
         "placeholder": "name@example.com",
         "empty": "All senders",
-        "tip": "Only emails from these exact addresses reach the agent; leave empty for all. A From address can be faked, so this filters mail but doesn't prove who sent it."
+        "tip": "Only new emails from these addresses reach the agent (a +tag after the name is ignored); leave empty for all. The agent can still read your inbox when you ask. A From address can be faked, so this filters mail but doesn't prove who sent it."
       },
       "protect_os_credentials": {
         "label": "Block edits to SSH and cloud credentials",

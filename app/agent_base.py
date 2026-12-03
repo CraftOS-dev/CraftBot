@@ -152,13 +152,31 @@ class TriggerData:
 
 
 
+def _mailbox(address: str) -> str:
+    """An address as one mailbox: lowercase, without a "+tag" after the
+    name (me+work@example.com is me@example.com)."""
+    address = (address or "").strip().lower()
+    name, at, domain = address.rpartition("@")
+    if not at:
+        return address
+    return f"{name.split('+', 1)[0]}@{domain}"
+
+
 def _email_sender_allowed(address: str) -> bool:
+    """Settings > Security: whether a new email from this sender reaches the
+    agent. Emails left out are logged, so the user can find out why."""
     from app.security.policy import get_policy
 
     allowed = get_policy().email_allowed_senders
     if not allowed:
         return True
-    return (address or "").strip().lower() in {a.strip().lower() for a in allowed}
+    if _mailbox(address) in {_mailbox(a) for a in allowed}:
+        return True
+    logger.info(
+        f"[SECURITY] A new email from {address} was not passed to the agent: "
+        f"the sender is not on the list in Settings > Security."
+    )
+    return False
 
 
 def _message_origin(trigger_data: TriggerData) -> dict:
