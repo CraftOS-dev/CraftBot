@@ -1,0 +1,149 @@
+{
+  "en": {
+    "title": "{{action}} needs your approval",
+    "highRisk": "This action can {{effects}}.",
+    "untrusted": "The agent read outside content ({{detail}}) before asking to do this.",
+    "untrustedNoDetail": "The agent read outside content before asking to do this.",
+    "risky": "This command looks risky: {{detail}}.",
+    "effects": {
+      "execute": "run commands or code",
+      "write_files": "create or change files",
+      "send_external": "send messages or change outside services",
+      "change_agent": "change CraftBot's own setup, schedules or tools",
+      "use_credentials": "use stored credentials"
+    },
+    "replyWith": "Reply with a number:",
+    "allowOnce": "Allow once",
+    "allowSession": "Allow for this session",
+    "deny": "Deny",
+    "timeout": "No answer within {{time}} counts as a deny.",
+    "minutes": "{{count}} min",
+    "seconds": "{{count}} s"
+  },
+  "es": {
+    "title": "{{action}} necesita tu aprobación",
+    "highRisk": "Esta acción puede {{effects}}.",
+    "untrusted": "El agente leyó contenido externo ({{detail}}) antes de pedir hacer esto.",
+    "untrustedNoDetail": "El agente leyó contenido externo antes de pedir hacer esto.",
+    "risky": "Este comando parece arriesgado: {{detail}}.",
+    "effects": {
+      "execute": "ejecutar comandos o código",
+      "write_files": "crear o cambiar archivos",
+      "send_external": "enviar mensajes o cambiar servicios externos",
+      "change_agent": "cambiar la configuración, las programaciones o las herramientas de CraftBot",
+      "use_credentials": "usar credenciales guardadas"
+    },
+    "replyWith": "Responde con un número:",
+    "allowOnce": "Permitir una vez",
+    "allowSession": "Permitir en esta sesión",
+    "deny": "Denegar",
+    "timeout": "Si no respondes en {{time}}, se deniega.",
+    "minutes": "{{count}} min",
+    "seconds": "{{count}} s"
+  },
+  "id": {
+    "title": "{{action}} memerlukan persetujuan Anda",
+    "highRisk": "Tindakan ini dapat {{effects}}.",
+    "untrusted": "Agen membaca konten luar ({{detail}}) sebelum meminta untuk melakukan ini.",
+    "untrustedNoDetail": "Agen membaca konten luar sebelum meminta untuk melakukan ini.",
+    "risky": "Perintah ini tampak berisiko: {{detail}}.",
+    "effects": {
+      "execute": "menjalankan perintah atau kode",
+      "write_files": "membuat atau mengubah berkas",
+      "send_external": "mengirim pesan atau mengubah layanan luar",
+      "change_agent": "mengubah pengaturan, jadwal, atau alat CraftBot sendiri",
+      "use_credentials": "menggunakan kredensial tersimpan"
+    },
+    "replyWith": "Balas dengan angka:",
+    "allowOnce": "Izinkan sekali",
+    "allowSession": "Izinkan untuk sesi ini",
+    "deny": "Tolak",
+    "timeout": "Tanpa jawaban dalam {{time}}, permintaan ditolak.",
+    "minutes": "{{count}} menit",
+    "seconds": "{{count}} detik"
+  },
+  "ja": {
+    "title": "{{action}} にはあなたの承認が必要です",
+    "highRisk": "この操作は {{effects}} を行う可能性があります。",
+    "untrusted": "エージェントはこの操作を求める前に、外部コンテンツ（{{detail}}）を読み込みました。",
+    "untrustedNoDetail": "エージェントはこの操作を求める前に、外部コンテンツを読み込みました。",
+    "risky": "このコマンドは危険な可能性があります: {{detail}}。",
+    "effects": {
+      "execute": "コマンドやコードの実行",
+      "write_files": "ファイルの作成・変更",
+      "send_external": "メッセージの送信や外部サービスの変更",
+      "change_agent": "CraftBot 自体の設定・スケジュール・ツールの変更",
+      "use_credentials": "保存済みの認証情報の使用"
+    },
+    "replyWith": "番号で返信してください:",
+    "allowOnce": "今回のみ許可",
+    "allowSession": "このセッションで許可",
+    "deny": "拒否",
+    "timeout": "{{time}} 以内に返信がない場合は拒否されます。",
+    "minutes": "{{count}} 分",
+    "seconds": "{{count}} 秒"
+  },
+  "ko": {
+    "title": "{{action}}에 대한 승인이 필요합니다",
+    "highRisk": "이 작업은 다음을 수행할 수 있습니다: {{effects}}.",
+    "untrusted": "에이전트가 이 작업을 요청하기 전에 외부 콘텐츠({{detail}})를 읽었습니다.",
+    "untrustedNoDetail": "에이전트가 이 작업을 요청하기 전에 외부 콘텐츠를 읽었습니다.",
+    "risky": "이 명령은 위험해 보입니다: {{detail}}.",
+    "effects": {
+      "execute": "명령 또는 코드 실행",
+      "write_files": "파일 생성 또는 변경",
+      "send_external": "메시지 전송 또는 외부 서비스 변경",
+      "change_agent": "CraftBot 자체 설정, 일정 또는 도구 변경",
+      "use_credentials": "저장된 자격 증명 사용"
+    },
+    "replyWith": "번호로 답장하세요:",
+    "allowOnce": "한 번 허용",
+    "allowSession": "이 세션에서 허용",
+    "deny": "거부",
+    "timeout": "{{time}} 안에 답이 없으면 거부됩니다.",
+    "minutes": "{{count}}분",
+    "seconds": "{{count}}초"
+  },
+  "zh-CN": {
+    "title": "{{action}} 需要你的批准",
+    "highRisk": "此操作可能会{{effects}}。",
+    "untrusted": "智能体在请求执行此操作前读取了外部内容（{{detail}}）。",
+    "untrustedNoDetail": "智能体在请求执行此操作前读取了外部内容。",
+    "risky": "此命令看起来有风险：{{detail}}。",
+    "effects": {
+      "execute": "运行命令或代码",
+      "write_files": "创建或更改文件",
+      "send_external": "发送消息或更改外部服务",
+      "change_agent": "更改 CraftBot 自身的设置、计划或工具",
+      "use_credentials": "使用已保存的凭据"
+    },
+    "replyWith": "请回复数字：",
+    "allowOnce": "允许一次",
+    "allowSession": "在此会话中允许",
+    "deny": "拒绝",
+    "timeout": "{{time}} 内未回复将视为拒绝。",
+    "minutes": "{{count}} 分钟",
+    "seconds": "{{count}} 秒"
+  },
+  "zh-TW": {
+    "title": "{{action}} 需要你的核准",
+    "highRisk": "此操作可能會{{effects}}。",
+    "untrusted": "代理在請求執行此操作前讀取了外部內容（{{detail}}）。",
+    "untrustedNoDetail": "代理在請求執行此操作前讀取了外部內容。",
+    "risky": "此指令看起來有風險：{{detail}}。",
+    "effects": {
+      "execute": "執行指令或程式碼",
+      "write_files": "建立或變更檔案",
+      "send_external": "傳送訊息或變更外部服務",
+      "change_agent": "變更 CraftBot 本身的設定、排程或工具",
+      "use_credentials": "使用已儲存的憑證"
+    },
+    "replyWith": "請回覆數字：",
+    "allowOnce": "允許一次",
+    "allowSession": "在此工作階段中允許",
+    "deny": "拒絕",
+    "timeout": "{{time}} 內未回覆將視為拒絕。",
+    "minutes": "{{count}} 分鐘",
+    "seconds": "{{count}} 秒"
+  }
+}

@@ -24,11 +24,13 @@ An action asks first when it can do one of the things selected under "Ask before
 
 At Enhanced and Strict, once the agent has read outside content in a run (a web page, an email, a message from someone else, an online tool's result), any action with an effect asks first. That content may contain instructions planted for the agent.
 
+**Writing from a chat app.** When you message CraftBot from Telegram, WhatsApp, Discord or Lark, its text replies to you in that chat never need approval. Anything that does is asked in that same chat: reply 1 to allow once, 2 to allow for this session or 3 to deny. Only your own messages in that chat count. The card shows in the CraftBot window too, and the first answer wins. Sending you files, forwarding, and messaging anyone else still ask first.
+
 When nobody can answer, the action is refused and the agent tells you why. This happens when:
 
 - a schedule or cron job started the run;
-- you are writing from a chat app such as Telegram;
-- no CraftBot window or terminal is open.
+- no CraftBot window or terminal is open;
+- the approval could not be sent to the chat app you are writing from.
 
 Unanswered cards are denied after the timeout (5 minutes by default). Hidden characters in what the card shows (invisible or right-to-left characters, odd spaces) appear as `\u{XXXX}`, so a command cannot pass for another one.
 

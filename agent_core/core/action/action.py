@@ -61,6 +61,7 @@ class Action:
         integration: Optional[str] = None,
         effects: Optional[List[str]] = None,
         result_source: Optional[str] = None,
+        recipient_param: Optional[str] = None,
     ):
         """
         Initialize a new Action definition.
@@ -129,10 +130,12 @@ class Action:
         self.parallelizable = parallelizable
         self.irreversible = irreversible
         # Security declarations (see ActionMetadata): the integration the
-        # action belongs to, what it can do, and where its result comes from.
+        # action belongs to, what it can do, where its result comes from, and
+        # for a text message, the input naming who receives it.
         self.integration = integration
         self.effects = list(effects) if effects is not None else None
         self.result_source = result_source
+        self.recipient_param = recipient_param
 
     @property
     def display_name(self) -> str:
@@ -179,6 +182,7 @@ class Action:
             "integration": self.integration,
             "effects": self.effects,
             "result_source": self.result_source,
+            "recipient_param": self.recipient_param,
         }
 
     @classmethod
@@ -223,6 +227,7 @@ class Action:
             integration=data.get("integration"),
             effects=data.get("effects"),
             result_source=data.get("result_source"),
+            recipient_param=data.get("recipient_param"),
         )
 
         return data_to_return

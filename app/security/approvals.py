@@ -10,6 +10,9 @@ Modelled on OpenClaw's exec approvals and Hermes' gateway approvals:
 - Hidden characters in inputs (invisible, bidi, odd spaces) are shown as
   ``\\u{XXXX}`` on the card, so a command cannot look like another one
   (OpenClaw's exec-approval-text-sanitize.ts).
+- When the owner is writing from a chat app, the request is also asked in
+  that chat and answered there with 1, 2 or 3 (app/security/owner_chat.py);
+  whichever answer comes first wins.
 - No answer within the timeout, or no window to show the card in, counts as
   a denial (OpenClaw's ``askFallback: deny``).
 - Consecutive denials in a session are counted, so the agent can be told to
@@ -37,6 +40,9 @@ class Decision(str, Enum):
     DENY = "deny"
     TIMEOUT = "timeout"
     CANCELLED = "cancelled"
+    # Asked in the owner's chat app, but the message could not be sent and
+    # no CraftBot window was open either.
+    UNDELIVERED = "undelivered"
 
     @property
     def allowed(self) -> bool:
@@ -59,14 +65,19 @@ class ApprovalRequest:
     grant_key: str = ""
     # "command" when it covers this exact command only, else "action".
     grant_scope: str = "action"
+    # The chat app the owner is writing from (owner_chat.OwnerChat), where
+    # the request is asked as well.
+    chat: Optional[Any] = None
 
     def to_dict(self) -> Dict[str, Any]:
         data = asdict(self)
         data.pop("grant_key", None)
+        data.pop("chat", None)
         return data
 
 
 Notifier = Callable[[Dict[str, Any]], Awaitable[None]]
+ChatAsker = Callable[[Any, ApprovalRequest], Awaitable[bool]]
 
 # Inputs larger than this are shortened on the card; the action still gets
 # the full value. A command is shown up to OpenClaw's display cap, so what
@@ -127,6 +138,7 @@ class ApprovalBroker:
     _denials: Dict[str, int] = field(default_factory=dict)
     _notify: Optional[Notifier] = None
     _ui_connected: Callable[[], bool] = lambda: False
+    _ask_chat: Optional[ChatAsker] = None
 
     # ── wiring ──
 
@@ -139,6 +151,13 @@ class ApprovalBroker:
             return self._notify is not None and bool(self._ui_connected())
         except Exception:
             return False
+
+    def attach_chat(self, ask: ChatAsker) -> None:
+        """How to ask the owner in the chat app they are writing from."""
+        self._ask_chat = ask
+
+    def chat_available(self) -> bool:
+        return self._ask_chat is not None
 
     # ── grants and denials ──
 
@@ -171,6 +190,7 @@ class ApprovalBroker:
         grant_key: str = "",
         grant_scope: str = "action",
         command_keys: Tuple[str, ...] = (),
+        chat: Optional[Any] = None,
     ) -> Decision:
         now = time.time()
         request = ApprovalRequest(
@@ -186,10 +206,16 @@ class ApprovalBroker:
             expires_at=now + timeout_s,
             grant_key=grant_key or action_name,
             grant_scope=grant_scope,
+            chat=chat,
         )
         future: asyncio.Future = asyncio.get_running_loop().create_future()
         self._pending[request.id] = (request, future)
         await self._send({"type": "security_approval_request", "data": request.to_dict()})
+        if chat is not None and not await self._ask_in_chat(chat, request):
+            if not self.ui_available():
+                self._finish(request, Decision.UNDELIVERED)
+                await self._send_resolved(request.id, Decision.UNDELIVERED)
+                return Decision.UNDELIVERED
         try:
             decision = await asyncio.wait_for(asyncio.shield(future), timeout_s)
         except asyncio.TimeoutError:
@@ -219,6 +245,28 @@ class ApprovalBroker:
         future.get_loop().call_soon_threadsafe(settle)
         return True
 
+    def answer_from_chat(
+        self, integration: str, account: str, channel_id: str, text: str
+    ) -> bool:
+        """Answer the oldest request asked in this chat with the owner's
+        message (1, 2 or 3). False when it is not an answer to one, so the
+        message reaches the agent as usual. The caller has checked the
+        message is the owner's."""
+        from app.security.owner_chat import parse_answer
+
+        answer = parse_answer(text)
+        if answer is None:
+            return False
+        waiting = sorted(
+            (request for request, _ in list(self._pending.values())),
+            key=lambda request: request.created_at,
+        )
+        for request in waiting:
+            chat = request.chat
+            if chat is not None and chat.is_chat(integration, account, channel_id):
+                return self.resolve(request.id, Decision(answer))
+        return False
+
     def pending(self) -> List[Dict[str, Any]]:
         return [request.to_dict() for request, _ in self._pending.values()]
 
@@ -232,6 +280,15 @@ class ApprovalBroker:
             self._denials.pop(request.session_id, None)
         elif decision in (Decision.DENY, Decision.TIMEOUT):
             self._denials[request.session_id] = self._denials.get(request.session_id, 0) + 1
+
+    async def _ask_in_chat(self, chat: Any, request: ApprovalRequest) -> bool:
+        if self._ask_chat is None:
+            return False
+        try:
+            return bool(await self._ask_chat(chat, request))
+        except Exception as exc:
+            logger.warning(f"[SECURITY] Could not ask in the owner's chat: {exc}")
+            return False
 
     async def _send_resolved(self, request_id: str, decision: Decision) -> None:
         await self._send(

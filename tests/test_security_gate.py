@@ -179,6 +179,7 @@ def test_unattended_run_is_refused_not_left_waiting(store):
     )
     out = asyncio.run(gate.review(_action(effects=["execute"]), {}, session_id="s1"))
     assert out["error_code"] == "approval_unavailable" and asked == []
+    assert "Nothing is waiting" in out["error"] and "waiting for them" not in out["error"]
 
 
 def test_owner_on_a_chat_app_is_refused_with_a_reason(store):
@@ -192,6 +193,138 @@ def test_owner_on_a_chat_app_is_refused_with_a_reason(store):
     )
     out = asyncio.run(gate.review(_action(effects=["execute"]), {}, session_id="s1"))
     assert out["error_code"] == "approval_unavailable" and "Telegram" in out["error"]
+
+
+# ── the owner writing from a chat app ──
+
+TELEGRAM = {
+    "platform": "Telegram",
+    "integration_type": "telegram_bot",
+    "account": "bot1",
+    "channel_id": "555",
+    "contact_id": "555",
+    "is_self_message": True,
+    "owner_authenticated": True,
+}
+
+
+def _phone_run(runs, origin=TELEGRAM):
+    runs.turn_started(
+        "s1", source=TriggerSource.USER_MESSAGE.value, origin=dict(origin), starts_run=True
+    )
+
+
+def _text_to(integration="telegram_bot", param="chat_id"):
+    return _action(
+        "send_text", integration=integration, irreversible=True, recipient_param=param
+    )
+
+
+def test_a_text_reply_to_the_owners_chat_needs_no_approval(store):
+    store.set_level(SecurityLevel.STRICT)
+    gate, runs, asked = _gate(Decision.DENY)
+    _phone_run(runs)
+    runs.mark_tainted("s1", "a web page")  # even after reading outside content
+
+    def review(action, inputs):
+        return asyncio.run(gate.review(action, inputs, session_id="s1"))
+
+    assert review(_text_to(), {"chat_id": "555", "text": "hi"}) is None
+    assert review(_text_to(), {"chat_id": "555", "account": "bot1", "text": "hi"}) is None
+    # Anyone else, another account, another platform or a file still asks
+    # (here nobody can answer, so they are refused).
+    for action, inputs in [
+        (_text_to(), {"chat_id": "999", "text": "hi"}),
+        (_text_to(), {"chat_id": "555", "account": "bot2", "text": "hi"}),
+        (_text_to("discord", "channel_id"), {"channel_id": "555", "content": "hi"}),
+        (_action("send_photo", integration="telegram_bot", irreversible=True), {"chat_id": "555"}),
+    ]:
+        assert review(action, inputs)["error_code"] == "approval_unavailable"
+    assert asked == []
+
+
+def test_the_owners_own_chat_can_be_named_me(store):
+    store.update({"auto_mode": False})
+    gate, runs, _ = _gate(Decision.DENY)
+    _phone_run(runs, {
+        "platform": "WhatsApp",
+        "integration_type": "whatsapp_web",
+        "channel_id": "6012@c.us",
+        "contact_id": "6012@c.us",
+        "is_self_message": True,
+    })
+    send = _text_to("whatsapp_web", "to")
+    assert asyncio.run(gate.review(send, {"to": "user", "message": "hi"}, session_id="s1")) is None
+    out = asyncio.run(gate.review(send, {"to": "6099", "message": "hi"}, session_id="s1"))
+    assert out["error_code"] == "approval_unavailable"
+
+
+def test_a_third_partys_run_has_no_owner_chat():
+    runs = RunRegistry()
+    _phone_run(runs, {**TELEGRAM, "is_self_message": False, "owner_authenticated": False})
+    assert runs.get("s1").owner_chat is None
+
+
+def _chat_gate(delivered=True):
+    """A gate that asks in the owner's chat and records what it asked."""
+    approvals = ApprovalBroker()
+    asked = []
+
+    async def ask(chat, request):
+        asked.append((chat, request))
+        return delivered
+
+    approvals.attach_chat(ask)
+    return SecurityGate(approvals, RunRegistry()), approvals, asked
+
+
+def _answered(gate, approvals, asked, answers):
+    """Review a command while the owner's chat sends ``answers``."""
+
+    async def run():
+        task = asyncio.create_task(
+            gate.review(_action("run_shell", effects=["execute"]), {"command": "ls"}, session_id="s1")
+        )
+        while not asked:
+            await asyncio.sleep(0)
+        taken = [approvals.answer_from_chat(*answer) for answer in answers]
+        return await task, taken
+
+    return asyncio.run(run())
+
+
+def test_an_approval_is_asked_and_answered_in_the_owners_chat(store):
+    store.set_level(SecurityLevel.STRICT)
+    gate, approvals, asked = _chat_gate()
+    _phone_run(gate.runs)
+    out, taken = _answered(gate, approvals, asked, [
+        ("telegram_bot", "bot1", "999", "2"),  # another chat
+        ("telegram_bot", "bot1", "555", "yes"),  # not 1, 2 or 3: a normal message
+        ("telegram_bot", "bot1", "555", "2"),
+    ])
+    assert out is None and taken == [False, False, True]
+    chat, request = asked[0]
+    assert chat.channel_id == "555" and request.action_name == "run_shell"
+    # "2" allowed it for the session: the same command no longer asks.
+    again = asyncio.run(gate.review(_action("run_shell", effects=["execute"]), {"command": "ls"}, session_id="s1"))
+    assert again is None and len(asked) == 1
+
+
+def test_a_deny_from_the_chat_refuses_the_action(store):
+    store.set_level(SecurityLevel.STRICT)
+    gate, approvals, asked = _chat_gate()
+    _phone_run(gate.runs)
+    out, taken = _answered(gate, approvals, asked, [("telegram_bot", "", "555", "３")])
+    assert taken == [True] and out["error_code"] == "approval_denied"
+
+
+def test_an_approval_that_cannot_be_sent_is_refused_at_once(store):
+    store.set_level(SecurityLevel.STRICT)
+    gate, approvals, asked = _chat_gate(delivered=False)
+    _phone_run(gate.runs)
+    out = asyncio.run(gate.review(_action("run_shell", effects=["execute"]), {"command": "ls"}, session_id="s1"))
+    assert out["error_code"] == "approval_unavailable" and "could not be sent" in out["error"]
+    assert "Nothing is waiting" in out["error"] and approvals.pending() == []
 
 
 def test_no_window_open_is_refused(store):

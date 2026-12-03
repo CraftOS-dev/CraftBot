@@ -19,6 +19,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import Dict, FrozenSet, Optional
 
+from app.security.owner_chat import OwnerChat, from_origin
 from app.triggers.sources import TriggerSource
 
 LOCAL_INTERFACE = "CraftBot Interface"
@@ -52,6 +53,9 @@ class RunState:
     interactive: bool = True
     # The platform the owner is talking on, when not the local interface.
     remote_platform: str = ""
+    # The owner's chat on that platform: where replies need no approval and
+    # where approvals are asked.
+    owner_chat: Optional[OwnerChat] = None
     # Started by a third party's message, not the owner.
     third_party: bool = False
     # The owner allowed conversational replies to that third party.
@@ -91,6 +95,8 @@ class RunRegistry:
                 self._runs[session_id] = state
                 state.interactive = source not in UNATTENDED_SOURCES
                 state.remote_platform = "" if platform == LOCAL_INTERFACE else platform
+                if owner and state.remote_platform:
+                    state.owner_chat = from_origin(origin, platform)
                 state.third_party = not owner
                 state.auto_reply = not owner and origin.get("auto_reply_allowed") is True
             if not owner:

@@ -8,9 +8,10 @@ Decisions use what an action declares (its ``effects`` and
 - With Auto mode off, an action whose effects the policy lists, or any
   action with an effect once the run has read untrusted content, waits for
   the user's approval on a card in the CraftBot window or terminal.
-- When nobody can answer (an unattended run, the owner writing from a chat
-  app, no window open) the action is refused and the agent is told why, so
-  it can tell the user.
+- When the owner is writing from a chat app, the approval is asked in that
+  chat, and the agent's text reply to that chat needs none (owner_chat.py).
+- When nobody can answer (an unattended run, no window open) the action is
+  refused and the agent is told why, so it can tell the user.
 
 An action that declares nothing is treated by what it is:
 
@@ -32,6 +33,7 @@ from agent_core.utils.logger import logger
 from app.security import audit
 from app.security.approvals import ApprovalBroker, Decision, broker as default_broker
 from app.security.content import RunRegistry, runs as default_runs, wrap_untrusted
+from app.security.owner_chat import is_reply
 from app.security.policy import (
     ContentSource,
     Effect,
@@ -40,6 +42,14 @@ from app.security.policy import (
 )
 
 _DENIAL_LIMIT = 3
+
+# What the agent does with an action nobody could approve: nothing is left
+# waiting, so the user hears it from the agent.
+_TELL_USER = (
+    "Nothing is waiting for an answer. Tell the user it was not run and why; "
+    "turning Auto mode on in Settings > Security lets actions like this run "
+    "without approval."
+)
 
 # Inputs that hold the command an EXECUTE action runs: a shell command, or
 # a PowerShell script (always read as Windows).
@@ -162,6 +172,15 @@ class SecurityGate:
             return None
         run = self.runs.get(session_id)
         session = session_id or ""
+        if (
+            Effect.SEND_EXTERNAL in effects
+            and run.owner_chat is not None
+            and is_reply(action, input_data, run.owner_chat)
+        ):
+            # A text reply to the chat the owner wrote from reaches only them.
+            effects = effects - {Effect.SEND_EXTERNAL}
+            if not effects:
+                return None
 
         limited = self._run_limit(policy, run, effects)
         if limited:
@@ -206,9 +225,7 @@ class SecurityGate:
             self._audit(policy, action, effects, "refused_no_reviewer", session)
             return _blocked(
                 f"Not run: {action.display_name} needs the user's approval "
-                f"because Auto mode is off, but {unavailable}. Tell the user it "
-                f"is waiting for them in the CraftBot window, or that they can "
-                f"turn Auto mode back on in Settings > Security.",
+                f"because Auto mode is off, but {unavailable}. {_TELL_USER}",
                 "approval_unavailable",
             )
 
@@ -224,7 +241,16 @@ class SecurityGate:
             grant_key=grant,
             grant_scope="command" if command_of(input_data) else "action",
             command_keys=COMMAND_KEYS,
+            chat=run.owner_chat,
         )
+        if decision == Decision.UNDELIVERED:
+            self._audit(policy, action, effects, "refused_no_reviewer", session)
+            return _blocked(
+                f"Not run: {action.display_name} needs the user's approval "
+                f"because Auto mode is off, but the request could not be sent "
+                f"to them on {run.remote_platform}. {_TELL_USER}",
+                "approval_unavailable",
+            )
         self._audit(policy, action, effects, f"user_{decision.value}", session)
         if decision.allowed:
             return None
@@ -282,9 +308,11 @@ class SecurityGate:
         if not run.interactive:
             return "this run was started by a schedule, with nobody to approve it"
         if run.remote_platform:
+            if run.owner_chat is not None and self.approvals.chat_available():
+                return ""  # asked in the chat the owner is writing from
             return (
-                f"the user is writing from {run.remote_platform}, and approvals "
-                f"can only be given in the CraftBot window or terminal"
+                f"the user is writing from {run.remote_platform}, where "
+                f"CraftBot cannot ask them"
             )
         if not self.approvals.ui_available():
             return "no CraftBot window or terminal is open to approve it"

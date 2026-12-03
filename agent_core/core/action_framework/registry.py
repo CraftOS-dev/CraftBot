@@ -124,6 +124,10 @@ class ActionMetadata:
     # Where the action's result comes from: "local" or "network". A network
     # result is untrusted content for the rest of the turn.
     result_source: Optional[str] = None
+    # For an action that sends a text message: the input naming the chat or
+    # person it goes to. A reply to the chat the owner wrote from needs no
+    # approval (app/security/owner_chat.py).
+    recipient_param: Optional[str] = None
 
     @property
     def display_name(self) -> str:
@@ -343,6 +347,7 @@ class ActionRegistry:
             "integration": meta.integration,
             "effects": meta.effects,
             "result_source": meta.result_source,
+            "recipient_param": meta.recipient_param,
         }
 
         # 3. Handle Platform Overrides
@@ -505,6 +510,7 @@ def action(
     integration: Optional[str] = None,
     effects: Optional[List[str]] = None,
     result_source: Optional[str] = None,
+    recipient_param: Optional[str] = None,
 ):
     """
     Decorator used by developers to register functions as actions.
@@ -543,6 +549,8 @@ def action(
                  a read-only action. Approvals and security checks use this.
         result_source: "network" when the result is content from outside
                        (web pages, email, chat, APIs), else "local".
+        recipient_param: For an action that sends a text message, the input
+                         naming the chat or person it goes to.
     """
     # Normalize platforms input to a list of lowercase strings
     if platforms is None:
@@ -573,6 +581,7 @@ def action(
             integration=integration,
             effects=list(effects) if effects is not None else None,
             result_source=result_source,
+            recipient_param=recipient_param,
         )
 
         # 2. Create the full registration object

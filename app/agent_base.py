@@ -425,6 +425,12 @@ class AgentBase:
         # (Settings > Security). At the default settings it only notes
         # where results came from.
         self.action_manager.set_action_gate(security_gate)
+        from app.security import owner_chat
+        from app.security.approvals import broker as approval_broker
+
+        # With Auto mode off, the owner writing from a chat app is asked for
+        # approvals in that chat (Settings > Security).
+        approval_broker.attach_chat(owner_chat.ask)
         from app.security.checks import secret_files
         from app.security.files import restrict_all
 
@@ -2954,6 +2960,17 @@ class AgentBase:
             # the agent to pass it as the `account` param on send actions.
             account = payload.get("account", "")
             account_alias = payload.get("account_alias") or ""
+
+            # The owner's 1, 2 or 3 answers an approval asked in this chat
+            # (Settings > Security, Auto mode off); it is not a new message.
+            if owner_authenticated or is_self_message:
+                from app.security.approvals import broker as approval_broker
+
+                if approval_broker.answer_from_chat(
+                    integration_type, account, channel_id, payload.get("messageBody", "")
+                ):
+                    logger.info(f"[SECURITY] Approval answered on {source}")
+                    return
             account_note = ""
             if account:
                 shown = (
