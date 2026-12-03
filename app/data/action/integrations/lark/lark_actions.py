@@ -35,7 +35,6 @@ from agent_core import action
     parallelizable=False,
     display_param="text",
     integration="lark",
-    recipient_param="receive_id",
     result_source="local",
 )
 async def send_lark_message(input_data: dict) -> dict:

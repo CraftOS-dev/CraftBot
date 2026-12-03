@@ -102,12 +102,9 @@ class LarkClient(BasePlatformClient):
         self._connected = True
 
     async def send_message(self, recipient: str, text: str, **kwargs) -> Result:
-        # A chat id (Lark's "oc_" ids, the channel of an incoming message) is
-        # sent as one; anything else defaults to a user's open_id. Callers
-        # that need email/user_id can pass ``receive_id_type``.
-        receive_id_type = kwargs.get("receive_id_type") or (
-            "chat_id" if str(recipient).startswith("oc_") else "open_id"
-        )
+        # Default to open_id for the receive_id type - covers DM-to-user case.
+        # Callers that need group/email/user_id can use ``send_text`` directly.
+        receive_id_type = kwargs.get("receive_id_type", "open_id")
         return self.send_text(recipient, text, receive_id_type=receive_id_type)
 
     @property

@@ -1,4 +1,4 @@
-"""The chat app the owner is writing from (Telegram, WhatsApp, Discord, Lark).
+"""The chat app the owner is writing from (Telegram, WhatsApp, Discord).
 
 When the owner messages CraftBot from a private chat in a chat app (not a
 group or a server channel, where others would see it), the run knows that
