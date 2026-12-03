@@ -135,8 +135,11 @@ def write_file(input_data: dict) -> dict:
                 "file_path": file_path,
                 "bytes_written": bytes_written,
             }
-            if guarded.note():
-                result["message"] = guarded.note()
+            from app.security.skill_scan import written_skill_note
+
+            notes = [n for n in (guarded.note(), written_skill_note(file_path)) if n]
+            if notes:
+                result["message"] = " ".join(notes)
             return result
     except Exception as e:
         return {

@@ -292,9 +292,12 @@ def stream_edit_action(input_data: dict) -> dict:
                 with open(file_path, "w", encoding="utf-8", newline="") as f:
                     f.write(new_content)
 
+            from app.security.skill_scan import written_skill_note
+
             message = f"Successfully replaced {count} occurrence(s)"
-            if guarded.note():
-                message += f". {guarded.note()}"
+            for note in (guarded.note(), written_skill_note(file_path)):
+                if note:
+                    message += f". {note}"
             return {
                 "status": "success",
                 "message": message,

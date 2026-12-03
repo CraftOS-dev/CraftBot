@@ -674,3 +674,38 @@ def _verdict(findings: List[Finding], source: str) -> Tuple[Optional[str], str]:
     if findings:
         return None, f" Security scan warnings: {describe(findings)}."
     return None, ""
+
+
+def written_skill_note(path) -> str:
+    """For a file the agent's file tools just wrote: when it lies inside a
+    skill folder and Settings > Security > Scan skills is on, the skill is
+    scanned like an installed one. When the scan blocks it, the skill is
+    disabled and the note says so (for the tool's result); else ""."""
+    from app.security.policy import get_policy
+
+    if not get_policy().scan_skills or not path:
+        return ""
+    from app.ui_layer.settings.skill_settings import SKILLS_DIR
+
+    root = Path(os.path.realpath(SKILLS_DIR))
+    try:
+        relative = Path(os.path.realpath(os.path.expanduser(str(path)))).relative_to(root)
+    except ValueError:
+        return ""
+    if len(relative.parts) < 2:
+        return ""
+    name = relative.parts[0]
+    refusal, _ = install_check(root / name, source=f"skill {name} written by the agent")
+    if not refusal:
+        return ""
+    try:
+        from agent_core.core.impl.skill.manager import SkillManager
+
+        SkillManager().keep_disabled(name)
+    except Exception:
+        pass
+    found = refusal[len(BLOCKED_PREFIX):].strip().rstrip(".")
+    return (
+        f"Skill {name} was disabled: the security scan found {found}. Tell the "
+        f"user; they can enable it in Settings > Skills after reviewing it."
+    )
