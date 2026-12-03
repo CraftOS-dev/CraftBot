@@ -43,6 +43,32 @@ _SDK_DEFAULT = (
     else ("HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER")
 )
 
+# Language, time zone, the desktop session and temp folders: not secrets,
+# and servers that draw windows, talk to the desktop or print text need them.
+_SESSION = (
+    "LANG",
+    "LANGUAGE",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LC_MESSAGES",
+    "LC_NUMERIC",
+    "LC_TIME",
+    "LC_COLLATE",
+    "LC_MONETARY",
+    "TZ",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XDG_RUNTIME_DIR",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_SESSION_TYPE",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+)
+
 # How CraftBot itself reaches the network (app/instance.py, app/main.py).
 _NETWORK_CONFIG = (
     "HTTP_PROXY",
@@ -67,7 +93,7 @@ def child_environment(declared: Mapping[str, str], base: Mapping[str, str] = os.
         env.update(declared)
         return env
     env = {}
-    for key in _SDK_DEFAULT + _NETWORK_CONFIG:
+    for key in _SDK_DEFAULT + _SESSION + _NETWORK_CONFIG:
         value = base.get(key)
         # Exported shell functions ("() {...}") are skipped, as the SDK does.
         if value is not None and not value.startswith("()"):
@@ -108,3 +134,21 @@ def command_environment(env: Mapping[str, str]) -> Dict[str, str]:
     names = craftbot_key_variables()
     secrets = set(collect_secrets(_sources()))
     return {k: v for k, v in env.items() if k not in names and v not in secrets}
+
+
+def withheld_note(base: Mapping[str, str], supplied=()) -> str:
+    """For a command that failed: the variables CraftBot kept out of it, so
+    the agent can tell the user why a key seems missing. "" when none."""
+    from app.security.policy import get_policy
+
+    if not get_policy().scrub_child_env:
+        return ""
+    kept = command_environment(base)
+    names = sorted(set(base) - set(kept) - set(supplied))
+    if not names:
+        return ""
+    return (
+        f"CraftBot kept these environment variables out of the command "
+        f"(Settings > Security > Keep API keys out of commands and MCP "
+        f"servers): {', '.join(names)}. If the command needs one, tell the user."
+    )

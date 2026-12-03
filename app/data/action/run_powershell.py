@@ -127,7 +127,7 @@ def powershell_exec_windows(input_data: dict) -> dict:
     # bare `node` is the major the agent-app CLI needs (app/node_runtime.py).
     from app import node_runtime
 
-    from app.security.env import command_environment
+    from app.security.env import command_environment, withheld_note
 
     # Settings > Security: CraftBot's own keys stay out of the command.
     env = command_environment(node_runtime.child_env())
@@ -225,7 +225,7 @@ def powershell_exec_windows(input_data: dict) -> dict:
                 "stdout": stdout.strip() if stdout else "",
                 "stderr": stderr.strip() if stderr else "",
                 "return_code": process.returncode,
-                "message": "",
+                "message": "" if process.returncode == 0 else withheld_note(node_runtime.child_env(), env_input),
                 "pid": None,
             }
         except subprocess.TimeoutExpired:

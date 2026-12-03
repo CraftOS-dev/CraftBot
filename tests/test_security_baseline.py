@@ -200,3 +200,38 @@ def test_shell_commands_keep_the_users_env_but_not_craftbot_keys(tmp_path, monke
         assert env_module.command_environment(base) == {"PATH": "/bin", "JAVA_HOME": "/opt/jdk"}
     finally:
         set_store_for_tests(None)
+
+
+def test_mcp_servers_keep_language_display_and_temp_variables(tmp_path):
+    from app.security.env import child_environment
+    from app.security.policy import SecurityLevel, SecurityStore, set_store_for_tests
+
+    base = {"PATH": "/usr/bin", "LANG": "ja_JP.UTF-8", "DISPLAY": ":0", "TMPDIR": "/tmp/x", "AWS_SECRET_ACCESS_KEY": "s"}
+    store = SecurityStore(tmp_path / "security.json")
+    set_store_for_tests(store)
+    try:
+        store.set_level(SecurityLevel.ENHANCED)
+        env = child_environment({}, base)
+        assert env["LANG"] == "ja_JP.UTF-8" and env["DISPLAY"] == ":0" and env["TMPDIR"] == "/tmp/x"
+        assert "AWS_SECRET_ACCESS_KEY" not in env
+    finally:
+        set_store_for_tests(None)
+
+
+def test_a_failed_command_names_the_variables_kept_out(tmp_path, monkeypatch):
+    from app.security import env as env_module
+    from app.security import redact
+    from app.security.policy import SecurityLevel, SecurityStore, set_store_for_tests
+
+    monkeypatch.setattr(redact, "_sources", lambda: [])
+    base = {"PATH": "/bin", "OPENAI_API_KEY": "sk-mine"}
+    store = SecurityStore(tmp_path / "security.json")
+    set_store_for_tests(store)
+    try:
+        assert env_module.withheld_note(base) == ""
+        store.set_level(SecurityLevel.ENHANCED)
+        note = env_module.withheld_note(base)
+        assert "OPENAI_API_KEY" in note and "Settings > Security" in note
+        assert env_module.withheld_note(base, supplied={"OPENAI_API_KEY": "x"}) == ""
+    finally:
+        set_store_for_tests(None)
