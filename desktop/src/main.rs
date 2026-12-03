@@ -89,7 +89,7 @@ fn main() {
                 if window.app_handle().try_state::<NoTray>().is_none() {
                     // Hide, don't quit: the tray brings it back.
                     api.prevent_close();
-                    let _ = window.hide();
+                    shell::hide(window);
                 }
             }
         })

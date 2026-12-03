@@ -17,7 +17,7 @@ use std::collections::HashSet;
 use std::sync::Mutex;
 use tauri::ipc::CapabilityBuilder;
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -89,10 +89,110 @@ pub fn create(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> {
 /// Bring the window to the front.
 pub fn show(app: &AppHandle) {
     app.state::<Agent>().window_shown();
+    #[cfg(target_os = "macos")]
+    full_screen::cancel_hide();
     if let Some(w) = app.get_webview_window(MAIN) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+    }
+}
+
+/// Put the window away; the tray brings it back.
+pub fn hide(window: &Window) {
+    #[cfg(target_os = "macos")]
+    if window.is_fullscreen().unwrap_or(false) {
+        full_screen::leave_then_hide(window);
+        return;
+    }
+    let _ = window.hide();
+}
+
+/// A full-screen window has a Space of its own, and macOS does not remove
+/// the Space when the window is hidden: the screen just goes black. So the
+/// window leaves full screen first and is hidden once AppKit says it has
+/// (the animation takes about a second). Showing it again in that time
+/// keeps it on screen.
+#[cfg(target_os = "macos")]
+mod full_screen {
+    use block2::RcBlock;
+    use launcher_core::logger;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
+    use objc2_app_kit::NSWindowDidExitFullScreenNotification;
+    use objc2_foundation::{NSNotification, NSNotificationCenter};
+    use std::cell::RefCell;
+    use std::ptr::NonNull;
+    use std::rc::Rc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri::Window;
+
+    /// A close is waiting for the window to leave full screen.
+    static PENDING: AtomicBool = AtomicBool::new(false);
+
+    pub fn cancel_hide() {
+        PENDING.store(false, Ordering::SeqCst);
+    }
+
+    pub fn leave_then_hide(window: &Window) {
+        if PENDING.swap(true, Ordering::SeqCst) {
+            return; // Already leaving: a second click changes nothing.
+        }
+        let observer = match hide_on_exit(window) {
+            Ok(observer) => observer,
+            Err(e) => {
+                logger::log(&format!("could not watch full screen: {e}"));
+                PENDING.store(false, Ordering::SeqCst);
+                let _ = window.set_fullscreen(false);
+                return;
+            }
+        };
+        if let Err(e) = window.set_fullscreen(false) {
+            logger::log(&format!("could not leave full screen: {e}"));
+            PENDING.store(false, Ordering::SeqCst);
+            remove(&observer);
+            let _ = window.hide();
+        }
+    }
+
+    type Observer = Rc<RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>>;
+
+    /// Hide the window when it next leaves full screen, once.
+    fn hide_on_exit(window: &Window) -> tauri::Result<Observer> {
+        let ns_window = window.ns_window()? as *const AnyObject;
+        let observer: Observer = Rc::default();
+        let block = {
+            let observer = observer.clone();
+            let window = window.clone();
+            RcBlock::new(move |_: NonNull<NSNotification>| {
+                remove(&observer);
+                if PENDING.swap(false, Ordering::SeqCst) {
+                    let _ = window.hide();
+                }
+            })
+        };
+        // SAFETY: `ns_window` is this window's live NSWindow. With no queue
+        // the block runs on the thread that posts the notification, and
+        // AppKit posts window notifications on the main thread, the one
+        // Tauri runs this event handler on.
+        let token = unsafe {
+            NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+                Some(NSWindowDidExitFullScreenNotification),
+                Some(&*ns_window),
+                None,
+                &block,
+            )
+        };
+        *observer.borrow_mut() = Some(token);
+        Ok(observer)
+    }
+
+    fn remove(observer: &Observer) {
+        if let Some(token) = observer.borrow_mut().take() {
+            let token: &AnyObject = token.as_ref();
+            // SAFETY: `token` is what addObserverForName returned.
+            unsafe { NSNotificationCenter::defaultCenter().removeObserver(token) };
+        }
     }
 }
 

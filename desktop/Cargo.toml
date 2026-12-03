@@ -36,6 +36,14 @@ auto-launch = "=0.6.0"
 gtk = "0.18"
 webkit2gtk = { version = "2.0", features = ["v2_40"] }
 
+# Closing a full-screen window (src/shell.rs) waits for AppKit to say it
+# has left full screen. Versions match what tauri itself links.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSNotification", "NSOperation", "NSString"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow"] }
+
 [dev-dependencies]
 tempfile = "3"
 

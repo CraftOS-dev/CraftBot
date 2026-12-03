@@ -650,8 +650,12 @@ name = "craftbot-desktop"
 version = "0.1.0"
 dependencies = [
  "auto-launch",
+ "block2",
  "craftbot-launcher-core",
  "gtk",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "serde",
  "serde_json",
  "tauri",
