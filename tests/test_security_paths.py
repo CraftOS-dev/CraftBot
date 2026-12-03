@@ -121,3 +121,15 @@ def test_read_settings_lists_mcp_servers_with_keys_hidden(tmp_path, monkeypatch)
         {"name": "gh", "enabled": False, "command": "npx", "args": ["gh-mcp"],
          "env": {"GITHUB_TOKEN": "set", "EMPTY": "not set"}},
     ]
+
+
+def test_a_search_says_when_protected_files_were_left_out(layout, tmp_path):
+    from app.data.action.grep_files import grep_files
+
+    store, cfg, _ = layout
+    store.set_level(SecurityLevel.ENHANCED)
+    (cfg / "notes.txt").write_text("openai is mentioned here too\n")
+    out = grep_files({"pattern": "openai", "path": str(cfg)})
+    assert out["status"] == "success"
+    assert "notes.txt" in str(out) and "sk-secret" not in str(out)
+    assert "Matches in 1 protected file were left out" in str(out)

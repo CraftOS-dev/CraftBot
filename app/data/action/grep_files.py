@@ -322,6 +322,16 @@ def grep_files(input_data: dict) -> dict:
             f"Search failed: {stderr_text or f'ripgrep exited with code {returncode}'}",
         )
 
+    # Files whose matches were left out (Settings > Security > Files): said,
+    # so "no matches" is never read as "nothing there".
+    held = sum(1 for protected in protected_files.values() if protected)
+    held_note = (
+        f"Matches in {held} protected file{'' if held == 1 else 's'} were left "
+        f"out (Settings > Security > Files)."
+        if held
+        else ""
+    )
+
     if not lines:
         if root_is_dir:
             message = (
@@ -330,6 +340,8 @@ def grep_files(input_data: dict) -> dict:
             )
         else:
             message = f"No matches in {root}."
+        if held_note:
+            message = f"{message} {held_note}"
         return make_result("success", message)
 
     where = f"under {root}; paths are relative to it" if root_is_dir else f"in {root}"
@@ -354,6 +366,8 @@ def grep_files(input_data: dict) -> dict:
         )
     if returncode == 2 and not limit_hit:
         notes.append("Some files could not be read.")
+    if held_note:
+        notes.append(held_note)
 
     return make_result(
         "success",
