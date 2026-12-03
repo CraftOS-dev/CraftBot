@@ -645,6 +645,7 @@
       "extra_protected_paths": "Proteger también",
       "workspace_paths": "Carpetas de trabajo adicionales",
       "allowed_domains": "Dominios permitidos",
+      "allowed_local_hosts": "Permitir estas direcciones locales",
       "email_allowed_senders": "Remitentes de correo permitidos"
     },
     "none": "ninguno",

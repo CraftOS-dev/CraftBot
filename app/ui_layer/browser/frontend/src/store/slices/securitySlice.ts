@@ -43,6 +43,7 @@ export interface SecurityPolicy {
   workspace_paths: string[]
   network_guard: boolean
   allowed_domains: string[]
+  allowed_local_hosts: string[]
   scrub_child_env: boolean
   log_prompts: boolean
   retention_days: number

@@ -645,6 +645,7 @@
       "extra_protected_paths": "追加で保護",
       "workspace_paths": "追加のワークスペースフォルダー",
       "allowed_domains": "許可するドメイン",
+      "allowed_local_hosts": "許可するローカルアドレス",
       "email_allowed_senders": "許可するメール送信者"
     },
     "none": "なし",

@@ -128,6 +128,9 @@ class SecurityPolicy:
     # ── Network ──
     network_guard: bool = False
     allowed_domains: Tuple[str, ...] = ()
+    # Local addresses the user lets the web tools and the Mini Browser
+    # reach (a dev server, Ollama, a NAS): host names or IP addresses.
+    allowed_local_hosts: Tuple[str, ...] = ()
 
     # ── Secrets and data ──
     scrub_child_env: bool = False
@@ -163,6 +166,7 @@ class SecurityPolicy:
             "extra_protected_paths",
             "workspace_paths",
             "allowed_domains",
+            "allowed_local_hosts",
             "email_allowed_senders",
         ):
             data[key] = list(data[key])
@@ -219,6 +223,7 @@ _USER_FIELDS = frozenset(
         "extra_protected_paths",
         "workspace_paths",
         "allowed_domains",
+        "allowed_local_hosts",
         "email_allowed_senders",
     }
 )

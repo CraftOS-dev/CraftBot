@@ -645,6 +645,7 @@
       "extra_protected_paths": "额外保护",
       "workspace_paths": "额外的工作区文件夹",
       "allowed_domains": "允许的域名",
+      "allowed_local_hosts": "允许这些本地地址",
       "email_allowed_senders": "允许的邮件发件人"
     },
     "none": "无",

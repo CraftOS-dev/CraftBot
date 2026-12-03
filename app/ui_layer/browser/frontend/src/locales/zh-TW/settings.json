@@ -852,6 +852,11 @@
         "placeholder": "example.com",
         "empty": "所有公開網站"
       },
+      "allowed_local_hosts": {
+        "label": "允許這些本機位址",
+        "placeholder": "localhost",
+        "tip": "網頁工具和 Mini Browser 可以存取這台電腦或你網路中的這些位址，例如開發伺服器或 Ollama。填寫名稱或 IP 位址。"
+      },
       "scrub_child_env": {
         "label": "不向指令和 MCP 伺服器傳遞 API 金鑰",
         "tip": "Shell 指令的環境中不含 CraftBot 的 API 金鑰。MCP 伺服器只取得基本的系統變數和其自身設定中的變數。"

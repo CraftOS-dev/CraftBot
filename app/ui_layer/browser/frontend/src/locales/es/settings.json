@@ -852,6 +852,11 @@
         "placeholder": "example.com",
         "empty": "Todos los sitios públicos"
       },
+      "allowed_local_hosts": {
+        "label": "Permitir estas direcciones locales",
+        "placeholder": "localhost",
+        "tip": "Las herramientas web y el Mini Browser pueden acceder a estas direcciones de este equipo o de tu red, como un servidor de desarrollo u Ollama. Usa un nombre o una dirección IP."
+      },
       "scrub_child_env": {
         "label": "No pasar claves de API a comandos ni servidores MCP",
         "tip": "Los comandos de la shell no reciben las claves de API de CraftBot en su entorno. Los servidores MCP solo reciben variables básicas del sistema y las de su propia configuración."

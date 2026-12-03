@@ -143,8 +143,9 @@ def test_the_web_tools_messages(store):
     store.update({"network_guard": True})
     assert net.url_refusal("http://127.0.0.1/") == (
         "Not run: 127.0.0.1 is on this computer, and the agent's web tools only "
-        "reach the public internet (Settings > Security > Network). Do not reach "
-        "it another way; tell the user it was blocked and why."
+        "reach the public internet and the local addresses the user allows "
+        "(Settings > Security > Network). Do not reach it another way; tell the "
+        "user it was blocked and why."
     )
     assert net.url_refusal("ftp://public.test/") == (
         "Only http and https URLs can be fetched, not ftp."

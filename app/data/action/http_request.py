@@ -257,9 +257,16 @@ def send_http_requests(input_data: dict) -> dict:
                 "message": "Blocked: requests to cloud metadata endpoints are not allowed.",
             }
 
-        # Resolve hostname and check for private IPs
+        # Resolve hostname and check for private IPs, unless the user allows
+        # this local address (Settings > Security > Network).
+        from app.security.net import local_allowed
+        from app.security.policy import get_policy
+
         try:
             _resolved = _socket.getaddrinfo(_hostname, None)
+            _addresses = tuple(info[4][0] for info in _resolved)
+            if local_allowed(_hostname, _addresses, get_policy()):
+                _resolved = []
             for _family, _type, _proto, _canonname, _sockaddr in _resolved:
                 _ip = _ipaddress.ip_address(_sockaddr[0])
                 if _ip.is_loopback:

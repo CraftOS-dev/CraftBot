@@ -645,6 +645,7 @@
       "extra_protected_paths": "額外保護",
       "workspace_paths": "額外的工作區資料夾",
       "allowed_domains": "允許的網域",
+      "allowed_local_hosts": "允許這些本機位址",
       "email_allowed_senders": "允許的郵件寄件者"
     },
     "none": "無",

@@ -645,6 +645,7 @@
       "extra_protected_paths": "추가 보호",
       "workspace_paths": "추가 작업 공간 폴더",
       "allowed_domains": "허용된 도메인",
+      "allowed_local_hosts": "허용할 로컬 주소",
       "email_allowed_senders": "허용된 이메일 발신자"
     },
     "none": "없음",

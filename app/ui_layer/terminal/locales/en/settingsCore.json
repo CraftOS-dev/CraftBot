@@ -645,6 +645,7 @@
       "extra_protected_paths": "Also protect",
       "workspace_paths": "Extra workspace folders",
       "allowed_domains": "Allowed domains",
+      "allowed_local_hosts": "Allow these local addresses",
       "email_allowed_senders": "Allowed email senders"
     },
     "none": "none",

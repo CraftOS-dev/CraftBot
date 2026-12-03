@@ -61,7 +61,7 @@ type ToggleKey =
   | 'scrub_child_env'
   | 'log_prompts'
 
-type ListKey = 'extra_protected_paths' | 'workspace_paths' | 'allowed_domains' | 'email_allowed_senders'
+type ListKey = 'extra_protected_paths' | 'workspace_paths' | 'allowed_domains' | 'allowed_local_hosts' | 'email_allowed_senders'
 
 /** Allow-lists: empty means everything is allowed, so the page says so. */
 type AllowListKey = 'allowed_domains' | 'email_allowed_senders'
@@ -160,7 +160,7 @@ export function SecuritySettings() {
       <InfoTip label={t('settings:security.about', { name: text })} lines={[tip]} />
     </span>
   )
-  const fieldTip = (key: ToggleKey | 'email_allowed_senders' | 'retention_days') =>
+  const fieldTip = (key: ToggleKey | 'allowed_local_hosts' | 'email_allowed_senders' | 'retention_days') =>
     withTip(label(key), t(`settings:security.fields.${key}.tip`))
 
   // A protection; a list that only applies while it is on shows under it.
@@ -335,6 +335,7 @@ export function SecuritySettings() {
         </>)}
         {group('network', <>
           {toggleRow('network_guard', 'allowed_domains')}
+          <div className={sec.item}>{listField('allowed_local_hosts', false, fieldTip('allowed_local_hosts'))}</div>
         </>)}
         {group('messages', <>
           {toggleRow('limit_third_party_runs')}

@@ -147,3 +147,31 @@ def test_an_unreachable_address_falls_back_to_the_next(monkeypatch):
     monkeypatch.setattr(net, "_pinned_session", lambda url, address: Pinned(address))
     response = net._request_pinned("GET", "https://aws.example/", ("2600:1f18::1", "52.1.2.3"), {})
     assert response.status_code == 200 and tried == ["2600:1f18::1", "52.1.2.3"]
+
+
+def test_the_user_can_allow_local_addresses(guarded):
+    assert net.url_refusal("http://intranet.example:3000/") is not None
+    guarded.update({"allowed_local_hosts": ["intranet.example"]})
+    assert net.url_refusal("http://intranet.example:3000/") is None
+    guarded.update({"allowed_local_hosts": ["10.1.2.3"]})
+    assert net.url_refusal("http://intranet.example/") is None
+    # Listing one address does not open a host that also resolves elsewhere.
+    guarded.update({"allowed_local_hosts": ["192.168.1.5"]})
+    assert net.url_refusal("https://mixed.example/") is not None
+    # A listed local address is reachable even with "Only allow these sites".
+    guarded.update({"allowed_local_hosts": ["intranet.example"], "allowed_domains": ["public.example"]})
+    assert net.url_refusal("http://intranet.example/") is None
+    assert net.url_refusal("https://elsewhere.example/") is not None
+
+
+def test_a_name_only_the_proxy_can_resolve_is_left_to_the_proxy(guarded, monkeypatch):
+    import socket
+
+    def fail(host, port):
+        raise socket.gaierror("no DNS here")
+
+    monkeypatch.setattr(net, "_resolve", fail)
+    monkeypatch.setattr(net, "_uses_proxy", lambda url: True)
+    assert net.url_refusal("https://public.example/") is None
+    monkeypatch.setattr(net, "_uses_proxy", lambda url: False)
+    assert "could not be resolved" in net.url_refusal("https://public.example/")

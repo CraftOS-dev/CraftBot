@@ -98,7 +98,8 @@ The **audit log** (`.security/audit.jsonl`) records approvals, refusals and sett
 - The file and network guards cover the agent's file, web and browser tools, not commands it runs in a shell. Approving commands (Auto mode off) or reviewing risky commands is what covers the shell.
 - The risky-command list, the secret shapes, the skill rules and the schedule and memory scans are pattern lists taken from Hermes Agent and OpenClaw. They catch common attacks, not every one.
 - The destructive-command floor judges the parsed command (program, arguments, and for disks the target's file type), reading it as a shell does: quotes, comments, line continuations, one command per line and here-document text as data. It catches the worst mistakes, not every harmful command; approving commands covers the rest.
-- The network guard checks every address a name resolves to and every redirect, and connects to the address it checked. Through a proxy you configured, the proxy makes the connection, so only the checks apply.
+- The network guard checks every address a name resolves to and every redirect, and connects to the address it checked. Through a proxy you configured, the proxy makes the connection, so only the checks apply, and a name only the proxy can look up is left to it.
+- **Allow these local addresses** lets the web tools and the Mini Browser reach a dev server, Ollama or another device on your network, by name or IP address.
 - Marking outside content lowers the chance that the agent follows planted instructions; it does not remove it.
 
 ## Performance

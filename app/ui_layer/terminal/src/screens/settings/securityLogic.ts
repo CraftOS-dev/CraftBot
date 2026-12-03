@@ -33,7 +33,7 @@ export const SECURITY_TOGGLES = [
 ] as const satisfies readonly (keyof SecurityPolicy)[]
 
 /** The path and domain lists (shown read-only here). */
-export const SECURITY_LISTS = ['extra_protected_paths', 'workspace_paths', 'allowed_domains', 'email_allowed_senders'] as const satisfies readonly (keyof SecurityPolicy)[]
+export const SECURITY_LISTS = ['extra_protected_paths', 'workspace_paths', 'allowed_domains', 'allowed_local_hosts', 'email_allowed_senders'] as const satisfies readonly (keyof SecurityPolicy)[]
 
 export function levelRank(level: SecurityLevel): number {
   return Math.max(0, SECURITY_LEVELS.indexOf(level))

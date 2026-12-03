@@ -852,6 +852,11 @@
         "placeholder": "example.com",
         "empty": "Semua situs publik"
       },
+      "allowed_local_hosts": {
+        "label": "Izinkan alamat lokal ini",
+        "placeholder": "localhost",
+        "tip": "Alat web dan Mini Browser boleh menjangkau alamat ini di komputer atau jaringan Anda, seperti server pengembangan atau Ollama. Gunakan nama atau alamat IP."
+      },
       "scrub_child_env": {
         "label": "Jauhkan kunci API dari perintah dan server MCP",
         "tip": "Perintah shell tidak menerima kunci API CraftBot di lingkungannya. Server MCP hanya menerima variabel sistem dasar dan yang ada di konfigurasinya sendiri."

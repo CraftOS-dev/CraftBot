@@ -645,6 +645,7 @@
       "extra_protected_paths": "Lindungi juga",
       "workspace_paths": "Folder ruang kerja tambahan",
       "allowed_domains": "Domain yang diizinkan",
+      "allowed_local_hosts": "Izinkan alamat lokal ini",
       "email_allowed_senders": "Pengirim email yang diizinkan"
     },
     "none": "tidak ada",

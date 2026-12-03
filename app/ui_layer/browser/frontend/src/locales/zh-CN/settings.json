@@ -852,6 +852,11 @@
         "placeholder": "example.com",
         "empty": "所有公开网站"
       },
+      "allowed_local_hosts": {
+        "label": "允许这些本地地址",
+        "placeholder": "localhost",
+        "tip": "网页工具和 Mini Browser 可以访问这台电脑或你网络中的这些地址，例如开发服务器或 Ollama。填写名称或 IP 地址。"
+      },
       "scrub_child_env": {
         "label": "不向命令和 MCP 服务器传递 API 密钥",
         "tip": "Shell 命令的环境中不含 CraftBot 的 API 密钥。MCP 服务器只获得基本的系统变量和其自身配置中的变量。"

@@ -852,6 +852,11 @@
         "placeholder": "example.com",
         "empty": "모든 공개 사이트"
       },
+      "allowed_local_hosts": {
+        "label": "허용할 로컬 주소",
+        "placeholder": "localhost",
+        "tip": "웹 도구와 Mini Browser가 개발 서버나 Ollama처럼 이 컴퓨터나 네트워크의 이 주소에 접근할 수 있습니다. 이름이나 IP 주소를 입력하세요."
+      },
       "scrub_child_env": {
         "label": "명령과 MCP 서버에 API 키 전달 안 함",
         "tip": "셸 명령의 환경에는 CraftBot의 API 키가 들어가지 않습니다. MCP 서버는 기본 시스템 변수와 자체 구성에 있는 변수만 받습니다."

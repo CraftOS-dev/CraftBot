@@ -852,6 +852,11 @@
         "placeholder": "example.com",
         "empty": "すべての公開サイト"
       },
+      "allowed_local_hosts": {
+        "label": "許可するローカルアドレス",
+        "placeholder": "localhost",
+        "tip": "Web ツールと Mini Browser は、開発サーバーや Ollama など、このコンピューターやネットワーク上のこれらのアドレスにアクセスできます。名前または IP アドレスで指定します。"
+      },
       "scrub_child_env": {
         "label": "コマンドと MCP サーバーに API キーを渡さない",
         "tip": "シェルコマンドの環境には CraftBot の API キーが含まれません。MCP サーバーには、基本的なシステム変数と、そのサーバー自身の設定にある変数だけが渡ります。"

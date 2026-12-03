@@ -100,7 +100,8 @@ def _assess(url: str, policy: SecurityPolicy) -> Tuple[Optional[Tuple[str, str]]
     host = parts.hostname
     if not host:
         return ("host", ""), ()
-    if policy.allowed_domains and not _domain_allowed(host, policy.allowed_domains):
+    listed = local_allowed(host, (), policy)
+    if policy.allowed_domains and not listed and not _domain_allowed(host, policy.allowed_domains):
         return ("domain", host), ()
     try:
         port = parts.port or (443 if parts.scheme == "https" else 80)
@@ -109,13 +110,37 @@ def _assess(url: str, policy: SecurityPolicy) -> Tuple[Optional[Tuple[str, str]]
     try:
         addresses = _resolve(host, port)
     except (socket.gaierror, UnicodeError, OSError) as exc:
+        if _uses_proxy(url) and not _is_address(host):
+            # The proxy looks the name up; this network may not resolve it.
+            return None, ()
         return ("unresolved", str(exc)), ()
     if not addresses:
         return ("empty", ""), ()
+    if local_allowed(host, addresses, policy):
+        return None, addresses
     for address in addresses:
         if address_refusal(address):
             return ("address", address), ()
     return None, addresses
+
+
+def _is_address(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host.strip("[]").split("%", 1)[0])
+    except ValueError:
+        return False
+    return True
+
+
+def local_allowed(host: str, addresses: Tuple[str, ...], policy: SecurityPolicy) -> bool:
+    """Whether the user allows this local address ("Allow these local
+    addresses"): the host by name, or every address it resolves to."""
+    listed = {entry.strip().strip("[]").lower() for entry in policy.allowed_local_hosts}
+    if not listed:
+        return False
+    if host.strip("[]").lower().rstrip(".") in listed:
+        return True
+    return bool(addresses) and all(address.lower() in listed for address in addresses)
 
 
 def _check_url(url: str, policy: SecurityPolicy) -> Tuple[Optional[str], Tuple[str, ...]]:
@@ -141,8 +166,8 @@ def _check_url(url: str, policy: SecurityPolicy) -> Tuple[Optional[str], Tuple[s
         return f"{host} has no address; not fetched.", ()
     return (
         f"Not run: {_located(host, detail)}, and the agent's web tools only "
-        f"reach the public internet (Settings > Security > Network). "
-        f"{_DO_NOT_WORK_AROUND}"
+        f"reach the public internet and the local addresses the user allows "
+        f"(Settings > Security > Network). {_DO_NOT_WORK_AROUND}"
     ), ()
 
 

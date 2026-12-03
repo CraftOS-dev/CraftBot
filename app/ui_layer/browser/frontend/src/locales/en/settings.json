@@ -852,6 +852,11 @@
         "placeholder": "example.com",
         "empty": "All public sites"
       },
+      "allowed_local_hosts": {
+        "label": "Allow these local addresses",
+        "placeholder": "localhost",
+        "tip": "The web tools and the Mini Browser may reach these on this computer or your network, such as a dev server or Ollama. Use a name or an IP address."
+      },
       "scrub_child_env": {
         "label": "Keep API keys out of commands and MCP servers",
         "tip": "Shell commands don't get CraftBot's API keys in their environment. MCP servers get only basic system variables and the ones in their own config."
