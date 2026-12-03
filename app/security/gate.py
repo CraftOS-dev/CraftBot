@@ -330,12 +330,12 @@ class SecurityGate:
         )
 
     def _approval_chat(self, run):
-        """The chat app chat an approval is also asked in: where the owner is
-        writing from, or for a run nobody started live, where they last
-        wrote from."""
+        """The chat app chat an approval is also asked in: the private chat
+        the owner is writing from, or else the one they last wrote from (for
+        a run nobody started live, or the owner writing in a group)."""
         if run.owner_chat is not None:
             return run.owner_chat
-        if not run.interactive:
+        if not run.interactive or run.remote_platform:
             return self.runs.last_owner_chat()
         return None
 

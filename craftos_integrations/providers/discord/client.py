@@ -467,7 +467,11 @@ class DiscordClient(BasePlatformClient):
                     channel_name=channel_name,
                     message_id=d.get("id", ""),
                     timestamp=ts,
-                    raw={"guild_id": guild_id, "is_self_message": is_self_message},
+                    raw={
+                        "guild_id": guild_id,
+                        "is_group": bool(guild_id),
+                        "is_self_message": is_self_message,
+                    },
                     attachments=attachments,
                 )
             )

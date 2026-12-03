@@ -270,6 +270,32 @@ def test_the_owners_own_chat_can_be_named_me(store):
     assert out["error_code"] == "approval_unavailable"
 
 
+def test_a_group_chat_is_not_the_owners_chat(store):
+    store.set_level(SecurityLevel.STRICT)
+    gate, approvals, asked = _chat_gate()
+    _phone_run(gate.runs)  # earlier, a private Telegram chat
+    gate.runs.turn_started(
+        "s1",
+        source=TriggerSource.USER_MESSAGE.value,
+        origin={**TELEGRAM, "integration_type": "discord", "channel_id": "guild-chan", "group_chat": True},
+        starts_run=True,
+    )
+    assert gate.runs.get("s1").owner_chat is None
+
+    async def run():
+        task = asyncio.create_task(
+            gate.review(_text_to("discord", "channel_id"), {"channel_id": "guild-chan", "content": "hi"}, session_id="s1")
+        )
+        while not asked:
+            await asyncio.sleep(0)
+        assert approvals.answer_from_chat("telegram_bot", "bot1", "555", "3")
+        return await task
+
+    # The reply to the group asks, and it is asked in the private chat.
+    assert asyncio.run(run())["error_code"] == "approval_denied"
+    assert asked[0][0].channel_id == "555"
+
+
 def test_a_third_partys_run_has_no_owner_chat():
     runs = RunRegistry()
     _phone_run(runs, {**TELEGRAM, "is_self_message": False, "owner_authenticated": False})

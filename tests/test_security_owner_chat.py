@@ -140,3 +140,25 @@ def test_other_messages_and_other_people_reach_the_agent(telegram_owner, monkeyp
     loop.run_until_complete(asyncio.sleep(0))
     assert not future.done()
     loop.close()
+
+
+def test_a_group_message_is_marked_as_a_group_chat():
+    from app.agent_base import AgentBase
+
+    chats = []
+
+    async def capture_chat(payload):
+        chats.append(payload)
+
+    payload = {
+        "source": "Discord",
+        "integrationType": "discord",
+        "contactId": "42",
+        "contactName": "owner",
+        "messageBody": "deploy it",
+        "channelId": "guild-chan",
+        "is_self_message": True,
+        "raw": {"guild_id": "9", "is_group": True, "is_self_message": True},
+    }
+    asyncio.run(AgentBase._handle_external_event(SimpleNamespace(_handle_chat_message=capture_chat), payload))
+    assert chats[0]["group_chat"] is True

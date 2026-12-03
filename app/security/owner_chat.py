@@ -1,8 +1,9 @@
 """The chat app the owner is writing from (Telegram, WhatsApp, Discord, Lark).
 
-When the owner messages CraftBot from a chat app, the run knows that chat
-from its trusted origin (the trigger, never an action's inputs). Two things
-follow from it:
+When the owner messages CraftBot from a private chat in a chat app (not a
+group or a server channel, where others would see it), the run knows that
+chat from its trusted origin (the trigger, never an action's inputs). Two
+things follow from it:
 
 - The agent's text reply to that chat, or to the owner directly, needs no
   approval: it answers the owner and reaches nobody else. A text-message

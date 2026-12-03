@@ -104,7 +104,9 @@ class RunRegistry:
                 state.source = source
                 state.interactive = source not in UNATTENDED_SOURCES
                 state.remote_platform = "" if platform == LOCAL_INTERFACE else platform
-                if owner and state.remote_platform:
+                # Only a private chat is the owner's chat: in a group, replies
+                # and approvals would reach everyone in it.
+                if owner and state.remote_platform and not origin.get("group_chat"):
                     state.owner_chat = from_origin(origin, platform)
                     if state.owner_chat is not None:
                         self._last_owner_chat = state.owner_chat

@@ -170,6 +170,7 @@ def _message_origin(trigger_data: TriggerData) -> dict:
         "contact_id": trigger_data.contact_id,
         "is_self_message": trigger_data.is_self_message,
         "owner_authenticated": payload.get("owner_authenticated") is True,
+        "group_chat": payload.get("group_chat") is True,
         "integration_type": payload.get("integration_type", ""),
         "channel_id": trigger_data.channel_id,
         "account": payload.get("account", ""),
@@ -231,6 +232,7 @@ RUN_CARRY_KEYS = (
     "auto_reply_allowed",
     "is_self_message",
     "owner_authenticated",
+    "group_chat",
     "message_id",
     "workflow_skills",
     "workflow_action_sets",
@@ -2791,6 +2793,7 @@ class AgentBase:
                 trigger_payload["owner_authenticated"] = (
                     payload.get("owner_authenticated") is True
                 )
+                trigger_payload["group_chat"] = payload.get("group_chat") is True
             if payload.get("pre_selected_skills"):
                 trigger_payload["workflow_skills"] = payload["pre_selected_skills"]
 
@@ -2908,6 +2911,10 @@ class AgentBase:
 
             channel_id = payload.get("channelId", "")
             channel_name = payload.get("channelName", "")
+            # A chat with other people in it (a group, a server channel), as
+            # the listener reports it.
+            listener_raw = payload.get("raw")
+            group_chat = isinstance(listener_raw, dict) and listener_raw.get("is_group") is True
 
             # Permission comes from local configuration, never from message
             # text or a listener-supplied authorization flag. Re-read it for
@@ -3136,6 +3143,7 @@ class AgentBase:
                     "is_self_message": is_self_message,
                     "auto_reply_allowed": auto_reply_allowed,
                     "owner_authenticated": owner_authenticated,
+                    "group_chat": group_chat,
                     "message_id": message_id,
                     "integration_type": integration_type,
                     "contact_id": contact_id,

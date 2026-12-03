@@ -211,6 +211,7 @@ def _merge_triggers(base: Trigger, extras: list[Trigger]) -> Trigger:
             base.payload["is_self_message"] = p.get("is_self_message") is True
             base.payload["auto_reply_allowed"] = p.get("auto_reply_allowed") is True
             base.payload["owner_authenticated"] = p.get("owner_authenticated") is True
+            base.payload["group_chat"] = p.get("group_chat") is True
         # Work identity, not routing: without these the factory cannot tell
         # which mission this run belonged to, so it can neither close it nor
         # redispatch it (see EXCLUSIVE_SOURCES). Never overwrite the base's
