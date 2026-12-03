@@ -884,7 +884,7 @@
       },
       "guard_memory": {
         "label": "Retener cambios de memoria hechos desde contenido externo",
-        "tip": "Si USER.md, SOUL.md o MEMORY.md los cambia una tarea que leyó contenido externo, u otro programa, el archivo deja de cargarse en el prompt del agente hasta que lo apruebes en Comprobación de seguridad."
+        "tip": "Cuando una tarea que leyó contenido externo cambia USER.md, SOUL.md o MEMORY.md, el cambio no se carga en el prompt del agente hasta que lo apruebes en Comprobación de seguridad. Se sigue usando la última versión aprobada."
       },
       "check_commands": {
         "label": "Revisar comandos peligrosos antes de ejecutarlos",

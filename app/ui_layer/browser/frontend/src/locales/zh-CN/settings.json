@@ -884,7 +884,7 @@
       },
       "guard_memory": {
         "label": "暂扣来自外部内容的记忆修改",
-        "tip": "如果读取过外部内容的任务或其他程序修改了 USER.md、SOUL.md 或 MEMORY.md，该文件将不再载入智能体的提示，直到你在安全检查中批准。"
+        "tip": "读取过外部内容的任务修改 USER.md、SOUL.md 或 MEMORY.md 时，该修改在你于安全检查中批准前不会载入智能体的提示，继续使用最后批准的版本。"
       },
       "check_commands": {
         "label": "运行前检查危险命令",

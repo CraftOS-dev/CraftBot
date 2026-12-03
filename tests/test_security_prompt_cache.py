@@ -182,7 +182,7 @@ def test_the_main_system_prompt_is_unchanged_until_a_memory_file_is_quarantined(
     assert build() == standard == build()  # stable, and the same as Standard
     assert "Sam" in standard
 
-    # Only an untrusted file changes it (then a new history starts on it).
+    # An untrusted write is held back.
     from app.security.content import runs
 
     runs.turn_started("t", source="user_message", origin={"platform": "WhatsApp"}, starts_run=True)
@@ -196,5 +196,7 @@ def test_the_main_system_prompt_is_unchanged_until_a_memory_file_is_quarantined(
     finally:
         current_input_data.reset(token)
         runs.forget("t")
-    assert "Eve" not in build() and "Sam" not in build()
+    # The held-back change stays out and the last trusted version stays in,
+    # so the prompt (and its cache) is unchanged.
+    assert "Eve" not in build() and build() == standard
     memory_guard._reset_for_tests()

@@ -884,7 +884,7 @@
       },
       "guard_memory": {
         "label": "Tahan perubahan memori dari konten luar",
-        "tip": "Jika USER.md, SOUL.md, atau MEMORY.md diubah oleh tugas yang membaca konten luar, atau oleh program lain, file itu tidak lagi dimuat ke prompt agen sampai Anda menyetujuinya di Pemeriksaan keamanan."
+        "tip": "Saat tugas yang membaca konten luar mengubah USER.md, SOUL.md, atau MEMORY.md, perubahan itu tidak dimuat ke prompt agen sampai Anda menyetujuinya di Pemeriksaan keamanan. Versi terakhir yang disetujui tetap dipakai."
       },
       "check_commands": {
         "label": "Periksa perintah berbahaya sebelum dijalankan",

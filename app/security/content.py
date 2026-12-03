@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import secrets
 import threading
+import time
 from dataclasses import dataclass, field
 from typing import Dict, FrozenSet, Optional
 
@@ -74,6 +75,8 @@ class RunRegistry:
     _lock: threading.Lock = field(default_factory=threading.Lock)
     # The chat app chat the owner last wrote from, until CraftBot restarts.
     _last_owner_chat: Optional[OwnerChat] = None
+    # When a run last read outside content or was started by a third party.
+    _last_untrusted_at: float = 0.0
 
     def get(self, session_id: Optional[str]) -> RunState:
         with self._lock:
@@ -82,6 +85,11 @@ class RunRegistry:
 
     def last_owner_chat(self) -> Optional[OwnerChat]:
         return self._last_owner_chat
+
+    def untrusted_activity_since(self, when: float) -> bool:
+        """Whether any run has read outside content or been started by a
+        third party after ``when`` (a time.time() value)."""
+        return self._last_untrusted_at > when
 
     def turn_started(
         self,
@@ -119,6 +127,7 @@ class RunRegistry:
             if not owner:
                 state.tainted = True
                 state.taint_reason = f"a message from a third party on {platform}"
+                self._last_untrusted_at = time.time()
             return state
 
     def link_child(self, child_session_id: str, parent_session_id: Optional[str]) -> None:
@@ -131,6 +140,7 @@ class RunRegistry:
 
     def mark_tainted(self, session_id: Optional[str], reason: str) -> None:
         state = self.get(session_id)
+        self._last_untrusted_at = time.time()
         if not state.tainted:
             state.tainted = True
             state.taint_reason = reason

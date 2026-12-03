@@ -113,15 +113,18 @@ def write_file(input_data: dict) -> dict:
             from app.security import memory_guard
 
             file_mode = "w" if write_mode == "overwrite" else "a"
-            with memory_guard.tracking(file_path):
+            with memory_guard.tracking(file_path) as guarded:
                 with open(file_path, file_mode, encoding=encoding) as f:
                     bytes_written = f.write(content)
 
-            return {
+            result = {
                 "status": "success",
                 "file_path": file_path,
                 "bytes_written": bytes_written,
             }
+            if guarded.note():
+                result["message"] = guarded.note()
+            return result
     except Exception as e:
         return {
             "status": "error",

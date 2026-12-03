@@ -16,9 +16,15 @@ With "Guard memory files" on (Settings > Security > Files):
   longer matches the hash of the last recorded write: something outside the
   tracked tools (a shell command, an editor) changed it in between. Once
   untrusted, later writes keep it untrusted (OpenClaw).
-- An untrusted file is left out of the system prompt and the memory
-  previews. The agent can still read it explicitly. The security check
-  lists it, and ``trust`` re-accepts it after the user reviewed it.
+- While a file is untrusted, the system prompt keeps its last trusted
+  version (a copy taken whenever the file was trusted), so one held-back
+  change does not cost the whole profile; MEMORY.md's previews leave it out.
+  The write that held it back tells the agent, so it can tell the user. The
+  agent can still read the file explicitly. The security check lists it,
+  and ``trust`` re-accepts it after the user reviewed it.
+- A change made outside the tracked tools (the user's editor, a command) is
+  accepted when no run has read outside content or been started by a third
+  party since the last recorded write; otherwise it is untrusted.
 - A file with no record yet is trusted, as in OpenClaw: turning the guard
   on never drops a user's existing files.
 - Writes through CraftBot's own pages (the file editors, the memory panel,
@@ -43,11 +49,12 @@ import json
 import os
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional
 
 from agent_core.utils.logger import logger
-from app.security.files import ensure_private_dir, write_private_json
+from app.security.files import ensure_private_dir, write_private_bytes, write_private_json
 from app.security.policy import get_policy
 
 # The files CraftBot puts into context on its own (OpenClaw guards its root
@@ -98,6 +105,28 @@ def guarded_name(path) -> Optional[str]:
         if real == _real(root / name):
             return name
     return None
+
+
+def _snapshot_path(name: str) -> Path:
+    return records_path().parent / "memory_trusted" / name
+
+
+def _keep_trusted_copy(name: str) -> None:
+    """Remember the file as it is now as its last trusted version."""
+    try:
+        data = (_root() / name).read_bytes()
+    except OSError:
+        data = b""
+    path = _snapshot_path(name)
+    ensure_private_dir(path.parent)
+    write_private_bytes(path, data)
+
+
+def _trusted_copy(name: str) -> str:
+    try:
+        return _snapshot_path(name).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
 
 
 def _hash_file(name: str) -> str:
@@ -205,21 +234,52 @@ def _scan(name: str) -> str:
     return threat.description if threat else ""
 
 
+@dataclass
+class WriteOutcome:
+    """What one tracked write did to a guarded file's trust."""
+
+    name: str = ""
+    held_back: bool = False
+    reason: str = ""
+
+    def note(self) -> str:
+        """What the agent is told, or "" when nothing is held back."""
+        if not self.held_back:
+            return ""
+        return (
+            f"{self.name} was saved, but this change is held back from your "
+            f"instructions until the user reviews it in Settings > Security > "
+            f"Security check ({self.reason}). The version before it stays in "
+            f"use. Tell the user."
+        )
+
+
+def _outside_change_trusted(previous: Dict[str, Any]) -> bool:
+    """Whether a change made outside the tracked tools can be the owner's:
+    nothing that read outside content or came from a third party has run
+    since the last recorded write."""
+    from app.security.content import runs
+
+    return not runs.untrusted_activity_since(float(previous.get("at", 0)))
+
+
 @contextlib.contextmanager
-def tracking(path) -> Iterator[None]:
+def tracking(path) -> Iterator[WriteOutcome]:
     """Wrap one write by the agent's file tools.
 
     The record is reserved before the write and restored if the write
     fails, so a reader never sees new content under the old trust
     (OpenClaw's recordMemoryArtifactWriteProvenance + rollback).
     """
+    outcome = WriteOutcome()
     if not get_policy().guard_memory:
-        yield
+        yield outcome
         return
     name = guarded_name(path)
     if name is None:
-        yield
+        yield outcome
         return
+    outcome.name = name
     session_id = _current_session()
     concern = _run_concern(session_id)
     with _lock:
@@ -227,16 +287,21 @@ def tracking(path) -> Iterator[None]:
         previous = files.get(name)
         before = _hash_file(name)
         now = time.time()
+        changed_outside = bool(previous) and previous.get("hash") != before
         if previous and previous.get("origin") not in _TRUSTED:
             origin, reason = UNTRUSTED, previous.get("reason") or concern
             since = previous.get("since", now)
-        elif concern:
-            origin, reason, since = UNTRUSTED, concern, now
-        elif previous and previous.get("hash") != before:
+        elif changed_outside and not _outside_change_trusted(previous):
             origin, since = UNTRUSTED, now
-            reason = "changed outside CraftBot's file tools before this write"
+            reason = "changed outside CraftBot's file tools after the agent read outside content"
         else:
-            origin, reason, since = AGENT, "", None
+            # The file is trusted as it is now: keep it as the version the
+            # prompt falls back to if this write is held back.
+            _keep_trusted_copy(name)
+            if concern:
+                origin, reason, since = UNTRUSTED, concern, now
+            else:
+                origin, reason, since = AGENT, "", None
         reserved = {
             "origin": origin,
             "hash": (previous or {}).get("hash", before),
@@ -249,7 +314,7 @@ def tracking(path) -> Iterator[None]:
         files[name] = reserved
         _save(files)
     try:
-        yield
+        yield outcome
     except BaseException:
         with _lock:
             files = dict(_load())
@@ -274,6 +339,10 @@ def tracking(path) -> Iterator[None]:
         record["hash"] = _hash_file(name)
         files[name] = record
         _save(files)
+    if origin == UNTRUSTED:
+        outcome.held_back, outcome.reason = True, reason
+    else:
+        _keep_trusted_copy(name)
     if origin == UNTRUSTED and (not previous or previous.get("origin") in _TRUSTED):
         _audit("memory_file_untrusted", file=name, reason=reason, session_id=session_id or "")
 
@@ -305,6 +374,7 @@ def _record_owner_write(path, whole_file: bool) -> None:
         now = time.time()
         if whole_file or previous.get("origin") in (None, AGENT, OWNER):
             record = {"origin": OWNER, "hash": _hash_file(name), "at": now, "session": "", "reason": ""}
+            _keep_trusted_copy(name)
         else:
             record = {**previous, "hash": _hash_file(name), "at": now}
         files[name] = record
@@ -327,6 +397,7 @@ def trust(path) -> bool:
             "reason": "",
         }
         _save(files)
+        _keep_trusted_copy(name)
     _warned.discard(name)
     _audit("memory_file_trusted", file=name)
     return True
@@ -352,6 +423,15 @@ def is_excluded(name: str) -> bool:
             f"Security > Security check."
         )
     return True
+
+
+def held_back_text(name: str) -> Optional[str]:
+    """The text the system prompt uses for a guarded file while a change to
+    it is held back (its last trusted version, "" if there is none), or None
+    when the file is used as it is."""
+    if not is_excluded(name):
+        return None
+    return _trusted_copy(name)
 
 
 def filter_pointers(pointers: Iterable[Any]) -> List[Any]:

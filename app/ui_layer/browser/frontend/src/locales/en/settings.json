@@ -884,7 +884,7 @@
       },
       "guard_memory": {
         "label": "Hold back memory edits from outside content",
-        "tip": "If USER.md, SOUL.md or MEMORY.md is changed by a task that read outside content, or by another program, it stops being loaded into the agent's prompt until you approve it in Security check."
+        "tip": "When a task that read outside content changes USER.md, SOUL.md or MEMORY.md, the change isn't loaded into the agent's prompt until you approve it in Security check. The last approved version stays in use."
       },
       "check_commands": {
         "label": "Check dangerous commands before they run",

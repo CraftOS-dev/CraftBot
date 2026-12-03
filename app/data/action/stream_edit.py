@@ -281,13 +281,16 @@ def stream_edit_action(input_data: dict) -> dict:
                 new_content = new_content.replace("\n", "\r\n")
             from app.security import memory_guard
 
-            with memory_guard.tracking(file_path):
+            with memory_guard.tracking(file_path) as guarded:
                 with open(file_path, "w", encoding="utf-8", newline="") as f:
                     f.write(new_content)
 
+            message = f"Successfully replaced {count} occurrence(s)"
+            if guarded.note():
+                message += f". {guarded.note()}"
             return {
                 "status": "success",
-                "message": f"Successfully replaced {count} occurrence(s)",
+                "message": message,
                 "occurrences_replaced": count,
             }
 

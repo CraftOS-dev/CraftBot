@@ -216,7 +216,8 @@ def _check_memory_files() -> CheckResult:
         "memory_files_trusted",
         "warn",
         "Memory files changed from outside content",
-        f"Kept out of the prompt: {names}. Review them in Settings > Memory, then Fix.",
+        f"Changes held back from the prompt: {names}; the last trusted version stays in use. "
+        f"Review them in Settings > Memory, then Fix.",
         fix_id="memory_files_trusted",
     )
 
