@@ -488,7 +488,8 @@
       "desc": "从本地目录路径或 Git 仓库 URL 安装技能。",
       "label": "路径或 Git URL",
       "placeholder": "./my-skill 或 https://github.com/user/skill-repo",
-      "hint": "支持本地路径以及 GitHub/GitLab URL"
+      "hint": "支持本地路径以及 GitHub/GitLab URL",
+      "anyway": "仍然安装"
     },
     "create": {
       "title": "创建新技能",

@@ -488,7 +488,8 @@
       "desc": "Instal keahlian dari path direktori lokal atau URL repositori Git.",
       "label": "Path atau URL Git",
       "placeholder": "./keahlian-saya atau https://github.com/user/skill-repo",
-      "hint": "Mendukung path lokal dan URL GitHub/GitLab"
+      "hint": "Mendukung path lokal dan URL GitHub/GitLab",
+      "anyway": "Tetap pasang"
     },
     "create": {
       "title": "Buat Keahlian Baru",

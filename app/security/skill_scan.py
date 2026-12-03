@@ -40,6 +40,8 @@ from app.security.threats import FORGET_RULES_RAW_RE, mask_negated_forget
 
 CRITICAL = "critical"
 WARN = "warn"
+# How a refusal starts, so the Settings page can offer "Install anyway".
+BLOCKED_PREFIX = "Not installed: the security scan found"
 
 
 @dataclass(frozen=True)
@@ -100,7 +102,9 @@ _SOURCE_RULES = [
           re.compile(r"(\\x[0-9a-fA-F]{2}){6,}")),
     _Rule("obfuscated-code", WARN, "decodes a large base64 payload",
           re.compile(r"(?:atob|Buffer\.from)\s*\(\s*[\"'][A-Za-z0-9+/=]{200,}[\"']")),
-    _Rule("env-harvesting", CRITICAL, "reads environment variables and sends over the network",
+    # A warning, as for Hermes' secret-sent-with-curl rule: reading a key
+    # from the environment and calling an API with it is how API skills work.
+    _Rule("env-harvesting", WARN, "reads environment variables and sends over the network",
           re.compile(r"process\.env"), _NETWORK_SEND, 8),
 ]
 _EXEC_METHODS = ("exec", "execSync", "spawn", "spawnSync", "execFile", "execFileSync")
@@ -604,7 +608,16 @@ def scan_skill_dir(path) -> List[Finding]:
 
 
 def describe(findings: List[Finding], limit: int = 5) -> str:
-    """A short list for a message: "SKILL.md:12 pipes a download into a shell"."""
+    """A short list for a message: "SKILL.md:12 pipes a download into a
+    shell". A line several rules match (OpenClaw's and Hermes') is listed
+    once."""
+    shown, seen = [], set()
+    for f in findings:
+        key = (f.file, f.line) if f.line else (f.file, f.rule)
+        if key not in seen:
+            seen.add(key)
+            shown.append(f)
+    findings = shown
     parts = []
     for f in findings[:limit]:
         where = f"{f.file}:{f.line}" if f.line else f.file
@@ -614,18 +627,29 @@ def describe(findings: List[Finding], limit: int = 5) -> str:
     return text + (f"; and {more} more" if more > 0 else "")
 
 
-def install_check(path, *, source: str = "") -> Tuple[Optional[str], str]:
+def install_check(path, *, source: str = "", override: bool = False) -> Tuple[Optional[str], str]:
     """(refusal, note) for installing the skill folder at ``path``.
 
     Both are empty unless Settings > Security > Scan skills is on. A
     critical finding refuses the install; warnings let it proceed and are
-    returned as a note to add to the success message.
+    returned as a note to add to the success message. ``override``: the
+    user chose to install it anyway; the findings become the note.
     """
     from app.security.policy import get_policy
 
     if not get_policy().scan_skills:
         return None, ""
-    return _verdict(scan_skill_dir(path), source or str(path))
+    findings = scan_skill_dir(path)
+    if override and findings:
+        try:
+            from app.security import audit
+
+            audit.record("skill_installed_anyway", source=source or str(path),
+                         rules=sorted({f.rule for f in findings}))
+        except Exception:
+            pass
+        return None, f" Installed despite the security scan: {describe(findings)}."
+    return _verdict(findings, source or str(path))
 
 
 def text_check(content: str, *, label: str = "SKILL.md", source: str = "") -> Tuple[Optional[str], str]:
@@ -646,7 +670,7 @@ def _verdict(findings: List[Finding], source: str) -> Tuple[Optional[str], str]:
             audit.record("skill_blocked", source=source, rules=sorted({f.rule for f in critical}))
         except Exception:
             pass
-        return f"Not installed: the security scan found {describe(critical)}.", ""
+        return f"{BLOCKED_PREFIX} {describe(critical)}.", ""
     if findings:
         return None, f" Security scan warnings: {describe(findings)}."
     return None, ""

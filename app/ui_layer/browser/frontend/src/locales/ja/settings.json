@@ -488,7 +488,8 @@
       "desc": "ローカルディレクトリのパスまたは Git リポジトリの URL からスキルをインストールします。",
       "label": "パスまたは Git URL",
       "placeholder": "./my-skill または https://github.com/user/skill-repo",
-      "hint": "ローカルパスと GitHub/GitLab の URL に対応しています"
+      "hint": "ローカルパスと GitHub/GitLab の URL に対応しています",
+      "anyway": "このままインストール"
     },
     "create": {
       "title": "新しいスキルを作成",

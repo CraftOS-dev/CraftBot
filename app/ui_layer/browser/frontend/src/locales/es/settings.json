@@ -488,7 +488,8 @@
       "desc": "Instala una habilidad desde la ruta de un directorio local o la URL de un repositorio Git.",
       "label": "Ruta o URL de Git",
       "placeholder": "./mi-habilidad o https://github.com/usuario/repo-habilidad",
-      "hint": "Admite rutas locales y URL de GitHub/GitLab"
+      "hint": "Admite rutas locales y URL de GitHub/GitLab",
+      "anyway": "Instalar de todos modos"
     },
     "create": {
       "title": "Crear nueva habilidad",

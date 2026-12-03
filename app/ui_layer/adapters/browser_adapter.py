@@ -2175,7 +2175,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "skill_install":
             source = data.get("source", "")
-            await self._handle_skill_install(source)
+            await self._handle_skill_install(source, override_scan=data.get("override_scan") is True)
 
         elif msg_type == "skill_create":
             name = data.get("name", "")
@@ -6945,8 +6945,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
-    async def _handle_skill_install(self, source: str) -> None:
-        """Install a skill from path or git URL."""
+    async def _handle_skill_install(self, source: str, *, override_scan: bool = False) -> None:
+        """Install a skill from path or git URL. ``override_scan``: the user
+        chose to install it although the security scan blocks it."""
         try:
             # Check if it's a git URL
             if source.startswith("http") or source.startswith("git@"):
@@ -6955,9 +6956,13 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 install = install_skill_from_path
             # Clone/copy in a thread; the skill registry reload stays on the
             # loop, where the agent reads that registry.
-            success, message = await asyncio.to_thread(install, source, reload=False)
+            success, message = await asyncio.to_thread(
+                install, source, reload=False, override_scan=override_scan
+            )
             if success:
                 reload_skills()
+
+            from app.security.skill_scan import BLOCKED_PREFIX
 
             await self._broadcast(
                 {
@@ -6966,6 +6971,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                         "success": success,
                         "message": message,
                         "source": source,
+                        # The scan refused it: the page offers "Install anyway".
+                        "blocked_by_scan": not success and message.startswith(BLOCKED_PREFIX),
                     },
                 }
             )

@@ -488,7 +488,8 @@
       "desc": "로컬 디렉터리 경로나 Git 저장소 URL에서 스킬을 설치합니다.",
       "label": "경로 또는 Git URL",
       "placeholder": "./my-skill 또는 https://github.com/user/skill-repo",
-      "hint": "로컬 경로와 GitHub/GitLab URL을 지원합니다"
+      "hint": "로컬 경로와 GitHub/GitLab URL을 지원합니다",
+      "anyway": "그래도 설치"
     },
     "create": {
       "title": "새 스킬 만들기",

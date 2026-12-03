@@ -252,7 +252,7 @@ def _parse_skill_name_from_file(skill_md_path: Path) -> Optional[str]:
 
 
 def install_skill_from_path(
-    source_path: str, reload: bool = True, *, origin: str = ""
+    source_path: str, reload: bool = True, *, origin: str = "", override_scan: bool = False
 ) -> Tuple[bool, str]:
     """
     Install a skill from a local directory path.
@@ -263,6 +263,8 @@ def install_skill_from_path(
             in a worker thread and reload on the event loop instead.
         origin: Where the skill came from (a git URL), for the security scan's
             record; defaults to source_path.
+        override_scan: The user chose to install it although the security
+            scan blocks it.
 
     Returns:
         Tuple of (success, message).
@@ -310,7 +312,7 @@ def install_skill_from_path(
     # Settings > Security > Scan skills (off at Standard).
     from app.security.skill_scan import install_check
 
-    refusal, scan_note = install_check(source, source=origin or source_path)
+    refusal, scan_note = install_check(source, source=origin or source_path, override=override_scan)
     if refusal:
         return False, refusal
 
@@ -328,7 +330,7 @@ def install_skill_from_path(
         return False, f"Failed to install skill: {e}"
 
 
-def install_skill_from_git(url: str, reload: bool = True) -> Tuple[bool, str]:
+def install_skill_from_git(url: str, reload: bool = True, *, override_scan: bool = False) -> Tuple[bool, str]:
     """
     Install a skill from a Git repository.
 
@@ -403,7 +405,7 @@ def install_skill_from_git(url: str, reload: bool = True) -> Tuple[bool, str]:
                 return False, "No SKILL.md found in repository"
 
             # Install from the found path
-            return install_skill_from_path(str(skill_dir), reload=reload, origin=url)
+            return install_skill_from_path(str(skill_dir), reload=reload, origin=url, override_scan=override_scan)
 
         except subprocess.TimeoutExpired:
             return False, "Git clone timed out"

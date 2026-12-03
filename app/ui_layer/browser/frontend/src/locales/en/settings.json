@@ -488,7 +488,8 @@
       "desc": "Install a skill from a local directory path or a Git repository URL.",
       "label": "Path or Git URL",
       "placeholder": "./my-skill or https://github.com/user/skill-repo",
-      "hint": "Supports local paths and GitHub/GitLab URLs"
+      "hint": "Supports local paths and GitHub/GitLab URLs",
+      "anyway": "Install anyway"
     },
     "create": {
       "title": "Create New Skill",

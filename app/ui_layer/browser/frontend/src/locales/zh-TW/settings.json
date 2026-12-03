@@ -488,7 +488,8 @@
       "desc": "從本機目錄路徑或 Git 儲存庫網址安裝技能。",
       "label": "路徑或 Git 網址",
       "placeholder": "./my-skill 或 https://github.com/user/skill-repo",
-      "hint": "支援本機路徑與 GitHub／GitLab 網址"
+      "hint": "支援本機路徑與 GitHub／GitLab 網址",
+      "anyway": "仍要安裝"
     },
     "create": {
       "title": "建立新技能",
