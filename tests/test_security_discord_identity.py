@@ -100,3 +100,26 @@ def test_self_roles_from_older_configs_only_grant_third_party(client, monkeypatc
     assert seen and seen[-1].raw["is_self_message"] is False
     _run(c, _message("stranger", "Stranger"))
     assert len(seen) == 1  # without the role, still dropped
+
+
+def test_each_listed_owner_is_pinned_to_their_own_id(client):
+    c, seen = client
+    cfg = discord_client.load_config()
+    cfg.self_usernames = ["owner", "partner"]
+    _run(c, _message("owner", "Owner", user_id="111"))
+    _run(c, _message("partner", "Partner", user_id="222"))
+    assert [m.raw["is_self_message"] for m in seen] == [True, True]
+    assert cfg.self_username_ids == {"owner": "111", "partner": "222"}
+    # Each username stays with its own account.
+    _run(c, _message("partner", "Partner", user_id="999"))
+    assert len(seen) == 2
+
+
+def test_an_owner_matching_only_by_display_name_is_logged(client, caplog):
+    import logging
+
+    c, seen = client
+    with caplog.at_level(logging.WARNING):
+        _run(c, _message("someone_else", "owner", user_id="5"))
+    assert not seen
+    assert any("display name" in r.getMessage() for r in caplog.records)

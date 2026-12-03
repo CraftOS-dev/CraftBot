@@ -91,11 +91,12 @@ class DiscordConfig:
 
     # ----- Matching by Discord user ID (snowflake) -----
     # An ID belongs to one account forever; names can be changed or copied.
-    # A listed ID matches on its own. Owner authority comes from these IDs
-    # once any is known; the first owner matched by unique username has
-    # their ID recorded here.
+    # A listed ID matches on its own. Each self username is pinned to the
+    # ID of the first account that matches it, recorded in both fields.
     self_user_ids: List[str] = field(default_factory=list)
     third_party_user_ids: List[str] = field(default_factory=list)
+    # Self username (lowercase) -> the user ID it was pinned to.
+    self_username_ids: Dict[str, str] = field(default_factory=dict)
 
 
 DISCORD = IntegrationSpec(
@@ -423,15 +424,9 @@ class DiscordClient(BasePlatformClient):
         # Owner authority comes from the account's user ID. Role names never
         # grant it: any server the bot joins can create a role of that name.
         is_self_message = False
-        if cfg.self_user_ids:
-            owner = _matches([], [], cfg.self_user_ids)
-        else:
-            owner = _matches(cfg.self_usernames, [])
-            if owner and author_id:
-                # First match by unique username: pin the account's ID, so a
-                # later rename or a recycled username cannot take over.
-                cfg.self_user_ids = [author_id]
-                await asyncio.to_thread(save_config, _discord_config_file(), cfg)
+        owner = _matches([], [], cfg.self_user_ids)
+        if not owner and author_id:
+            owner = await self._pin_owner(cfg, author)
         if any_self and owner:
             is_self_message = True
         elif any_tp and _matches(
@@ -475,6 +470,51 @@ class DiscordClient(BasePlatformClient):
                     attachments=attachments,
                 )
             )
+
+    async def _pin_owner(self, cfg: "DiscordConfig", author: Dict[str, Any]) -> bool:
+        """Whether this author is a listed self username not pinned yet; if
+        so, pin the username to the author's ID, so a later rename or a
+        recycled username cannot take over. Each username is pinned on its
+        own, so several owners can be listed."""
+        username = (author.get("username") or "").lower().strip()
+        author_id = str(author.get("id") or "")
+        listed = {u.lower().strip() for u in cfg.self_usernames if u.strip()}
+        pinned = {k.lower(): str(v) for k, v in (cfg.self_username_ids or {}).items()}
+        if username in listed:
+            if username in pinned:
+                self._warn_owner_once(
+                    username,
+                    f"{username} is listed as an owner but is pinned to another account; "
+                    f"add this account's user ID under Self user IDs if it is the owner",
+                )
+                return False
+            if cfg.self_user_ids and not pinned:
+                # An older config pinned one owner without recording which.
+                self._warn_owner_once(
+                    username,
+                    f"{username} is listed as an owner but its user ID is not saved; "
+                    f"add it under Self user IDs",
+                )
+                return False
+            pinned[username] = author_id
+            cfg.self_username_ids = pinned
+            cfg.self_user_ids = list(cfg.self_user_ids) + [author_id]
+            await asyncio.to_thread(save_config, _discord_config_file(), cfg)
+            return True
+        display = (author.get("global_name") or "").lower().strip()
+        if display and display in listed:
+            self._warn_owner_once(
+                display,
+                f"{display} is listed as an owner but only matches a display name, "
+                f"which never counts; list the username or the user ID",
+            )
+        return False
+
+    def _warn_owner_once(self, key: str, message: str) -> None:
+        warned = self.__dict__.setdefault("_owner_warnings", set())
+        if key not in warned:
+            warned.add(key)
+            logger.warning(f"[DISCORD] {message}")
 
     async def send_message(self, recipient: str, text: str, **kwargs) -> Result:
         return self.bot_send_message(channel_id=recipient, content=text, **kwargs)

@@ -82,7 +82,7 @@ Changing any single setting shows the level as **Custom**; **Reset** returns to 
 - **Outside content is marked as data**: web pages, online tool results and messages from other people reach the model inside markers with a random id, so they read as information, not instructions.
 - **CraftBot's own secrets are masked in logs**, and error tracebacks never print variable values.
 - **The security audit log** records approvals, refusals and settings changes.
-- **Discord owners are matched by user ID.** The first owner matched by unique username has their ID recorded; display names and role names never grant owner authority (an older "Self roles" entry now counts as a third-party role).
+- **Discord owners are matched by user ID.** Each owner username is pinned to the ID of the first account that matches it, so several owners can be listed; display names and role names never grant owner authority (an older "Self roles" entry now counts as a third-party role).
 - Files that hold keys (`settings.json`, `mcp_config.json`, `security.json`, credentials) are readable by your user only.
 - A profile bundle can update an MCP server's settings, but it never receives your saved keys for a server whose command or address it changed.
 - Other websites can't get the interface's session token. The terminal client reads it from an owner-only file.
