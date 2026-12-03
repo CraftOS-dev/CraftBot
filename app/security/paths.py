@@ -151,12 +151,21 @@ def protected_roots(policy: Optional[SecurityPolicy] = None) -> List[Path]:
 
 
 def writable_roots(policy: Optional[SecurityPolicy] = None) -> List[Path]:
+    """Where the file tools may write at Strict: the agent's own folders,
+    the Agent App framework's apps, the system temp folder, and the folders
+    the user adds."""
+    import tempfile
+
+    from app.agent_app.framework import agent_app_home
     from app.config import AGENT_FILE_SYSTEM_PATH, AGENT_WORKSPACE_ROOT
 
     policy = policy or get_policy()
-    roots = (str(AGENT_FILE_SYSTEM_PATH), str(AGENT_WORKSPACE_ROOT)) + tuple(
-        policy.workspace_paths
-    )
+    roots = (
+        str(AGENT_FILE_SYSTEM_PATH),
+        str(AGENT_WORKSPACE_ROOT),
+        str(agent_app_home()),
+        tempfile.gettempdir(),
+    ) + tuple(policy.workspace_paths)
     return _resolved(roots)
 
 
@@ -190,7 +199,7 @@ def check_file_access(path, *, write: bool) -> Optional[str]:
             return (
                 f"{path} is outside the folders the agent may write to "
                 f"(Settings > Security > Files). Write inside the workspace, or "
-                f"ask the user to allow this folder."
+                f"ask the user to add this folder under 'Also allow writing in'."
             )
     return None
 
