@@ -23,6 +23,8 @@
     "forgetMessage": "Remove \"{{name}}\" from the app list? Its app folder is missing. This clears the saved entry without deleting any files.",
     "title": "Discovered apps",
     "open": "Open {{name}}",
+    "installing": "Installing…",
+    "installingApp": "Installing {{name}}…",
     "view": {
       "title": "App view",
       "checking": "Checking the app…",

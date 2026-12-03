@@ -13,7 +13,12 @@ import '../src/styles/global.css'
 import layoutStyles from '../src/components/layout/Layout.module.css'
 
 const requests: Record<string, unknown>[] = []
-const frameworkState = { attachments: [], jobs: [], deliveries: [] }
+const frameworkState = { attachments: [], jobs: [] as Record<string, unknown>[], deliveries: [] }
+// The marketplace catalogue; installing an entry starts a job the test finishes.
+const catalogue = [
+  { id: 'kanban-board', name: 'Kanban Board', description: 'Plan work on a board', publisher: 'CraftOS', icon: 'lucide:KanbanSquare', tags: ['productivity'] },
+  { id: 'habit-tracker', name: 'Habit Tracker', description: 'Track daily habits', publisher: 'CraftOS', icon: 'lucide:CalendarCheck', tags: ['productivity'] },
+]
 const client = getSocketClient()
 const socketHandlers = new Set<(message: any) => void>()
 client.onAnyMessage = handler => { socketHandlers.add(handler); return () => { socketHandlers.delete(handler) } }
@@ -40,6 +45,18 @@ client.sendNow = (type, data = {}) => {
   }
   if (type === 'agent_app_framework_request' && data.operation === 'attach') {
     setTimeout(() => receive({ type: 'agent_app_framework_response', data: { requestId: data.requestId, status: 'success', result: { path: data.path, appId: data.appId, sessionId: `${data.appId}-chat` } } }), 0)
+  }
+  if (type === 'agent_app_framework_request' && data.operation === 'catalogue') {
+    setTimeout(() => receive({ type: 'agent_app_framework_response', data: { requestId: data.requestId, status: 'success', result: { status: 'success', data: { apps: catalogue, source: { location: 'test-marketplace' } } } } }), 0)
+  }
+  if (type === 'agent_app_framework_request' && data.operation === 'inspect') {
+    setTimeout(() => receive({ type: 'agent_app_framework_response', data: { requestId: data.requestId, status: 'success', result: { status: 'success', data: { installable: true, kind: 'agent-app' } } } }), 0)
+  }
+  if (type === 'agent_app_framework_request' && data.operation === 'install') {
+    const source = data.package as { id: string }
+    const job = { id: `install-${source.id}`, status: 'running', request: source, steps: [] }
+    frameworkState.jobs.push(job)
+    setTimeout(() => receive({ type: 'agent_app_framework_response', data: { requestId: data.requestId, status: 'success', result: job } }), 0)
   }
   return true
 }

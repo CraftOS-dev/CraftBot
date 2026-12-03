@@ -21,6 +21,18 @@ export interface BuildFeed {
   snapshot: BuildSnapshot | null
 }
 
+/**
+ * An install started from this window (marketplace, folder or ZIP), shown in
+ * the sidebar as a placeholder row until the registry lists the app.
+ * 'finishing': the job ended with an app; waiting for the refreshed list.
+ */
+export interface FrameworkInstall {
+  jobId: string
+  name: string
+  status: 'running' | 'finishing'
+  appKey?: string
+}
+
 const FEED_KEPT = 200
 
 interface AgentAppState {
@@ -46,6 +58,7 @@ interface AgentAppState {
     error: string | null
     warning: string | null
   }
+  frameworkInstalls: Record<string, FrameworkInstall>
   todos: Record<string, AgentAppTodo[]>
   buildFeeds: Record<string, BuildFeed>
 }
@@ -57,6 +70,7 @@ const initialState: AgentAppState = {
   frameworkLifecycle: {},
   frameworkView: { requestId: null, path: '', appId: '', status: 'idle', data: null, code: null, message: null },
   framework: { apps: [], aliases: {}, connected: [], status: 'idle', error: null, warning: null, hasSnapshot: false },
+  frameworkInstalls: {},
   todos: {},
   buildFeeds: {},
 }
@@ -150,10 +164,32 @@ const agentAppSlice = createSlice({
         state.framework.connected = result.data.connected
         state.framework.error = null
         state.framework.warning = result.stderr?.trim() || null
+        // A list that arrives after an install ended includes its app, so the
+        // placeholder row hands over to the real one.
+        for (const install of Object.values(state.frameworkInstalls)) {
+          if (install.status === 'finishing') delete state.frameworkInstalls[install.jobId]
+        }
       } else if (result.status === 'error') {
         // Keep the last successful snapshot, explicitly marked stale in the UI.
         state.framework.error = result.message
       }
+    },
+    frameworkInstallStarted(state, action: PayloadAction<{ jobId: string; name: string }>) {
+      const { jobId, name } = action.payload
+      state.frameworkInstalls[jobId] = { jobId, name, status: 'running' }
+    },
+    /** The job ended. With an app, keep the row until the registry lists it. */
+    frameworkInstallFinished(state, action: PayloadAction<{ jobId: string; path?: string; appId?: string }>) {
+      const { jobId, path, appId } = action.payload
+      const install = state.frameworkInstalls[jobId]
+      if (!install) return
+      const appKey = path && appId ? frameworkAppKey(path, appId) : null
+      if (!appKey || state.framework.apps.some(app => frameworkAppKey(app.path, app.id) === appKey)) {
+        delete state.frameworkInstalls[jobId]
+        return
+      }
+      install.status = 'finishing'
+      install.appKey = appKey
     },
     setTodos(state, action: PayloadAction<{ projectId: string; todos: AgentAppTodo[] }>) {
       state.todos[action.payload.projectId] = action.payload.todos
@@ -191,7 +227,7 @@ const agentAppSlice = createSlice({
     })
   },
 })
-export const { receiveFrameworkTheme, receiveFrameworkAttachment, invalidateFrameworkView, receiveFrameworkLifecycle, requestFrameworkOpen, cancelFrameworkOpen, receiveFrameworkOpen, receiveFrameworkList, setTodos, receiveBuildEvent, receiveBuildFeed } = agentAppSlice.actions
+export const { receiveFrameworkTheme, receiveFrameworkAttachment, invalidateFrameworkView, receiveFrameworkLifecycle, requestFrameworkOpen, cancelFrameworkOpen, receiveFrameworkOpen, receiveFrameworkList, frameworkInstallStarted, frameworkInstallFinished, setTodos, receiveBuildEvent, receiveBuildFeed } = agentAppSlice.actions
 
 export default agentAppSlice.reducer
 

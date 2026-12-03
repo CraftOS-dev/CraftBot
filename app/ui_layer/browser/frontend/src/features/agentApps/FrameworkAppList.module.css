@@ -13,3 +13,9 @@ details.notice summary { cursor: pointer; }
 .feedback summary { cursor: pointer; }
 .feedback pre { white-space: pre-wrap; font: inherit; }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* An install in progress: a placeholder row with nothing to open yet. A div,
+   not a button, so match a button's line height: the installed app's row then
+   takes its place without the list moving. */
+.installing { cursor: default; line-height: normal; }
+.installing:hover { color: var(--text-secondary); background: transparent; }
+.installingHint { flex-shrink: 0; font-size: var(--text-xs); font-weight: var(--font-normal); color: var(--text-tertiary); }

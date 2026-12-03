@@ -1,18 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useWebSocket } from '../../contexts/WebSocketContext'
 import { useToast } from '../../contexts/ToastContext'
-import { useAppSelector } from '../../store/hooks'
+import { useAppDispatch, useAppSelector } from '../../store/hooks'
+import { frameworkInstallFinished, frameworkInstallStarted } from '../../store/slices/agentAppSlice'
 import { frameworkRequest, type FrameworkHostSnapshot, type FrameworkInstallJob } from './frameworkApi'
 import { frameworkRoute } from './frameworkIdentity'
+
+/** A readable name for a source with no catalogue entry: its last path segment. */
+const sourceName = (source: { id: string } | { from: string }) =>
+  'id' in source ? source.id : source.from.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || source.from
 
 /** Bind CraftBot's existing creation dialog to the upstream host, without legacy scaffolding. */
 export function useFrameworkCreation(onClose: () => void) {
   const navigate = useNavigate()
+  const dispatch = useAppDispatch()
   const { requestAgentAppList } = useWebSocket()
   const { showToast } = useToast()
   const connected = useAppSelector(s => s.connection.connected)
-  const [pending, setPending] = useState<string[]>([])
+  // Running installs live in the store so the sidebar can show them.
+  const installs = useAppSelector(s => s.agentApp.frameworkInstalls)
+  const pendingKey = Object.values(installs).filter(install => install.status === 'running').map(install => install.jobId).join('\n')
+  const pending = useMemo(() => pendingKey ? pendingKey.split('\n') : [], [pendingKey])
   const reported = useRef(new Set<string>())
   useEffect(() => {
     if (!connected || !pending.length) return
@@ -35,7 +44,7 @@ export function useFrameworkCreation(onClose: () => void) {
             })
           if (done) {
             reported.current.add(job.id)
-            setPending(ids => ids.filter(id => id !== job.id))
+            dispatch(frameworkInstallFinished({ jobId: job.id, path: job.result?.dir, appId: job.result?.id }))
             requestAgentAppList()
           }
         }
@@ -46,7 +55,7 @@ export function useFrameworkCreation(onClose: () => void) {
     }
     void refresh()
     return () => { active = false; clearTimeout(timer) }
-  }, [connected, pending, navigate, requestAgentAppList, showToast])
+  }, [connected, pending, dispatch, navigate, requestAgentAppList, showToast])
 
   const start = async (activity: string, request: string, creation?: { name: unknown; authMode: unknown; uiTheme: unknown }) => {
     if (!connected) throw new Error('Reconnect to CraftBot before continuing.')
@@ -57,7 +66,8 @@ export function useFrameworkCreation(onClose: () => void) {
     const sessionId = await start(activity, request)
     onClose(); navigate(`/session/${sessionId}`)
   }
-  const install = async (source: { id: string } | { from: string }) => {
+  /** `name` labels the sidebar row while it installs (the catalogue name, when known). */
+  const install = async (source: { id: string } | { from: string }, name?: string) => {
     if (!connected) throw new Error('Reconnect to CraftBot before continuing.')
     const inspection = await frameworkRequest<{ status: string; data?: { installable: boolean; kind?: string; reason?: string }; stderr?: string }>({ operation: 'inspect', ...source })
     if (inspection.status !== 'success' || !inspection.data) throw new Error(inspection.stderr || 'Could not inspect this source.')
@@ -69,7 +79,7 @@ export function useFrameworkCreation(onClose: () => void) {
       return
     }
     const job = await frameworkRequest<FrameworkInstallJob>({ operation: 'install', package: source })
-    setPending(ids => [...ids, job.id])
+    dispatch(frameworkInstallStarted({ jobId: job.id, name: name || sourceName(source) }))
     showToast('info', 'Installing app…', undefined, { key: `framework-install:${job.id}`, sticky: true })
     onClose()
   }

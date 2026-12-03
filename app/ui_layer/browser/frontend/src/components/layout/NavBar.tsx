@@ -135,12 +135,19 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   const framework = useAppSelector(state => state.agentApp.framework)
   const frameworkSessionIds = useAppSelector(selectFrameworkAppSessionIds)
   const pendingFrameworkApps = useAppSelector(selectPendingFrameworkApps)
+  const frameworkInstalls = useAppSelector(state => state.agentApp.frameworkInstalls)
+  const installingApps = useMemo(() => Object.values(frameworkInstalls), [frameworkInstalls])
   const frameworkEmpty = framework.status === 'success' && !framework.warning
-    && framework.apps.length === 0 && pendingFrameworkApps.length === 0
-  const sidebarApps = useMemo(() => applySavedOrder<SidebarAppEntry>([
-    ...framework.apps.map(app => ({ kind: 'framework' as const, id: frameworkKey(app.path, app.id), app })),
-    ...pendingFrameworkApps.map(session => ({ kind: 'pending' as const, id: `pending:${session.id}`, session })),
-  ], agentAppOrder, entry => entry.id, 'last'), [framework.apps, pendingFrameworkApps, agentAppOrder])
+    && framework.apps.length === 0 && pendingFrameworkApps.length === 0 && installingApps.length === 0
+  // Running installs always go last and are never saved in the drag order:
+  // their rows are replaced by the installed app.
+  const sidebarApps = useMemo(() => [
+    ...applySavedOrder<SidebarAppEntry>([
+      ...framework.apps.map(app => ({ kind: 'framework' as const, id: frameworkKey(app.path, app.id), app })),
+      ...pendingFrameworkApps.map(session => ({ kind: 'pending' as const, id: `pending:${session.id}`, session })),
+    ], agentAppOrder, entry => entry.id, 'last'),
+    ...installingApps.map(install => ({ kind: 'installing' as const, id: `installing:${install.jobId}`, install })),
+  ], [framework.apps, pendingFrameworkApps, installingApps, agentAppOrder])
   const skillMeta = useAppSelector(selectSkillMeta)
   const [lastSeenBySession] = usePersistedState(UI_STATE.chat.lastSeenMessageIds)
   const { theme } = useTheme()
@@ -160,6 +167,16 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   // Agent App "Show more" state: only the first GROUP_PREVIEW_COUNT items
   // render until expanded. Not persisted — collapses back to 5 on reload.
   const [showAllAgentApp, setShowAllAgentApp] = useState(false)
+  // A newly started install opens the Agent App group (past "Show more" if
+  // needed, since installs sort last) so its loading row is visible.
+  const seenInstalls = useRef(new Set<string>())
+  useEffect(() => {
+    const fresh = installingApps.filter(install => !seenInstalls.current.has(install.jobId))
+    if (!fresh.length) return
+    fresh.forEach(install => seenInstalls.current.add(install.jobId))
+    setAgentAppExpanded(true)
+    if (sidebarApps.length > GROUP_PREVIEW_COUNT) setShowAllAgentApp(true)
+  }, [installingApps])
   // Chats scroll pagination: how many chat rows are currently mounted.
   // Grows by CHAT_PAGE_SIZE whenever the sidebar scrolls near its bottom.
   const [chatVisibleCount, setChatVisibleCount] = useState(CHAT_PAGE_SIZE)
@@ -246,7 +263,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   }
   const agentAppSortable = useSortableList({
     ids: visibleSidebarApps.map(p => p.id),
-    onReorder: ids => setAgentAppOrder(withTail(ids, sidebarApps.map(p => p.id))),
+    onReorder: ids => setAgentAppOrder(withTail(ids, sidebarApps.map(p => p.id)).filter(id => !id.startsWith('installing:'))),
     scrollRef,
   })
 
