@@ -189,7 +189,9 @@ class SecurityGate:
         if not effects:
             return None
         run = self.runs.get(session_id)
-        session = session_id or ""
+        # A sub-agent shares its chat's run: approvals show and are granted
+        # in that chat.
+        session = run.session_id or session_id or ""
         if (
             Effect.SEND_EXTERNAL in effects
             and run.owner_chat is not None

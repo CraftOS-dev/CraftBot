@@ -48,6 +48,9 @@ UNATTENDED_SOURCES: FrozenSet[str] = frozenset(
 class RunState:
     """What the gate knows about a session's current run."""
 
+    # The chat the run belongs to; its sub-agents share this state, so their
+    # approvals show and are granted in that chat.
+    session_id: str = ""
     tainted: bool = False
     taint_reason: str = ""
     # What started the run (a TriggerSource value).
@@ -74,7 +77,8 @@ class RunRegistry:
 
     def get(self, session_id: Optional[str]) -> RunState:
         with self._lock:
-            return self._runs.setdefault(session_id or "", RunState())
+            key = session_id or ""
+            return self._runs.setdefault(key, RunState(session_id=key))
 
     def last_owner_chat(self) -> Optional[OwnerChat]:
         return self._last_owner_chat
@@ -99,7 +103,7 @@ class RunRegistry:
         with self._lock:
             state = self._runs.get(session_id)
             if state is None or starts_run:
-                state = RunState()
+                state = RunState(session_id=session_id)
                 self._runs[session_id] = state
                 state.source = source
                 state.interactive = source not in UNATTENDED_SOURCES

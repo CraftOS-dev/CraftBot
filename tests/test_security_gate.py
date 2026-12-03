@@ -435,6 +435,21 @@ def test_decisions_are_audited_with_an_intact_chain(store):
     assert log.entries()[0]["outcome"] == "user_deny"
 
 
+def test_a_sub_agents_approvals_show_and_are_granted_in_its_chat(store):
+    store.update({"auto_mode": False})
+    gate, runs, asked = _gate(Decision.ALLOW_SESSION)
+    _owner_run(runs, "chat-1")
+    runs.link_child("sub_1", "chat-1")
+    act = _action("write_thing", effects=["send_external"])
+    assert asyncio.run(gate.review(act, {}, session_id="sub_1")) is None
+    assert asked[0]["session_id"] == "chat-1"
+    # The grant covers the chat and every sub-agent it starts.
+    runs.link_child("sub_2", "chat-1")
+    assert asyncio.run(gate.review(act, {}, session_id="sub_2")) is None
+    assert asyncio.run(gate.review(act, {}, session_id="chat-1")) is None
+    assert len(asked) == 1
+
+
 def test_a_sub_agent_shares_its_parents_run():
     runs = RunRegistry()
     runs.turn_started(
