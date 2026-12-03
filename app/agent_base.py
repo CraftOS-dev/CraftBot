@@ -677,6 +677,9 @@ class AgentBase:
         if not session or session.type == SessionType.MAIN:
             return False
         await self.trigger_service.cancel_sessions([session_id])
+        from app.security.gate import forget_session
+
+        forget_session(session_id)
         # Removing its event stream also deletes its Mini Browser and profile
         # (_on_stream_removed).
         return self.session_manager.delete_session(session_id)
@@ -696,6 +699,9 @@ class AgentBase:
         await self.request_run_stop(session_id)
         if not self.session_manager.clear_session(session_id):
             return False
+        from app.security.gate import forget_session
+
+        forget_session(session_id)
         self._persist_llm_session(session_id)
         return True
 

@@ -233,6 +233,9 @@ class SubAgentManager:
         if self.event_stream_manager.has_stream(sub_id):
             self.event_stream_manager.remove_stream(sub_id)
         self.llm_interface.end_all_session_caches(sub_id)
+        from app.security.content import runs as security_runs
+
+        security_runs.forget(sub_id)
         if self.subagents.pop(sub_id, None) is not None:
             logger.debug(f"[SubAgentManager] Released {sub_id}")
 

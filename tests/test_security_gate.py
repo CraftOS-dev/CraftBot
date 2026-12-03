@@ -525,3 +525,19 @@ def test_a_sub_agent_shares_its_parents_run():
     assert not runs.get("sub_1").interactive
     runs.mark_tainted("sub_1", "a web page")
     assert runs.get("parent").tainted
+
+
+def test_clearing_a_chat_forgets_its_approvals_and_run(store, monkeypatch):
+    from app.security import gate as gate_module
+
+    store.update({"auto_mode": False})
+    g, runs, asked = _gate(Decision.ALLOW_SESSION)
+    monkeypatch.setattr(gate_module, "gate", g)
+    _owner_run(runs, "chat-1")
+    runs.mark_tainted("chat-1", "a web page")
+    act = _action("send_thing", effects=["send_external"])
+    asyncio.run(g.review(act, {}, session_id="chat-1"))
+    assert g.approvals.is_granted("chat-1", "send_thing")
+    gate_module.forget_session("chat-1")
+    assert not g.approvals.is_granted("chat-1", "send_thing")
+    assert not runs.get("chat-1").tainted

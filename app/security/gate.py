@@ -450,3 +450,10 @@ class SecurityGate:
 
 
 gate = SecurityGate()
+
+
+def forget_session(session_id: str) -> None:
+    """A chat was cleared or deleted: its pending approvals end, and its
+    session approvals and run state go with it."""
+    gate.approvals.clear_session(session_id)
+    gate.runs.forget(session_id)
