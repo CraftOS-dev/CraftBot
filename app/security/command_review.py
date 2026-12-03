@@ -230,7 +230,7 @@ _LAUNCHERS = r"(?:(?:sudo|doas|env|exec|nohup|command|timeout\s+\S+|nice|stdbuf)
 
 _PATTERNS: Sequence[Tuple[str, str]] = (
     # Deletion
-    (r"\brm\s+(-[^\s]*\s+)*[\"']?(?:[a-z]:)?/", "delete in root path"),
+    (r"\brm\s+(-[^\s]*\s+)*[\"']?(?:[a-z]:)?/", "delete by absolute path"),
     (r"\brm\s+-[^\s]*r", "recursive delete"),
     (r"\brm\s+--recursive\b", "recursive delete (long flag)"),
     (
@@ -312,12 +312,12 @@ _PATTERNS: Sequence[Tuple[str, str]] = (
         "pipe a credential file into a curl/wget upload (possible exfiltration)",
     ),
     # Writes to startup, credential and system files
-    (rf"\btee\b.*[\"']?{_SENSITIVE_WRITE}", "overwrite system file via tee"),
-    (rf">>?\s*[\"']?{_SENSITIVE_WRITE}", "overwrite system file via redirection"),
-    (rf"\btee\b.*[\"']?{_PROJECT_ENV}[\"']?{_WRITE_BOUNDARY}", "overwrite project .env via tee"),
-    (rf">>?\s*[\"']?{_PROJECT_ENV}[\"']?{_WRITE_BOUNDARY}", "overwrite project .env via redirection"),
+    (rf"\btee\b.*[\"']?{_SENSITIVE_WRITE}", "write to a startup, credential or system file via tee"),
+    (rf">>?\s*[\"']?{_SENSITIVE_WRITE}", "write to a startup, credential or system file via redirection"),
+    (rf"\btee\b.*[\"']?{_PROJECT_ENV}[\"']?{_WRITE_BOUNDARY}", "write a project .env file via tee"),
+    (rf">>?\s*[\"']?{_PROJECT_ENV}[\"']?{_WRITE_BOUNDARY}", "write a project .env file via redirection"),
     (rf"\b(cp|mv|install)\b.*\s{_SYSTEM_CONFIG}", "copy/move file into system config path"),
-    (rf"\b(cp|mv|install)\b.*\s[\"']?{_PROJECT_ENV}[\"']?{_COMMAND_TAIL}", "overwrite project .env file"),
+    (rf"\b(cp|mv|install)\b.*\s[\"']?{_PROJECT_ENV}[\"']?{_COMMAND_TAIL}", "copy or move onto a project .env file"),
     (
         rf"\b(cp|mv|install)\b.*\s[\"']?{_SENSITIVE_WRITE}[^\s\"']*[\"']?{_COMMAND_TAIL}",
         "copy/move file into sensitive credential/SSH/shell-rc path",
@@ -401,7 +401,7 @@ _PATTERNS: Sequence[Tuple[str, str]] = (
 # Words each rule cannot match without: a substring test on the lowercased
 # command skips every rule whose words are absent, before any regex runs.
 _KEYWORDS: Dict[str, Tuple[str, ...]] = {
-    "delete in root path": ("rm",),
+    "delete by absolute path": ("rm",),
     "recursive delete": ("rm",),
     "recursive delete (long flag)": ("rm",),
     "recursive delete (flags after operands)": ("rm",),
@@ -445,12 +445,12 @@ _KEYWORDS: Dict[str, Tuple[str, ...]] = {
     ),
     "upload a secret or credential file via curl/wget (possible exfiltration)": ("curl", "wget"),
     "pipe a credential file into a curl/wget upload (possible exfiltration)": ("curl", "wget"),
-    "overwrite system file via tee": ("tee",),
-    "overwrite system file via redirection": (">",),
-    "overwrite project .env via tee": ("tee",),
-    "overwrite project .env via redirection": (">",),
+    "write to a startup, credential or system file via tee": ("tee",),
+    "write to a startup, credential or system file via redirection": (">",),
+    "write a project .env file via tee": ("tee",),
+    "write a project .env file via redirection": (">",),
     "copy/move file into system config path": ("cp", "mv", "install"),
-    "overwrite project .env file": ("cp", "mv", "install"),
+    "copy or move onto a project .env file": ("cp", "mv", "install"),
     "copy/move file into sensitive credential/SSH/shell-rc path": ("cp", "mv", "install"),
     "create a file in a sensitive credential/SSH/shell-rc path": ("touch", "mkdir"),
     "link a file into a sensitive credential/SSH/shell-rc path": ("ln",),
