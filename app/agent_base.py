@@ -432,7 +432,7 @@ class AgentBase:
 
         # With Auto mode off, the owner writing from a chat app is asked for
         # approvals in that chat (Settings > Security).
-        approval_broker.attach_chat(owner_chat.ask)
+        approval_broker.attach_chat(owner_chat.ask, owner_chat.tell)
         from app.security.checks import secret_files
         from app.security.files import restrict_all
 
@@ -2973,7 +2973,7 @@ class AgentBase:
             if owner_authenticated or is_self_message:
                 from app.security.approvals import broker as approval_broker
 
-                if approval_broker.answer_from_chat(
+                if await approval_broker.answer_from_chat(
                     integration_type, account, channel_id, payload.get("messageBody", "")
                 ):
                     logger.info(f"[SECURITY] Approval answered on {source}")

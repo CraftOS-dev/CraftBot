@@ -12,7 +12,9 @@ Modelled on OpenClaw's exec approvals and Hermes' gateway approvals:
   (OpenClaw's exec-approval-text-sanitize.ts).
 - When the owner is writing from a chat app, the request is also asked in
   that chat and answered there with 1, 2 or 3 (app/security/owner_chat.py);
-  whichever answer comes first wins.
+  whichever answer comes first wins. One request is open in a chat at a
+  time, so an answer always means the prompt just above it; the chat is told
+  how each one ended, and a late answer is told it already ended.
 - No answer within the timeout, or no window to show the card in, counts as
   a denial (OpenClaw's ``askFallback: deny``).
 - Consecutive denials in a session are counted, so the agent can be told to
@@ -78,6 +80,17 @@ class ApprovalRequest:
 
 Notifier = Callable[[Dict[str, Any]], Awaitable[None]]
 ChatAsker = Callable[[Any, ApprovalRequest], Awaitable[bool]]
+# Tells the owner's chat how a request ended ("allow_once", "timeout", ...,
+# or "ended" for an answer that came too late).
+ChatTeller = Callable[[Any, str], Awaitable[None]]
+
+# How long after a chat request ends a stray 1, 2 or 3 is still taken as a
+# late answer to it rather than a new message.
+_LATE_ANSWER_S = 600.0
+
+
+def _chat_key(chat: Any) -> Tuple[str, str]:
+    return (chat.integration, chat.channel_id)
 
 # Inputs larger than this are shortened on the card; the action still gets
 # the full value. A command is shown up to OpenClaw's display cap, so what
@@ -139,6 +152,12 @@ class ApprovalBroker:
     _notify: Optional[Notifier] = None
     _ui_connected: Callable[[], bool] = lambda: False
     _ask_chat: Optional[ChatAsker] = None
+    _tell_chat: Optional[ChatTeller] = None
+    # Per chat: the request asked there now, the ones waiting their turn,
+    # and when the last asked one ended.
+    _asked: Dict[Tuple[str, str], str] = field(default_factory=dict)
+    _queued: Dict[Tuple[str, str], List[str]] = field(default_factory=dict)
+    _ended: Dict[Tuple[str, str], Tuple[Any, float]] = field(default_factory=dict)
 
     # ── wiring ──
 
@@ -152,9 +171,11 @@ class ApprovalBroker:
         except Exception:
             return False
 
-    def attach_chat(self, ask: ChatAsker) -> None:
-        """How to ask the owner in the chat app they are writing from."""
+    def attach_chat(self, ask: ChatAsker, tell: Optional[ChatTeller] = None) -> None:
+        """How to ask the owner in the chat app they are writing from, and
+        how to tell them the outcome."""
         self._ask_chat = ask
+        self._tell_chat = tell
 
     def chat_available(self) -> bool:
         return self._ask_chat is not None
@@ -211,8 +232,15 @@ class ApprovalBroker:
         future: asyncio.Future = asyncio.get_running_loop().create_future()
         self._pending[request.id] = (request, future)
         await self._send({"type": "security_approval_request", "data": request.to_dict()})
-        if chat is not None and not await self._ask_in_chat(chat, request):
-            if not self.ui_available():
+        if chat is not None:
+            key = _chat_key(chat)
+            if key in self._asked:
+                # Another request is open in that chat: this one is asked
+                # when it ends.
+                self._queued.setdefault(key, []).append(request.id)
+            elif await self._ask_in_chat(chat, request):
+                self._asked[key] = request.id
+            elif not self.ui_available():
                 self._finish(request, Decision.UNDELIVERED)
                 await self._send_resolved(request.id, Decision.UNDELIVERED)
                 return Decision.UNDELIVERED
@@ -224,9 +252,11 @@ class ApprovalBroker:
             # The turn was stopped while waiting; the card must not linger.
             self._finish(request, Decision.CANCELLED)
             await self._send_resolved(request.id, Decision.CANCELLED)
+            await self._chat_ended(request, Decision.CANCELLED)
             raise
         self._finish(request, decision)
         await self._send_resolved(request.id, decision)
+        await self._chat_ended(request, decision)
         return decision
 
     def resolve(self, request_id: str, decision: Decision) -> bool:
@@ -245,26 +275,30 @@ class ApprovalBroker:
         future.get_loop().call_soon_threadsafe(settle)
         return True
 
-    def answer_from_chat(
+    async def answer_from_chat(
         self, integration: str, account: str, channel_id: str, text: str
     ) -> bool:
-        """Answer the oldest request asked in this chat with the owner's
-        message (1, 2 or 3). False when it is not an answer to one, so the
-        message reaches the agent as usual. The caller has checked the
-        message is the owner's."""
+        """Take the owner's 1, 2 or 3 in this chat as the answer to the
+        request asked there, or tell them a late one already ended. False
+        when it is not an answer, so the message reaches the agent as usual.
+        The caller has checked the message is the owner's."""
         from app.security.owner_chat import parse_answer
 
         answer = parse_answer(text)
         if answer is None:
             return False
-        waiting = sorted(
-            (request for request, _ in list(self._pending.values())),
-            key=lambda request: request.created_at,
-        )
-        for request in waiting:
-            chat = request.chat
-            if chat is not None and chat.is_chat(integration, account, channel_id):
-                return self.resolve(request.id, Decision(answer))
+        request_id = self._asked.get((integration, channel_id))
+        entry = self._pending.get(request_id) if request_id else None
+        if entry is not None and entry[0].chat.is_chat(integration, account, channel_id):
+            return self.resolve(request_id, Decision(answer))
+        ended = self._ended.get((integration, channel_id))
+        if ended is not None:
+            chat, at = ended
+            if chat.is_chat(integration, account, channel_id) and (
+                time.monotonic() - at < _LATE_ANSWER_S
+            ):
+                await self._tell(chat, "ended")
+                return True
         return False
 
     def pending(self) -> List[Dict[str, Any]]:
@@ -280,6 +314,42 @@ class ApprovalBroker:
             self._denials.pop(request.session_id, None)
         elif decision in (Decision.DENY, Decision.TIMEOUT):
             self._denials[request.session_id] = self._denials.get(request.session_id, 0) + 1
+
+    async def _chat_ended(self, request: ApprovalRequest, decision: Decision) -> None:
+        """A request asked in a chat ended: say how, and ask the next one
+        waiting for that chat."""
+        chat = request.chat
+        if chat is None:
+            return
+        key = _chat_key(chat)
+        queue = self._queued.get(key, [])
+        if request.id in queue:
+            queue.remove(request.id)  # answered in the window before its turn
+            return
+        if self._asked.get(key) != request.id:
+            return
+        del self._asked[key]
+        self._ended[key] = (chat, time.monotonic())
+        if decision != Decision.UNDELIVERED:
+            await self._tell(chat, decision.value)
+        while queue:
+            entry = self._pending.get(queue.pop(0))
+            if entry is None:
+                continue
+            waiting = entry[0]
+            if await self._ask_in_chat(chat, waiting):
+                self._asked[key] = waiting.id
+                return
+            if not self.ui_available():
+                self.resolve(waiting.id, Decision.UNDELIVERED)
+
+    async def _tell(self, chat: Any, outcome: str) -> None:
+        if self._tell_chat is None:
+            return
+        try:
+            await self._tell_chat(chat, outcome)
+        except Exception as exc:
+            logger.warning(f"[SECURITY] Could not tell the owner's chat: {exc}")
 
     async def _ask_in_chat(self, chat: Any, request: ApprovalRequest) -> bool:
         if self._ask_chat is None:

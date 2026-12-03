@@ -305,7 +305,7 @@ def test_a_group_chat_is_not_the_owners_chat(store):
         )
         while not asked:
             await asyncio.sleep(0)
-        assert approvals.answer_from_chat("telegram_bot", "bot1", "555", "3")
+        assert await approvals.answer_from_chat("telegram_bot", "bot1", "555", "3")
         return await task
 
     # The reply to the group asks, and it is asked in the private chat.
@@ -319,8 +319,9 @@ def test_a_third_partys_run_has_no_owner_chat():
     assert runs.get("s1").owner_chat is None
 
 
-def _chat_gate(delivered=True):
-    """A gate that asks in the owner's chat and records what it asked."""
+def _chat_gate(delivered=True, told=None):
+    """A gate that asks in the owner's chat and records what it asked (and,
+    with ``told``, what it said afterwards)."""
     approvals = ApprovalBroker()
     asked = []
 
@@ -328,7 +329,11 @@ def _chat_gate(delivered=True):
         asked.append((chat, request))
         return delivered
 
-    approvals.attach_chat(ask)
+    async def tell(chat, outcome):
+        if told is not None:
+            told.append(outcome)
+
+    approvals.attach_chat(ask, tell)
     return SecurityGate(approvals, RunRegistry()), approvals, asked
 
 
@@ -341,7 +346,7 @@ def _answered(gate, approvals, asked, answers):
         )
         while not asked:
             await asyncio.sleep(0)
-        taken = [approvals.answer_from_chat(*answer) for answer in answers]
+        taken = [await approvals.answer_from_chat(*answer) for answer in answers]
         return await task, taken
 
     return asyncio.run(run())
@@ -384,11 +389,41 @@ def test_a_background_run_asks_in_the_chat_the_owner_last_wrote_from(store):
         )
         while not asked:
             await asyncio.sleep(0)
-        assert approvals.answer_from_chat("telegram_bot", "bot1", "555", "1")
+        assert await approvals.answer_from_chat("telegram_bot", "bot1", "555", "1")
         return await task
 
     assert asyncio.run(run()) is None
     assert asked[0][0].channel_id == "555"
+
+
+def test_one_approval_at_a_time_in_a_chat_and_late_answers_are_told(store):
+    store.set_level(SecurityLevel.STRICT)
+    told = []
+    gate, approvals, asked = _chat_gate(told=told)
+    _phone_run(gate.runs)
+
+    async def run():
+        first = asyncio.create_task(
+            gate.review(_action("run_shell", effects=["execute"]), {"command": "ls"}, session_id="s1")
+        )
+        second = asyncio.create_task(
+            gate.review(_action("run_shell", effects=["execute"]), {"command": "pwd"}, session_id="s1")
+        )
+        while len(approvals.pending()) < 2:
+            await asyncio.sleep(0)
+        assert len(asked) == 1  # the second waits its turn
+        assert await approvals.answer_from_chat("telegram_bot", "bot1", "555", "1")
+        assert await first is None
+        while len(asked) < 2:
+            await asyncio.sleep(0)
+        assert asked[1][1].inputs == {"command": "pwd"}
+        assert await approvals.answer_from_chat("telegram_bot", "bot1", "555", "3")
+        assert (await second)["error_code"] == "approval_denied"
+        # A third answer comes too late: the chat is told, the agent never sees it.
+        assert await approvals.answer_from_chat("telegram_bot", "bot1", "555", "2")
+
+    asyncio.run(run())
+    assert told == ["allow_once", "deny", "ended"]
 
 
 def test_an_approval_that_cannot_be_sent_is_refused_at_once(store):

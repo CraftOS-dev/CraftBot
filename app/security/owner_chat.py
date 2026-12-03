@@ -36,9 +36,9 @@ OWNER_ALIASES = frozenset({"user", "owner", "me", "self"})
 ANSWERS = {"1": "allow_once", "2": "allow_session", "3": "deny"}
 
 # A chat message stays readable on a phone and under every platform's limit
-# (Telegram's is 4096 characters).
+# (Discord's, the lowest, is 2000 characters).
 _VALUE_CHARS = 600
-_TEXT_CHARS = 3500
+_MESSAGE_CHARS = 1900
 
 _LANGUAGES = ("en", "es", "id", "ja", "ko")
 
@@ -157,18 +157,14 @@ def approval_text(request: Any) -> str:
     if request.inputs:
         lines.append("")
         lines.extend(f"{key}: {_value(value)}" for key, value in request.inputs.items())
-    text = "\n".join(lines)
-    if len(text) > _TEXT_CHARS:
-        text = text[:_TEXT_CHARS] + "…"
     seconds = max(1, round(request.expires_at - request.created_at))
     duration = (
         _fill(s["minutes"], count=round(seconds / 60))
         if seconds >= 60
         else _fill(s["seconds"], count=seconds)
     )
-    return "\n".join(
+    answers = "\n".join(
         [
-            text,
             "",
             s["replyWith"],
             f"1 · {s['allowOnce']}",
@@ -177,6 +173,11 @@ def approval_text(request: Any) -> str:
             _fill(s["timeout"], time=duration),
         ]
     )
+    text = "\n".join(lines)
+    room = _MESSAGE_CHARS - len(answers) - 2
+    if len(text) > room:
+        text = text[:room] + "…"
+    return f"{text}\n{answers}"
 
 
 # ── sending ──
@@ -196,6 +197,17 @@ async def send(chat: OwnerChat, text: str) -> bool:
         raw = await raw
     result = _shape_result(raw, unwrap_envelope=False, success_message=None, fail_message="")
     return result.get("status") != "error"
+
+
+async def tell(chat: OwnerChat, outcome: str) -> None:
+    """Tell the owner's chat how an approval ended (or that it already had)."""
+    text = _catalog()[_language()]["outcome"].get(outcome)
+    if not text:
+        return
+    try:
+        await send(chat, text)
+    except Exception as exc:
+        logger.warning(f"[SECURITY] Could not tell {chat.platform} how an approval ended: {exc}")
 
 
 async def ask(chat: OwnerChat, request: Any) -> bool:

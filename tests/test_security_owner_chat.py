@@ -45,12 +45,19 @@ def test_the_message_names_the_action_its_inputs_and_the_answers(monkeypatch):
     assert "This command looks risky: it deletes files." in risky
 
 
+def test_the_message_fits_every_platform(monkeypatch):
+    monkeypatch.setattr(owner_chat, "_language", lambda: "en")
+    text = owner_chat.approval_text(_request(inputs={f"k{i}": "x" * 2000 for i in range(5)}))
+    assert len(text) <= 1900 and text.endswith("No answer within 5 min counts as a deny.")
+
+
 def test_every_language_has_every_text():
     catalog = owner_chat._catalog()
     assert set(catalog) == {"en", "es", "id", "ja", "ko", "zh-CN", "zh-TW"}
     for strings in catalog.values():
         assert set(strings) == set(catalog["en"])
         assert set(strings["effects"]) == set(catalog["en"]["effects"])
+        assert set(strings["outcome"]) == set(catalog["en"]["outcome"])
 
 
 @pytest.mark.parametrize(
@@ -122,6 +129,7 @@ def _waiting(monkeypatch, channel="1111"):
     future = loop.create_future()
     chat = owner_chat.OwnerChat("telegram_bot", "9002", channel, channel, "Telegram", True)
     broker._pending["r1"] = (_request(chat=chat), future)
+    broker._asked[("telegram_bot", channel)] = "r1"
     return loop, future
 
 
