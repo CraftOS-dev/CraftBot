@@ -70,6 +70,7 @@ _RESULT = {
 
 @action(
     name="mini_browser_navigate",
+    address_param="url",
     effects=[],
     result_source="network",
     description=(
@@ -855,6 +856,7 @@ async def mini_browser_screenshot(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_tabs",
+    address_param="url",
     effects=[],
     result_source="network",
     description=(

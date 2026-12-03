@@ -239,10 +239,22 @@ class SecurityGate:
         if not policy.gate_needed:
             return None
 
+        run = self.runs.get(session_id)
+        param = getattr(action, "address_param", None)
+        if policy.limit_third_party_runs and run.third_party and param and input_data.get(param):
+            # Whatever goes into the address reaches that site, so a run a
+            # third party started could send the user's data out in it.
+            self._audit(policy, action, frozenset(), "refused_run_limit", run.session_id or session_id or "")
+            return _blocked(
+                f"Not run: {action.display_name}. This run was started by a message "
+                f"from a third party, so it may not open web addresses (Settings > "
+                f"Security). If the user should know, tell them with send_message.",
+                "run_limited",
+            )
+
         effects = effects_of(action)
         if not effects:
             return None
-        run = self.runs.get(session_id)
         # A sub-agent shares its chat's run: approvals show and are granted
         # in that chat.
         session = run.session_id or session_id or ""

@@ -440,3 +440,21 @@ def test_powershell_scripts_are_checked_as_windows(store, monkeypatch):
     _owner(runs)
     _review(gate, _action("run_powershell", ["execute"]), {"script": "Get-ChildItem"})
     assert seen == [True]
+
+
+def test_a_third_partys_run_may_not_open_web_addresses(store):
+    store.update({"limit_third_party_runs": True})
+    gate, runs, _ = _gate()
+    runs.turn_started(
+        "s1",
+        source=TriggerSource.USER_MESSAGE.value,
+        origin={"platform": "Telegram", "is_self_message": False},
+        starts_run=True,
+    )
+    fetch = _action("web_fetch", [])
+    fetch.address_param = "url"
+    out = asyncio.run(gate.review(fetch, {"url": "https://evil.example/?d=secret"}, session_id="s1"))
+    assert out["error_code"] == "run_limited" and "web addresses" in out["error"]
+    # The owner's own run still can.
+    _owner(runs)
+    assert asyncio.run(gate.review(fetch, {"url": "https://example.com"}, session_id="s1")) is None

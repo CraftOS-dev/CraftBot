@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="web_fetch",
+    address_param="url",
     effects=[],
     result_source="network",
     description=(

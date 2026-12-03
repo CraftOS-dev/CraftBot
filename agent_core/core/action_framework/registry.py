@@ -131,6 +131,9 @@ class ActionMetadata:
     # Inputs naming local files the action reads and sends out (an upload,
     # an attachment); the file guard checks them before it runs.
     file_params: Optional[List[str]] = None
+    # The input naming a web address the action opens. Whatever the agent
+    # puts in it reaches that site, so a run a third party started may not.
+    address_param: Optional[str] = None
 
     @property
     def display_name(self) -> str:
@@ -352,6 +355,7 @@ class ActionRegistry:
             "result_source": meta.result_source,
             "recipient_param": meta.recipient_param,
             "file_params": meta.file_params,
+            "address_param": meta.address_param,
         }
 
         # 3. Handle Platform Overrides
@@ -516,6 +520,7 @@ def action(
     result_source: Optional[str] = None,
     recipient_param: Optional[str] = None,
     file_params: Optional[List[str]] = None,
+    address_param: Optional[str] = None,
 ):
     """
     Decorator used by developers to register functions as actions.
@@ -558,6 +563,7 @@ def action(
                          naming the chat or person it goes to.
         file_params: Inputs naming local files the action reads and sends out
                      (uploads, attachments).
+        address_param: The input naming a web address the action opens.
     """
     # Normalize platforms input to a list of lowercase strings
     if platforms is None:
@@ -590,6 +596,7 @@ def action(
             result_source=result_source,
             recipient_param=recipient_param,
             file_params=list(file_params) if file_params else None,
+            address_param=address_param,
         )
 
         # 2. Create the full registration object
