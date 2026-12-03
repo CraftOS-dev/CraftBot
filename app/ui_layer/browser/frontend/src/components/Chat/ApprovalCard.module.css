@@ -1,6 +1,6 @@
-/* Approval cards above the composer. Same placement and frame as the pinned
-   agent question (QuestionBox.module.css): inside .inputArea, outside the
-   scrolling timeline. */
+/* Approval cards above the composer. Same placement, frame and colours as the
+   pinned agent question (QuestionBox.module.css): inside .inputArea, outside
+   the scrolling timeline. */
 .stack {
   display: flex;
   flex-direction: column;
@@ -17,7 +17,6 @@
   padding: var(--space-3);
   background: var(--bg-secondary);
   border: 1px solid var(--border-primary);
-  border-left: 3px solid var(--color-warning);
   border-radius: var(--radius-md);
   animation: approvalIn 0.18s ease-out;
 }
@@ -41,7 +40,7 @@
 }
 
 .icon {
-  color: var(--color-warning);
+  color: var(--color-info, #3b82f6);
   flex-shrink: 0;
 }
 
