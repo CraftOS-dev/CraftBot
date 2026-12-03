@@ -171,15 +171,26 @@ def test_untrusted_content_makes_any_effect_ask(store):
     assert asked and asked[0]["reason"] == "untrusted_content"
 
 
-def test_unattended_run_is_refused_not_left_waiting(store):
+def test_unattended_run_with_nobody_to_ask_is_refused(store):
     store.update({"auto_mode": False})
-    gate, runs, asked = _gate(Decision.ALLOW_ONCE)
+    gate, runs, asked = _gate(None)
     runs.turn_started(
         "s1", source=TriggerSource.CRON_JOB.value, origin={}, starts_run=True
     )
     out = asyncio.run(gate.review(_action(effects=["execute"]), {}, session_id="s1"))
     assert out["error_code"] == "approval_unavailable" and asked == []
+    assert "started by a cron job" in out["error"]
     assert "Nothing is waiting" in out["error"] and "waiting for them" not in out["error"]
+
+
+def test_unattended_run_asks_in_the_open_window(store):
+    store.update({"auto_mode": False})
+    gate, runs, asked = _gate(Decision.ALLOW_ONCE)
+    runs.turn_started(
+        "s1", source=TriggerSource.SCHEDULED.value, origin={}, starts_run=True
+    )
+    out = asyncio.run(gate.review(_action(effects=["execute"]), {}, session_id="s1"))
+    assert out is None and len(asked) == 1
 
 
 def test_owner_on_a_chat_app_is_refused_with_a_reason(store):
@@ -318,6 +329,25 @@ def test_a_deny_from_the_chat_refuses_the_action(store):
     assert taken == [True] and out["error_code"] == "approval_denied"
 
 
+def test_a_background_run_asks_in_the_chat_the_owner_last_wrote_from(store):
+    store.set_level(SecurityLevel.STRICT)
+    gate, approvals, asked = _chat_gate()
+    _phone_run(gate.runs)
+    gate.runs.turn_started("c1", source=TriggerSource.CRON_JOB.value, origin={}, starts_run=True)
+
+    async def run():
+        task = asyncio.create_task(
+            gate.review(_action("run_shell", effects=["execute"]), {"command": "ls"}, session_id="c1")
+        )
+        while not asked:
+            await asyncio.sleep(0)
+        assert approvals.answer_from_chat("telegram_bot", "bot1", "555", "1")
+        return await task
+
+    assert asyncio.run(run()) is None
+    assert asked[0][0].channel_id == "555"
+
+
 def test_an_approval_that_cannot_be_sent_is_refused_at_once(store):
     store.set_level(SecurityLevel.STRICT)
     gate, approvals, asked = _chat_gate(delivered=False)
@@ -329,7 +359,7 @@ def test_an_approval_that_cannot_be_sent_is_refused_at_once(store):
 
 def test_memory_upkeep_saves_its_files_at_strict(store):
     store.set_level(SecurityLevel.STRICT)
-    gate, runs, asked = _gate(Decision.DENY)
+    gate, runs, asked = _gate(None)
     runs.turn_started("m", source=TriggerSource.MEMORY.value, origin={}, starts_run=True)
 
     def review(action):

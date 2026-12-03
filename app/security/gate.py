@@ -10,8 +10,11 @@ Decisions use what an action declares (its ``effects`` and
   the user's approval on a card in the CraftBot window or terminal.
 - When the owner is writing from a chat app, the approval is asked in that
   chat, and the agent's text reply to that chat needs none (owner_chat.py).
-- When nobody can answer (an unattended run, no window open) the action is
-  refused and the agent is told why, so it can tell the user.
+- A run nobody started live (a schedule, a background check, an Agent App
+  request) is asked in the CraftBot window if one is open and in the chat
+  app the owner last wrote from.
+- When nobody can be asked, the action is refused and the agent is told
+  why, so it can tell the user.
 
 An action that declares nothing is treated by what it is:
 
@@ -43,6 +46,20 @@ from app.security.policy import (
 from app.triggers.sources import TriggerSource
 
 _DENIAL_LIMIT = 3
+
+# What started a run nobody started live, as the refusal names it.
+_STARTED_BY = {
+    TriggerSource.SCHEDULED.value: "a scheduled task",
+    TriggerSource.SCHEDULED_ONCE.value: "a scheduled task",
+    TriggerSource.SCHEDULED_IMMEDIATE.value: "a scheduled task",
+    TriggerSource.CRON_JOB.value: "a cron job",
+    TriggerSource.PROACTIVE_HEARTBEAT.value: "CraftBot's regular background check",
+    TriggerSource.PROACTIVE_PLANNER.value: "CraftBot's planner",
+    TriggerSource.MEMORY.value: "CraftBot's memory upkeep",
+    TriggerSource.AGENT_APP_APP_REQUEST.value: "an Agent App",
+    TriggerSource.FRAMEWORK_WORKFLOW.value: "an Agent App",
+    TriggerSource.FRAMEWORK_TASK.value: "an Agent App",
+}
 
 # What the agent does with an action nobody could approve: nothing is left
 # waiting, so the user hears it from the agent.
@@ -227,7 +244,8 @@ class SecurityGate:
             return None
 
         effect_names = sorted(e.value for e in effects)
-        unavailable = self._why_unanswerable(run)
+        chat = self._approval_chat(run)
+        unavailable = self._why_unanswerable(run, chat)
         if unavailable:
             self._audit(policy, action, effects, "refused_no_reviewer", session)
             return _blocked(
@@ -248,14 +266,14 @@ class SecurityGate:
             grant_key=grant,
             grant_scope="command" if command_of(input_data) else "action",
             command_keys=COMMAND_KEYS,
-            chat=run.owner_chat,
+            chat=chat,
         )
         if decision == Decision.UNDELIVERED:
             self._audit(policy, action, effects, "refused_no_reviewer", session)
             return _blocked(
                 f"Not run: {action.display_name} needs the user's approval "
                 f"because Auto mode is off, but the request could not be sent "
-                f"to them on {run.remote_platform}. {_TELL_USER}",
+                f"to them on {chat.platform}. {_TELL_USER}",
                 "approval_unavailable",
             )
         self._audit(policy, action, effects, f"user_{decision.value}", session)
@@ -311,15 +329,33 @@ class SecurityGate:
             "command_refused",
         )
 
-    def _why_unanswerable(self, run) -> str:
+    def _approval_chat(self, run):
+        """The chat app chat an approval is also asked in: where the owner is
+        writing from, or for a run nobody started live, where they last
+        wrote from."""
+        if run.owner_chat is not None:
+            return run.owner_chat
         if not run.interactive:
-            return "this run was started by a schedule, with nobody to approve it"
+            return self.runs.last_owner_chat()
+        return None
+
+    def _why_unanswerable(self, run, chat) -> str:
+        in_chat = chat is not None and self.approvals.chat_available()
         if run.remote_platform:
-            if run.owner_chat is not None and self.approvals.chat_available():
+            if in_chat:
                 return ""  # asked in the chat the owner is writing from
             return (
                 f"the user is writing from {run.remote_platform}, where "
                 f"CraftBot cannot ask them"
+            )
+        if not run.interactive:
+            if in_chat or self.approvals.ui_available():
+                return ""
+            started_by = _STARTED_BY.get(run.source, "a background task")
+            return (
+                f"this run was started by {started_by} while no CraftBot "
+                f"window or terminal is open and the user has not written "
+                f"from a chat app to ask them in"
             )
         if not self.approvals.ui_available():
             return "no CraftBot window or terminal is open to approve it"

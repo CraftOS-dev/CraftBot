@@ -24,8 +24,9 @@ from app.triggers.sources import TriggerSource
 
 LOCAL_INTERFACE = "CraftBot Interface"
 
-# Runs no person is watching: approvals cannot be answered, so actions that
-# need one are refused and reported instead.
+# Runs nobody started live. An approval they need is asked in the CraftBot
+# window if one is open and in the chat app the owner last wrote from; with
+# neither, the action is refused and reported instead.
 UNATTENDED_SOURCES: FrozenSet[str] = frozenset(
     s.value
     for s in (
@@ -68,10 +69,15 @@ class RunState:
 class RunRegistry:
     _runs: Dict[str, RunState] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
+    # The chat app chat the owner last wrote from, until CraftBot restarts.
+    _last_owner_chat: Optional[OwnerChat] = None
 
     def get(self, session_id: Optional[str]) -> RunState:
         with self._lock:
             return self._runs.setdefault(session_id or "", RunState())
+
+    def last_owner_chat(self) -> Optional[OwnerChat]:
+        return self._last_owner_chat
 
     def turn_started(
         self,
@@ -100,6 +106,8 @@ class RunRegistry:
                 state.remote_platform = "" if platform == LOCAL_INTERFACE else platform
                 if owner and state.remote_platform:
                     state.owner_chat = from_origin(origin, platform)
+                    if state.owner_chat is not None:
+                        self._last_owner_chat = state.owner_chat
                 state.third_party = not owner
                 state.auto_reply = not owner and origin.get("auto_reply_allowed") is True
             if not owner:

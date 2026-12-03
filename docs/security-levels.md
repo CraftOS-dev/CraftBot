@@ -26,11 +26,12 @@ At Enhanced and Strict, once the agent has read outside content in a run (a web 
 
 **Writing from a chat app.** When you message CraftBot from Telegram, WhatsApp, Discord or Lark, its text replies to you in that chat never need approval. Anything that does is asked in that same chat: reply 1 to allow once, 2 to allow for this session or 3 to deny. Only your own messages in that chat count. The card shows in the CraftBot window too, and the first answer wins. Sending you files, forwarding, and messaging anyone else still ask first.
 
-When nobody can answer, the action is refused and the agent tells you why. This happens when:
+**Scheduled and background runs.** A run nobody started live (a scheduled task, a cron job, CraftBot's background check or planner, an Agent App) asks in the CraftBot window if one is open and in the chat app you last wrote from. CraftBot's memory upkeep saves its memory files without asking.
 
-- a schedule or cron job started the run;
-- no CraftBot window or terminal is open;
-- the approval could not be sent to the chat app you are writing from.
+When nobody can be asked, the action is refused and the agent tells you why. This happens when:
+
+- no CraftBot window or terminal is open and you have not written from a chat app since CraftBot started;
+- the approval could not be sent to your chat app.
 
 Unanswered cards are denied after the timeout (5 minutes by default). Hidden characters in what the card shows (invisible or right-to-left characters, odd spaces) appear as `\u{XXXX}`, so a command cannot pass for another one.
 
