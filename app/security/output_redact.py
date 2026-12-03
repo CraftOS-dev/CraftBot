@@ -842,6 +842,19 @@ _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_=-]{4,}){0,2}")
 # ── entry point ─────────────────────────────────────────────────────────────
 
 
+def mask_written_back(before: str, after: str) -> str:
+    """The refusal for a file write that would add a mask the agent was
+    shown (``[REDACTED...]``) where the file had none, or ""."""
+    if after.count("[REDACTED") <= before.count("[REDACTED"):
+        return ""
+    return (
+        "Not saved: the new text contains [REDACTED], a value CraftBot hid "
+        "from you (Settings > Security). Saving it would replace the real "
+        "value. Leave that part of the file as it is and edit around it, or "
+        "ask the user to change it."
+    )
+
+
 def redact_secrets(text: str) -> str:
     """``text`` with secret-shaped values replaced by ``[REDACTED]``.
 

@@ -275,6 +275,13 @@ def stream_edit_action(input_data: dict) -> dict:
                     else:
                         new_content = content.replace(old_string, new_string, 1)
 
+            if "[REDACTED" in new_content:
+                from app.security.output_redact import mask_written_back
+
+                refused = mask_written_back(content, new_content)
+                if refused:
+                    return {"status": "error", "message": refused, "occurrences_replaced": 0}
+
             # Write with the file's ORIGINAL line ending restored, so an edit
             # to a CRLF file stays CRLF instead of being converted to LF.
             if uses_crlf:

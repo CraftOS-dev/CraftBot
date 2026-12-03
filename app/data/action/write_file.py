@@ -110,6 +110,19 @@ def write_file(input_data: dict) -> dict:
             if parent_dir:
                 os.makedirs(parent_dir, exist_ok=True)
 
+            if "[REDACTED" in content:
+                from app.security.output_redact import mask_written_back
+
+                try:
+                    with open(file_path, encoding=encoding, errors="replace") as f:
+                        before = f.read()
+                except OSError:
+                    before = ""
+                after = content if write_mode == "overwrite" else before + content
+                refused = mask_written_back(before, after)
+                if refused:
+                    return {"status": "error", "file_path": file_path, "bytes_written": 0, "message": refused}
+
             from app.security import memory_guard
 
             file_mode = "w" if write_mode == "overwrite" else "a"

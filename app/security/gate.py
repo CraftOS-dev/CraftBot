@@ -153,6 +153,14 @@ def result_source_of(action: Any) -> ContentSource:
     return ContentSource.LOCAL
 
 
+# Added to a result in which values were masked, so the agent does not save
+# the masks over the real values.
+MASKED_NOTE = (
+    "Some values here were hidden as [REDACTED] (Settings > Security). Never "
+    "write a [REDACTED] value into a file; leave those parts as they are."
+)
+
+
 def _redact_rendered(rendered: str) -> str:
     """Mask secret-shaped text in an action's result before the model sees
     it (Hermes' redact_secrets). Each string in the JSON result is masked on
@@ -162,7 +170,8 @@ def _redact_rendered(rendered: str) -> str:
     try:
         data = json.loads(rendered)
     except ValueError:
-        return redact_secrets(rendered)
+        masked = redact_secrets(rendered)
+        return masked if masked == rendered else f"{masked}\n\n({MASKED_NOTE})"
 
     def walk(value: Any) -> Any:
         if isinstance(value, str):
@@ -176,6 +185,10 @@ def _redact_rendered(rendered: str) -> str:
     cleaned = walk(data)
     if cleaned == data:
         return rendered
+    if isinstance(cleaned, dict):
+        cleaned["note"] = MASKED_NOTE
+    else:
+        cleaned = {"result": cleaned, "note": MASKED_NOTE}
     return json.dumps(cleaned, ensure_ascii=False, separators=(",", ":"))
 
 

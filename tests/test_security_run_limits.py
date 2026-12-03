@@ -276,8 +276,26 @@ def test_tool_results_are_masked_only_when_on(store):
     shown = gate.after(local, rendered, session_id="s1")
     assert key not in shown
     assert _json.loads(shown)["stdout"].endswith("ok\n")
+    # The agent is told values were hidden, so it does not save the masks.
+    assert "Never write a [REDACTED] value" in _json.loads(shown)["note"]
     plain = _json.dumps({"stdout": "hello"}, separators=(",", ":"))
     assert gate.after(local, plain, session_id="s1") == plain
+
+
+def test_a_mask_is_never_saved_over_a_real_value(tmp_path):
+    from app.data.action.stream_edit import stream_edit_action as stream_edit
+    from app.data.action.write_file import write_file
+
+    config = tmp_path / "config.yaml"
+    config.write_text("api_key: sk-real-value\nmodel: a\n")
+    out = write_file({"file_path": str(config), "content": "api_key: [REDACTED:sk-]\nmodel: b\n", "mode": "overwrite"})
+    assert out["status"] == "error" and "Not saved" in out["message"]
+    assert "sk-real-value" in config.read_text()
+    out = stream_edit({"file_path": str(config), "old_string": "api_key: sk-real-value", "new_string": "api_key: [REDACTED]"})
+    assert out["status"] == "error" and "sk-real-value" in config.read_text()
+    # Editing around it is fine.
+    out = stream_edit({"file_path": str(config), "old_string": "model: a", "new_string": "model: b"})
+    assert out["status"] == "success" and "model: b" in config.read_text()
 
 
 def test_chat_tokens_are_stripped_from_outside_content_only_when_on(store):
