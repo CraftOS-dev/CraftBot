@@ -93,3 +93,24 @@ def test_read_settings_hides_every_key(tmp_path, monkeypatch):
     assert shown["model"]["llm_provider"] == "anthropic"
     assert shown["api_keys"] == {"anthropic": "set", "openai": "not set"}
     assert shown["endpoints"]["remote_model_url"] == "[REDACTED]"
+
+
+def test_read_settings_lists_mcp_servers_with_keys_hidden(tmp_path, monkeypatch):
+    import json
+
+    import app.config
+    from app.data.action import read_settings as action
+    from app.security import redact
+
+    (tmp_path / "mcp_config.json").write_text(json.dumps({"mcp_servers": [
+        {"name": "gh", "enabled": False, "command": "npx", "args": ["gh-mcp"],
+         "env": {"GITHUB_TOKEN": "ghp_0123456789abcdef", "EMPTY": ""}},
+    ]}))
+    monkeypatch.setattr(app.config, "APP_CONFIG_PATH", tmp_path)
+    monkeypatch.setattr(redact, "_sources", lambda: [tmp_path / "mcp_config.json"])
+    monkeypatch.setattr(app.config, "get_settings", lambda reload=False: {"model": {}})
+    out = action.read_settings({"section": "mcp_servers"})
+    assert out["settings"]["mcp_servers"] == [
+        {"name": "gh", "enabled": False, "command": "npx", "args": ["gh-mcp"],
+         "env": {"GITHUB_TOKEN": "set", "EMPTY": "not set"}},
+    ]

@@ -2056,7 +2056,7 @@ github                @modelcontextprotocol/server-github           GitHub API
 
 `playwright-mcp` runs headless and invisible, in its own profile without the user's logins: it is for scripted checks such as Agent App verification (walk_verify). To browse or act on websites for the user, use the built-in Mini Browser (`mini_browser` set) instead.
 
-Categories present in the shipped config: filesystem, browser automation, calendar/email/notes, finance/markets/crypto, productivity, OS integrations, fitness, search, media, AI/image, e-commerce, dev tools, security, design, analytics, real estate. To enumerate: `grep_files '"name":' app/config/mcp_config.json` returns the full list.
+Categories present in the shipped config: filesystem, browser automation, calendar/email/notes, finance/markets/crypto, productivity, OS integrations, fitness, search, media, AI/image, e-commerce, dev tools, security, design, analytics, real estate. To enumerate: `read_settings` with `section: "mcp_servers"` lists every server (keys hidden).
 
 Before adding a NEW server, check the existing entries. The capability you need may already be there as `enabled: false` — flipping the flag is safer than adding a duplicate.
 
@@ -2065,7 +2065,7 @@ Stdio server cwd: unless an entry sets `cwd`, stdio MCP subprocesses run from th
 ### Add or enable a server (recipe)
 
 ```
-1. read_file app/config/mcp_config.json
+1. read_settings section "mcp_servers"
 2. Decide:
      - The server already exists with enabled: false  → flip to true (skip to step 5)
      - You need a new server                         → continue
@@ -2077,6 +2077,8 @@ Stdio server cwd: unless an entry sets `cwd`, stdio MCP subprocesses run from th
 4. stream_edit app/config/mcp_config.json
    Append to mcp_servers array. Use the schema from ## Configs.
    Set enabled: true. Set env keys (API tokens, etc.) if required.
+   If the file is protected (Settings > Security), do not work around it:
+   give the user the entry and ask them to add or enable it in Settings > MCP.
 5. Wait ~0.5s for the watcher to debounce.
 6. Verify: see "Verifying a server is live" below.
 7. If verification fails, see "Failure modes and log signatures".
@@ -2215,7 +2217,7 @@ Implications:
 /mcp env <name> <KEY> <value>              set/update an env var
 ```
 
-The agent does NOT call slash commands. If the user has not exposed an MCP server you need, edit the config directly via `stream_edit`.
+The agent does NOT call slash commands. If the user has not exposed an MCP server you need, edit the config directly via `stream_edit`, or, when Settings > Security protects it, ask the user to add it in Settings > MCP.
 
 ### When to choose MCP vs alternatives
 
