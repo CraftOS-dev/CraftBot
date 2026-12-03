@@ -1,6 +1,30 @@
 from agent_core import action
 
 
+def _mcp_servers(hide_secrets) -> list:
+    """mcp_config.json's servers: env and header values show only whether
+    they are set, and any other known secret is masked."""
+    import json
+
+    from app.config import APP_CONFIG_PATH
+
+    try:
+        servers = json.loads((APP_CONFIG_PATH / "mcp_config.json").read_text(encoding="utf-8"))
+        servers = servers.get("mcp_servers") or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    shown = []
+    for server in servers:
+        if not isinstance(server, dict):
+            continue
+        entry = hide_secrets({"server": server})["server"]
+        for key in ("env", "headers"):
+            if isinstance(server.get(key), dict):
+                entry[key] = {k: ("set" if v else "not set") for k, v in server[key].items()}
+        shown.append(entry)
+    return shown
+
+
 @action(
     name="read_settings",
     effects=[],
@@ -32,30 +56,6 @@ from agent_core import action
     display_param="section",
     icon="Settings",
 )
-def _mcp_servers(hide_secrets) -> list:
-    """mcp_config.json's servers: env and header values show only whether
-    they are set, and any other known secret is masked."""
-    import json
-
-    from app.config import APP_CONFIG_PATH
-
-    try:
-        servers = json.loads((APP_CONFIG_PATH / "mcp_config.json").read_text(encoding="utf-8"))
-        servers = servers.get("mcp_servers") or []
-    except (OSError, ValueError, AttributeError):
-        return []
-    shown = []
-    for server in servers:
-        if not isinstance(server, dict):
-            continue
-        entry = hide_secrets({"server": server})["server"]
-        for key in ("env", "headers"):
-            if isinstance(server.get(key), dict):
-                entry[key] = {k: ("set" if v else "not set") for k, v in server[key].items()}
-        shown.append(entry)
-    return shown
-
-
 def read_settings(input_data: dict) -> dict:
     if input_data.get("simulated_mode"):
         return {"status": "success", "settings": {"model": {"llm_provider": "anthropic"}}}

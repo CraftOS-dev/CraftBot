@@ -116,7 +116,11 @@ def test_read_settings_lists_mcp_servers_with_keys_hidden(tmp_path, monkeypatch)
     monkeypatch.setattr(app.config, "APP_CONFIG_PATH", tmp_path)
     monkeypatch.setattr(redact, "_sources", lambda: [tmp_path / "mcp_config.json"])
     monkeypatch.setattr(app.config, "get_settings", lambda reload=False: {"model": {}})
-    out = action.read_settings({"section": "mcp_servers"})
+    from agent_core.core.action_framework.registry import registry_instance
+
+    handler = registry_instance.get_action_implementation("read_settings").handler
+    assert handler.__name__ == "read_settings"  # the registered action, not a helper
+    out = handler({"section": "mcp_servers"})
     assert out["settings"]["mcp_servers"] == [
         {"name": "gh", "enabled": False, "command": "npx", "args": ["gh-mcp"],
          "env": {"GITHUB_TOKEN": "set", "EMPTY": "not set"}},
