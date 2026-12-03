@@ -125,6 +125,8 @@ def test_read_settings_lists_mcp_servers_with_keys_hidden(tmp_path, monkeypatch)
         {"name": "gh", "enabled": False, "command": "npx", "args": ["gh-mcp"],
          "env": {"GITHUB_TOKEN": "set", "EMPTY": "not set"}},
     ]
+    # Left out of the full settings, which stay short.
+    assert "mcp_servers" not in handler({})["settings"]
 
 
 def test_a_search_says_when_protected_files_were_left_out(layout, tmp_path):

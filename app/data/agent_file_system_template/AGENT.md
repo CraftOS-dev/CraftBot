@@ -2056,7 +2056,7 @@ github                @modelcontextprotocol/server-github           GitHub API
 
 `playwright-mcp` runs headless and invisible, in its own profile without the user's logins: it is for scripted checks such as Agent App verification (walk_verify). To browse or act on websites for the user, use the built-in Mini Browser (`mini_browser` set) instead.
 
-Categories present in the shipped config: filesystem, browser automation, calendar/email/notes, finance/markets/crypto, productivity, OS integrations, fitness, search, media, AI/image, e-commerce, dev tools, security, design, analytics, real estate. To enumerate: `read_settings` with `section: "mcp_servers"` lists every server (keys hidden).
+Categories present in the shipped config: filesystem, browser automation, calendar/email/notes, finance/markets/crypto, productivity, OS integrations, fitness, search, media, AI/image, e-commerce, dev tools, security, design, analytics, real estate. To enumerate: `grep_files '"name":' app/config/mcp_config.json` returns the full list; when the file is protected (Settings > Security), `read_settings` with `section: "mcp_servers"` lists every server (keys hidden).
 
 Before adding a NEW server, check the existing entries. The capability you need may already be there as `enabled: false` — flipping the flag is safer than adding a duplicate.
 

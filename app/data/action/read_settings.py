@@ -63,14 +63,18 @@ def read_settings(input_data: dict) -> dict:
     from app.security.redact import hide_secrets
 
     settings = hide_secrets(get_settings(reload=True))
-    settings["mcp_servers"] = _mcp_servers(hide_secrets)
     section = (input_data.get("section") or "").strip()
+    if section == "mcp_servers":
+        # Only when asked for: the shipped config lists over a hundred
+        # servers, which would make every read_settings call long.
+        return {"status": "success", "settings": {"mcp_servers": _mcp_servers(hide_secrets)}}
     if section:
         if section not in settings:
+            sections = ", ".join(sorted([*settings, "mcp_servers"]))
             return {
                 "status": "error",
                 "settings": {},
-                "message": f"No settings section '{section}'. Sections: {', '.join(sorted(settings))}.",
+                "message": f"No settings section '{section}'. Sections: {sections}.",
             }
         settings = {section: settings[section]}
     return {"status": "success", "settings": settings}
