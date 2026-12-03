@@ -197,6 +197,7 @@
     "waitingIn_one": "Sebuah tindakan di {{session}} menunggu persetujuan Anda",
     "waitingIn_other": "{{count}} tindakan di {{session}} menunggu persetujuan Anda",
     "open": "Buka",
+    "waitingNotice": "{{action}} menunggu persetujuan Anda",
     "unknownSession": "chat lain"
   }
 }

@@ -197,6 +197,7 @@
     "waitingIn_one": "Una acción en {{session}} está esperando tu aprobación",
     "waitingIn_other": "{{count}} acciones en {{session}} están esperando tu aprobación",
     "open": "Abrir",
+    "waitingNotice": "{{action}} espera tu aprobación",
     "unknownSession": "otro chat"
   }
 }

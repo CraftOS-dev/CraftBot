@@ -197,6 +197,7 @@
     "waitingIn_one": "{{session}} 中有一個操作正在等待你核准",
     "waitingIn_other": "{{session}} 中有 {{count}} 個操作正在等待你核准",
     "open": "開啟",
+    "waitingNotice": "{{action}} 正在等待你的核准",
     "unknownSession": "另一個聊天"
   }
 }

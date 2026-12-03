@@ -8,6 +8,7 @@ import { useTourEnvAction } from '../../tour'
 import { usePersistedState } from '../../hooks'
 import { UI_STATE } from '../../store/uiState'
 import { RESOURCES, useResource } from '../../store/resources'
+import { ApprovalNotices } from '../Chat/ApprovalCard'
 import styles from './Layout.module.css'
 
 // Matches the mobile breakpoint in Layout.module.css, where the sidebar
@@ -64,6 +65,7 @@ export function Layout({ children }: LayoutProps) {
   return (
     <div className={styles.layout}>
       <BusyBanner />
+      <ApprovalNotices />
       <button
         type="button"
         className={styles.menuButton}

@@ -197,6 +197,7 @@
     "waitingIn_one": "{{session}} の操作があなたの承認を待っています",
     "waitingIn_other": "{{session}} の {{count}} 件の操作があなたの承認を待っています",
     "open": "開く",
+    "waitingNotice": "{{action}} があなたの承認を待っています",
     "unknownSession": "別のチャット"
   }
 }

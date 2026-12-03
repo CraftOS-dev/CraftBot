@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Clock, ShieldAlert } from 'lucide-react'
 import { Button } from '../ui'
 import { useToast } from '../../contexts/ToastContext'
@@ -96,6 +96,57 @@ export function ApprovalCards({ sessionId }: { sessionId: string }) {
       ))}
     </div>
   )
+}
+
+/** The chat a request's card shows in: its own chat, or the main chat for a
+ *  session the sidebar does not know (as ApprovalCards decides). */
+function chatPathFor(sessionId: string, known: Set<string>): string {
+  if (sessionId !== MAIN_SESSION_ID && known.has(sessionId)) {
+    return `/session/${encodeURIComponent(sessionId)}`
+  }
+  return '/'
+}
+
+/**
+ * Tells the user about an approval that arrives while its chat is not on
+ * screen (Settings, the dashboard, another chat): a notice with Open, kept
+ * until the request ends. Mounted once, app-wide.
+ */
+export function ApprovalNotices() {
+  const { t } = useTranslation(['chat'])
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { showToast, dismissToastKey } = useToast()
+  const approvals = useAppSelector(state => state.security.approvals)
+  const sessions = useAppSelector(state => state.sessions.sessions)
+  // Request id -> the chat its card shows in, for requests already noticed.
+  const noticed = useRef(new Map<string, string>())
+
+  useEffect(() => {
+    const known = new Set(sessions.map(s => s.id))
+    const pending = new Set(approvals.map(a => a.id))
+    for (const request of approvals) {
+      if (noticed.current.has(request.id)) continue
+      const path = chatPathFor(request.session_id, known)
+      noticed.current.set(request.id, path)
+      if (location.pathname === path) continue  // its card is on screen
+      showToast('warning', t('chat:approval.waitingNotice', { action: request.action_display_name || request.action_name }), undefined, {
+        key: `approval-${request.id}`,
+        sticky: true,
+        actions: [{ label: t('chat:approval.open'), onClick: () => navigate(path) }],
+      })
+    }
+    for (const [id, path] of [...noticed.current]) {
+      if (!pending.has(id)) {
+        noticed.current.delete(id)
+        dismissToastKey(`approval-${id}`)
+      } else if (location.pathname === path) {
+        dismissToastKey(`approval-${id}`)  // the user went to its card
+      }
+    }
+  }, [approvals, sessions, location.pathname, showToast, dismissToastKey, navigate, t])
+
+  return null
 }
 
 interface ApprovalCardProps {

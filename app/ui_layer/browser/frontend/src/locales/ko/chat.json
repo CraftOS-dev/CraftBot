@@ -197,6 +197,7 @@
     "waitingIn_one": "{{session}}의 작업이 승인을 기다리고 있습니다",
     "waitingIn_other": "{{session}}의 작업 {{count}}개가 승인을 기다리고 있습니다",
     "open": "열기",
+    "waitingNotice": "{{action}}이(가) 승인을 기다리고 있습니다",
     "unknownSession": "다른 채팅"
   }
 }
