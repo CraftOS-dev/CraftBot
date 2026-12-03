@@ -3121,6 +3121,7 @@ async def send_telegram_user_message(input_data: dict) -> dict:
     output_schema={"status": {"type": "string", "example": "success"}},
     display_param="file_path",
     integration="telegram_user",
+    file_params=["file_path"],
 )
 async def send_telegram_user_file(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client

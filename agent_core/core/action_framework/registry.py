@@ -128,6 +128,9 @@ class ActionMetadata:
     # person it goes to. A reply to the chat the owner wrote from needs no
     # approval (app/security/owner_chat.py).
     recipient_param: Optional[str] = None
+    # Inputs naming local files the action reads and sends out (an upload,
+    # an attachment); the file guard checks them before it runs.
+    file_params: Optional[List[str]] = None
 
     @property
     def display_name(self) -> str:
@@ -348,6 +351,7 @@ class ActionRegistry:
             "effects": meta.effects,
             "result_source": meta.result_source,
             "recipient_param": meta.recipient_param,
+            "file_params": meta.file_params,
         }
 
         # 3. Handle Platform Overrides
@@ -511,6 +515,7 @@ def action(
     effects: Optional[List[str]] = None,
     result_source: Optional[str] = None,
     recipient_param: Optional[str] = None,
+    file_params: Optional[List[str]] = None,
 ):
     """
     Decorator used by developers to register functions as actions.
@@ -551,6 +556,8 @@ def action(
                        (web pages, email, chat, APIs), else "local".
         recipient_param: For an action that sends a text message, the input
                          naming the chat or person it goes to.
+        file_params: Inputs naming local files the action reads and sends out
+                     (uploads, attachments).
     """
     # Normalize platforms input to a list of lowercase strings
     if platforms is None:
@@ -582,6 +589,7 @@ def action(
             effects=list(effects) if effects is not None else None,
             result_source=result_source,
             recipient_param=recipient_param,
+            file_params=list(file_params) if file_params else None,
         )
 
         # 2. Create the full registration object

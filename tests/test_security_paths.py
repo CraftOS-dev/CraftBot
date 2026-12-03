@@ -133,3 +133,27 @@ def test_a_search_says_when_protected_files_were_left_out(layout, tmp_path):
     assert out["status"] == "success"
     assert "notes.txt" in str(out) and "sk-secret" not in str(out)
     assert "Matches in 1 protected file were left out" in str(out)
+
+
+def test_an_upload_cannot_send_a_protected_file(layout):
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.security.gate import SecurityGate
+
+    store, cfg, workspace = layout
+    upload = SimpleNamespace(
+        name="send_file", display_name="Send File", effects=None, result_source=None,
+        integration="telegram_user", irreversible=True, parallelizable=True, file_params=["file_path"],
+    )
+    gate = SecurityGate()
+
+    def review(path):
+        return asyncio.run(gate.review(upload, {"file_path": str(path)}, session_id="s"))
+
+    assert review(cfg / "settings.json") is None  # Standard: no file guard
+    store.set_level(SecurityLevel.ENHANCED)
+    out = review(cfg / "settings.json")
+    assert out["error_code"] == "file_protected" and "protected" in out["error"]
+    (workspace / "report.pdf").write_text("x")
+    assert review(workspace / "report.pdf") is None

@@ -62,6 +62,7 @@ class Action:
         effects: Optional[List[str]] = None,
         result_source: Optional[str] = None,
         recipient_param: Optional[str] = None,
+        file_params: Optional[List[str]] = None,
     ):
         """
         Initialize a new Action definition.
@@ -136,6 +137,7 @@ class Action:
         self.effects = list(effects) if effects is not None else None
         self.result_source = result_source
         self.recipient_param = recipient_param
+        self.file_params = list(file_params) if file_params else None
 
     @property
     def display_name(self) -> str:
@@ -183,6 +185,7 @@ class Action:
             "effects": self.effects,
             "result_source": self.result_source,
             "recipient_param": self.recipient_param,
+            "file_params": self.file_params,
         }
 
     @classmethod
@@ -228,6 +231,7 @@ class Action:
             effects=data.get("effects"),
             result_source=data.get("result_source"),
             recipient_param=data.get("recipient_param"),
+            file_params=data.get("file_params"),
         )
 
         return data_to_return

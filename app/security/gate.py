@@ -192,6 +192,25 @@ def _redact_rendered(rendered: str) -> str:
     return json.dumps(cleaned, ensure_ascii=False, separators=(",", ":"))
 
 
+def _file_refusal(action: Any, input_data: Dict[str, Any]) -> str:
+    """Why an action that sends local files out may not send these, or "".
+    The file guard (Settings > Security > Files) applies to the files it
+    declares (``file_params``), as it does to the file tools."""
+    params = getattr(action, "file_params", None)
+    if not params:
+        return ""
+    from app.security.paths import check_file_access
+
+    for param in params:
+        value = input_data.get(param)
+        for path in value if isinstance(value, list) else [value]:
+            if isinstance(path, str) and path.strip():
+                refused = check_file_access(path, write=False)
+                if refused:
+                    return refused
+    return ""
+
+
 def _blocked(message: str, code: str) -> Dict[str, Any]:
     return {"status": "error", "error": message, "error_code": code}
 
@@ -211,6 +230,12 @@ class SecurityGate:
         self, action: Any, input_data: Dict[str, Any], *, session_id: Optional[str]
     ) -> Optional[Dict[str, Any]]:
         policy = get_policy()
+        refused = _file_refusal(action, input_data)
+        if refused:
+            return _blocked(
+                f"Not run: {action.display_name} would send a protected file. {refused}",
+                "file_protected",
+            )
         if not policy.gate_needed:
             return None
 

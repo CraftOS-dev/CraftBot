@@ -1015,6 +1015,7 @@ async def batch_send_lark_message(input_data: dict) -> dict:
     parallelizable=False,
     display_param="file_path",
     integration="lark",
+    file_params=["file_path"],
 )
 async def upload_lark_image(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client
@@ -1061,6 +1062,7 @@ async def upload_lark_image(input_data: dict) -> dict:
     parallelizable=False,
     display_param="file_path",
     integration="lark",
+    file_params=["file_path"],
 )
 async def upload_lark_im_file(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client

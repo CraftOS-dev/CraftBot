@@ -142,6 +142,7 @@ async def create_lark_drive_folder(input_data: dict) -> dict:
     parallelizable=False,
     display_param="file_path",
     integration="lark_drive",
+    file_params=["file_path"],
 )
 async def upload_lark_drive_file(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client

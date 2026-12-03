@@ -1402,6 +1402,7 @@ async def list_twitter_dm_events_with_user(input_data: dict) -> dict:
     parallelizable=False,
     display_param="file_path",
     integration="twitter",
+    file_params=["file_path"],
 )
 async def upload_twitter_media(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client

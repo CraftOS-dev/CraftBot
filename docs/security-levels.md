@@ -46,7 +46,7 @@ How an action is classified comes from what the action declares about itself (it
 | Auto mode (approval cards when off) | On | On | Off |
 | Start MCP servers only as saved in Settings | Off | On | On |
 | Ask after outside content (when Auto mode is off) | Off | On | On |
-| Keep the agent's file tools away from keys and security settings | Off | On | On |
+| Keep the agent's file tools, uploads and attachments away from keys and security settings | Off | On | On |
 | File tools write only in the workspace (plus Agent App projects, the temp folder and folders you add) | Off | Off | On |
 | Web tools reach public internet only, every redirect checked | First request only (as before) | On | On |
 | Keep CraftBot's keys out of tools: MCP servers get only basic system, language and display variables plus their own; commands get your environment without CraftBot's keys, and a failed command names the variables kept out | Off | On | On |
