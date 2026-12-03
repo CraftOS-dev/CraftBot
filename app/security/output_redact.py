@@ -844,8 +844,14 @@ _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_=-]{4,}){0,2}")
 
 def mask_written_back(before: str, after: str) -> str:
     """The refusal for a file write that would add a mask the agent was
-    shown (``[REDACTED...]``) where the file had none, or ""."""
+    shown (``[REDACTED...]``) to a file holding a value CraftBot hides, or
+    "". A new file, or one without such a value, may hold the word itself
+    (a redacted report, a test of a log scrubber)."""
     if after.count("[REDACTED") <= before.count("[REDACTED"):
+        return ""
+    from app.security.redact import redactor
+
+    if redact_secrets(before) == before and redactor(before) == before:
         return ""
     return (
         "Not saved: the new text contains [REDACTED], a value CraftBot hid "

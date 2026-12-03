@@ -320,6 +320,20 @@ def test_a_mask_is_never_saved_over_a_real_value(tmp_path):
     assert out["status"] == "success" and "model: b" in config.read_text()
 
 
+def test_the_word_redacted_is_fine_where_nothing_is_hidden(tmp_path):
+    from app.data.action.stream_edit import stream_edit_action as stream_edit
+    from app.data.action.write_file import write_file
+
+    # A redacted report, and an edit to a file that holds no hidden value.
+    report = tmp_path / "report.md"
+    out = write_file({"file_path": str(report), "content": "Caller: [REDACTED]\n", "mode": "overwrite"})
+    assert out["status"] == "success"
+    notes = tmp_path / "notes.md"
+    notes.write_text("Name: Sam\n")
+    out = stream_edit({"file_path": str(notes), "old_string": "Sam", "new_string": "[REDACTED]"})
+    assert out["status"] == "success" and "[REDACTED]" in notes.read_text()
+
+
 def test_chat_tokens_are_stripped_from_outside_content_only_when_on(store, monkeypatch):
     from app.security import chat_tokens
     from app.security.content import wrap_untrusted
