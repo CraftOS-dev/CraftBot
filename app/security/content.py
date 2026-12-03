@@ -159,11 +159,12 @@ def wrap_untrusted(text: str, source: str) -> str:
 
     if get_policy().strip_chat_tokens:
         # Settings > Security: a third party cannot forge a system or
-        # assistant turn on models that read these tokens (OpenClaw).
-        from app.security.chat_tokens import strip_chat_tokens, strip_chat_tokens_inline
+        # assistant turn on a local model that reads these tokens (OpenClaw).
+        from app.security.chat_tokens import model_is_local, strip_chat_tokens, strip_chat_tokens_inline
 
-        text = strip_chat_tokens(text)
-        source = strip_chat_tokens_inline(source)
+        if model_is_local():
+            text = strip_chat_tokens(text)
+            source = strip_chat_tokens_inline(source)
     boundary = secrets.token_hex(8)
     return (
         f"<<<UNTRUSTED_CONTENT id={boundary} from={source}>>>\n"

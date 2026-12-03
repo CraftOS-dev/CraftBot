@@ -908,7 +908,7 @@
       },
       "strip_chat_tokens": {
         "label": "외부 콘텐츠에서 채팅 턴 표시 제거",
-        "tip": "이메일, 웹 페이지, 메시지에는 <|im_start|> 같은 토큰이 들어 있을 수 있으며, 로컬 모델(Ollama, LM Studio)이 텍스트를 새 지시로 받아들이게 만듭니다. 이런 토큰은 [REMOVED_SPECIAL_TOKEN]으로 바뀝니다."
+        "tip": "이메일, 웹 페이지, 메시지에는 <|im_start|> 같은 토큰이 들어 있을 수 있으며, 로컬 모델(Ollama, LM Studio)이 텍스트를 새 지시로 받아들이게 만듭니다. 이런 토큰은 [REMOVED_SPECIAL_TOKEN]으로 바뀝니다. CraftBot이 이 컴퓨터나 네트워크의 모델을 사용할 때만 적용됩니다."
       },
       "limit_third_party_runs": {
         "label": "다른 사람의 메시지는 읽고 알리기만",

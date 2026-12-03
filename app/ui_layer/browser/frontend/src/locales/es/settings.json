@@ -908,7 +908,7 @@
       },
       "strip_chat_tokens": {
         "label": "Quitar marcadores de turno de chat del contenido externo",
-        "tip": "Correos, páginas web y mensajes pueden traer tokens como <|im_start|> que hacen que los modelos locales (Ollama, LM Studio) traten el texto como una instrucción nueva. Se sustituyen por [REMOVED_SPECIAL_TOKEN]."
+        "tip": "Correos, páginas web y mensajes pueden traer tokens como <|im_start|> que hacen que los modelos locales (Ollama, LM Studio) traten el texto como una instrucción nueva. Se sustituyen por [REMOVED_SPECIAL_TOKEN]. Solo se aplica mientras CraftBot usa un modelo en este equipo o en tu red."
       },
       "limit_third_party_runs": {
         "label": "Solo leer y avisar de los mensajes de otros",

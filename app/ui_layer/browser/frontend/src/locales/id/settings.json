@@ -908,7 +908,7 @@
       },
       "strip_chat_tokens": {
         "label": "Hapus penanda giliran chat dari konten luar",
-        "tip": "Email, halaman web, dan pesan bisa membawa token seperti <|im_start|> yang membuat model lokal (Ollama, LM Studio) menganggap teks sebagai instruksi baru. Token itu diganti dengan [REMOVED_SPECIAL_TOKEN]."
+        "tip": "Email, halaman web, dan pesan bisa membawa token seperti <|im_start|> yang membuat model lokal (Ollama, LM Studio) menganggap teks sebagai instruksi baru. Token itu diganti dengan [REMOVED_SPECIAL_TOKEN]. Hanya berlaku saat CraftBot memakai model di komputer atau jaringan Anda."
       },
       "limit_third_party_runs": {
         "label": "Hanya baca dan laporkan pesan orang lain",

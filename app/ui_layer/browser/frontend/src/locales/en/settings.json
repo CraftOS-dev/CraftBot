@@ -908,7 +908,7 @@
       },
       "strip_chat_tokens": {
         "label": "Remove chat-turn markers from outside content",
-        "tip": "Emails, web pages and messages can carry tokens like <|im_start|> that make local models (Ollama, LM Studio) treat text as a new instruction. They're replaced with [REMOVED_SPECIAL_TOKEN]."
+        "tip": "Emails, web pages and messages can carry tokens like <|im_start|> that make local models (Ollama, LM Studio) treat text as a new instruction. They're replaced with [REMOVED_SPECIAL_TOKEN]. Applies only while CraftBot uses a model on this computer or your network."
       },
       "limit_third_party_runs": {
         "label": "Only read and report others' messages",

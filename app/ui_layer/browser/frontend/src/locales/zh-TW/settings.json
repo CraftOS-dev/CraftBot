@@ -908,7 +908,7 @@
       },
       "strip_chat_tokens": {
         "label": "移除外部內容中的對話輪次標記",
-        "tip": "電子郵件、網頁和訊息可能帶有 <|im_start|> 之類的權杖，會讓本機模型（Ollama、LM Studio）把文字當成新指令。這些權杖會被替換為 [REMOVED_SPECIAL_TOKEN]。"
+        "tip": "電子郵件、網頁和訊息可能帶有 <|im_start|> 之類的權杖，會讓本機模型（Ollama、LM Studio）把文字當成新指令。這些權杖會被替換為 [REMOVED_SPECIAL_TOKEN]。僅在 CraftBot 使用這台電腦或你網路中的模型時生效。"
       },
       "limit_third_party_runs": {
         "label": "他人的訊息只讀取並通知我",

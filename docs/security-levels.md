@@ -52,7 +52,7 @@ How an action is classified comes from what the action declares about itself (it
 | Keep CraftBot's keys out of tools: MCP servers get only basic system variables plus their own; commands get your environment without CraftBot's keys | Off | On | On |
 | File tools never write SSH, cloud or system credentials or login files, and never read `.env` files | Off | On | On |
 | Hide secret-shaped text (keys, tokens, private keys) in tool results from the model | Off | On | On |
-| Strip chat-template tokens (`<\|im_start\|>`, `[INST]`) from outside content | Off | On | On |
+| Strip chat-template tokens (`<\|im_start\|>`, `[INST]`) from outside content, while the model runs on this computer or your network | Off | On | On |
 | Hold back changes to memory and profile files made from outside content (the last trusted version stays in the prompt) | Off | On | On |
 | The built-in browser can't open private addresses either (part of the network guard) | Off | On | On |
 | A run started by someone else's message may only read and notify you | Off | On | On |

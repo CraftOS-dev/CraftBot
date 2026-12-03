@@ -908,7 +908,7 @@
       },
       "strip_chat_tokens": {
         "label": "外部コンテンツからチャットの区切り記号を除去",
-        "tip": "メール、Web ページ、メッセージには <|im_start|> のようなトークンが含まれることがあり、ローカルモデル (Ollama、LM Studio) がテキストを新しい指示として扱う原因になります。これらは [REMOVED_SPECIAL_TOKEN] に置き換えられます。"
+        "tip": "メール、Web ページ、メッセージには <|im_start|> のようなトークンが含まれることがあり、ローカルモデル (Ollama、LM Studio) がテキストを新しい指示として扱う原因になります。これらは [REMOVED_SPECIAL_TOKEN] に置き換えられます。 CraftBot がこのコンピューターまたはネットワーク上のモデルを使っている間だけ適用されます。"
       },
       "limit_third_party_runs": {
         "label": "他人のメッセージは読んで知らせるだけ",

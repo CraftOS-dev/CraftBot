@@ -908,7 +908,7 @@
       },
       "strip_chat_tokens": {
         "label": "移除外部内容中的对话轮次标记",
-        "tip": "邮件、网页和消息可能带有 <|im_start|> 之类的令牌，会让本地模型（Ollama、LM Studio）把文本当作新指令。这些令牌会被替换为 [REMOVED_SPECIAL_TOKEN]。"
+        "tip": "邮件、网页和消息可能带有 <|im_start|> 之类的令牌，会让本地模型（Ollama、LM Studio）把文本当作新指令。这些令牌会被替换为 [REMOVED_SPECIAL_TOKEN]。仅在 CraftBot 使用这台电脑或你网络中的模型时生效。"
       },
       "limit_third_party_runs": {
         "label": "他人的消息只读取并通知我",
