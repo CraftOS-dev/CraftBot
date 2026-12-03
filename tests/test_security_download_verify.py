@@ -290,3 +290,20 @@ def test_pbs_mismatch_fails_the_stage(store, metadata, tmp_path, monkeypatch):
     result = runtimes.PythonStage().apply(ctx, lambda _m: None)
     assert result.status == Status.FAILED
     assert "checksum" in result.detail
+
+
+def test_a_checksum_that_cannot_be_looked_up_names_the_setting(monkeypatch):
+    from app.security import download_verify
+
+    def refuse(*a, **k):
+        raise OSError("HTTP Error 403: rate limit exceeded")
+
+    monkeypatch.setattr(download_verify, "_json", refuse, raising=False)
+    monkeypatch.setattr(download_verify.urllib.request, "urlopen", refuse, raising=False)
+    try:
+        download_verify.github_release_asset("cloudflare/cloudflared", "cloudflared-linux-amd64")
+    except download_verify.DownloadVerificationError as exc:
+        assert "Verify programs CraftBot downloads" in str(exc)
+        assert "try again later" in str(exc)
+    else:
+        raise AssertionError("expected a verification error")

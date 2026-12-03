@@ -42,6 +42,14 @@ class DownloadVerificationError(Exception):
     """A download could not be matched to its publisher's checksum."""
 
 
+# Added to a checksum that could not be looked up, so the user can tell the
+# download failed a security check, not the network.
+_SETTING = (
+    "The download was stopped by Settings > Security > Verify programs "
+    "CraftBot downloads."
+)
+
+
 def enabled() -> bool:
     """Whether "Verify downloads" is on. False where CraftBot's settings
     cannot be read (a first install, before any exist)."""
@@ -85,7 +93,8 @@ def github_release_asset(repo: str, asset_name: str, tag: str = "latest") -> Tup
         release = json.loads(_fetch(url, accept="application/vnd.github+json"))
     except Exception as exc:
         raise DownloadVerificationError(
-            f"could not read the {repo} release to check {asset_name}: {exc}"
+            f"could not read the {repo} release to check {asset_name} ({exc}). "
+            f"GitHub may be limiting requests; try again later. {_SETTING}"
         ) from exc
     for asset in release.get("assets") or []:
         if not isinstance(asset, dict) or asset.get("name") != asset_name:
@@ -93,14 +102,14 @@ def github_release_asset(repo: str, asset_name: str, tag: str = "latest") -> Tup
         algorithm, _, value = str(asset.get("digest") or "").partition(":")
         if algorithm.lower() != "sha256":
             raise DownloadVerificationError(
-                f"the {repo} release lists no SHA-256 checksum for {asset_name}"
+                f"the {repo} release lists no SHA-256 checksum for {asset_name}. {_SETTING}"
             )
         download = asset.get("browser_download_url")
         if not download:
             break
         return download, _hex_digest(value, asset_name)
     raise DownloadVerificationError(
-        f"{asset_name} is not in the {repo} release {release.get('tag_name') or tag}"
+        f"{asset_name} is not in the {repo} release {release.get('tag_name') or tag}. {_SETTING}"
     )
 
 
@@ -112,13 +121,13 @@ def checksum_list_entry(sums_url: str, filename: str) -> str:
         text = _fetch(sums_url).decode("utf-8", "replace")
     except Exception as exc:
         raise DownloadVerificationError(
-            f"could not read the checksum list for {filename}: {exc}"
+            f"could not read the checksum list for {filename} ({exc}). {_SETTING}"
         ) from exc
     for line in text.splitlines():
         parts = line.strip().split(None, 1)
         if len(parts) == 2 and parts[1].strip().lstrip("*") == filename:
             return _hex_digest(parts[0], filename)
-    raise DownloadVerificationError(f"the checksum list has no entry for {filename}")
+    raise DownloadVerificationError(f"the checksum list has no entry for {filename}. {_SETTING}")
 
 
 def node_sha256(version: str, filename: str) -> str:
