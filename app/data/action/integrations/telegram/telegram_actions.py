@@ -57,6 +57,7 @@ from agent_core import action
     display_param="text",
     integration="telegram_bot",
     recipient_param="chat_id",
+    result_source="local",
 )
 async def send_telegram_bot_message(input_data: dict) -> dict:
     from app.data.action.integrations.telegram._auto_reply import (
@@ -144,6 +145,7 @@ async def send_telegram_bot_message(input_data: dict) -> dict:
     display_param="text",
     integration="telegram_bot",
     recipient_param="chat_id",
+    result_source="local",
 )
 async def send_telegram_text_message(input_data: dict) -> dict:
     from app.data.action.integrations.telegram._auto_reply import (
@@ -3078,6 +3080,7 @@ async def read_telegram_messages(input_data: dict) -> dict:
     display_param="text",
     integration="telegram_user",
     recipient_param="chat_id",
+    result_source="local",
 )
 async def send_telegram_user_message(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import (

@@ -30,6 +30,7 @@ from agent_core import action
     display_param="message",
     integration="whatsapp_web",
     recipient_param="to",
+    result_source="local",
 )
 async def send_whatsapp_web_text_message(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import (
@@ -197,6 +198,7 @@ async def send_whatsapp_location(input_data: dict) -> dict:
     display_param="text",
     integration="whatsapp_web",
     recipient_param="to",
+    result_source="local",
 )
 async def reply_whatsapp_message(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client

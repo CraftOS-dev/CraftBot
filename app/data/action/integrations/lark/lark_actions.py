@@ -36,6 +36,7 @@ from agent_core import action
     display_param="text",
     integration="lark",
     recipient_param="receive_id",
+    result_source="local",
 )
 async def send_lark_message(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import pick_result, run_client

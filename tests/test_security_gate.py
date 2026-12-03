@@ -254,6 +254,23 @@ def test_a_text_reply_to_the_owners_chat_needs_no_approval(store):
     assert asked == []
 
 
+def test_sending_a_text_does_not_mark_the_run_as_reading_outside_content():
+    from app.data.action.integrations.telegram import telegram_actions  # noqa: F401
+    from agent_core.core.action_framework.registry import registry_instance
+
+    gate, runs, _ = _gate(None)
+    _phone_run(runs)
+    declared = registry_instance.find_action_by_name("send_telegram_bot_message")
+    send = _action(
+        "send_telegram_bot_message",
+        integration=declared["integration"],
+        result_source=declared["result_source"],
+        irreversible=True,
+    )
+    gate.after(send, '{"status": "success"}', session_id="s1")
+    assert not runs.get("s1").tainted
+
+
 def test_the_owners_own_chat_can_be_named_me(store):
     store.update({"auto_mode": False})
     gate, runs, _ = _gate(Decision.DENY)

@@ -36,6 +36,7 @@ from agent_core import action
     display_param="content",
     integration="discord",
     recipient_param="channel_id",
+    result_source="local",
 )
 def send_discord_message(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import (
@@ -2946,6 +2947,7 @@ def get_discord_bot_user(input_data: dict) -> dict:
     display_param="content",
     integration="discord",
     recipient_param="recipient_id",
+    result_source="local",
 )
 def send_discord_dm(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client_sync
@@ -3002,6 +3004,7 @@ def get_discord_user_account(input_data: dict) -> dict:
     display_param="content",
     integration="discord",
     recipient_param="channel_id",
+    result_source="local",
 )
 def send_discord_user_message(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client_sync
@@ -3068,6 +3071,7 @@ def get_discord_user_dm_channels(input_data: dict) -> dict:
     display_param="content",
     integration="discord",
     recipient_param="recipient_id",
+    result_source="local",
 )
 def send_discord_user_dm(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client_sync
