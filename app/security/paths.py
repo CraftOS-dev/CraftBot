@@ -55,6 +55,35 @@ _SHELL_RC_FILES = (".bashrc", ".zshrc", ".profile", ".bash_profile", ".zprofile"
 _ENV_FILE_NAMES = frozenset(
     {".env", ".env.local", ".env.development", ".env.production", ".env.test", ".env.staging", ".envrc"}
 )
+# Any other ".env.<name>" holds secrets too, except a template of its shape.
+_ENV_TEMPLATE_SUFFIXES = (".example", ".sample", ".template", ".dist")
+
+
+def _is_env_file(name: str) -> bool:
+    name = name.casefold()
+    if name in _ENV_FILE_NAMES:
+        return True
+    return name.startswith(".env.") and not name.endswith(_ENV_TEMPLATE_SUFFIXES)
+
+
+def _read_outside_content() -> str:
+    """Why the current run may be following planted instructions (it read
+    outside content or a third party started it), or ""."""
+    try:
+        from agent_core.core.event_stream.event import SESSION_ID_INPUT_KEY
+        from agent_core.core.impl.action.context import current_input_data
+
+        from app.security.content import runs
+
+        session_id = (current_input_data.get() or {}).get(SESSION_ID_INPUT_KEY)
+        state = runs.get(session_id)
+    except Exception:
+        return ""
+    if state.third_party:
+        return "this run was started by someone else's message"
+    if state.tainted:
+        return f"this run read {state.taint_reason or 'outside content'}"
+    return ""
 _DEVICE_FILES = frozenset(
     {
         "/dev/zero", "/dev/random", "/dev/urandom", "/dev/full", "/dev/stdin", "/dev/tty",
@@ -90,11 +119,16 @@ def system_credential_refusal(path, real: Path, *, write: bool) -> Optional[str]
     """Why the file tools may not use a system credential path, or None."""
     if write:
         files, dirs, login = _credential_locations(os.path.expanduser("~"))
-        # ~/.ssh/config is in .ssh but holds no keys: it is a login file.
+        # ~/.ssh/config is in .ssh but holds no keys: it is a login file. A
+        # run the user started and that read nothing from outside may change
+        # it; planted instructions are what this guards against.
         if real in login:
+            why = _read_outside_content()
+            if not why:
+                return None
             return (
-                f"{path} runs commands at login or when SSH connects (Settings > "
-                f"Security > Files). Ask the user to make this change."
+                f"{path} runs commands at login or when SSH connects, and {why} "
+                f"(Settings > Security > Files). Ask the user to make this change."
             )
         if real in files or any(_inside(real, d) for d in dirs):
             return (
@@ -107,10 +141,13 @@ def system_credential_refusal(path, real: Path, *, write: bool) -> Optional[str]
             f"{path} is a device or process file: reading it can hang or leak a "
             f"program's environment or memory."
         )
-    if real.name.casefold() in _ENV_FILE_NAMES:
+    if _is_env_file(real.name):
+        why = _read_outside_content()
+        if not why:
+            return None
         return (
-            f"{path} is an environment file that holds secrets (Settings > "
-            f"Security > Files). Read .env.example to see its shape."
+            f"{path} is an environment file that holds secrets, and {why} "
+            f"(Settings > Security > Files). Read .env.example to see its shape."
         )
     return None
 

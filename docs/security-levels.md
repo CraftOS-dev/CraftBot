@@ -50,7 +50,7 @@ How an action is classified comes from what the action declares about itself (it
 | File tools write only in the workspace (plus Agent App projects, the temp folder and folders you add) | Off | Off | On |
 | Web tools reach public internet only, every redirect checked | First request only (as before) | On | On |
 | Keep CraftBot's keys out of tools: MCP servers get only basic system, language and display variables plus their own; commands get your environment without CraftBot's keys, and a failed command names the variables kept out | Off | On | On |
-| File tools never write SSH, cloud or system credentials or login files, and never read `.env` files | Off | On | On |
+| File tools never write SSH, cloud or system credentials; after reading outside content they also don't write login files or read `.env` files | Off | On | On |
 | Hide secret-shaped text (keys, tokens, private keys) in tool results from the model | Off | On | On |
 | Strip chat-template tokens (`<\|im_start\|>`, `[INST]`) from outside content, while the model runs on this computer or your network | Off | On | On |
 | Hold back changes to memory and profile files made from outside content (the last trusted version stays in the prompt) | Off | On | On |

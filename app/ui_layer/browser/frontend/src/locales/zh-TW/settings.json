@@ -880,7 +880,7 @@
       },
       "protect_os_credentials": {
         "label": "封鎖編輯 SSH 和雲端憑證",
-        "tip": "檔案工具無法編輯 SSH 金鑰、雲端和套件登入資訊（AWS、gcloud、Docker、npm）、系統帳戶檔案或 Shell 啟動檔案，也無法讀取 .env 檔案。Shell 指令仍可存取它們。"
+        "tip": "檔案工具無法編輯 SSH 金鑰、雲端和套件登入資訊（AWS、gcloud、Docker、npm）或系統帳戶檔案。任務讀取外部內容後，也無法編輯 Shell 啟動檔案或讀取 .env 檔案。Shell 指令仍可存取它們。"
       },
       "guard_memory": {
         "label": "暫扣來自外部內容的記憶修改",

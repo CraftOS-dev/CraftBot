@@ -233,10 +233,32 @@ def test_system_credentials_are_refused_only_when_on(store, tmp_path, monkeypatc
     assert "credentials" in check_file_access(key, write=True)
     assert "credentials" in check_file_access(home / ".aws" / "credentials", write=True)
     assert "credentials" in check_file_access(home / ".netrc", write=True)
-    assert "login" in check_file_access(home / ".bashrc", write=True)
-    assert "login" in check_file_access(home / ".ssh" / "config", write=True)
-    assert "environment file" in check_file_access(project_env, write=False)
-    assert "environment file" in check_file_access(tmp_path / ".ENV.local", write=False)
+    # Login files and .env files: refused once the run read outside content
+    # (or was started by someone else), allowed in a clean run of the user's.
+    from agent_core.core.event_stream.event import SESSION_ID_INPUT_KEY
+    from agent_core.core.impl.action.context import current_input_data
+    from app.security import content
+
+    registry = content.RunRegistry()
+    monkeypatch.setattr(content, "runs", registry)
+    registry.mark_tainted("tainted", "the result of Web Fetch")
+    token = current_input_data.set({SESSION_ID_INPUT_KEY: "tainted"})
+    try:
+        assert "login" in check_file_access(home / ".bashrc", write=True)
+        assert "Web Fetch" in check_file_access(home / ".bashrc", write=True)
+        assert "login" in check_file_access(home / ".ssh" / "config", write=True)
+        assert "environment file" in check_file_access(project_env, write=False)
+        assert "environment file" in check_file_access(tmp_path / ".ENV.local", write=False)
+        assert "environment file" in check_file_access(tmp_path / ".env.dev", write=False)
+    finally:
+        current_input_data.reset(token)
+    token = current_input_data.set({SESSION_ID_INPUT_KEY: "clean"})
+    try:
+        assert check_file_access(home / ".bashrc", write=True) is None
+        assert check_file_access(project_env, write=False) is None
+        assert "credentials" in check_file_access(key, write=True)  # always
+    finally:
+        current_input_data.reset(token)
     if os.name != "nt":
         assert "process file" in check_file_access("/proc/1/environ", write=False)
     # Everyday files stay usable.

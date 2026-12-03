@@ -880,7 +880,7 @@
       },
       "protect_os_credentials": {
         "label": "阻止编辑 SSH 和云凭据",
-        "tip": "文件工具无法编辑 SSH 密钥、云和软件包登录信息（AWS、gcloud、Docker、npm）、系统账户文件或 Shell 启动文件，也无法读取 .env 文件。Shell 命令仍可访问它们。"
+        "tip": "文件工具无法编辑 SSH 密钥、云和软件包登录信息（AWS、gcloud、Docker、npm）或系统账户文件。任务读取外部内容后，也无法编辑 Shell 启动文件或读取 .env 文件。Shell 命令仍可访问它们。"
       },
       "guard_memory": {
         "label": "暂扣来自外部内容的记忆修改",

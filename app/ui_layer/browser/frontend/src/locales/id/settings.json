@@ -880,7 +880,7 @@
       },
       "protect_os_credentials": {
         "label": "Blokir perubahan kredensial SSH dan cloud",
-        "tip": "Alat file tidak bisa mengedit kunci SSH, login cloud dan paket (AWS, gcloud, Docker, npm), file akun sistem, atau file startup shell, dan tidak bisa membaca file .env. Perintah shell masih bisa menjangkaunya."
+        "tip": "Alat file tidak bisa mengedit kunci SSH, login cloud dan paket (AWS, gcloud, Docker, npm), atau file akun sistem. Setelah tugas membaca konten luar, alat itu juga tidak bisa mengedit file startup shell atau membaca file .env. Perintah shell masih bisa menjangkaunya."
       },
       "guard_memory": {
         "label": "Tahan perubahan memori dari konten luar",

@@ -880,7 +880,7 @@
       },
       "protect_os_credentials": {
         "label": "Block edits to SSH and cloud credentials",
-        "tip": "File tools can't edit SSH keys, cloud and package logins (AWS, gcloud, Docker, npm), system account files or shell startup files, and can't read .env files. Shell commands can still reach them."
+        "tip": "File tools can't edit SSH keys, cloud and package logins (AWS, gcloud, Docker, npm) or system account files. After a task reads outside content, they also can't edit shell startup files or read .env files. Shell commands can still reach them."
       },
       "guard_memory": {
         "label": "Hold back memory edits from outside content",

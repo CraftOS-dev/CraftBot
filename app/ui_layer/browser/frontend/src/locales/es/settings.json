@@ -880,7 +880,7 @@
       },
       "protect_os_credentials": {
         "label": "Bloquear cambios en credenciales SSH y de la nube",
-        "tip": "Las herramientas de archivos no pueden editar claves SSH, accesos a la nube y a paquetes (AWS, gcloud, Docker, npm), archivos de cuentas del sistema ni archivos de inicio de la shell, ni leer archivos .env. Los comandos de la shell sí pueden llegar a ellos."
+        "tip": "Las herramientas de archivos no pueden editar claves SSH, accesos a la nube y a paquetes (AWS, gcloud, Docker, npm) ni archivos de cuentas del sistema. Cuando una tarea lee contenido externo, tampoco pueden editar archivos de inicio de la shell ni leer archivos .env. Los comandos de la shell sí pueden llegar a ellos."
       },
       "guard_memory": {
         "label": "Retener cambios de memoria hechos desde contenido externo",
