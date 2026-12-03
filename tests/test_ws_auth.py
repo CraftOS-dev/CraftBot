@@ -62,11 +62,9 @@ def test_token_request_checks():
     auth = WsAuth(7926, token=TOKEN)
     ok = {"Host": "localhost:7925", "Sec-Fetch-Site": "same-origin"}
     assert auth.check_token_request(ok) is None
-    # Not a browser's same-origin fetch: programs read the token file instead.
-    assert auth.check_token_request({"Host": "localhost:7925"}) == "fetch-site"
-    assert (
-        auth.check_token_request({**ok, "Sec-Fetch-Site": "none"}) == "fetch-site"
-    )
+    # A browser or webview without Fetch Metadata, or the address bar.
+    assert auth.check_token_request({"Host": "localhost:7925"}) is None
+    assert auth.check_token_request({**ok, "Sec-Fetch-Site": "none"}) is None
     assert (
         auth.check_token_request({**ok, "Sec-Fetch-Site": "cross-site"}) == "fetch-site"
     )
@@ -194,12 +192,13 @@ def test_token_endpoint_same_origin_only():
         async with s.get(url, headers={"Host": "evil.example"}) as r:
             rebind = r.status
         async with s.get(url) as r:
-            program = r.status
-        return ok, foreign, cross, rebind, program
+            no_fetch_metadata = r.status
+        return ok, foreign, cross, rebind, no_fetch_metadata
 
-    ok, foreign, cross, rebind, program = _run(go)
+    ok, foreign, cross, rebind, no_fetch_metadata = _run(go)
     assert ok == (200, {"token": TOKEN}, None)
-    assert (foreign, cross, rebind, program) == (403, 403, 403, 403)
+    assert (foreign, cross, rebind) == (403, 403, 403)
+    assert no_fetch_metadata == 200  # an older browser or webview
 
 
 def test_token_file_is_owner_only(tmp_path):

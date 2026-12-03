@@ -85,7 +85,7 @@ Changing any single setting shows the level as **Custom**; **Reset** returns to 
 - **Discord owners are matched by user ID.** The first owner matched by unique username has their ID recorded; display names and role names never grant owner authority (an older "Self roles" entry now counts as a third-party role).
 - Files that hold keys (`settings.json`, `mcp_config.json`, `security.json`, credentials) are readable by your user only.
 - A profile bundle can update an MCP server's settings, but it never receives your saved keys for a server whose command or address it changed.
-- The interface's session token is served only to CraftBot's own page in a browser. The terminal client reads it from an owner-only file.
+- Other websites can't get the interface's session token. The terminal client reads it from an owner-only file.
 
 ## Security check and audit log
 

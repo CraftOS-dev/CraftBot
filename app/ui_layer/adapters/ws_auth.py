@@ -8,10 +8,11 @@ the user opens could drive the agent through /ws. Two independent checks:
 2. Session token — a random secret generated at startup. The browser UI
    reads it from GET /api/session-token and sends it in
    Sec-WebSocket-Protocol, which keeps it out of URLs and access logs. The
-   endpoint answers only a browser's same-origin fetch (no CORS headers, and
-   the browser-set Sec-Fetch-Site must say same-origin), so a program on this
-   machine cannot just ask for it. Local programs of the same user (the
-   terminal client) read the owner-only token file instead (token_file).
+   endpoint has no CORS headers, so another website cannot read it, and a
+   browser that labels a request cross-site is refused. A program on this
+   machine can still ask for it (any program can send any header), so the
+   token stops other websites, not local programs. The terminal client reads
+   the owner-only token file instead (token_file).
 
 /api/* gets the Host check plus an Origin check on writes (check_api_request):
 the same cross-site threat over plain HTTP, where multipart/text-plain POSTs
@@ -121,20 +122,20 @@ class WsAuth:
     def check_token_request(self, headers: Mapping[str, str]) -> Optional[str]:
         """Return None if GET /api/session-token may be served, else the reason.
 
-        Only CraftBot's own page, fetching from its own origin, gets the token.
-        Browsers set Sec-Fetch-Site themselves and pages cannot change it, so
-        requiring "same-origin" keeps out cross-site pages and, with it,
-        programs that are not a browser (any process on this machine, other
-        users' included, and commands the agent runs). Those read the
-        owner-only token file instead. A rebinding Host or a foreign Origin
-        is refused as well.
+        Another website cannot read the response (no CORS headers). On top of
+        that, a rebinding Host, a foreign Origin and a request the browser
+        labels cross-site or same-site are refused. A missing Sec-Fetch-Site
+        is allowed: browsers and webviews without Fetch Metadata (Safari
+        before 16.4, older WebKitGTK) must still connect, and a program that
+        is not a browser can set the header to anything anyway.
         """
         if not self.host_ok(headers.get("Host")):
             return "host"
         origin = headers.get("Origin")
         if origin is not None and not self.origin_ok(origin):
             return "origin"
-        if headers.get("Sec-Fetch-Site") != "same-origin":
+        site = headers.get("Sec-Fetch-Site")
+        if site is not None and site not in ("same-origin", "none"):
             return "fetch-site"
         return None
 
