@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CraftBot</title>
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+  <main>
+    <img class="mark" src="mark.png" alt="" width="96" height="96">
+    <h1>CraftBot</h1>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <div id="bar" class="bar" hidden><div id="fill" class="fill"></div></div>
+    <button id="primary" class="primary" type="button" hidden></button>
+    <div id="where" class="where" hidden>
+      <span id="dir"></span>
+      <button id="change" class="link" type="button">Change</button>
+    </div>
+    <pre id="details" class="details" hidden></pre>
+  </main>
+  <footer>
+    <span id="version"></span>
+    <button id="log" class="link" type="button">Open log</button>
+  </footer>
+  <script src="page.js"></script>
+</body>
+</html>

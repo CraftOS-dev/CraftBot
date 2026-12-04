@@ -35,7 +35,7 @@ struct DownloadConfig {
 
 impl DownloadConfig {
     fn bundled() -> Result<Self, String> {
-        serde_json::from_str(include_str!("../../app/provision/python_downloads.json"))
+        serde_json::from_str(include_str!("../../../app/provision/python_downloads.json"))
             .map_err(|error| format!("invalid Python download configuration: {error}"))
     }
 

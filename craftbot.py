@@ -704,15 +704,143 @@ def _build_run_args(extra: List[str], service_mode: bool = True) -> List[str]:
 
 
 def _open_browser_detached(url: str) -> None:
-    """Open the UI in the user's browser.
+    """Open the UI: in the CraftBot desktop app when it is installed, else in
+    the user's browser.
 
     cmd_start only calls this once run.py has reported the UI as reachable
     (ui.json), so there is nothing left to poll for.
     """
+    if _open_desktop_app():
+        return
     try:
         webbrowser.open(url)
     except Exception as e:
         print(f"  {DIM}Could not open a browser ({e}). Open {url} yourself.{RESET}")
+
+
+# CRAFTBOT_DESKTOP_APP names the desktop app's executable, or turns the
+# hand-over off ("0", "off") so the UI opens in the browser as before.
+_DESKTOP_APP_ENV = "CRAFTBOT_DESKTOP_APP"
+
+# The Windows installer's product name (desktop/tauri.windows.conf.json):
+# its default folder, %LOCALAPPDATA%\CraftBot Desktop, and the key under
+# HKCU\Software\<publisher> where it records the folder actually chosen. Not
+# "CraftBot": that folder is CraftBot's own data root.
+_DESKTOP_APP_WINDOWS_PRODUCT = "CraftBot Desktop"
+_DESKTOP_APP_WINDOWS_KEY = r"Software\CraftOS\CraftBot Desktop"
+
+# How long a hand-over may take to fail. A launch that cannot work (an app
+# blocked by Gatekeeper or Smart App Control, a missing library) ends within
+# moments; one that works keeps running, or passes its arguments to the app
+# already running and exits 0.
+_DESKTOP_APP_GRACE_S = 2.0
+
+
+def _desktop_app_windows() -> Optional[str]:
+    """craftbot-desktop.exe where the installer put it: the folder it
+    recorded in the registry, else its default folder."""
+    folders = []
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _DESKTOP_APP_WINDOWS_KEY) as key:
+            folder, _ = winreg.QueryValueEx(key, "")
+            if folder:
+                folders.append(str(folder).strip('"'))
+    except (ImportError, OSError):
+        pass
+    local = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
+    folders.append(os.path.join(local, _DESKTOP_APP_WINDOWS_PRODUCT))
+    for folder in folders:
+        exe = os.path.join(folder, "craftbot-desktop.exe")
+        if os.path.isfile(exe):
+            return exe
+    return None
+
+
+def _desktop_app() -> Optional[List[str]]:
+    """The command that opens the CraftBot desktop app (desktop/), if it is
+    installed where its installers put it and can show a window here."""
+    override = os.environ.get(_DESKTOP_APP_ENV, "").strip()
+    if override.lower() in ("0", "off", "no", "false"):
+        return None
+    if override:
+        return [override] if os.path.isfile(override) else None
+    if _PLATFORM == "darwin":
+        for root in ("/Applications", os.path.expanduser("~/Applications")):
+            bundle = os.path.join(root, "CraftBot.app")
+            if os.path.isdir(bundle):
+                # -n: without it, `open` drops the arguments when the app is
+                # already running (in the menu bar, say) and only brings it
+                # forward. A new instance passes them to the running one
+                # (tauri-plugin-single-instance) and exits.
+                return ["open", "-n", "-a", bundle, "--args"]
+        return None
+    if _PLATFORM == "win32":
+        exe = _desktop_app_windows()
+        return [exe] if exe else None
+    # An SSH session or a server: the app could not open a window.
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return None
+    found = shutil.which("craftbot-desktop")
+    return [found] if found else None
+
+
+def _open_desktop_app() -> bool:
+    """Hand over to the desktop app, telling it which CraftBot this is: a
+    source checkout is driven exactly like an installed copy. The app shows
+    this CraftBot's UI, or starts it first. False when there is no app, or
+    when it did not start, so the caller opens the browser instead."""
+    if IS_FROZEN:
+        return False
+    command = _desktop_app()
+    if not command:
+        return False
+    command = command + [
+        "--dir",
+        BASE_DIR,
+        "--python",
+        _installed_python(),
+        f"--state-root={paths.STATE_ROOT.resolve()}",
+    ]
+    # --state-root became CRAFTBOT_HOME for this process (top of this file).
+    # The app must not inherit it: it would keep its own files (desktop.json,
+    # launcher.log) in this CraftBot's state root, where a later launch from
+    # its icon does not look. The state root is passed explicitly above.
+    env = {k: v for k, v in os.environ.items() if k.upper() != "CRAFTBOT_HOME"}
+    try:
+        if _PLATFORM == "win32":
+            flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+            proc = subprocess.Popen(
+                command,
+                creationflags=flags,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+            )
+        else:
+            proc = subprocess.Popen(
+                command,
+                start_new_session=True,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+            )
+    except OSError as e:
+        print(f"  {DIM}Could not open the CraftBot app ({e}).{RESET}")
+        return False
+    try:
+        code = proc.wait(timeout=_DESKTOP_APP_GRACE_S)
+    except subprocess.TimeoutExpired:
+        return True  # still running: the app is up
+    if code == 0:
+        return True
+    print(f"  {DIM}The CraftBot app did not open (exit {code}); using the browser.{RESET}")
+    return False
 
 
 _CLI_RETIRED = (

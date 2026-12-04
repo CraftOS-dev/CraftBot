@@ -184,10 +184,15 @@ pub const DEFAULT_BROWSER_URL: &str = "http://localhost:7925";
 
 /// The URL "Open CraftBot" should open: `ui.json`'s, else the default.
 pub fn browser_url() -> String {
-    std::fs::read_to_string(ui_file())
+    ui_url_in(&user_data_root()).unwrap_or_else(|| DEFAULT_BROWSER_URL.to_string())
+}
+
+/// The URL in `<state root>/ui.json`, if run.py has written one. A source
+/// checkout keeps its state (and so its ui.json) in the checkout itself.
+pub fn ui_url_in(state_root: &Path) -> Option<String> {
+    std::fs::read_to_string(state_root.join("ui.json"))
         .ok()
         .and_then(|text| parse_ui_url(&text))
-        .unwrap_or_else(|| DEFAULT_BROWSER_URL.to_string())
 }
 
 fn parse_ui_url(text: &str) -> Option<String> {
