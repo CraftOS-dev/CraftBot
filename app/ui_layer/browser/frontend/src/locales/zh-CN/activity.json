@@ -4,7 +4,9 @@
     "hideSteps": "隐藏步骤",
     "showSteps": "显示步骤",
     "actionsExecuted_one": "已执行 {{count}} 个操作",
-    "actionsExecuted_other": "已执行 {{count}} 个操作"
+    "actionsExecuted_other": "已执行 {{count}} 个操作",
+    "background_one": "{{count}} 个在后台运行",
+    "background_other": "{{count}} 个在后台运行"
   },
   "reasoning": {
     "thinking": "思考中…"
@@ -161,5 +163,8 @@
     "completed": "{{name}} 已完成",
     "failed": "{{name}} 失败",
     "cancelled": "{{name}} 已取消"
+  },
+  "row": {
+    "background": "后台"
   }
 }

@@ -177,6 +177,18 @@
   font-size: var(--text-xs);
 }
 
+/* A run that went on as a background task, while it runs. */
+.actionRowTag {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.actionRowTag + .actionRowDuration {
+  margin-left: 0;
+}
+
 /* Live timer, shown only while the action is running. */
 .actionRowDuration {
   margin-left: auto;
@@ -272,4 +284,10 @@
 .chunkHeader:hover .chunkLabel,
 .chunkHeader:hover .chunkChevron {
   color: var(--text-primary);
+}
+
+/* "· N running in background" after a settled block's count. */
+.chunkBackground {
+  font-weight: var(--font-normal);
+  color: var(--text-muted);
 }

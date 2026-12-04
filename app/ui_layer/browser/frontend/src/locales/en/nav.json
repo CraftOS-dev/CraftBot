@@ -22,7 +22,9 @@
   },
   "dots": {
     "agentWorking": "Agent working",
-    "newMessages": "New messages"
+    "newMessages": "New messages",
+    "backgroundTasks_one": "{{count}} background task running",
+    "backgroundTasks_other": "{{count}} background tasks running"
   },
   "sessionMenu": {
     "options": "Options",
@@ -66,7 +68,9 @@
     "thinking": "Agent is thinking",
     "working": "Agent is working",
     "idle": "Agent is idle",
-    "ready": "Ready"
+    "ready": "Ready",
+    "background_one": "{{count}} background task running",
+    "background_other": "{{count}} background tasks running"
   },
   "workspace": {
     "failedToNavigate": "Failed to navigate",

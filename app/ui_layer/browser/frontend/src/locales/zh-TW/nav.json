@@ -22,7 +22,9 @@
   },
   "dots": {
     "agentWorking": "代理處理中",
-    "newMessages": "新訊息"
+    "newMessages": "新訊息",
+    "backgroundTasks_one": "{{count}} 個背景任務正在執行",
+    "backgroundTasks_other": "{{count}} 個背景任務正在執行"
   },
   "sessionMenu": {
     "options": "選項",
@@ -65,7 +67,9 @@
     "thinking": "代理思考中",
     "working": "代理處理中",
     "idle": "代理閒置中",
-    "ready": "就緒"
+    "ready": "就緒",
+    "background_one": "{{count}} 個背景任務正在執行",
+    "background_other": "{{count}} 個背景任務正在執行"
   },
   "workspace": {
     "failedToNavigate": "瀏覽失敗",

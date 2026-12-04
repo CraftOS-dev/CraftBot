@@ -4,7 +4,9 @@
     "hideSteps": "ステップを非表示",
     "showSteps": "ステップを表示",
     "actionsExecuted_one": "{{count}} 件のアクションを実行",
-    "actionsExecuted_other": "{{count}} 件のアクションを実行"
+    "actionsExecuted_other": "{{count}} 件のアクションを実行",
+    "background_one": "{{count}} 件をバックグラウンドで実行中",
+    "background_other": "{{count}} 件をバックグラウンドで実行中"
   },
   "reasoning": {
     "thinking": "思考中…"
@@ -161,5 +163,8 @@
     "completed": "{{name}} が完了しました",
     "failed": "{{name}} に失敗しました",
     "cancelled": "{{name}} をキャンセルしました"
+  },
+  "row": {
+    "background": "バックグラウンド"
   }
 }

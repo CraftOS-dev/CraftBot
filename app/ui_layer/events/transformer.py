@@ -215,8 +215,15 @@ class EventTransformer:
             return None
 
         output = event.action_output
-        # Status is derived from the structured output, not from message text.
-        is_error = bool(output and output.get("status") == "error")
+        # Status comes from the run's typed end (action_status); an
+        # action_end written before that field existed falls back to its
+        # structured output. Never from message text.
+        status = _ROW_STATUS.get(event.action_status or "")
+        if status is None:
+            status = (
+                "error" if output and output.get("status") == "error" else "completed"
+            )
+        is_error = status != "completed"
         action_id = (
             event.action_id or f"{session_id or 'main'}:{canonical}:{ts.timestamp()}"
         )
@@ -231,13 +238,38 @@ class EventTransformer:
                 # (ui_layer/events/action_resources.py).
                 "action_canonical_name": canonical,
                 "message": message,
-                "status": "error" if is_error else "completed",
+                "status": status,
                 "error": is_error,
                 "error_message": error_message,
                 "session_id": session_id,
                 # Frontend `ActionItem.output` is typed `string`; serialize
                 # the structured dict to JSON for `parseDict` compatibility.
                 "output": _to_wire_json(output),
+            },
+            timestamp=ts,
+            task_id=session_id,
+        )
+
+    @classmethod
+    def _build_action_background(
+        cls, event: "Event", message: str, ts: datetime, session_id: Optional[str]
+    ) -> Optional[UIEvent]:
+        """A run that went on as a background task: its row stays running and
+        learns its task (the task's live state arrives from the registry,
+        UIController._on_background_task)."""
+        if not event.action_id:
+            return None
+        handle = event.action_output or {}
+        return UIEvent(
+            type=UIEventType.ACTION_UPDATE,
+            data={
+                "action_id": event.action_id,
+                "session_id": session_id,
+                "background": {
+                    "taskId": handle.get("task_id"),
+                    "waitForResult": bool(handle.get("wait_for_result")),
+                    "outputFile": handle.get("output_file"),
+                },
             },
             timestamp=ts,
             task_id=session_id,
@@ -271,6 +303,16 @@ class EventTransformer:
         return datetime.now(timezone.utc)
 
 
+# Row status for each way a run ends (agent_core ActionStatus values).
+_ROW_STATUS = {
+    "completed": "completed",
+    "failed": "error",
+    "stopped": "cancelled",
+    "timed_out": "error",
+    "interrupted": "error",
+}
+
+
 def _install_dispatch() -> None:
     """Wire EventType → builder. Done at module load, after class is defined."""
     from agent_core.core.event_stream.event import EventType
@@ -283,6 +325,10 @@ def _install_dispatch() -> None:
         EventType.REASONING: EventTransformer._build_reasoning,
         EventType.ACTION_START: EventTransformer._build_action_start,
         EventType.ACTION_END: EventTransformer._build_action_end,
+        EventType.ACTION_BACKGROUND: EventTransformer._build_action_background,
+        # A task's note is for the model; its row shows the task's live
+        # status line instead.
+        EventType.TASK_NOTIFICATION: EventTransformer._build_hidden,
         # Intentionally hidden from the UI (core enum values with no UI
         # surface; TODOS flows through SessionManager's post-update-todos
         # hooks instead):

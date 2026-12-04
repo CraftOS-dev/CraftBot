@@ -7,7 +7,52 @@ either atomic (directly executable code) or divisible (containing sub-actions).
 """
 
 import datetime
+from enum import Enum
 from typing import Optional, List, Dict, Any
+
+
+class BackgroundMode(str, Enum):
+    """Whether a call of an action may go on as a background task.
+
+    ``never``: every call finishes inside its turn (the default).
+    ``optional``: the model chooses per call (``run_in_background``).
+    ``always``: every call is a background task (continuous work such as a
+    watcher or a meeting listener).
+    """
+
+    NEVER = "never"
+    OPTIONAL = "optional"
+    ALWAYS = "always"
+
+
+# The inputs the runtime adds to the schema of a BackgroundMode.OPTIONAL
+# action (ActionRegistry), and reads back from a call's parameters
+# (ActionManager). One definition, so no action declares them itself.
+RUN_IN_BACKGROUND_INPUT = "run_in_background"
+WAIT_FOR_RESULT_INPUT = "wait_for_result"
+BACKGROUND_INPUT_SCHEMA: Dict[str, Dict[str, Any]] = {
+    RUN_IN_BACKGROUND_INPUT: {
+        "type": "boolean",
+        "required": False,
+        "description": (
+            "Run this call as a background task: it returns a task_id at once "
+            "and keeps running while you continue. You are notified with its "
+            "result when it finishes; do not poll. task_output reads its "
+            "output so far, task_stop stops it."
+        ),
+    },
+    WAIT_FOR_RESULT_INPUT: {
+        "type": "boolean",
+        "required": False,
+        "description": (
+            "With run_in_background: whether this run waits for the task "
+            "(default true). When true and you end your turn while it is "
+            "still running, the run waits and continues when you are "
+            "notified. Set false for a process that keeps running, such as "
+            "a dev server or a watcher."
+        ),
+    },
+}
 
 
 class Action:
@@ -33,6 +78,10 @@ class Action:
         requirements: List of pip packages required
         timeout: Maximum execution time in seconds
         parallelizable: Whether this action can run in parallel with others
+        background: Whether a call may go on as a background task
+            (``BackgroundMode`` value)
+        wait_for_result: For a background call: whether its run waits for
+            it by default
     """
 
     DEFAULT_TIMEOUT: int = (
@@ -58,6 +107,8 @@ class Action:
         timeout: Optional[int] = None,
         parallelizable: bool = True,
         irreversible: bool = False,
+        background: str = BackgroundMode.NEVER.value,
+        wait_for_result: bool = True,
     ):
         """
         Initialize a new Action definition.
@@ -101,6 +152,10 @@ class Action:
                 it reaches the outside world (send email/message, post publicly).
                 Irreversible actions are guarded by the activity ledger so a
                 completed run is never silently re-executed after a crash.
+            background: Whether a call may go on as a background task
+                (``BackgroundMode`` value).
+            wait_for_result: For a background call: whether its run waits
+                for it unless the call says otherwise.
         """
         self.name = name
         self.description = description
@@ -125,6 +180,8 @@ class Action:
         self.timeout = timeout if timeout is not None else self.DEFAULT_TIMEOUT
         self.parallelizable = parallelizable
         self.irreversible = irreversible
+        self.background = BackgroundMode(background).value
+        self.wait_for_result = wait_for_result
 
     @property
     def display_name(self) -> str:
@@ -168,6 +225,8 @@ class Action:
             "timeout": self.timeout,
             "parallelizable": self.parallelizable,
             "irreversible": self.irreversible,
+            "background": self.background,
+            "wait_for_result": self.wait_for_result,
         }
 
     @classmethod
@@ -209,6 +268,8 @@ class Action:
             timeout=data.get("timeout"),
             parallelizable=data.get("parallelizable", True),
             irreversible=data.get("irreversible", False),
+            background=data.get("background", BackgroundMode.NEVER.value),
+            wait_for_result=data.get("wait_for_result", True),
         )
 
         return data_to_return

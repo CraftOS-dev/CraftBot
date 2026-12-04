@@ -77,6 +77,31 @@ class EventType(str, Enum):
     # loaded skill verbatim across folds; `Event.skill_name` names the skill.
     SKILL_INSTRUCTIONS = "skill_instructions"
     SKILL_UNLOADED = "skill_unloaded"
+    # An action call that went on as a background task: its handle (task id,
+    # whether the run waits for it), logged in place of an action_end. The
+    # task's own action_end follows when it finishes (`action_id` pairs
+    # them). A fold keeps this event while that action_end is missing.
+    ACTION_BACKGROUND = "action_background"
+    # A running background task told the session something (the task's
+    # `notify`); `action_id` names the task's action run.
+    TASK_NOTIFICATION = "task_notification"
+
+
+class ActionStatus(str, Enum):
+    """How an action run ended, set on its ACTION_END (Event.action_status).
+
+    Closed set; the UI shows the run's row from it, never from the output's
+    contents. ``stopped``: cancelled before it finished (a user stop, or a
+    background task stopped); ``timed_out``: a background task reached its
+    maximum runtime; ``interrupted``: a background task CraftBot was not
+    running to finish (a restart).
+    """
+
+    COMPLETED = "completed"
+    FAILED = "failed"
+    STOPPED = "stopped"
+    TIMED_OUT = "timed_out"
+    INTERRUPTED = "interrupted"
 
 
 # Legacy `kind` → `event_type` mapping. NEW code MUST NOT call this.
@@ -169,6 +194,9 @@ class Event:
             kept tail. None for every other event.
         skill_name: For SKILL_INSTRUCTIONS and SKILL_UNLOADED events only:
             the skill they concern. None for every other event.
+        action_status: For ACTION_END events: how the run ended (an
+            ``ActionStatus`` value). None for every other event, and for
+            action_end events written before the field existed.
     """
 
     message: str
@@ -188,6 +216,7 @@ class Event:
     ui_artifact: Optional[Dict[str, Any]] = None
     schema_actions: Optional[List[str]] = None
     skill_name: Optional[str] = None
+    action_status: Optional[str] = None
 
     def display_text(self) -> Optional[str]:
         """
@@ -224,6 +253,7 @@ class Event:
             "ui_artifact": self.ui_artifact,
             "schema_actions": self.schema_actions,
             "skill_name": self.skill_name,
+            "action_status": self.action_status,
         }
 
     @classmethod
@@ -267,6 +297,7 @@ class Event:
             ui_artifact=data.get("ui_artifact"),
             schema_actions=data.get("schema_actions"),
             skill_name=data.get("skill_name"),
+            action_status=data.get("action_status"),
         )
 
     @property

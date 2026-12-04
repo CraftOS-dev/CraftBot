@@ -12,7 +12,9 @@
   },
   "working": {
     "label": "Bekerja",
-    "aria": "Agen sedang bekerja"
+    "aria": "Agen sedang bekerja",
+    "waitingTasks_one": "Menunggu {{count}} tugas latar belakang",
+    "waitingTasks_other": "Menunggu {{count}} tugas latar belakang"
   },
   "composer": {
     "placeholder": "Ada yang bisa saya bantu?",
@@ -165,5 +167,13 @@
     "title": "Agent App",
     "noInstalled": "Tidak ada aplikasi terpasang.",
     "close": "Tutup"
+  },
+  "backgroundTasks": {
+    "summary_one": "{{count}} tugas latar belakang",
+    "summary_other": "{{count}} tugas latar belakang",
+    "button_one": "{{count}} tugas",
+    "button_other": "{{count}} tugas",
+    "stop": "Hentikan tugas",
+    "stopAria": "Hentikan {{name}}"
   }
 }

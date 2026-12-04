@@ -35,6 +35,7 @@ import { RejectedBlock, REJECTED_ROWS } from './RejectedBlock'
 import { latestTodos } from './activity'
 import { pendingScrollback, reopenActiveSession } from './transcriptWriter'
 import { WorkingBlock, workingBlockHeight } from './WorkingBlock'
+import { BackgroundTasks, backgroundTasksHeight } from './BackgroundTasks'
 import { DraftReplyBlock, draftReplyHeight } from './DraftReply'
 import { ChoiceBox, choiceBoxHeight } from './ChoiceBox'
 import { StatusLine } from './StatusLine'
@@ -76,7 +77,7 @@ export function ChatRoot() {
   const { columns, rows } = useWindowSize()
 
   const sessionId = useAppSelector(s => s.tui.activeSessionId)
-  const { activity, runState, busy, running, choice, choiceCount, runStart, subagents: subagentRows, stepStatus, drafts, preparing, rejected } = useSessionLive(sessionId)
+  const { activity, runState, busy, running, choice, choiceCount, runStart, subagents: subagentRows, stepStatus, drafts, preparing, rejected, backgroundTasks, waitingTasks } = useSessionLive(sessionId)
   const sessions = useAppSelector(s => s.sessions.sessions)
   const registryApps = useAppSelector(s => s.agentApp.framework.apps)
   const toasts = useAppSelector(s => s.tui.toasts)
@@ -496,13 +497,14 @@ export function ChatRoot() {
   const draftRows = draftReplyHeight(drafts, columns, draftMax)
   const choiceRows = choice ? choiceBoxHeight(choice, columns, choiceBody) : 0
   const todoRows = todos ? Math.min(6, todos.length + 1) : 0
+  const backgroundRows = backgroundTasksHeight(backgroundTasks)
   const toastRows = popupOpen ? 0 : toasts.length
   const firstRunRows = showFirstRun && !popupOpen ? 1 : 0
   const replyRows = replyTarget ? 1 : 0
   const rejectedRows = rejected ? REJECTED_ROWS : 0
   const referenceRows = references.length > 0 ? 1 : 0
   const popupRows = popupOpen ? popupItems.length : 0
-  const above = 1 + draftRows + workingRows + todoRows + choiceRows + rejectedRows + toastRows + popupRows + firstRunRows + replyRows + referenceRows
+  const above = 1 + draftRows + workingRows + todoRows + backgroundRows + choiceRows + rejectedRows + toastRows + popupRows + firstRunRows + replyRows + referenceRows
   const composerRows = Math.max(1, Math.min(6, budget - above - 1 - COMPOSER_CHROME_ROWS))
   const quitHint = quitArmedAt !== null && Date.now() - quitArmedAt < QUIT_WINDOW_MS
   const labelWidth = Math.min(26, Math.max(10, ...popupItems.map(item => width(item.label))) + 2)
@@ -516,6 +518,7 @@ export function ChatRoot() {
           stopping={runState === 'stopping'}
           waiting={!!choice}
           status={stepStatus}
+          waitingTasks={waitingTasks}
           items={workingItems}
           subagents={subagentRows}
           columns={columns}
@@ -542,6 +545,7 @@ export function ChatRoot() {
           })}
         </Box>
       ) : null}
+      <BackgroundTasks tasks={backgroundTasks} columns={columns} />
       {choice ? (
         <ChoiceBox
           message={choice}

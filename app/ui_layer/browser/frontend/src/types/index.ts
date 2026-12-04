@@ -181,6 +181,24 @@ export interface LastFold {
 export type ActionStatus = 'running' | 'completed' | 'error' | 'pending' | 'cancelled' | 'waiting' | 'paused'
 export type ItemType = 'action' | 'reasoning'
 
+/** The background task an action run went on as (run_in_background): its
+ *  row stays running until the task ends. Live state from the backend's
+ *  task registry; fields arrive as they become known. */
+export interface BackgroundTaskInfo {
+  taskId?: string
+  /** Whether the run waits for this task before it ends. */
+  waitForResult?: boolean
+  /** 'running', or how it ended ('completed', 'failed', 'stopped', ...). */
+  state?: string
+  /** The task's latest status line (newest output line, sub-agent step). */
+  detail?: string | null
+  /** The session the task drives (a sub-agent's), whose steps show under it. */
+  childSessionId?: string | null
+  startedAt?: number
+  notifications?: number
+  outputFile?: string | null
+}
+
 export interface ActionItem {
   id: string
   name: string
@@ -194,6 +212,8 @@ export interface ActionItem {
   icon?: string
   /** Integration id whose logo is shown before the name. */
   integration?: string
+  /** Set when this run went on as a background task. */
+  background?: BackgroundTaskInfo
   parentId?: string
   createdAt?: number
   completedAt?: number
@@ -362,6 +382,8 @@ export interface InitialState {
   sessions: SessionInfo[]
   /** Sessions with a run in flight — seeds the typing indicator on connect. */
   busySessions?: string[]
+  /** Runs waiting for their background tasks: session id -> task ids. */
+  waitingSessions?: Record<string, string[]>
   status: string
   dashboardMetrics?: DashboardMetrics
   needsHardOnboarding?: boolean

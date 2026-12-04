@@ -120,6 +120,8 @@ interface WebSocketContextType extends WebSocketState {
   sendCommand: (command: string, sessionId: string) => void
   // Force-stop a session's in-flight run (send button ↔ stop button)
   stopSession: (sessionId: string) => void
+  /** Stop one background task of a session (the chat input's task list). */
+  stopBackgroundTask: (sessionId: string, taskId: string) => void
   // Session management (sessions are created lazily by the backend on the
   // first message sent with sessionId "new" — there is no create sender)
   deleteSession: (sessionId: string) => void
@@ -473,6 +475,11 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     sendOrQueue(JSON.stringify({ type: 'session_stop', sessionId }))
   }, [sendOrQueue, dispatch])
 
+  // The task's row settles when the backend ends it (its action_end).
+  const stopBackgroundTask = useCallback((sessionId: string, taskId: string) => {
+    sendOrQueue(JSON.stringify({ type: 'background_task_stop', sessionId, taskId }))
+  }, [sendOrQueue])
+
   // ── Session management ────────────────────────────────────────────
 
   const deleteSession = useCallback((sessionId: string) => {
@@ -702,6 +709,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     editMessage,
     sendCommand,
     stopSession,
+    stopBackgroundTask,
     deleteSession,
     renameSession,
     clearSession,
@@ -733,7 +741,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     removeAgentProfilePicture,
     requestAgentAppList,
   }), [
-    state, sendMessage, retryMessage, editMessage, sendCommand, stopSession, deleteSession, renameSession, clearSession, closeGenerativeUI,
+    state, sendMessage, retryMessage, editMessage, sendCommand, stopSession, stopBackgroundTask, deleteSession, renameSession, clearSession, closeGenerativeUI,
     setSessionReasoning, foldSession, requestChatHistory, markSessionSeen, openFile, openFolder, requestFilteredMetrics,
     subscribeDashboardMetrics, unsubscribeDashboardMetrics, requestOnboardingStep,
     submitOnboardingStep, skipOnboardingStep, goBackOnboardingStep, checkLocalLLM,

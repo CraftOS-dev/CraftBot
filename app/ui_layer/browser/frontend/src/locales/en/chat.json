@@ -46,7 +46,9 @@
   },
   "working": {
     "label": "Working",
-    "aria": "Agent is working"
+    "aria": "Agent is working",
+    "waitingTasks_one": "Waiting for {{count}} background task",
+    "waitingTasks_other": "Waiting for {{count}} background tasks"
   },
   "composer": {
     "placeholder": "What can I do for you?",
@@ -199,5 +201,13 @@
     "title": "Agent apps",
     "noInstalled": "No installed apps.",
     "close": "Close"
+  },
+  "backgroundTasks": {
+    "summary_one": "{{count}} background task",
+    "summary_other": "{{count}} background tasks",
+    "button_one": "{{count}} task",
+    "button_other": "{{count}} tasks",
+    "stop": "Stop task",
+    "stopAria": "Stop {{name}}"
   }
 }

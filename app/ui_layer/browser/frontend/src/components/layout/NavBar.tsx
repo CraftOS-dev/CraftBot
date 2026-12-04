@@ -36,6 +36,7 @@ import { UI_STATE } from '../../store/uiState'
 import { selectSkillMeta } from '../../store/selectors/agent'
 import { selectMainSession, selectChatSessions, selectFrameworkAppSessionIds, selectPendingFrameworkApps } from '../../store/selectors/sessions'
 import { selectLastMessageIdBySession } from '../../store/selectors/messages'
+import { selectBackgroundTaskCounts } from '../../store/selectors/activity'
 import { TopBar } from './TopBar'
 import { SidebarPopover } from './SidebarPopover'
 import styles from './NavBar.module.css'
@@ -160,6 +161,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   const chatSessions = useAppSelector(selectChatSessions)
   const lastMessageIdBySession = useAppSelector(selectLastMessageIdBySession)
   const runStateBySession = useAppSelector(state => state.agent.runStateBySession)
+  const backgroundTaskCounts = useAppSelector(selectBackgroundTaskCounts)
 
   // Sidebar group open/closed: persisted preferences, so they survive reloads.
   const [chatsExpanded, setChatsExpanded] = usePersistedState(UI_STATE.nav.chatsExpanded)
@@ -312,37 +314,54 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   }
 
   // Per-session status dot precedence: an in-flight run (orange, pulsing)
-  // outranks an unread message (green, steady). Agent App rows pass their
-  // backing chat session id; a row with neither state shows no dot.
-  type SessionDotKind = 'busy' | 'unread' | null
+  // outranks an unread message (green, steady), which outranks background
+  // tasks running while the session is otherwise idle (orange ring, steady).
+  // Agent App rows pass their backing chat session id; a row with none of
+  // these shows no dot.
+  type SessionDotKind = 'busy' | 'unread' | 'background' | null
   const sessionDotKind = (sessionId: string | null | undefined): SessionDotKind => {
     if (!sessionId) return null
     if (runStateBySession[sessionId]) return 'busy'
     if (hasUnread(sessionId)) return 'unread'
+    if (backgroundTaskCounts[sessionId]) return 'background'
     return null
   }
+  const backgroundLabel = (ids: (string | null | undefined)[]): string =>
+    t('nav:dots.backgroundTasks', {
+      count: ids.reduce((sum, id) => sum + (id ? backgroundTaskCounts[id] ?? 0 : 0), 0),
+    })
   const renderSessionDot = (sessionId: string | null | undefined): React.ReactNode => {
     const kind = sessionDotKind(sessionId)
     if (kind === 'busy') return <span className={styles.busyDot} aria-label={t('nav:dots.agentWorking')} />
     if (kind === 'unread') return <span className={styles.unreadDot} aria-label={t('nav:dots.newMessages')} />
+    if (kind === 'background') {
+      const label = backgroundLabel([sessionId])
+      return <span className={styles.backgroundDot} aria-label={label} title={label} />
+    }
     return null
   }
 
   // Collapsed group buttons show one aggregate corner dot: busy wins over
-  // unread across all the group's sessions.
+  // unread, and unread over background tasks, across the group's sessions.
   const aggregateDotKind = (ids: (string | null | undefined)[]): SessionDotKind => {
     let unread = false
+    let background = false
     for (const id of ids) {
       const kind = sessionDotKind(id)
       if (kind === 'busy') return 'busy'
       if (kind === 'unread') unread = true
+      if (kind === 'background') background = true
     }
-    return unread ? 'unread' : null
+    return unread ? 'unread' : background ? 'background' : null
   }
   const renderCollapsedDot = (ids: (string | null | undefined)[]): React.ReactNode => {
     const kind = aggregateDotKind(ids)
     if (kind === 'busy') return <span className={styles.collapsedBusyDot} aria-label={t('nav:dots.agentWorking')} />
     if (kind === 'unread') return <span className={styles.collapsedUnreadDot} aria-label={t('nav:dots.newMessages')} />
+    if (kind === 'background') {
+      const label = backgroundLabel(ids)
+      return <span className={styles.collapsedBackgroundDot} aria-label={label} title={label} />
+    }
     return null
   }
 

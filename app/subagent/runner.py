@@ -15,6 +15,9 @@ ActionManager.execute_actions_parallel. What is its own:
   (failed), the time cap (timeout; whatever is in flight is cancelled), an
   error (failed), or the spawning run being stopped (failed, and the
   cancellation propagates).
+- as a background task (spawn_subagent with run_in_background): each turn
+  takes the instructions the spawning agent sent (task_message) and reports
+  its step to the task (the chat's status line and the task's output).
 
 It runs on the event loop of the turn that spawned it, so stopping that run
 stops the sub-agent. SubAgentManager.run wraps it (log sink, release).
@@ -27,6 +30,7 @@ from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from agent_core.core.event_stream.event import EventType
 from agent_core.core.impl.action import ActionRouter, AgentStep
+from agent_core.core.impl.action.background import current_task
 from agent_core.core.impl.llm import LLMCallType, LLMConsecutiveFailureError
 from agent_core.core.prompts import decision_system_prompt
 from app.logger import logger
@@ -117,6 +121,7 @@ class SubAgentRunner:
                 return
             sub.iterations += 1
             self._warn_when_turns_run_low()
+            self._take_spawner_messages()
             try:
                 await self._turn()
             except LLMConsecutiveFailureError as e:
@@ -133,6 +138,7 @@ class SubAgentRunner:
     async def _turn(self) -> None:
         sub = self.sub
         decisions, reasoning = await self.step.decide(sub.query, sub.id)
+        self._report_turn(decisions, reasoning)
         prepared = self.step.prepare(decisions, sub.id, check=self._check)
         if prepared:
             await self.manager.action_manager.execute_actions_parallel(
@@ -142,6 +148,34 @@ class SubAgentRunner:
                 session_id=sub.id,
                 is_running_task=True,
             )
+
+    def _take_spawner_messages(self) -> None:
+        """Instructions the spawning agent sent (task_message) enter the
+        sub-agent's stream before its next decision."""
+        task = current_task()
+        if task is None:
+            return
+        for message in task.messages():
+            self.manager.event_stream_manager.log(
+                "instruction from the agent that spawned you",
+                message,
+                event_type=EventType.TRIGGER,
+                task_id=self.sub.id,
+            )
+
+    def _report_turn(self, decisions: list, reasoning: str) -> None:
+        """As a background task: this turn's step, as the task's status line
+        (the chat) and output (task_output)."""
+        task = current_task()
+        if task is None:
+            return
+        names = [d.get("action_name") for d in decisions if d.get("action_name")]
+        step = ", ".join(names) or "deciding"
+        task.progress(f"Turn {self.sub.iterations}: {step}")
+        lines = [f"Turn {self.sub.iterations}: {step}"]
+        if reasoning:
+            lines.append(reasoning.strip())
+        task.write_output("\n".join(lines) + "\n\n")
 
     def _check(self, action_name: str, parameters: Dict[str, Any]) -> Optional[str]:
         """Why a chosen action may not run, or None (AgentStep.prepare)."""

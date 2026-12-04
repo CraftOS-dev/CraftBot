@@ -96,6 +96,15 @@ function deriveAgentStatus(
     }
   }
 
+  // Priority 4: nothing in progress, but background tasks are running.
+  if (activity.backgroundTasks > 0) {
+    return {
+      state: 'idle' as AgentState,
+      message: i18n.t('nav:agentStatus.background', { count: activity.backgroundTasks }),
+      loading: false,
+    }
+  }
+
   // Default: Idle state
   return {
     state: 'idle' as AgentState,

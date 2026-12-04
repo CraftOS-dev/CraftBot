@@ -14,7 +14,9 @@ import asyncio
 import nest_asyncio
 from typing import Optional, List, Dict, Any, Callable, Tuple
 import re
+import tempfile
 import uuid
+from pathlib import Path
 
 from agent_core.core.action import Action
 from agent_core.core.state import get_state_or_none
@@ -24,10 +26,33 @@ from agent_core.core.protocols.database import DatabaseInterfaceProtocol
 from agent_core.core.protocols.event_stream import EventStreamManagerProtocol
 from agent_core.core.protocols.context import ContextEngineProtocol
 from agent_core.core.protocols.state import StateManagerProtocol
-from agent_core.core.impl.action.context import current_action_run_id
+from agent_core.core.action.action import (
+    RUN_IN_BACKGROUND_INPUT,
+    WAIT_FOR_RESULT_INPUT,
+    BackgroundMode,
+)
+from agent_core.core.impl.action.background import (
+    ENDED as BACKGROUND_ENDED,
+    STOP_REASON_TEXT,
+    STOP_STATUS,
+    BackgroundTask,
+    BackgroundTasks,
+    StopReason,
+    bind_task,
+    setting as background_setting,
+    unbind_task,
+)
+from agent_core.core.impl.action.context import (
+    current_action_run_id,
+    current_run_carry,
+)
 from agent_core.core.impl.action.executor import ActionExecutor
 from agent_core.core.impl.action.idempotency import IdempotencyGuard
-from agent_core.core.event_stream.event import SESSION_ID_INPUT_KEY, EventType
+from agent_core.core.event_stream.event import (
+    SESSION_ID_INPUT_KEY,
+    ActionStatus,
+    EventType,
+)
 from agent_core.utils.logger import logger
 
 # ============================================================================
@@ -142,6 +167,35 @@ def _to_json(value: Any, *, compact: bool = False) -> str:
         return str(value)
 
 
+# How an action_end's display line names each way a run can end.
+_DISPLAY_STATUS: Dict[ActionStatus, str] = {
+    ActionStatus.COMPLETED: "completed",
+    ActionStatus.FAILED: "failed",
+    ActionStatus.STOPPED: "stopped",
+    ActionStatus.TIMED_OUT: "timed out",
+    ActionStatus.INTERRUPTED: "interrupted",
+}
+
+# How a background task's action_end words its end (stops name their reason).
+_TASK_END_TEXT: Dict[ActionStatus, str] = {
+    ActionStatus.COMPLETED: "completed",
+    ActionStatus.FAILED: "failed",
+    ActionStatus.STOPPED: "was stopped",
+    ActionStatus.TIMED_OUT: "reached its maximum runtime and was stopped",
+    ActionStatus.INTERRUPTED: "was interrupted",
+}
+
+
+def _duration(seconds: float) -> str:
+    """A short duration for the model: 45s, 4m12s, 2h05m."""
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds}s"
+    if seconds < 3600:
+        return f"{seconds // 60}m{seconds % 60:02d}s"
+    return f"{seconds // 3600}h{(seconds % 3600) // 60:02d}m"
+
+
 # Type aliases for hooks
 OnActionStartHook = Callable[
     [str, Any, Dict, str, str], Any
@@ -203,8 +257,13 @@ class ActionManager:
         self.state_manager = state_manager
         self.executor = ActionExecutor()
 
-        # Track in-flight actions
+        # Track in-flight actions (a background task's run stays here until
+        # the task ends, so inflight_ids answers for it too)
         self._inflight: Dict[str, Dict] = {}
+
+        # Background tasks: runs that went on after their turn
+        self.background = BackgroundTasks(event_stream_manager)
+        self.background.bind_finish_run(self._force_finish)
 
         # Optional hooks for external integrations
         self._on_action_start = on_action_start
@@ -352,6 +411,7 @@ class ActionManager:
             "parent_id": parent_id,
             "session_id": session_id,
             "started_at": started_at,
+            "is_gui_task": is_gui_task,
         }
 
         logger.info(f"Action {action.name} marked as in-flight.")
@@ -379,10 +439,41 @@ class ActionManager:
             session_id=session_id,
         )
 
+        # ── A background task: the call returns its handle now ──
+        wait = self._background_wait(action, input_data, session_id)
+        if wait is not None:
+            refusal = self.background.refusal(session_id)
+            if refusal is None:
+                return self._start_background(
+                    action,
+                    input_data,
+                    run_id=run_id,
+                    session_id=session_id,
+                    parent_id=parent_id,
+                    is_gui_task=is_gui_task,
+                    wait=wait,
+                )
+            refused = {"status": "error", "error": refusal}
+            await self._finish_run(
+                action,
+                run_id=run_id,
+                session_id=session_id,
+                parent_id=parent_id,
+                outputs=refused,
+                status="error",
+                action_status=ActionStatus.FAILED,
+                is_gui_task=is_gui_task,
+                idem_key=idem_key,
+            )
+            return refused
+
         logger.debug(f"Starting execution of action {action.name}...")
 
         was_cancelled = False
         run_token = current_action_run_id.set(run_id)
+        # A run inside its turn is no background task, even when the code
+        # that called it is one (a sub-agent's actions).
+        task_token = bind_task(None)
         try:
             # ────────────────────────────────────────────────────────────
             # 2. Execute
@@ -456,8 +547,54 @@ class ActionManager:
             outputs = {"error": str(e)}
             logger.exception(f"[ERROR] Exception while executing action {action.name}")
         finally:
+            unbind_task(task_token)
             current_action_run_id.reset(run_token)
 
+        output_has_error = bool(outputs) and outputs.get("status") == "error"
+        if was_cancelled:
+            action_status = ActionStatus.STOPPED
+        elif status == "error" or output_has_error:
+            action_status = ActionStatus.FAILED
+        else:
+            action_status = ActionStatus.COMPLETED
+
+        await self._finish_run(
+            action,
+            run_id=run_id,
+            session_id=session_id,
+            parent_id=parent_id,
+            outputs=outputs,
+            status=status,
+            action_status=action_status,
+            is_gui_task=is_gui_task,
+            idem_key=idem_key,
+        )
+
+        if was_cancelled:
+            # Bookkeeping is done (event stream + ledger show the cancelled
+            # outcome); now let the stop actually stop the turn.
+            raise asyncio.CancelledError()
+
+        return outputs
+
+    async def _finish_run(
+        self,
+        action: Action,
+        *,
+        run_id: str,
+        session_id: Optional[str],
+        parent_id: Optional[str],
+        outputs: Dict,
+        status: str,
+        action_status: ActionStatus,
+        is_gui_task: bool,
+        idem_key: Optional[str] = None,
+        message: Optional[str] = None,
+        display_message: Optional[str] = None,
+    ) -> None:
+        """The end of an action run, in its turn or as a background task:
+        the idempotency ledger, its action_end, the action count, the
+        on_action_end hook and in-flight tracking."""
         ended_at = datetime.utcnow().isoformat()
 
         # ── Idempotency guard: record the outcome durably ──
@@ -480,23 +617,20 @@ class ActionManager:
 
         logger.info(f"Action {action.name} completed with status: {status}.")
 
-        # Log to event stream
-        # Only pass session_id when is_running_task=True (task stream exists)
-        output_has_error = outputs and outputs.get("status") == "error"
-        display_status = (
-            "failed" if (status == "error" or output_has_error) else "completed"
-        )
         rendered_output = _to_json(outputs, compact=True)
         self._log_event_stream(
             is_gui_task=is_gui_task,
             event_kind="action_end",
             event_type=EventType.ACTION_END,
-            event=f"Action {action.name} completed with output: {rendered_output}.",
-            display_message=f"{action.display_name} → {display_status}",
+            event=message
+            or f"Action {action.name} completed with output: {rendered_output}.",
+            display_message=display_message
+            or f"{action.display_name} → {_DISPLAY_STATUS[action_status]}",
             action_name=action.name,
             action_display_name=action.display_name,
             action_id=run_id,
             action_output=outputs,
+            action_status=action_status.value,
             # Always pass session_id when present so the event_stream_manager can route
             # to the correct task stream OR fall back to main_stream for transient
             # sessions (e.g. third-party email notification). Previously this gated on
@@ -556,12 +690,231 @@ class ActionManager:
 
         logger.debug(f"Action {action.name} removed from in-flight tracking.")
 
-        if was_cancelled:
-            # Bookkeeping is done (event stream + ledger show the cancelled
-            # outcome); now let the stop actually stop the turn.
-            raise asyncio.CancelledError()
+    # ------------------------------------------------------------------
+    # Background tasks
+    # ------------------------------------------------------------------
 
-        return outputs
+    def _background_wait(
+        self, action: Action, input_data: Dict, session_id: Optional[str]
+    ) -> Optional[bool]:
+        """Whether this call goes on as a background task: None when it runs
+        in its turn, else whether its run waits for it."""
+        mode = getattr(action, "background", BackgroundMode.NEVER.value)
+        if mode == BackgroundMode.NEVER.value:
+            return None
+        if (
+            mode == BackgroundMode.OPTIONAL.value
+            and input_data.get(RUN_IN_BACKGROUND_INPUT) is not True
+        ):
+            return None
+        if not self.background.allowed(session_id):
+            # Where no task may start (a sub-agent's turn, a confined app
+            # task), the call runs in its turn as it would without the flag.
+            return None
+        wait = input_data.get(WAIT_FOR_RESULT_INPUT)
+        if isinstance(wait, bool):
+            return wait
+        return bool(getattr(action, "wait_for_result", True))
+
+    def _task_output_dir(self, session_id: str) -> Path:
+        """Where a session's tasks write their output: its workspace."""
+        esm = self.event_stream_manager
+        try:
+            if esm is not None and esm.has_stream(session_id):
+                temp_dir = esm.get_stream_by_id(session_id).temp_dir
+                if temp_dir is not None:
+                    return Path(temp_dir) / "tasks"
+        except Exception as exc:
+            logger.debug(f"[BACKGROUND] No workspace for {session_id}: {exc}")
+        return Path(tempfile.gettempdir()) / "craftbot_tasks" / session_id
+
+    def _start_background(
+        self,
+        action: Action,
+        input_data: Dict,
+        *,
+        run_id: str,
+        session_id: str,
+        parent_id: Optional[str],
+        is_gui_task: bool,
+        wait: bool,
+    ) -> Dict:
+        """Start a background task for this run and return its handle. The
+        handle's ACTION_BACKGROUND event takes the place of the run's
+        action_end in the turn; the action_end comes when the task ends."""
+        task = self.background.create(
+            run_id=run_id,
+            session_id=session_id,
+            action_name=action.name,
+            display_name=action.display_name,
+            wait_for_result=wait,
+            output_dir=self._task_output_dir(session_id),
+            carry=current_run_carry.get() or {},
+            parameters={
+                k: v for k, v in input_data.items() if k != SESSION_ID_INPUT_KEY
+            },
+        )
+        handle = {
+            "status": "running_in_background",
+            "task_id": task.id,
+            "wait_for_result": wait,
+            "output_file": str(task.output_path) if task.output_path else None,
+        }
+        then = (
+            "This run waits for it: if you end your turn while it is running, "
+            "the run continues when you are notified of its result."
+            if wait
+            else "This run does not wait for it; you are notified if it ends."
+        )
+        self._log_event_stream(
+            is_gui_task=is_gui_task,
+            event_kind="action_background",
+            event_type=EventType.ACTION_BACKGROUND,
+            event=(
+                f"Action {action.name} is running as background task {task.id}. "
+                f"{then} Do not poll it: task_output reads its output so far, "
+                "task_stop stops it."
+            ),
+            display_message=f"{action.display_name} → running in background",
+            action_name=action.name,
+            action_display_name=action.display_name,
+            action_id=run_id,
+            action_output=handle,
+            session_id=session_id,
+        )
+        task.asyncio_task = asyncio.ensure_future(
+            self._run_background(
+                task, action, input_data, parent_id=parent_id, is_gui_task=is_gui_task
+            )
+        )
+        self.background.started(task)
+        logger.info(
+            f"[BACKGROUND] {action.name} started as task {task.id} "
+            f"(session={session_id}, wait_for_result={wait})"
+        )
+        return handle
+
+    async def _run_background(
+        self,
+        task: BackgroundTask,
+        action: Action,
+        input_data: Dict,
+        *,
+        parent_id: Optional[str],
+        is_gui_task: bool,
+    ) -> None:
+        """A background task's body, then the end of its run."""
+        run_token = current_action_run_id.set(task.run_id)
+        task_token = bind_task(task)
+        action_status = ActionStatus.FAILED
+        outputs: Dict = {}
+        try:
+            outputs = await self.executor.execute_action(
+                action,
+                input_data,
+                pool=self.background.thread_pool(),
+                timeout_override=self._background_timeout(),
+            )
+            outputs = self._extract_base64_to_files(outputs, action.name)
+            if not (outputs and outputs.get("status") == "error"):
+                action_status = ActionStatus.COMPLETED
+        except asyncio.CancelledError:
+            reason = task.stop_reason or StopReason.SHUTDOWN
+            outputs = {
+                "status": "error",
+                "error": f"Background task {STOP_REASON_TEXT[reason]}.",
+            }
+        except Exception as e:
+            outputs = {"status": "error", "error": str(e)}
+            logger.exception(f"[BACKGROUND] Task {task.id} ({action.name}) raised")
+        finally:
+            unbind_task(task_token)
+            current_action_run_id.reset(run_token)
+        if task.stop_reason is not None:
+            # Stopped, whether its body unwound by cancellation or returned
+            # on its own (cooperative stop): what it returned is kept.
+            action_status = STOP_STATUS[task.stop_reason]
+        await self._end_background(
+            task,
+            action,
+            outputs,
+            action_status,
+            parent_id=parent_id,
+            is_gui_task=is_gui_task,
+        )
+
+    async def _end_background(
+        self,
+        task: BackgroundTask,
+        action: Action,
+        outputs: Dict,
+        action_status: ActionStatus,
+        *,
+        parent_id: Optional[str],
+        is_gui_task: bool,
+    ) -> None:
+        """The end of a background task's run (once), then its session is
+        notified when the end is one the agent did not ask for."""
+        if not self.background.finish(task, action_status, outputs):
+            return
+        if task.stop_reason is StopReason.SHUTDOWN:
+            # Not logged: the next boot finds the task unfinished in the
+            # restored stream and records it as interrupted there.
+            self._inflight.pop(task.run_id, None)
+            return
+        if action_status is ActionStatus.STOPPED and task.stop_reason is not None:
+            how = STOP_REASON_TEXT[task.stop_reason]
+        else:
+            how = _TASK_END_TEXT[action_status]
+        where = f" Full output: {task.output_path}." if task.output_path else ""
+        await self._finish_run(
+            action,
+            run_id=task.run_id,
+            session_id=task.session_id,
+            parent_id=parent_id,
+            outputs=outputs,
+            status="success" if action_status is ActionStatus.COMPLETED else "error",
+            action_status=action_status,
+            is_gui_task=is_gui_task,
+            message=(
+                f"Background task {task.id} ({action.name}) {how} after "
+                f"{_duration(task.runtime_seconds())}, with output: "
+                f"{_to_json(outputs, compact=True)}.{where}"
+            ),
+            display_message=f"{action.display_name} → {how}",
+        )
+        if self.background.notifies_on_end(task):
+            self.background.wake(task, BACKGROUND_ENDED)
+
+    async def _force_finish(
+        self, task: BackgroundTask, outputs: Dict, action_status: ActionStatus
+    ) -> None:
+        """End a stopped task whose body did not unwind in time (the
+        registry's stop): its run ends now, and what the body does later is
+        dropped because the task has ended."""
+        entry = self._inflight.get(task.run_id) or {}
+        action = entry.get("action")
+        if action is None:
+            self.background.finish(task, action_status, outputs)
+            return
+        await self._end_background(
+            task,
+            action,
+            outputs,
+            action_status,
+            parent_id=entry.get("parent_id"),
+            is_gui_task=bool(entry.get("is_gui_task")),
+        )
+
+    @staticmethod
+    def _background_timeout() -> Optional[float]:
+        """The executor's timeout for a task's body: past its maximum runtime,
+        where the registry stops it first. None (no maximum): the action's
+        own timeout."""
+        max_runtime = float(background_setting("max_runtime_minutes")) * 60
+        if max_runtime <= 0:
+            return None
+        return max_runtime + float(background_setting("stop_grace_seconds")) + 60
 
     @profile(
         "action_manager_execute_actions_parallel", OperationCategory.ACTION_EXECUTION
@@ -729,6 +1082,7 @@ class ActionManager:
         action_id: Optional[str] = None,
         action_input: Optional[Dict] = None,
         action_output: Optional[Dict] = None,
+        action_status: Optional[str] = None,
     ) -> None:
         """Log action events to the unified event stream.
 
@@ -749,6 +1103,7 @@ class ActionManager:
                 parallel calls of the same action.
             action_input: Structured input dict for action_start events.
             action_output: Structured output dict for action_end events.
+            action_status: How the run ended, for action_end events.
         """
         if not self.event_stream_manager:
             logger.warning(
@@ -775,6 +1130,7 @@ class ActionManager:
             action_id=action_id,
             action_input=action_input,
             action_output=action_output,
+            action_status=action_status,
             task_id=session_id,
         )
 

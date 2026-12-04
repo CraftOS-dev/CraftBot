@@ -15,7 +15,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import types
 import unittest
 from unittest.mock import Mock, patch
@@ -85,7 +84,7 @@ class ShellSchemaTests(unittest.TestCase):
         for metadata in (self.shell_metadata, self.powershell_metadata):
             self.assertEqual(
                 sorted(metadata["output_schema"]),
-                ["message", "pid", "return_code", "status", "stderr", "stdout"],
+                ["message", "return_code", "status", "stderr", "stdout"],
             )
 
     def test_empty_source_does_not_launch(self):
@@ -106,7 +105,7 @@ class ShellSchemaTests(unittest.TestCase):
         app.node_runtime = types.SimpleNamespace(child_env=child_env)
         shells = ("powershell", "pwsh", "bash", "sh", "zsh", " PowerShell ", None)
         for shell in shells:
-            for mode in ({}, {"background": True}, {"simulated_mode": True}):
+            for mode in ({}, {"simulated_mode": True}):
                 with (
                     self.subTest(shell=shell, mode=mode),
                     patch.dict(sys.modules, {"app": app}),
@@ -120,7 +119,7 @@ class ShellSchemaTests(unittest.TestCase):
                     self.assertEqual(result["return_code"], -1, result)
                     self.assertEqual(result["stdout"], "")
                     self.assertEqual(result["stderr"], "")
-                    self.assertIsNone(result["pid"])
+                    self.assertNotIn("pid", result)
                     self.assertIn("cmd.exe", result["message"])
                     self.assertIn("run_powershell", result["message"])
                     spawn.assert_not_called()
@@ -238,37 +237,55 @@ class WindowsShellTests(unittest.TestCase):
         self.assert_output(result, "ok")
         self.assertEqual(result["stderr"], "warning")
 
-    def test_background_returns_pid_and_completes(self):
-        with tempfile.TemporaryDirectory() as directory:
-            marker = Path(directory) / "done.txt"
-            escaped = str(marker).replace("'", "''")
-            processes = []
-            real_popen = subprocess.Popen
+    def run_as_background_task(self, run, source):
+        """Run an action as a background task (run_in_background): the task
+        is current while it runs. Returns its result and its output."""
+        import asyncio
 
-            def track_process(*args, **kwargs):
-                process = real_popen(*args, **kwargs)
-                processes.append(process)
-                return process
+        from agent_core.core.impl.action import background
 
-            with patch("subprocess.Popen", side_effect=track_process):
-                result = self.powershell(
-                    f"Start-Sleep -Milliseconds 300; [IO.File]::WriteAllText('{escaped}', 'done')",
-                    background=True,
-                )
-            self.assertEqual(result["status"], "background", result)
-            self.assertGreater(result["pid"], 0)
+        async def scenario(directory):
+            tasks = background.BackgroundTasks()
+            task = tasks.create(
+                run_id="r1",
+                session_id="s1",
+                action_name="probe",
+                display_name="Probe",
+                wait_for_result=True,
+                output_dir=Path(directory),
+                carry={},
+                parameters={},
+            )
+            token = background.bind_task(task)
             try:
-                deadline = time.monotonic() + 15
-                while not marker.exists() and time.monotonic() < deadline:
-                    time.sleep(0.05)
-                self.assertEqual(marker.read_text(), "done")
+                result = await asyncio.to_thread(run, source)
             finally:
-                subprocess.run(
-                    ["taskkill", "/F", "/T", "/PID", str(result["pid"])],
-                    capture_output=True,
-                    creationflags=subprocess.CREATE_NO_WINDOW,
-                )
-                processes[0].wait(timeout=5)
+                background.unbind_task(token)
+            output, _ = await asyncio.to_thread(task.read_new_output, 10_000)
+            await tasks.shutdown()
+            return result, output
+
+        with tempfile.TemporaryDirectory() as directory:
+            return asyncio.run(scenario(directory))
+
+    def test_a_background_task_streams_its_output_and_returns_at_exit(self):
+        cases = (
+            (
+                self.powershell,
+                "Write-Output 'one'; Start-Sleep -Milliseconds 300; Write-Output 'two'",
+            ),
+            (self.cmd, "echo one && ping -n 2 127.0.0.1 >nul && echo two"),
+        )
+        for run, source in cases:
+            with self.subTest(source=source):
+                result, output = self.run_as_background_task(run, source)
+                self.assertEqual(result["status"], "success", result)
+                self.assertEqual(result["return_code"], 0, result)
+                self.assertIn("two", result["stdout"])
+                self.assertNotIn("pid", result)
+                # The task's output holds every line as it was written.
+                self.assertIn("one", output)
+                self.assertIn("two", output)
 
     # ── run_shell (cmd.exe) ──────────────────────────────────────────────
 

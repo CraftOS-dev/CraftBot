@@ -12,7 +12,9 @@
   },
   "working": {
     "label": "작업 중",
-    "aria": "에이전트가 작업 중"
+    "aria": "에이전트가 작업 중",
+    "waitingTasks_one": "백그라운드 작업 {{count}}개를 기다리는 중",
+    "waitingTasks_other": "백그라운드 작업 {{count}}개를 기다리는 중"
   },
   "composer": {
     "placeholder": "무엇을 도와드릴까요?",
@@ -165,5 +167,13 @@
     "title": "Agent App",
     "noInstalled": "설치된 앱이 없습니다.",
     "close": "닫기"
+  },
+  "backgroundTasks": {
+    "summary_one": "백그라운드 작업 {{count}}개",
+    "summary_other": "백그라운드 작업 {{count}}개",
+    "button_one": "작업 {{count}}개",
+    "button_other": "작업 {{count}}개",
+    "stop": "작업 중지",
+    "stopAria": "{{name}} 중지"
   }
 }

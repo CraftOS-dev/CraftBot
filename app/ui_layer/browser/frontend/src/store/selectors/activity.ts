@@ -51,6 +51,29 @@ export const selectRecentActivity = createSelector(
   },
 )
 
+function sameCounts(a: Record<string, number>, b: Record<string, number>): boolean {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key])
+}
+
+// How many background tasks run in each session (sessions with none are
+// absent). Keeps the previous object while the counts are unchanged.
+export const selectBackgroundTaskCounts = createSelector(
+  (state: RootState) => state.activity.bySession,
+  (bySession): Record<string, number> => {
+    const counts: Record<string, number> = {}
+    for (const [sessionId, bucket] of Object.entries(bySession)) {
+      let running = 0
+      for (const item of bucket) {
+        if (item.background && item.status === 'running') running++
+      }
+      if (running > 0) counts[sessionId] = running
+    }
+    return counts
+  },
+  { memoizeOptions: { resultEqualityCheck: sameCounts } },
+)
+
 // Statuses whose item can still produce output.
 const LIVE_STATUSES: ReadonlySet<string> = new Set(['running', 'waiting', 'paused', 'pending'])
 
@@ -66,6 +89,9 @@ export interface ActivityOverview {
   completedActions: number
   /** Items of any type with status 'cancelled' or 'error'. */
   abortedItems: number
+  /** Running background tasks (action runs that went on after their turn).
+   *  Not in `live`: a task does not mean the agent is working right now. */
+  backgroundTasks: number
 }
 
 function sameOverview(a: ActivityOverview, b: ActivityOverview): boolean {
@@ -73,6 +99,7 @@ function sameOverview(a: ActivityOverview, b: ActivityOverview): boolean {
     a.latestAt !== b.latestAt ||
     a.completedActions !== b.completedActions ||
     a.abortedItems !== b.abortedItems ||
+    a.backgroundTasks !== b.backgroundTasks ||
     a.live.length !== b.live.length
   ) {
     return false
@@ -89,16 +116,18 @@ export const selectActivityOverview = createSelector(
     let latestAt = -Infinity
     let completedActions = 0
     let abortedItems = 0
+    let backgroundTasks = 0
     for (const bucket of Object.values(bySession)) {
       for (const item of bucket) {
         latestAt = Math.max(latestAt, item.createdAt ?? 0, item.completedAt ?? 0)
-        if (LIVE_STATUSES.has(item.status)) live.push(item)
+        if (item.background && item.status === 'running') backgroundTasks++
+        else if (LIVE_STATUSES.has(item.status)) live.push(item)
         if (item.itemType === 'action' && item.status === 'completed') completedActions++
         if (item.status === 'cancelled' || item.status === 'error') abortedItems++
       }
     }
     live.sort(byCreatedAt)
-    return { live, latestAt, completedActions, abortedItems }
+    return { live, latestAt, completedActions, abortedItems, backgroundTasks }
   },
   { memoizeOptions: { resultEqualityCheck: sameOverview } },
 )

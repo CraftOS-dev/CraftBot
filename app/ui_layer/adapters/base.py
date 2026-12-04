@@ -226,6 +226,9 @@ class InterfaceAdapter(ABC):
             bus.subscribe(UIEventType.ACTION_END, self._handle_action_end)
         )
         self._unsubscribers.append(
+            bus.subscribe(UIEventType.ACTION_UPDATE, self._handle_action_update)
+        )
+        self._unsubscribers.append(
             bus.subscribe(UIEventType.REASONING, self._handle_reasoning)
         )
 
@@ -371,7 +374,9 @@ class InterfaceAdapter(ABC):
     def _handle_action_end(self, event: UIEvent) -> Optional[asyncio.Task]:
         """Handle action end event."""
         if self.action_panel:
-            status = "error" if event.data.get("error") else "completed"
+            status = event.data.get("status") or (
+                "error" if event.data.get("error") else "completed"
+            )
             # Try to match by action_id first, then fall back to name + session
             action_id = event.data.get("action_id", "")
             action_name = event.data.get("action_name", "")
@@ -389,6 +394,20 @@ class InterfaceAdapter(ABC):
                     error=error_message,
                 )
             )
+
+    def _handle_action_update(self, event: UIEvent) -> Optional[asyncio.Task]:
+        """A running action's row learns more: its background task's state."""
+        update = getattr(self.action_panel, "update_item_background", None)
+        background = event.data.get("background")
+        if update is None or not background:
+            return None
+        return asyncio.create_task(
+            update(
+                event.data.get("action_id", ""),
+                event.data.get("session_id") or "main",
+                background,
+            )
+        )
 
     def _handle_reasoning(self, event: UIEvent) -> None:
         """Handle reasoning event. Override in browser adapter to broadcast

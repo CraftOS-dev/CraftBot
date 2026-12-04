@@ -22,7 +22,9 @@
   },
   "dots": {
     "agentWorking": "Agen sedang bekerja",
-    "newMessages": "Pesan baru"
+    "newMessages": "Pesan baru",
+    "backgroundTasks_one": "{{count}} tugas latar belakang berjalan",
+    "backgroundTasks_other": "{{count}} tugas latar belakang berjalan"
   },
   "sessionMenu": {
     "options": "Opsi",
@@ -65,7 +67,9 @@
     "thinking": "Agen sedang berpikir",
     "working": "Agen sedang bekerja",
     "idle": "Agen sedang diam",
-    "ready": "Siap"
+    "ready": "Siap",
+    "background_one": "{{count}} tugas latar belakang berjalan",
+    "background_other": "{{count}} tugas latar belakang berjalan"
   },
   "workspace": {
     "failedToNavigate": "Gagal menavigasi",
