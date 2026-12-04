@@ -9,6 +9,8 @@ export interface MCPServerConfig {
   command?: string
   action_set: string
   env: Record<string, string>
+  /** Why Settings > Security did not start it, or "". */
+  held_back?: string
 }
 
 interface McpSettingsState {

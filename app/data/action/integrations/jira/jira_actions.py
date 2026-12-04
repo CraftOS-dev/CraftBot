@@ -717,6 +717,7 @@ async def delete_jira_comment(input_data: dict) -> dict:
     parallelizable=False,
     display_param="issue_key",
     integration="jira",
+    file_params=["file_path"],
 )
 async def add_jira_attachment(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client

@@ -200,10 +200,22 @@ def _unknown_action_sets_hint(
                     f"'{name}' is not an action set; did you mean {', '.join(close)}?"
                 )
             elif configured:
-                parts.append(
-                    f"'{name}' ({configured[0]}) has no actions right now: its "
-                    "MCP server is not connected (see ## MCP in AGENT.md)."
+                from app.security.mcp_trust import held_back
+
+                held = next(
+                    (e["reason"] for e in held_back().values() if e.get("action_set") == configured[0]),
+                    "",
                 )
+                if held:
+                    parts.append(
+                        f"'{name}' ({configured[0]}) has no actions: {held} Tell "
+                        "the user; do not try to start it another way."
+                    )
+                else:
+                    parts.append(
+                        f"'{name}' ({configured[0]}) has no actions right now: its "
+                        "MCP server is not connected (see ## MCP in AGENT.md)."
+                    )
             else:
                 parts.append(
                     f"'{name}' is not an action set: no MCP server with that name "

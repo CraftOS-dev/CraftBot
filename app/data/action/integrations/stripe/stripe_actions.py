@@ -6204,6 +6204,7 @@ async def delete_stripe_webhook_endpoint(input_data: dict) -> dict:
     parallelizable=False,
     display_param="file_path",
     integration="stripe",
+    file_params=["file_path"],
 )
 async def upload_stripe_file(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import pick_result, run_client

@@ -56,6 +56,8 @@ from agent_core import action
     },
     display_param="text",
     integration="telegram_bot",
+    recipient_param="chat_id",
+    result_source="local",
 )
 async def send_telegram_bot_message(input_data: dict) -> dict:
     from app.data.action.integrations.telegram._auto_reply import (
@@ -142,6 +144,8 @@ async def send_telegram_bot_message(input_data: dict) -> dict:
     },
     display_param="text",
     integration="telegram_bot",
+    recipient_param="chat_id",
+    result_source="local",
 )
 async def send_telegram_text_message(input_data: dict) -> dict:
     from app.data.action.integrations.telegram._auto_reply import (
@@ -3008,7 +3012,7 @@ async def search_telegram_contact(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     display_param=None,
-    integration="telegram_bot",
+    integration="telegram_user",
 )
 async def get_telegram_chats(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client
@@ -3040,7 +3044,7 @@ async def get_telegram_chats(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     display_param="chat_id",
-    integration="telegram_bot",
+    integration="telegram_user",
 )
 async def read_telegram_messages(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client
@@ -3074,7 +3078,9 @@ async def read_telegram_messages(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     display_param="text",
-    integration="telegram_bot",
+    integration="telegram_user",
+    recipient_param="chat_id",
+    result_source="local",
 )
 async def send_telegram_user_message(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import (
@@ -3114,7 +3120,8 @@ async def send_telegram_user_message(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     display_param="file_path",
-    integration="telegram_bot",
+    integration="telegram_user",
+    file_params=["file_path"],
 )
 async def send_telegram_user_file(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client
@@ -3141,7 +3148,7 @@ async def send_telegram_user_file(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     display_param="query",
-    integration="telegram_bot",
+    integration="telegram_user",
 )
 async def search_telegram_user_contacts(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client
@@ -3183,7 +3190,7 @@ async def search_telegram_user_contacts(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     display_param="dest_path",
-    integration="telegram_bot",
+    integration="telegram_user",
 )
 async def download_telegram_user_media(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client
@@ -3204,7 +3211,7 @@ async def download_telegram_user_media(input_data: dict) -> dict:
     input_schema={},
     output_schema={"status": {"type": "string", "example": "success"}},
     display_param=None,
-    integration="telegram_bot",
+    integration="telegram_user",
 )
 async def get_telegram_user_account_info(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client
