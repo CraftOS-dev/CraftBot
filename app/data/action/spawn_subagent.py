@@ -28,7 +28,12 @@ from app.subagent import list_subagent_names, get_subagent_definition
             "A single sub-agent covering 2+ objectives returns shallow results. "
             "With run_in_background=true it runs while you continue: you are "
             "notified with its result, task_message sends it an instruction, "
-            "task_stop stops it.",
+            "task_stop stops it. Background tasks a sub-agent starts that "
+            "still run when it ends are stopped then, and its result names "
+            "them. With run_in_background=true they keep running instead: you "
+            "are notified with its result when it ends, and it continues "
+            "(you are notified again) when one of them ends or you send it a "
+            "message.",
             "",
             "Available agent_types:",
             *(
@@ -71,7 +76,7 @@ from app.subagent import list_subagent_names, get_subagent_definition
             "type": "string",
             "description": (
                 "Terminal status of the sub-agent: 'completed', 'failed', "
-                "'timeout', or 'error'."
+                "or 'error'."
             ),
         },
         "result": {

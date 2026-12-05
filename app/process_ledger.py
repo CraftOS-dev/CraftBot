@@ -52,6 +52,7 @@ _CREATE_TIME_TOLERANCE = 1.0
 ROLE_TUNNEL = "tunnel"
 ROLE_AGENT_APP = "agent_app"
 ROLE_LAUNCHER = "launcher"
+ROLE_BACKGROUND_TASK = "background_task"
 
 
 @dataclass
@@ -584,6 +585,7 @@ __all__ = [
     "ROLE_TUNNEL",
     "ROLE_AGENT_APP",
     "ROLE_LAUNCHER",
+    "ROLE_BACKGROUND_TASK",
     "OwnedProcess",
     "ProcessLedger",
     "get_ledger",

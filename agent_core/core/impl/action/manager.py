@@ -45,6 +45,7 @@ from agent_core.core.impl.action.background import (
 from agent_core.core.impl.action.context import (
     current_action_run_id,
     current_run_carry,
+    task_lifetime_note,
 )
 from agent_core.core.impl.action.executor import ActionExecutor
 from agent_core.core.impl.action.idempotency import IdempotencyGuard
@@ -707,9 +708,10 @@ class ActionManager:
             and input_data.get(RUN_IN_BACKGROUND_INPUT) is not True
         ):
             return None
-        if not self.background.allowed(session_id):
-            # Where no task may start (a sub-agent's turn, a confined app
-            # task), the call runs in its turn as it would without the flag.
+        if not session_id or not self.event_stream_manager.has_stream(session_id):
+            # A task's handle and end are logged to its session's stream: a
+            # call made for no session, or one without a stream (whose events
+            # would land in the main session's), runs in its turn.
             return None
         wait = input_data.get(WAIT_FOR_RESULT_INPUT)
         if isinstance(wait, bool):
@@ -760,12 +762,16 @@ class ActionManager:
             "wait_for_result": wait,
             "output_file": str(task.output_path) if task.output_path else None,
         }
-        then = (
-            "This run waits for it: if you end your turn while it is running, "
-            "the run continues when you are notified of its result."
-            if wait
-            else "This run does not wait for it; you are notified if it ends."
-        )
+        lifetime = task_lifetime_note.get()
+        if lifetime:
+            then = lifetime
+        elif wait:
+            then = (
+                "This run waits for it: if you end your turn while it is "
+                "running, the run continues when you are notified of its result."
+            )
+        else:
+            then = "This run does not wait for it; you are notified if it ends."
         self._log_event_stream(
             is_gui_task=is_gui_task,
             event_kind="action_background",

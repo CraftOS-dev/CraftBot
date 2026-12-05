@@ -186,6 +186,9 @@ export type ItemType = 'action' | 'reasoning'
  *  task registry; fields arrive as they become known. */
 export interface BackgroundTaskInfo {
   taskId?: string
+  /** The chat the task belongs to: its own session, or for a sub-agent's
+   *  task the chat that spawned the sub-agent. */
+  ownerSessionId?: string | null
   /** Whether the run waits for this task before it ends. */
   waitForResult?: boolean
   /** 'running', or how it ended ('completed', 'failed', 'stopped', ...). */

@@ -339,7 +339,8 @@ class UIController:
 
     def _on_background_task(self, event: str, task: Any) -> None:
         """A background task changed (registry listener, on the loop): its
-        row's live state goes to the chat."""
+        row's live state goes to the chat. A sub-agent's task names the chat
+        it belongs to (ownerSessionId): the chat lists it with its own."""
         self._event_bus.emit(
             UIEvent(
                 type=UIEventType.ACTION_UPDATE,
@@ -348,6 +349,9 @@ class UIController:
                     "session_id": task.session_id,
                     "background": {
                         "taskId": task.id,
+                        "ownerSessionId": self._agent.subagent_manager.chat_of(
+                            task.session_id
+                        ),
                         "waitForResult": task.wait_for_result,
                         "state": task.state,
                         "detail": task.detail,

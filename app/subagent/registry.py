@@ -4,8 +4,7 @@ Sub-agent registry.
 
 Every sub-agent type lives in its own module under :mod:`app.subagent.definitions`
 and calls :func:`register_subagent` at import time. That gives each type a
-single place where its prompt, allowed actions, and runtime caps are
-defined.
+single place where its prompt and allowed actions are defined.
 
 ``sub_task_end`` is the universal terminator action. The registry appends
 it to every definition's action list automatically; it must NEVER be
@@ -50,22 +49,15 @@ class SubAgentDefinition:
         actions: Frozen tuple of action names this type may invoke,
             INCLUDING ``sub_task_end`` (auto-injected). Anything outside
             this set is refused by the runner.
-        max_iterations: Hard cap on turns before the runner ends the
-            sub-agent as ``failed``.
-        max_wall_seconds: Hard cap on wall-clock execution before the
-            runner ends the sub-agent as ``timeout``.
         early_end_guard: Optional veto on premature sub_task_end calls. The
             runner logs the rejection into the sub's stream (costing one
-            turn) and the loop continues; on the final turn it is not
-            consulted, so it can never trap a sub-agent into the turn cap.
+            turn) and the loop continues.
     """
 
     name: str
     description: str
     system_prompt: str
     actions: Tuple[str, ...]
-    max_iterations: int
-    max_wall_seconds: int
     early_end_guard: Optional[EarlyEndGuard] = None
 
     @property
@@ -85,8 +77,6 @@ def register_subagent(
     description: str,
     system_prompt: str,
     actions: Iterable[str],
-    max_iterations: int,
-    max_wall_seconds: int,
     early_end_guard: Optional[EarlyEndGuard] = None,
 ) -> None:
     """Register a sub-agent type.
@@ -99,8 +89,6 @@ def register_subagent(
             :class:`SubAgentDefinition`).
         actions: Action names this type may invoke. ``sub_task_end`` is
             auto-appended; do NOT list it here.
-        max_iterations: Hard cap on turns.
-        max_wall_seconds: Hard cap on wall-clock execution.
         early_end_guard: Optional veto on premature sub_task_end calls.
 
     Raises:
@@ -148,14 +136,9 @@ def register_subagent(
         description=description,
         system_prompt=system_prompt,
         actions=tuple(cleaned),
-        max_iterations=max_iterations,
-        max_wall_seconds=max_wall_seconds,
         early_end_guard=early_end_guard,
     )
-    logger.debug(
-        f"[SubAgentRegistry] Registered {name!r} "
-        f"with {len(cleaned)} actions (max_iter={max_iterations})"
-    )
+    logger.debug(f"[SubAgentRegistry] Registered {name!r} with {len(cleaned)} actions")
 
 
 def get_subagent_definition(name: str) -> SubAgentDefinition:

@@ -284,6 +284,29 @@ def test_a_stopped_task_ends_stopped_without_notifying(harness):
     asyncio.run(scenario())
 
 
+def test_the_users_stop_of_a_waited_for_task_notifies_its_run(harness):
+    async def scenario():
+        support.gates["g"] = asyncio.Event()
+        manager = harness.manager
+        waited = await _run(
+            manager, _action(SLOW_ASYNC), gate="g", run_in_background=True
+        )
+        server = await _run(
+            manager, _action(SLOW_ASYNC, wait=False), gate="g", run_in_background=True
+        )
+        for out in (waited, server):
+            task = manager.background.get("s1", out["task_id"])
+            assert await manager.background.stop(task, bg.StopReason.USER)
+            await _settle(task)
+            assert task.state == ActionStatus.STOPPED.value
+        await asyncio.sleep(0.05)
+        # The run waiting for the first would otherwise wait on nothing; it
+        # does not wait for the second.
+        assert harness.notified == [(waited["task_id"], bg.ENDED)]
+
+    asyncio.run(scenario())
+
+
 def test_a_body_that_cannot_unwind_is_ended_and_sealed(harness, settings):
     settings["stop_grace_seconds"] = 0.2
     stuck = """
@@ -336,7 +359,8 @@ def test_a_task_past_its_maximum_runtime_times_out_and_notifies(harness, setting
 
 
 def test_notes_are_logged_together_and_notify_once(harness, settings):
-    settings["notify_interval_seconds"] = 0.3
+    # Wide enough that a slow machine's 0.1 s sleeps stay inside it.
+    settings["notify_interval_seconds"] = 1.5
     progress = []
 
     async def scenario():
@@ -357,7 +381,10 @@ def test_notes_are_logged_together_and_notify_once(harness, settings):
         task.notify("third")
         await asyncio.sleep(0.1)
         assert len(harness.events.of(EventType.TASK_NOTIFICATION, task.run_id)) == 1
-        await asyncio.sleep(0.4)
+        for _ in range(100):
+            if len(harness.notified) > 1:
+                break
+            await asyncio.sleep(0.05)
         notes = harness.events.of(EventType.TASK_NOTIFICATION, task.run_id)
         assert [n["display_message"] for n in notes] == ["first\nsecond", "third"]
         assert harness.notified == [(task.id, bg.NOTIFIED), (task.id, bg.NOTIFIED)]
@@ -390,15 +417,39 @@ def test_the_limits_refuse_a_task_with_a_failed_action_end(harness, settings):
     asyncio.run(scenario())
 
 
-def test_a_session_that_may_not_start_tasks_runs_the_call_in_its_turn(harness):
+def test_a_call_made_for_no_session_runs_in_its_turn(harness):
     async def scenario():
-        harness.manager.background.configure(allowed=lambda session_id: False)
         support.gates["g"] = asyncio.Event()
         support.gates["g"].set()
-        out = await _run(
-            harness.manager, _action(SLOW_ASYNC), gate="g", run_in_background=True
+        out = await harness.manager.execute_action(
+            _action(SLOW_ASYNC),
+            context="",
+            event_stream="",
+            session_id=None,
+            input_data={"gate": "g", "run_in_background": True},
         )
+        # No session to notify of its end: no task.
         assert out == {"status": "success", "value": "g"}
+        assert not harness.manager.background.running()
+
+    asyncio.run(scenario())
+
+
+def test_a_sub_agents_call_may_go_on_in_the_background(harness):
+    async def scenario():
+        support.gates["g"] = asyncio.Event()
+        out = await harness.manager.execute_action(
+            _action(SLOW_ASYNC),
+            context="",
+            event_stream="",
+            session_id="sub_1234",
+            input_data={"gate": "g", "run_in_background": True},
+        )
+        assert out["status"] == "running_in_background"
+        task = harness.manager.background.get("sub_1234", out["task_id"])
+        assert task is not None and task.running
+        support.gates["g"].set()
+        await _settle(task)
 
     asyncio.run(scenario())
 
@@ -556,6 +607,28 @@ def test_a_stop_kills_the_process_run_process_drives(tmp_path, settings):
         outcome = await asyncio.wait_for(driving, 20)
         assert outcome["stopped"] is True
         assert process.poll() is not None
+        await tasks.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_the_host_owns_a_tasks_process_while_it_runs(tmp_path, settings):
+    import subprocess
+
+    async def scenario():
+        tasks, task = _task(tmp_path)
+        owned = []
+        tasks.configure(
+            own_process=lambda t, pid, running: owned.append((t.id, pid, running))
+        )
+        process = subprocess.Popen(
+            [sys.executable, "-c", "print('hi')"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        await asyncio.to_thread(bg.run_process, task, process)
+        assert owned == [(task.id, process.pid, True), (task.id, process.pid, False)]
         await tasks.shutdown()
 
     asyncio.run(scenario())
@@ -950,6 +1023,104 @@ def test_stopping_a_waiting_run_stops_its_tasks_and_settles_it():
     assert "s1" not in agent.waiting_runs
 
 
+def test_stopping_an_app_task_stops_only_the_tasks_its_run_waits_for():
+    from app.agent_base import AgentBase
+
+    mine = SimpleNamespace(
+        id="t1", wait_for_result=True, carry={"framework_task_key": "k1"}
+    )
+    other = SimpleNamespace(
+        id="t2", wait_for_result=True, carry={"framework_task_key": "k2"}
+    )
+    server = SimpleNamespace(
+        id="t3", wait_for_result=False, carry={"framework_task_key": "k1"}
+    )
+    stopped, settled = [], []
+
+    class Background(_Background):
+        async def stop(self, task, reason):
+            stopped.append((task.id, reason))
+            return True
+
+    async def request_stop(session_id, **kw):
+        assert kw == {"framework_task_key": "k1"}
+        return False  # the app task's run is between turns, waiting
+
+    async def on_run_stopped(session_id):
+        settled.append(session_id)
+
+    agent = _agent(
+        Background(running=[mine, other, server]),
+        session_runtime=SimpleNamespace(request_stop=request_stop),
+        _on_run_stopped=on_run_stopped,
+        _notify_mini_browser=lambda *a, **k: None,
+    )
+    agent.waiting_runs["s1"] = ["t1"]
+    assert (
+        asyncio.run(AgentBase.request_run_stop(agent, "s1", framework_task_key="k1"))
+        is True
+    )
+    # Its waited task stops; another run's task and its server go on.
+    assert stopped == [("t1", bg.StopReason.RUN_STOPPED)]
+    assert settled == ["s1"] and "s1" not in agent.waiting_runs
+
+
+def test_a_session_without_a_stream_runs_the_call_in_its_turn(harness):
+    async def scenario():
+        harness.events.has_stream = lambda session_id: session_id != "transient"
+        support.gates["g"] = asyncio.Event()
+        support.gates["g"].set()
+        out = await harness.manager.execute_action(
+            _action(SLOW_ASYNC),
+            context="",
+            event_stream="",
+            session_id="transient",
+            input_data={"gate": "g", "run_in_background": True},
+        )
+        # Its handle and end would land in the main stream: no task.
+        assert out == {"status": "success", "value": "g"}
+        assert not harness.manager.background.running()
+
+    asyncio.run(scenario())
+
+
+def test_a_stop_cancels_the_turn_without_waiting_for_its_tasks():
+    from app.agent_base import AgentBase
+
+    task = SimpleNamespace(id="t1", action_name="spawn_subagent")
+    background = _Background(waiting=["t1"], running=[task])
+    order = []
+
+    async def scenario():
+        cancelled = asyncio.Event()
+
+        async def stop_session(session_id, reason, *, waiting_only=False):
+            # A task slow to unwind (a sub-agent mid-action).
+            try:
+                await asyncio.wait_for(cancelled.wait(), 2)
+            except asyncio.TimeoutError:
+                pass
+            order.append("tasks stopped")
+            return [task]
+
+        async def request_stop(session_id, **kw):
+            order.append("turn cancelled")
+            cancelled.set()
+            return True
+
+        background.stop_session = stop_session
+        agent = _agent(
+            background,
+            session_runtime=SimpleNamespace(request_stop=request_stop),
+            _notify_mini_browser=lambda *a, **k: None,
+        )
+        assert await AgentBase.request_run_stop(agent, "s1") is True
+
+    asyncio.run(scenario())
+    # The turn stops at once, not after its tasks unwind.
+    assert order == ["turn cancelled", "tasks stopped"]
+
+
 def test_a_notification_already_read_takes_no_turn():
     from app.agent_base import AgentBase
 
@@ -965,20 +1136,6 @@ def test_a_notification_already_read_takes_no_turn():
         tail_events=[read, unread]
     )
     assert AgentBase._has_unread_events(agent, "s1") is True
-
-
-def test_only_a_user_sessions_own_turn_may_start_tasks():
-    from app.agent_base import AgentBase
-
-    sessions = {
-        "chat": SimpleNamespace(isolated_app_task=False),
-        "app": SimpleNamespace(isolated_app_task=True),
-    }
-    agent = _agent(_Background(), session_manager=SimpleNamespace(get=sessions.get))
-    assert AgentBase._background_tasks_allowed(agent, "chat") is True
-    assert AgentBase._background_tasks_allowed(agent, "app") is False
-    # A sub-agent is no session of the session manager.
-    assert AgentBase._background_tasks_allowed(agent, "sub_1234") is False
 
 
 def test_tasks_a_restart_interrupted_are_recorded_and_their_run_woken():
@@ -1036,3 +1193,292 @@ def test_tasks_a_restart_interrupted_are_recorded_and_their_run_woken():
     assert len(emitted) == 1
     assert emitted[0].source is TriggerSource.BACKGROUND_TASK
     assert emitted[0].payload["background_task_ids"] == ["aaaa"]
+
+
+def test_a_start_after_a_crash_stops_processes_tasks_left_running(
+    tmp_path, monkeypatch
+):
+    import subprocess
+
+    from app import process_ledger
+    from app.agent_base import AgentBase
+
+    # A ledger of the test's own (never the real one).
+    ledger = process_ledger.ProcessLedger(tmp_path / "owned_processes.json")
+    monkeypatch.setattr(process_ledger, "get_ledger", lambda scope="agent": ledger)
+    sleep = [sys.executable, "-c", "import time; time.sleep(60)"]
+    left, ended = subprocess.Popen(sleep), subprocess.Popen(sleep)
+    try:
+        task = SimpleNamespace(id="aaaa", session_id="s1", action_name="run_shell")
+        AgentBase._own_background_process(task, left.pid, True)
+        AgentBase._own_background_process(task, ended.pid, True)
+        AgentBase._own_background_process(task, ended.pid, False)
+        # The crash: the next start stops the one still recorded, only it.
+        AgentBase._reap_background_processes()
+        assert left.wait(timeout=20) is not None
+        assert ended.poll() is None
+        assert not ledger.entries(process_ledger.ROLE_BACKGROUND_TASK)
+    finally:
+        for process in (left, ended):
+            if process.poll() is None:
+                process.kill()
+
+
+# ───────────────────────────── sub-agents ─────────────────────────────
+
+
+def _sub_runner(tasks):
+    from app.subagent.runner import SubAgentRunner
+
+    runner = SubAgentRunner.__new__(SubAgentRunner)
+    runner.sub = SimpleNamespace(
+        id="sub_1",
+        iterations=1,
+        compiled_actions=["run_shell", "sub_task_end"],
+        is_terminal=lambda: False,
+    )
+    runner.definition = SimpleNamespace(early_end_guard=None)
+    runner.manager = SimpleNamespace(
+        action_manager=SimpleNamespace(background=tasks),
+        event_stream_manager=SimpleNamespace(log=lambda *a, **kw: None),
+    )
+    return runner
+
+
+def _sub_task(tasks, *, wait=True, session_id="sub_1"):
+    return tasks.create(
+        run_id=f"run-{len(tasks.running())}-{session_id}",
+        session_id=session_id,
+        action_name="run_shell",
+        display_name="Run shell",
+        wait_for_result=wait,
+        output_dir=None,
+        carry={},
+        parameters={},
+    )
+
+
+def test_a_task_is_waited_on_without_a_timeout_and_for_a_message(settings):
+    async def scenario():
+        tasks = bg.BackgroundTasks()
+        task = _sub_task(tasks)
+        ended = asyncio.ensure_future(task.wait())
+        message = asyncio.ensure_future(task.wait_for_message())
+        await asyncio.sleep(0.05)
+        assert not ended.done() and not message.done()
+        # task_message may run on a worker thread: its message wakes it.
+        await asyncio.to_thread(task.send, "status?")
+        await asyncio.wait_for(message, 2)
+        # A message already queued is there at once.
+        await asyncio.wait_for(task.wait_for_message(), 1)
+        assert task.messages() == ["status?"]
+        tasks.finish(task, ActionStatus.COMPLETED, {})
+        assert await asyncio.wait_for(ended, 2) is True
+        await tasks.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_a_sub_agent_ends_while_a_task_it_started_runs(settings):
+    async def scenario():
+        tasks = bg.BackgroundTasks()
+        runner = _sub_runner(tasks)
+        # As in Claude Code: nothing holds it; the task stops at its end.
+        _sub_task(tasks, wait=False)
+        assert runner._check("sub_task_end", {}) is None
+        await tasks.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_a_task_handle_says_what_its_run_sets_about_its_lifetime(harness):
+    from agent_core.core.impl.action.context import task_lifetime_note
+
+    async def scenario():
+        support.gates["g"] = asyncio.Event()
+        token = task_lifetime_note.set("It stops when you end.")
+        try:
+            out = await harness.manager.execute_action(
+                _action(SLOW_ASYNC, wait=False),
+                context="",
+                event_stream="",
+                session_id="sub_1234",
+                input_data={
+                    "gate": "g",
+                    "run_in_background": True,
+                    "wait_for_result": False,
+                },
+            )
+        finally:
+            task_lifetime_note.reset(token)
+        task = harness.manager.background.get("sub_1234", out["task_id"])
+        # The call's own wait_for_result is kept.
+        assert out["wait_for_result"] is False and task.wait_for_result is False
+        handle = harness.events.of(EventType.ACTION_BACKGROUND)[-1]["message"]
+        assert "It stops when you end. Do not poll it" in handle
+        support.gates["g"].set()
+        await _settle(task)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("in_background", [False, True])
+def test_a_sub_agents_turns_say_what_happens_to_its_tasks_and_only_inside(
+    settings, in_background
+):
+    from agent_core.core.impl.action.context import task_lifetime_note
+    from app.subagent import runner as runner_module
+
+    async def scenario():
+        tasks = bg.BackgroundTasks()
+        runner = _sub_runner(tasks)
+        seen = []
+        state = {"done": False}
+
+        async def turn():
+            seen.append(task_lifetime_note.get())
+            state["done"] = True
+
+        runner._turn = turn
+        runner.sub.is_terminal = lambda: state["done"]
+        runner._take_spawner_messages = lambda: None
+        # A background sub-agent's turns run inside its spawn_subagent task.
+        driving = _sub_task(tasks, session_id="chat") if in_background else None
+        bound = bg.bind_task(driving)
+        try:
+            await runner._turns()
+        finally:
+            bg.unbind_task(bound)
+        expected = (
+            runner_module._RUNS_ON_AFTER_YOU_END
+            if in_background
+            else runner_module._STOPS_WHEN_YOU_END
+        )
+        assert seen == [expected]
+        # The spawning turn's own calls say nothing of the sort.
+        assert task_lifetime_note.get() is None
+        await tasks.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_a_sub_agents_tasks_stop_when_it_ends_before_its_stream_goes(monkeypatch):
+    from app.subagent import manager as manager_module
+
+    order = []
+
+    class Runner:
+        def __init__(self, manager, sub):
+            pass
+
+        async def run(self):
+            order.append("run")
+
+    async def stop_session(session_id, reason, *, waiting_only=False):
+        order.append(("stop", session_id, reason))
+        return []
+
+    monkeypatch.setattr(manager_module, "SubAgentRunner", Runner)
+    monkeypatch.setattr(manager_module, "add_subagent_log_sink", lambda *a: None)
+    monkeypatch.setattr(manager_module, "remove_subagent_log_sink", lambda sink: None)
+    manager = manager_module.SubAgentManager.__new__(manager_module.SubAgentManager)
+    manager.action_manager = SimpleNamespace(
+        background=SimpleNamespace(stop_session=stop_session)
+    )
+    manager.release = lambda sub_id: order.append(("release", sub_id))
+    sub = SimpleNamespace(id="sub_1", agent_type="general_agent", parent_session_id="c")
+    asyncio.run(manager.run(sub))
+    assert order == [
+        "run",
+        ("stop", "sub_1", bg.StopReason.STARTER_ENDED),
+        ("release", "sub_1"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "result, expected",
+    [
+        ("My report.", "My report.\n\n{notes}"),
+        (None, "{notes}"),
+    ],
+)
+def test_a_sub_agents_result_names_the_tasks_stopped_at_its_end(result, expected):
+    from app.subagent.manager import SubAgentManager
+
+    stopped = [
+        SimpleNamespace(id="aaaa", action_name="run_shell"),
+        SimpleNamespace(id="bbbb", action_name="spawn_subagent"),
+    ]
+
+    async def stop_session(session_id, reason, *, waiting_only=False):
+        assert (session_id, reason, waiting_only) == (
+            "sub_1",
+            bg.StopReason.STARTER_ENDED,
+            False,
+        )
+        return stopped
+
+    manager = SubAgentManager.__new__(SubAgentManager)
+    manager.action_manager = SimpleNamespace(
+        background=SimpleNamespace(stop_session=stop_session)
+    )
+    sub = SimpleNamespace(id="sub_1", result=result)
+    asyncio.run(manager._stop_tasks(sub))
+    notes = (
+        "Background task aaaa (run_shell) was stopped when the sub-agent ended.\n"
+        "Background task bbbb (spawn_subagent) was stopped when the sub-agent "
+        "ended."
+    )
+    assert sub.result == expected.format(notes=notes)
+
+
+def test_a_sub_agent_that_can_start_tasks_gets_their_controls():
+    from app.subagent.manager import SubAgentManager
+
+    modes = {"run_shell": "optional", "read_file": "never"}
+    manager = SubAgentManager.__new__(SubAgentManager)
+    manager.action_library = SimpleNamespace(
+        retrieve_action=lambda name: (
+            SimpleNamespace(background=modes[name]) if name in modes else None
+        )
+    )
+    plain = ["read_file", "sub_task_end"]
+    assert manager._with_task_controls(plain) == plain
+    assert manager._with_task_controls(["run_shell", "sub_task_end"]) == [
+        "run_shell",
+        "sub_task_end",
+        *bg.CONTROL_ACTIONS,
+    ]
+
+
+def test_a_sub_agents_work_belongs_to_the_chat_that_spawned_it():
+    from app.subagent.manager import SubAgentManager
+
+    manager = SubAgentManager.__new__(SubAgentManager)
+    manager.subagents = {
+        "sub_a": SimpleNamespace(parent_session_id="chat"),
+        "sub_b": SimpleNamespace(parent_session_id="sub_a"),
+    }
+    assert manager.chat_of("sub_b") == "chat"
+    assert manager.chat_of("chat") == "chat"
+
+
+def test_a_chats_agent_reaches_the_tasks_of_its_sub_agents(settings):
+    async def scenario():
+        tasks = bg.BackgroundTasks()
+        tasks.configure(chat_of=lambda s: {"sub_a": "chat"}.get(s, s))
+        own = _sub_task(tasks, session_id="chat")
+        subs = _sub_task(tasks, session_id="sub_a")
+        _sub_task(tasks, session_id="other")
+        assert tasks.get("chat", subs.id) is subs
+        assert [t.id for t in tasks.tasks("chat")] == [own.id, subs.id]
+        assert subs.snapshot()["session_id"] == "sub_a"
+        # A sub-agent reaches only its own; another chat none of them.
+        assert tasks.get("sub_a", subs.id) is subs
+        assert tasks.get("sub_a", own.id) is None
+        assert tasks.get("other", subs.id) is None
+        # Its own running tasks stay its own (limits, waits, stops).
+        assert tasks.running("chat") == [own]
+        await tasks.shutdown()
+
+    asyncio.run(scenario())

@@ -2,8 +2,10 @@ from agent_core import action
 
 # The agent's controls for its background tasks (agent_core/core/impl/action/
 # background.py), modeled on Claude Code's: a task notifies the session when
-# it ends, so these read, stop or talk to a task; none of them is needed to
-# wait for one (ending the turn waits).
+# it ends, so these read, stop or talk to a task. In a chat none of them is
+# needed to wait for one (ending the turn waits); a sub-agent waits with
+# task_output (block). A chat's agent reaches its sub-agents' tasks too
+# (BackgroundTasks.get / tasks), as the chat's task list shows them.
 #
 # Every top-level def here is an @action handler: the executor runs the
 # extracted source of one handler, so a sibling helper def would not exist
@@ -13,10 +15,12 @@ from agent_core import action
 @action(
     name="task_list",
     description=(
-        "List this session's background tasks: the running ones, then the "
-        "recently ended ones, each with its task_id, action, state "
+        "List this session's background tasks, those of the sub-agents it "
+        "spawned included: the running ones, then the recently ended ones, "
+        "each with its task_id, the session that started it, action, state "
         "(running, completed, failed, stopped, timed_out), runtime and "
-        "whether this run waits for it."
+        "whether its run waits for it. The other task_* actions reach the "
+        "same tasks."
     ),
     mode="CLI",
     action_sets=["core"],
@@ -26,7 +30,8 @@ from agent_core import action
         "status": {"type": "string", "example": "success"},
         "tasks": {
             "type": "array",
-            "description": "One entry per task: task_id, action, state, "
+            "description": "One entry per task: task_id, session_id (this "
+            "session, or the sub-agent that started it), action, state, "
             "wait_for_result, runtime_seconds, detail (its latest status line), "
             "output_file.",
         },

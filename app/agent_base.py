@@ -543,7 +543,8 @@ class AgentBase:
         self.waiting_runs: Dict[str, list] = {}
         self.action_manager.background.configure(
             notifier=self._notify_background_task,
-            allowed=self._background_tasks_allowed,
+            own_process=self._own_background_process,
+            chat_of=self.subagent_manager.chat_of,
         )
         # Sessions whose event stream a user-requested fold is summarizing
         # (fold_session); the chat input's context button shows it.
@@ -1954,15 +1955,41 @@ class AgentBase:
         # turn cancel below also cancels a sub-agent the turn is running).
         self._notify_mini_browser("cancel_owner", session_id, include_children=True)
         # The background tasks the run waits for are part of the run: they
-        # stop with it. Tasks that outlive runs (servers, watchers) keep
-        # running; the chat stops them one by one.
+        # stop with it, while its turn is cancelled (a turn left running
+        # until they unwind would go on acting after the stop). Tasks that
+        # outlive runs (servers, watchers) keep running; the chat stops them
+        # one by one.
+        background = self.action_manager.background
         was_waiting = False
-        stopped_tasks: list = []
+        stopping_tasks = None
         if framework_task_key is None:
             was_waiting = self.waiting_runs.pop(session_id, None) is not None
-            stopped_tasks = await self.action_manager.background.stop_session(
-                session_id, StopReason.RUN_STOPPED, waiting_only=True
+            stopping_tasks = asyncio.ensure_future(
+                background.stop_session(
+                    session_id, StopReason.RUN_STOPPED, waiting_only=True
+                )
             )
+        else:
+            # An Agent App task's run: the turns that carry its key. Only the
+            # tasks it waits for stop; another run in the session goes on.
+            run_tasks = [
+                t
+                for t in background.running(session_id)
+                if t.wait_for_result
+                and t.carry.get("framework_task_key") == framework_task_key
+            ]
+            if any(t.id in self.waiting_runs.get(session_id, []) for t in run_tasks):
+                self.waiting_runs.pop(session_id, None)
+                was_waiting = True
+
+            async def stop_run_tasks() -> list:
+                await asyncio.gather(
+                    *(background.stop(t, StopReason.RUN_STOPPED) for t in run_tasks)
+                )
+                return run_tasks
+
+            if run_tasks:
+                stopping_tasks = asyncio.ensure_future(stop_run_tasks())
         try:
             stopped = await self.session_runtime.request_stop(
                 session_id,
@@ -1975,6 +2002,7 @@ class AgentBase:
         except Exception:
             logger.error(f"[RUN] request_stop failed for {session_id}", exc_info=True)
             raise
+        stopped_tasks = await stopping_tasks if stopping_tasks is not None else []
         if not stopped:
             if was_waiting or stopped_tasks:
                 # The run was between turns, waiting for its tasks: no turn
@@ -2046,19 +2074,6 @@ class AgentBase:
         payload = trigger.payload or {}
         return {k: payload[k] for k in RUN_CARRY_KEYS if payload.get(k) is not None}
 
-    def _background_tasks_allowed(self, session_id: str) -> bool:
-        """Whether a call in this session may go on as a background task: a
-        user-facing session's own turn. A sub-agent (no session of the
-        session manager) and a confined app task run every call in its turn."""
-        from app.agent_app.framework_commands import task_authority
-
-        if task_authority.get() is not None:
-            return False
-        session = self.session_manager.get(session_id)
-        if session is None:
-            return False
-        return not getattr(session, "isolated_app_task", False)
-
     def _has_unread_events(self, session_id: str) -> bool:
         """Whether the session's stream holds events no request carried yet."""
         if not self.event_stream_manager.has_stream(session_id):
@@ -2092,13 +2107,16 @@ class AgentBase:
     async def _notify_background_task(self, task, event: str) -> None:
         """A background task ended or sent a note: notify its session through
         the trigger queue. Its action_end (or note) is already in the stream;
-        the trigger only wakes the session, continuing the run it carries."""
+        the trigger only wakes the session, continuing the run it carries. A
+        sub-agent's task has no session here: its next turn reads the end in
+        its stream (a background sub-agent asleep on its tasks wakes when one
+        ends: SubAgentRunner)."""
         from agent_core.core.impl.action.background import ENDED
 
         if self.session_manager.get(task.session_id) is None:
             return
         what = (
-            "finished; its result is in the event stream"
+            "ended; its result is in the event stream"
             if event == ENDED
             else "sent a notification; it is in the event stream"
         )
@@ -2115,6 +2133,38 @@ class AgentBase:
                 payload={**task.carry, "background_task_ids": [task.id]},
             )
         )
+
+    @staticmethod
+    def _own_background_process(task, pid: int, running: bool) -> None:
+        """A background task's child process goes in the process ledger
+        while it runs, so a start after a crash can stop it
+        (_reap_background_processes). On the thread that started it."""
+        from app.process_ledger import ROLE_BACKGROUND_TASK, get_ledger
+
+        ledger = get_ledger()
+        if running:
+            ledger.register(
+                pid,
+                ROLE_BACKGROUND_TASK,
+                owner=task.session_id,
+                label=f"task {task.id} ({task.action_name})",
+            )
+        else:
+            ledger.forget(pid)
+
+    @staticmethod
+    def _reap_background_processes() -> None:
+        """Stop the processes of background tasks the previous process left
+        running: a clean exit stops them, a crash leaves them in the process
+        ledger. Blocking; runs before any session can start a task."""
+        from app.process_ledger import ROLE_BACKGROUND_TASK, get_ledger
+
+        reaped = get_ledger().reap(role=ROLE_BACKGROUND_TASK)
+        if reaped:
+            logger.info(
+                f"[RESTORE] Stopped {reaped} process tree(s) of background "
+                "tasks the previous run left running"
+            )
 
     async def _recover_interrupted_tasks(self) -> None:
         """Record the background tasks the previous process did not finish.
@@ -4639,7 +4689,12 @@ class AgentBase:
         except Exception as e:
             logger.warning(f"[RESTORE] Trigger rehydration failed: {e}")
 
-        # Background tasks the previous process did not finish.
+        # Background tasks the previous process did not finish: the processes
+        # a crash left running, then the tasks' records.
+        try:
+            await asyncio.to_thread(self._reap_background_processes)
+        except Exception as e:
+            logger.warning(f"[RESTORE] Background task process cleanup failed: {e}")
         try:
             await self._recover_interrupted_tasks()
         except Exception as e:

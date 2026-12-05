@@ -56,18 +56,40 @@ function sameCounts(a: Record<string, number>, b: Record<string, number>): boole
   return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key])
 }
 
-// How many background tasks run in each session (sessions with none are
-// absent). Keeps the previous object while the counts are unchanged.
+// The chat a running background task belongs to (a sub-agent's task: the
+// chat that spawned the sub-agent), or undefined when the item is none.
+function runningTaskOwner(item: ActionItem): string | undefined {
+  if (!item.background || item.status !== 'running') return undefined
+  return item.background.ownerSessionId || item.sessionId
+}
+
+// The background tasks running for a chat, its sub-agents' included, oldest
+// first. Shared by the browser's and the terminal's task lists.
+export function sessionBackgroundTasks(
+  bySession: Record<string, ActionItem[]>,
+  sessionId: string,
+): ActionItem[] {
+  const tasks: ActionItem[] = []
+  for (const bucket of Object.values(bySession)) {
+    for (const item of bucket) {
+      if (runningTaskOwner(item) === sessionId) tasks.push(item)
+    }
+  }
+  return tasks.sort(byCreatedAt)
+}
+
+// How many background tasks run for each chat, its sub-agents' included
+// (chats with none are absent). Keeps the previous object while the counts
+// are unchanged.
 export const selectBackgroundTaskCounts = createSelector(
   (state: RootState) => state.activity.bySession,
   (bySession): Record<string, number> => {
     const counts: Record<string, number> = {}
-    for (const [sessionId, bucket] of Object.entries(bySession)) {
-      let running = 0
+    for (const bucket of Object.values(bySession)) {
       for (const item of bucket) {
-        if (item.background && item.status === 'running') running++
+        const owner = runningTaskOwner(item)
+        if (owner) counts[owner] = (counts[owner] ?? 0) + 1
       }
-      if (running > 0) counts[sessionId] = running
     }
     return counts
   },

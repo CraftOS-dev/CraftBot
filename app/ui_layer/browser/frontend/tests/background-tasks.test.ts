@@ -126,3 +126,25 @@ test('a task that keeps running after the run ended is listed while the session 
   await expect(item).toContainText('ready on http://localhost:3000')
   await expect(item).toHaveAttribute('title', 'npm run dev')
 })
+
+test('a sub-agent\'s task is listed in the chat that spawned it, and stopped in its session', async ({ page }) => {
+  await startTask(page)
+  // The sub-agent started a server of its own: its row is in its session.
+  await send(page, 'action_add', {
+    id: 'sub-dev', name: 'Run shell', status: 'running', itemType: 'action', sessionId: 'sub_1',
+    createdAt: START - 500, input: '{"command":"npm run dev"}', displayParam: 'command',
+  })
+  await send(page, 'action_update', {
+    id: 'sub-dev', sessionId: 'sub_1', status: 'running',
+    background: { taskId: 'c9d0e1f2', ownerSessionId: S, waitForResult: false, state: 'running' },
+  })
+  await settle(page)
+  await expect(tasksButton(page)).toHaveText('2 tasks')
+  await tasksButton(page).click()
+  // The sub-agent's own row shows its newest step (this Run shell) too.
+  const item = page.getByRole('listitem').filter({ hasText: 'Run shell' }).filter({ hasNotText: 'Spawn subagent' })
+  await expect(item).toHaveAttribute('title', 'npm run dev')
+  await item.getByRole('button', { name: 'Stop Run shell' }).click()
+  const frames = await sentFrames(page)
+  expect(frames).toContainEqual({ type: 'background_task_stop', sessionId: 'sub_1', taskId: 'c9d0e1f2' })
+})

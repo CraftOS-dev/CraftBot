@@ -14,15 +14,16 @@ import {
 const TOOLTIP_MAX = 1000
 import { parseDict } from '../activity/parse'
 import { useAppSelector } from '../../store/hooks'
+import { sessionBackgroundTasks } from '../../store/selectors/activity'
 import type { ActionItem } from '../../types'
 import styles from './BackgroundTasksButton.module.css'
 
-// The session's running background tasks, in the chat input right of the
-// reasoning picker: a button with their count that opens the list. Each task
-// is one line: its action, what it is doing now (a sub-agent's newest step,
-// or its newest output line), how long it has run, and a Stop control; the
-// input it was started with shows on hover. Hidden while the session has
-// none.
+// The session's running background tasks (its sub-agents' included), in the
+// chat input right of the reasoning picker: a button with their count that
+// opens the list. Each task is one line: its action, what it is doing now (a
+// sub-agent's newest step, or its newest output line), how long it has run,
+// and a Stop control; the input it was started with shows on hover. Hidden
+// while the session has none.
 export function BackgroundTasksButton({
   sessionId,
   compact,
@@ -36,11 +37,8 @@ export function BackgroundTasksButton({
   const { t } = useTranslation(['chat'])
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
-  const bucket = useAppSelector(state => state.activity.bySession[sessionId])
-  const tasks = useMemo(
-    () => (bucket ?? []).filter(item => item.status === 'running' && item.background),
-    [bucket],
-  )
+  const bySession = useAppSelector(state => state.activity.bySession)
+  const tasks = useMemo(() => sessionBackgroundTasks(bySession, sessionId), [bySession, sessionId])
   const count = tasks.length
 
   useEffect(() => {

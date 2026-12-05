@@ -12,11 +12,10 @@ import type { Key } from 'ink'
 import type { ActionItem, ChatMessage } from '../../../browser/frontend/src/types'
 import { useAppSelector } from '../state/hooks'
 import { selectPendingQuestions, selectSessionMessages } from '../../../browser/frontend/src/store/selectors/messages'
-import { selectSessionActivity } from '../../../browser/frontend/src/store/selectors/activity'
+import { selectSessionActivity, sessionBackgroundTasks } from '../../../browser/frontend/src/store/selectors/activity'
 import { selectSessionRunState, selectSessionWaitingOn } from '../../../browser/frontend/src/store/selectors/agent'
 import { selectSessionStatus, selectSessionStream } from '../../../browser/frontend/src/store/slices/streamSlice'
 import { buildUnits, isOpenChoice, liveChunk, type Unit } from './timeline'
-import { inBackground } from './activity'
 import { answerQuestion, clickOption, dismissQuestion, editSubmission, retrySubmission, type Reference } from './intents'
 import type { SubagentRow } from './WorkingBlock'
 
@@ -28,9 +27,9 @@ export function useSessionLive(sessionId: string) {
   const subagentLinks = useAppSelector(s => s.tui.subagents)
   const activityBySession = useAppSelector(s => s.activity.bySession)
   const busy = runState !== 'idle'
-  // Background tasks running in this session, and the ones its run waits
-  // for between turns.
-  const backgroundTasks = activity.filter(inBackground)
+  // Background tasks running for this session (its sub-agents' included),
+  // and the ones its run waits for between turns.
+  const backgroundTasks = sessionBackgroundTasks(activityBySession, sessionId)
   const waitingOn = useAppSelector(s => selectSessionWaitingOn(s, sessionId))
 
   const units: Unit[] = buildUnits(messages, activity, busy)

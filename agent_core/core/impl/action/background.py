@@ -11,7 +11,8 @@ file the agent reads with ``task_output``; when it ends, its action_end goes
 to the session's event stream and the session is notified through the
 trigger queue (an idle session starts a run, a waiting run continues). The
 agent controls its tasks with ``task_list``, ``task_output``, ``task_stop``
-and ``task_message``.
+and ``task_message``, a chat's agent also those of the sub-agents it
+spawned (the chat's task list shows them too).
 
 This is ActionManager's registry of those runs, not a second runtime: a
 background task is an action run still in flight (ActionManager keeps it in
@@ -98,6 +99,7 @@ class StopReason(str, Enum):
     SESSION_RESET = "session_reset"
     MAX_RUNTIME = "max_runtime"
     SHUTDOWN = "shutdown"
+    STARTER_ENDED = "starter_ended"
 
 
 STOP_REASON_TEXT: Dict[StopReason, str] = {
@@ -107,6 +109,7 @@ STOP_REASON_TEXT: Dict[StopReason, str] = {
     StopReason.SESSION_RESET: "stopped because its session was reset",
     StopReason.MAX_RUNTIME: "stopped at its maximum runtime",
     StopReason.SHUTDOWN: "stopped because CraftBot shut down",
+    StopReason.STARTER_ENDED: "stopped because the agent that started it ended",
 }
 
 # How a task's run ends for each stop reason (its action_end status).
@@ -115,12 +118,22 @@ STOP_STATUS: Dict[StopReason, ActionStatus] = {
 }
 STOP_STATUS[StopReason.MAX_RUNTIME] = ActionStatus.TIMED_OUT
 
-# Ends the agent is notified of. Stops the agent or the user asked for are
-# not: whoever stopped the task already knows (its action_end is still in
-# the stream for the next turn to read).
+# Ends the agent is notified of. Stops are not: whoever stopped the task
+# already knows (its action_end is still in the stream for the next turn to
+# read). Except WAKING_STOPS of a task its run waits for.
 NOTIFYING_ENDS = frozenset(
     {ActionStatus.COMPLETED, ActionStatus.FAILED, ActionStatus.TIMED_OUT}
 )
+
+# Stops of a task its run waits for that notify the run, which would
+# otherwise wait on nothing: the stops made outside the run (the user's, from
+# the chat input). The agent's task_stop is made in its own turn, and the
+# other stops end the run itself.
+WAKING_STOPS = frozenset({StopReason.USER})
+
+# The actions an agent controls its tasks with (app/data/action/
+# background_tasks.py): an agent that can start tasks gets them.
+CONTROL_ACTIONS = ("task_list", "task_output", "task_stop", "task_message")
 
 # Listener events (BackgroundTasks.add_listener).
 STARTED = "started"
@@ -201,6 +214,7 @@ class BackgroundTask:
         self._cancel = threading.Event()
         self._done: Optional[asyncio.Event] = None
         self._inbox: Deque[str] = deque()
+        self._inbox_ready: Optional[asyncio.Event] = None
         self._stop_callbacks: List[Callable[[], None]] = []
         self._read_offset = 0
         self._notes: List[str] = []
@@ -227,6 +241,7 @@ class BackgroundTask:
         """What task_list and the chat show of the task."""
         return {
             "task_id": self.id,
+            "session_id": self.session_id,
             "action": self.action_name,
             "state": self.state,
             "wait_for_result": self.wait_for_result,
@@ -289,15 +304,18 @@ class BackgroundTask:
         self.progress()
 
     def register_process(self, proc: "subprocess.Popen") -> None:
-        """A child process whose whole tree a stop kills."""
+        """A child process whose whole tree a stop kills (and, through the
+        host, the next start kills when a crash left it running)."""
         from agent_core.core.impl.action.cancellation import register_process
 
         register_process(self.kill_key, proc)
+        self._registry._own_process(self, proc.pid, True)
 
     def unregister_process(self, proc: "subprocess.Popen") -> None:
         from agent_core.core.impl.action.cancellation import unregister_process
 
         unregister_process(self.kill_key, proc)
+        self._registry._own_process(self, proc.pid, False)
 
     # ── For the agent's controls ──
 
@@ -307,6 +325,7 @@ class BackgroundTask:
             return False
         with self._lock:
             self._inbox.append(message)
+        self._registry._call_on_loop(self._inbox_ready.set)
         return True
 
     def read_new_output(self, max_chars: int) -> Tuple[str, int]:
@@ -337,8 +356,9 @@ class BackgroundTask:
             return text[-max_chars:], len(text) - max_chars
         return text, 0
 
-    async def wait(self, timeout: float) -> bool:
-        """Wait up to ``timeout`` seconds for the task to end; whether it has."""
+    async def wait(self, timeout: Optional[float] = None) -> bool:
+        """Wait for the task to end, at most ``timeout`` seconds (None: until
+        it ends); whether it has."""
         if not self.running:
             return True
         if self._done is None:
@@ -348,6 +368,18 @@ class BackgroundTask:
         except asyncio.TimeoutError:
             return False
         return True
+
+    async def wait_for_message(self) -> None:
+        """Wait until a message for the task is queued (task_message). On
+        the event loop."""
+        while True:
+            with self._lock:
+                if self._inbox:
+                    return
+            # No await between the check and the clear: a send() after the
+            # check sets the event after this clear, on this loop.
+            self._inbox_ready.clear()
+            await self._inbox_ready.wait()
 
     def _take_stop_callbacks(self) -> List[Callable[[], None]]:
         with self._lock:
@@ -383,6 +415,14 @@ FinishRun = Callable[["BackgroundTask", Dict[str, Any], ActionStatus], Awaitable
 # notifier(task, event): wake the task's session (the host's trigger queue).
 Notifier = Callable[["BackgroundTask", str], Awaitable[None]]
 Listener = Callable[[str, "BackgroundTask"], None]
+# own_process(task, pid, running): the host records a task's child process
+# while it runs (True) and forgets it after (False), so its next start can
+# kill one a crash left running. Called on the thread that started it.
+OwnProcess = Callable[["BackgroundTask", int, bool], None]
+# chat_of(session_id): the chat a session's work belongs to (the host's: a
+# sub-agent's is the chat that spawned it); that chat's agent controls its
+# tasks.
+ChatOf = Callable[[str], str]
 
 
 class BackgroundTasks:
@@ -393,7 +433,8 @@ class BackgroundTasks:
         self._tasks: Dict[str, BackgroundTask] = {}
         self._listeners: List[Listener] = []
         self._notifier: Optional[Notifier] = None
-        self._allowed: Optional[Callable[[str], bool]] = None
+        self._own: Optional[OwnProcess] = None
+        self._chat_of: Optional[ChatOf] = None
         self._finish_run: Optional[FinishRun] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._lock = threading.Lock()
@@ -406,14 +447,18 @@ class BackgroundTasks:
         self,
         *,
         notifier: Optional[Notifier] = None,
-        allowed: Optional[Callable[[str], bool]] = None,
+        own_process: Optional[OwnProcess] = None,
+        chat_of: Optional[ChatOf] = None,
     ) -> None:
-        """Host wiring: how a session is notified, and which sessions may
-        start background tasks (None: every one)."""
+        """Host wiring: how a session is notified, where tasks' child
+        processes are recorded (None: nowhere), and the chat a session's
+        work belongs to (None: every session is its own)."""
         if notifier is not None:
             self._notifier = notifier
-        if allowed is not None:
-            self._allowed = allowed
+        if own_process is not None:
+            self._own = own_process
+        if chat_of is not None:
+            self._chat_of = chat_of
 
     def bind_finish_run(self, finish_run: FinishRun) -> None:
         self._finish_run = finish_run
@@ -435,18 +480,6 @@ class BackgroundTasks:
         return self._pool
 
     # ── Starting ──
-
-    def allowed(self, session_id: Optional[str]) -> bool:
-        """Whether a call in this session may go on in the background."""
-        if not session_id:
-            return False
-        if self._allowed is None:
-            return True
-        try:
-            return bool(self._allowed(session_id))
-        except Exception as e:
-            logger.warning(f"[BACKGROUND] allowed() failed for {session_id}: {e}")
-            return False
 
     def refusal(self, session_id: str) -> Optional[str]:
         """Why no further task may start now (the limits), or None."""
@@ -501,6 +534,7 @@ class BackgroundTasks:
             )
             self._tasks[task_id] = task
         task._done = asyncio.Event()
+        task._inbox_ready = asyncio.Event()
         max_runtime = float(setting("max_runtime_minutes")) * 60
         if max_runtime > 0:
             task._deadline_handle = self._loop.call_later(
@@ -514,10 +548,13 @@ class BackgroundTasks:
     # ── Lookup ──
 
     def get(self, session_id: Optional[str], task_id: str) -> Optional[BackgroundTask]:
-        """A task of this session by its task id (or its action run id)."""
+        """A task this session's agent controls (its own, or a sub-agent's
+        it spawned) by its task id (or its action run id)."""
         task_id = (task_id or "").strip()
         task = self._tasks.get(task_id) or self.by_run(task_id)
-        if task is None or (session_id is not None and task.session_id != session_id):
+        if task is None or (
+            session_id is not None and not self._reaches(session_id, task)
+        ):
             return None
         return task
 
@@ -525,10 +562,11 @@ class BackgroundTasks:
         return next((t for t in list(self._tasks.values()) if t.run_id == run_id), None)
 
     def tasks(self, session_id: str) -> List[BackgroundTask]:
-        """A session's tasks: running ones (oldest first), then ended ones
+        """The tasks a session's agent controls (its own, and those of the
+        sub-agents it spawned): running ones (oldest first), then ended ones
         still kept (newest first)."""
         self._prune()
-        mine = [t for t in list(self._tasks.values()) if t.session_id == session_id]
+        mine = [t for t in list(self._tasks.values()) if self._reaches(session_id, t)]
         running = sorted((t for t in mine if t.running), key=lambda t: t.started_at)
         ended = sorted(
             (t for t in mine if not t.running),
@@ -537,7 +575,17 @@ class BackgroundTasks:
         )
         return running + ended
 
+    def _reaches(self, session_id: str, task: BackgroundTask) -> bool:
+        """Whether a session's agent controls the task: its own, or one of
+        a sub-agent whose work belongs to that session (chat_of)."""
+        if task.session_id == session_id:
+            return True
+        return (
+            self._chat_of is not None and self._chat_of(task.session_id) == session_id
+        )
+
     def running(self, session_id: Optional[str] = None) -> List[BackgroundTask]:
+        """A session's own running tasks (every session's: None)."""
         return [
             t
             for t in list(self._tasks.values())
@@ -573,11 +621,15 @@ class BackgroundTasks:
         return True
 
     def notifies_on_end(self, task: BackgroundTask) -> bool:
-        """Whether the agent is notified of this task's end."""
+        """Whether the agent is notified of this task's end: an end nobody
+        asked for, or a stop outside the run of a task the run waits for."""
         try:
-            return ActionStatus(task.state) in NOTIFYING_ENDS
+            status = ActionStatus(task.state)
         except ValueError:
             return False
+        if status in NOTIFYING_ENDS:
+            return True
+        return task.wait_for_result and task.stop_reason in WAKING_STOPS
 
     async def stop(self, task: BackgroundTask, reason: StopReason) -> bool:
         """Stop a running task: its stop callbacks and process trees, then
@@ -588,6 +640,10 @@ class BackgroundTasks:
             return False
         grace = float(setting("stop_grace_seconds"))
         if task.stop_reason is None:
+            logger.info(
+                f"[BACKGROUND] Stopping task {task.id} ({task.action_name}) of "
+                f"{task.session_id}: {STOP_REASON_TEXT[reason]}"
+            )
             task.stop_reason = reason
             callbacks = task._take_stop_callbacks()
             await asyncio.get_running_loop().run_in_executor(
@@ -670,6 +726,16 @@ class BackgroundTasks:
             fn(*args)
         else:
             loop.call_soon_threadsafe(fn, *args)
+
+    def _own_process(self, task: BackgroundTask, pid: int, running: bool) -> None:
+        if self._own is None:
+            return
+        try:
+            self._own(task, pid, running)
+        except Exception as e:
+            logger.warning(
+                f"[BACKGROUND] Could not record process {pid} of {task.id}: {e}"
+            )
 
     def _emit(self, event: str, task: BackgroundTask) -> None:
         for listener in list(self._listeners):
@@ -872,6 +938,7 @@ def run_process(
 
 
 __all__ = [
+    "CONTROL_ACTIONS",
     "BackgroundTask",
     "BackgroundTasks",
     "StopReason",

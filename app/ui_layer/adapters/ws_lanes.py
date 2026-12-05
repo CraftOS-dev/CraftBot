@@ -38,8 +38,10 @@ _SESSION_TYPES = frozenset(
 _TYPE_LANES = {
     # Read-only framework view resolution must not queue behind legacy launches.
     "agent_app_framework_open": "framework_view",
-    # A stop must never wait behind other work for the same session.
+    # A stop (a run's, or one background task's) must never wait behind
+    # other work.
     "session_stop": "session_stop",
+    "background_task_stop": "session_stop",
     "session_list": "sessions",
     "enhance_prompt": "enhance",
     "check_update": "update",
