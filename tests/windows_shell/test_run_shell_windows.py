@@ -2,7 +2,8 @@
 
 Run: python -m unittest discover -s tests/windows_shell -v
 Like the action registry, load each function's source without its decorator.
-Only unrelated Node PATH setup and cancellation registration are stubbed;
+Only unrelated Node PATH setup, cancellation registration and logging are
+stubbed; the agent_core modules the actions use load from their files, and
 commands execute through the production launchers using real OS processes.
 """
 
@@ -23,11 +24,60 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[2]
 ACTIONS = ROOT / "app/data/action"
 HERE = Path(__file__).resolve().parent
-_spec = importlib.util.spec_from_file_location(
-    "agent_core.utils.windows_process", ROOT / "agent_core/utils/windows_process.py"
+
+
+def load_module(name, path, imports=()):
+    """Load an agent_core module from its file without importing the
+    agent_core package (whose dependencies are not installed here). The
+    modules in imports stand in sys.modules while it loads."""
+    spec = importlib.util.spec_from_file_location(name, ROOT / path)
+    module = importlib.util.module_from_spec(spec)
+    stand_ins = {item.__name__: item for item in (*imports, module)}
+    previous = {key: sys.modules.get(key) for key in stand_ins}
+    sys.modules.update(stand_ins)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                del sys.modules[key]
+            else:
+                sys.modules[key] = value
+    return module
+
+
+_windows_process = load_module(
+    "agent_core.utils.windows_process", "agent_core/utils/windows_process.py"
 )
-_windows_process = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_windows_process)
+_logger = types.ModuleType("agent_core.utils.logger")
+_logger.logger = Mock()
+_event = load_module(
+    "agent_core.core.event_stream.event", "agent_core/core/event_stream/event.py"
+)
+_settings_manager = load_module(
+    "agent_core.core.impl.settings.manager",
+    "agent_core/core/impl/settings/manager.py",
+    (_logger,),
+)
+_settings = types.ModuleType("agent_core.core.impl.settings")
+_settings.settings_manager = _settings_manager.settings_manager
+_background = load_module(
+    "agent_core.core.impl.action.background",
+    "agent_core/core/impl/action/background.py",
+    (_logger, _event),
+)
+# What the actions import from agent_core while they run.
+AGENT_CORE_MODULES = {
+    module.__name__: module
+    for module in (
+        _windows_process,
+        _logger,
+        _event,
+        _settings_manager,
+        _settings,
+        _background,
+    )
+}
 
 
 def load_action(file_name, function_name):
@@ -142,7 +192,7 @@ class WindowsShellTests(unittest.TestCase):
             {
                 "app": app,
                 self.cancellation.__name__: self.cancellation,
-                "agent_core.utils.windows_process": _windows_process,
+                **AGENT_CORE_MODULES,
             },
         )
         modules.start()
@@ -242,10 +292,8 @@ class WindowsShellTests(unittest.TestCase):
         is current while it runs. Returns its result and its output."""
         import asyncio
 
-        from agent_core.core.impl.action import background
-
         async def scenario(directory):
-            tasks = background.BackgroundTasks()
+            tasks = _background.BackgroundTasks()
             task = tasks.create(
                 run_id="r1",
                 session_id="s1",
@@ -256,11 +304,11 @@ class WindowsShellTests(unittest.TestCase):
                 carry={},
                 parameters={},
             )
-            token = background.bind_task(task)
+            token = _background.bind_task(task)
             try:
                 result = await asyncio.to_thread(run, source)
             finally:
-                background.unbind_task(token)
+                _background.unbind_task(token)
             output, _ = await asyncio.to_thread(task.read_new_output, 10_000)
             await tasks.shutdown()
             return result, output
