@@ -22,7 +22,9 @@
   },
   "dots": {
     "agentWorking": "El agente está trabajando",
-    "newMessages": "Mensajes nuevos"
+    "newMessages": "Mensajes nuevos",
+    "backgroundTasks_one": "{{count}} tarea en segundo plano en ejecución",
+    "backgroundTasks_other": "{{count}} tareas en segundo plano en ejecución"
   },
   "sessionMenu": {
     "options": "Opciones",
@@ -66,7 +68,9 @@
     "thinking": "El agente está pensando",
     "working": "El agente está trabajando",
     "idle": "El agente está inactivo",
-    "ready": "Listo"
+    "ready": "Listo",
+    "background_one": "{{count}} tarea en segundo plano en ejecución",
+    "background_other": "{{count}} tareas en segundo plano en ejecución"
   },
   "workspace": {
     "failedToNavigate": "Error al navegar",

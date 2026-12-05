@@ -82,15 +82,17 @@ def get_session_props(session_id: Optional[str] = None) -> AgentProperties:
     (token_count, action_count) for a session.
 
     If `session_id` is given, returns that session's properties; otherwise
-    uses STATE.agent_properties.current_task_id to find the active session.
-    Falls back to the global STATE.agent_properties when no session exists.
+    the properties of the session the current context works for
+    (StateSession.bind), so an LLM call counts toward the run that made it
+    while other chats run at once. Falls back to the global
+    STATE.agent_properties when there is no such session.
 
     This is the single source of truth for per-run counters — the global
     STATE counters must not be used for limit checks or token attribution.
     """
-    sid = session_id or STATE.agent_properties.get_property("current_task_id", "")
-    if sid:
-        session = StateSession.get_or_none(sid)
-        if session is not None:
-            return session.agent_properties
+    session = (
+        StateSession.get_or_none(session_id) if session_id else StateSession.bound()
+    )
+    if session is not None:
+        return session.agent_properties
     return STATE.agent_properties

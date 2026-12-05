@@ -2,7 +2,7 @@
 """
 Sub-agent runtime record.
 
-Per-type configuration (system prompt, allowed actions, runtime caps) lives
+Per-type configuration (system prompt, allowed actions) lives
 in :mod:`app.subagent.definitions`, one file per type registered through
 :mod:`app.subagent.registry`. This module holds only the record of one run.
 """
@@ -15,7 +15,7 @@ from typing import List, Optional
 
 
 # Terminal statuses. Anything else means the sub-agent is still running.
-SUBAGENT_TERMINAL_STATUSES = frozenset({"completed", "failed", "timeout", "error"})
+SUBAGENT_TERMINAL_STATUSES = frozenset({"completed", "failed", "error"})
 
 
 @dataclass
@@ -36,7 +36,7 @@ class SubAgent:
     query: str
     compiled_actions: List[str]
 
-    # Lifecycle. Allowed statuses: running | completed | failed | timeout | error.
+    # Lifecycle. Allowed statuses: running | completed | failed | error.
     status: str = "running"
     result: Optional[str] = None
     # Turns taken (each turn is one decision, which may batch actions).
@@ -54,6 +54,13 @@ class SubAgent:
         self.status = status
         self.result = result
         self.ended_at = datetime.utcnow().isoformat()
+
+    def resume(self) -> None:
+        """Running again after an end (a background sub-agent woken by one
+        of its background tasks): its next end sets a new result."""
+        self.status = "running"
+        self.result = None
+        self.ended_at = None
 
 
 __all__ = [

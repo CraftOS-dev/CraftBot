@@ -134,11 +134,16 @@ def web_search(input_data: dict) -> dict:
     def duckduckgo_search(q, n=5):
         """Search using DuckDuckGo via ddgs package."""
         from ddgs import DDGS
+        from app.utils.ddgs_lock import DDGS_LOCK
 
         results = []
         try:
-            ddgs = DDGS()
-            hits = list(ddgs.text(q, max_results=n + 10))  # Get extra for filtering
+            # One DuckDuckGo search at a time in the process: ddgs builds its
+            # HTTP clients inside each search, and two threads building them
+            # at once can freeze the whole process (app/utils/ddgs_lock.py).
+            with DDGS_LOCK:
+                ddgs = DDGS()
+                hits = list(ddgs.text(q, max_results=n + 10))  # Get extra for filtering
             for hit in hits:
                 url = hit.get("href") or hit.get("url", "")
                 results.append(

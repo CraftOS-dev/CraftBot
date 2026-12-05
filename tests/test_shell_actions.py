@@ -77,7 +77,8 @@ def test_unix_run_shell_schemas_are_untouched(on_os):
             "timeout",
             "cwd",
             "env",
-            "background",
+            "run_in_background",
+            "wait_for_result",
         ]
         assert "run_powershell" not in shell["description"]
 

@@ -12,7 +12,9 @@
   },
   "working": {
     "label": "作業中",
-    "aria": "エージェントが作業中"
+    "aria": "エージェントが作業中",
+    "waitingTasks_one": "{{count}} 件のバックグラウンドタスクを待機中",
+    "waitingTasks_other": "{{count}} 件のバックグラウンドタスクを待機中"
   },
   "composer": {
     "placeholder": "何かお手伝いできることはありますか？",
@@ -165,5 +167,13 @@
     "title": "Agent App",
     "noInstalled": "インストール済みアプリがありません。",
     "close": "閉じる"
+  },
+  "backgroundTasks": {
+    "summary_one": "バックグラウンドタスク {{count}} 件",
+    "summary_other": "バックグラウンドタスク {{count}} 件",
+    "button_one": "タスク {{count}} 件",
+    "button_other": "タスク {{count}} 件",
+    "stop": "タスクを停止",
+    "stopAria": "{{name}} を停止"
   }
 }

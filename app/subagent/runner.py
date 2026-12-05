@@ -9,12 +9,23 @@ ActionManager.execute_actions_parallel. What is its own:
 
 - its context (SubAgentContextEngine) and the two decision templates;
 - the check on every chosen action: only the definition's actions run, and
-  the definition's early_end_guard may refuse a sub_task_end (except on the
-  final turn);
-- how the run ends: sub_task_end (the action ends it), the turn cap
-  (failed), the time cap (timeout; whatever is in flight is cancelled), an
-  error (failed), or the spawning run being stopped (failed, and the
-  cancellation propagates).
+  the definition's early_end_guard may refuse a sub_task_end;
+- how the run ends: sub_task_end (the action ends it), an error (failed),
+  or the spawning run being stopped (failed, and the cancellation
+  propagates). It has no turn or time limit.
+- as a background task (spawn_subagent with run_in_background): each turn
+  takes the instructions the spawning agent sent (task_message) and reports
+  its step to the task (the chat's status line and the task's output).
+- its own background tasks, as in Claude Code: it ends whenever it calls
+  sub_task_end, and waits for a task with task_output (block). A task of a
+  foreground sub-agent still running when it ends is stopped by
+  SubAgentManager, which names it in the result. A background sub-agent
+  (spawn_subagent with run_in_background) leaves its tasks running: its
+  result goes to the spawning agent at once (a note of its task, which the
+  spawning run then no longer waits for), and it sleeps until one of them
+  ends or the spawning agent sends it a message, then takes turns again.
+  Its task ends with its final result, once it ends with none running.
+  Their handles say which.
 
 It runs on the event loop of the turn that spawned it, so stopping that run
 stops the sub-agent. SubAgentManager.run wraps it (log sink, release).
@@ -27,6 +38,8 @@ from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from agent_core.core.event_stream.event import EventType
 from agent_core.core.impl.action import ActionRouter, AgentStep
+from agent_core.core.impl.action.background import current_task
+from agent_core.core.impl.action.context import task_lifetime_note
 from agent_core.core.impl.llm import LLMCallType, LLMConsecutiveFailureError
 from agent_core.core.prompts import decision_system_prompt
 from app.logger import logger
@@ -44,6 +57,16 @@ if TYPE_CHECKING:
 
 # The session history a sub-agent's decisions continue (the router's).
 _CALL_TYPE = LLMCallType.ACTION_SELECTION
+
+# What the handles of its background tasks say about their lifetime.
+_STOPS_WHEN_YOU_END = (
+    "If it is still running when you end, it is stopped; when you need its "
+    "result, wait for it with task_output (block=true)."
+)
+_RUNS_ON_AFTER_YOU_END = (
+    "It keeps running after you end, and you continue when it ends; when you "
+    "need its result now, wait for it with task_output (block=true)."
+)
 
 
 class SubAgentRunner:
@@ -65,14 +88,14 @@ class SubAgentRunner:
         self.step = AgentStep(
             self.router, manager.action_library, manager.event_stream_manager
         )
+        # Whether its run ended on an error (_fail): then it does not sleep
+        # on its tasks, which stop with it.
+        self._errored = False
 
     async def run(self) -> None:
-        """Take turns until the sub-agent ends, within its time cap."""
-        sub, cap_seconds = self.sub, self.definition.max_wall_seconds
-        logger.info(
-            f"[SubAgentRunner] starting {sub.id} type={sub.agent_type} "
-            f"max_iter={self.definition.max_iterations} max_wall={cap_seconds}s"
-        )
+        """Take turns until the sub-agent ends."""
+        sub = self.sub
+        logger.info(f"[SubAgentRunner] starting {sub.id} type={sub.agent_type}")
         # Register the session history the router's requests continue, on
         # the system prompt they send.
         self.manager.llm_interface.create_session_cache(
@@ -83,17 +106,9 @@ class SubAgentRunner:
             ),
         )
         try:
-            await asyncio.wait_for(self._turns(), timeout=cap_seconds)
-        except asyncio.TimeoutError:
-            logger.warning(
-                f"[SubAgentRunner] {sub.id} hit its time cap ({cap_seconds}s)"
-            )
-            self.manager.end(
-                sub.id,
-                "timeout",
-                f"(sub-agent ran past its time cap of {cap_seconds}s without "
-                "calling sub_task_end)",
-            )
+            await self._turns()
+            while await self._sleep_until_woken():
+                await self._turns()
         except asyncio.CancelledError:
             self.manager.end(
                 sub.id, "failed", "(sub-agent stopped with the run that spawned it)"
@@ -105,18 +120,55 @@ class SubAgentRunner:
         )
 
     async def _turns(self) -> None:
-        sub, cap = self.sub, self.definition.max_iterations
+        # Its task handles say what happens to a task when it ends.
+        token = task_lifetime_note.set(
+            _STOPS_WHEN_YOU_END if current_task() is None else _RUNS_ON_AFTER_YOU_END
+        )
+        try:
+            await self._take_turns()
+        finally:
+            task_lifetime_note.reset(token)
+
+    async def _sleep_until_woken(self) -> bool:
+        """As a background task, after it ended itself with background tasks
+        still running: its result goes to the spawning agent now, and it
+        sleeps until one of them ends or the spawning agent sends it a
+        message; then it takes turns again (True). False: its run is over
+        (it runs in the foreground, ended on an error, or has no task
+        running)."""
+        task = current_task()
+        if task is None or self._errored:
+            return False
+        sub = self.sub
+        running = self.manager.action_manager.background.running(sub.id)
+        if not running:
+            return False
+        names = ", ".join(f"{t.id} ({t.action_name})" for t in running)
+        # The spawning run has the result: it no longer waits for this task.
+        task.wait_for_result = False
+        task.notify(
+            f"Sub-agent result ({sub.status}): {sub.result}\n\n"
+            f"Its background task(s) {names} keep running. It continues when "
+            "one ends or you send it a message (task_message), and you are "
+            "notified of what it reports then. task_stop on one of them stops "
+            f"that task; task_stop {task.id} stops the sub-agent and them."
+        )
+        task.progress(f"Waiting for its background task(s) {names}")
+        wakers = [asyncio.ensure_future(t.wait()) for t in running]
+        wakers.append(asyncio.ensure_future(task.wait_for_message()))
+        try:
+            await asyncio.wait(wakers, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for waker in wakers:
+                waker.cancel()
+        self.manager.resume(sub.id)
+        return True
+
+    async def _take_turns(self) -> None:
+        sub = self.sub
         while not sub.is_terminal():
-            if sub.iterations >= cap:
-                logger.warning(f"[SubAgentRunner] {sub.id} used all {cap} turns")
-                self.manager.end(
-                    sub.id,
-                    "failed",
-                    f"(sub-agent used all {cap} turns without calling sub_task_end)",
-                )
-                return
             sub.iterations += 1
-            self._warn_when_turns_run_low()
+            self._take_spawner_messages()
             try:
                 await self._turn()
             except LLMConsecutiveFailureError as e:
@@ -133,6 +185,7 @@ class SubAgentRunner:
     async def _turn(self) -> None:
         sub = self.sub
         decisions, reasoning = await self.step.decide(sub.query, sub.id)
+        self._report_turn(decisions, reasoning)
         prepared = self.step.prepare(decisions, sub.id, check=self._check)
         if prepared:
             await self.manager.action_manager.execute_actions_parallel(
@@ -143,6 +196,34 @@ class SubAgentRunner:
                 is_running_task=True,
             )
 
+    def _take_spawner_messages(self) -> None:
+        """Instructions the spawning agent sent (task_message) enter the
+        sub-agent's stream before its next decision."""
+        task = current_task()
+        if task is None:
+            return
+        for message in task.messages():
+            self.manager.event_stream_manager.log(
+                "instruction from the agent that spawned you",
+                message,
+                event_type=EventType.TRIGGER,
+                task_id=self.sub.id,
+            )
+
+    def _report_turn(self, decisions: list, reasoning: str) -> None:
+        """As a background task: this turn's step, as the task's status line
+        (the chat) and output (task_output)."""
+        task = current_task()
+        if task is None:
+            return
+        names = [d.get("action_name") for d in decisions if d.get("action_name")]
+        step = ", ".join(names) or "deciding"
+        task.progress(f"Turn {self.sub.iterations}: {step}")
+        lines = [f"Turn {self.sub.iterations}: {step}"]
+        if reasoning:
+            lines.append(reasoning.strip())
+        task.write_output("\n".join(lines) + "\n\n")
+
     def _check(self, action_name: str, parameters: Dict[str, Any]) -> Optional[str]:
         """Why a chosen action may not run, or None (AgentStep.prepare)."""
         sub, definition = self.sub, self.definition
@@ -152,11 +233,7 @@ class SubAgentRunner:
                 f"{', '.join(sub.compiled_actions)}."
             )
         guard = definition.early_end_guard
-        if (
-            action_name == SUB_TASK_END_ACTION
-            and guard is not None
-            and sub.iterations < definition.max_iterations
-        ):
+        if action_name == SUB_TASK_END_ACTION and guard is not None:
             try:
                 return guard(sub, parameters)
             except Exception as e:
@@ -165,22 +242,6 @@ class SubAgentRunner:
                     f"(allowing the end): {e}"
                 )
         return None
-
-    def _warn_when_turns_run_low(self) -> None:
-        """Once a fifth of the turns are left, say so in the stream."""
-        cap = self.definition.max_iterations
-        left = cap - self.sub.iterations + 1  # this turn included
-        if left == max(1, cap // 5):
-            self.manager.event_stream_manager.log(
-                kind="warning",
-                message=(
-                    f"Turn budget: {left} of {cap} turns left, this one "
-                    "included. Finish the query and end with sub_task_end "
-                    "before they run out."
-                ),
-                event_type=EventType.INTERNAL,
-                task_id=self.sub.id,
-            )
 
     def _fail(self, cause: str) -> None:
         sub = self.sub
@@ -192,6 +253,7 @@ class SubAgentRunner:
             event_type=EventType.ERROR,
             task_id=sub.id,
         )
+        self._errored = True
         self.manager.end(sub.id, "failed", f"(sub-agent stopped on an error: {cause})")
 
 

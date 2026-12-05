@@ -218,7 +218,11 @@ def _merge_triggers(base: Trigger, extras: list[Trigger]) -> Trigger:
         for key in _IDENTITY_KEYS:
             if p.get(key) and not base.payload.get(key):
                 base.payload[key] = p[key]
-        for list_key in ("workflow_skills", "workflow_action_sets"):
+        for list_key in (
+            "workflow_skills",
+            "workflow_action_sets",
+            "background_task_ids",
+        ):
             incoming = p.get(list_key)
             if incoming:
                 current = list(base.payload.get(list_key) or [])
@@ -327,8 +331,10 @@ class SessionRuntimeManager:
 
         Kills registered child processes, cancels the current turn task
         (the loop settles it: rows acked, stop finalizer called), and drops
-        queued RUN_CONTINUATION triggers — a run between turns exists only
-        as those rows. User messages and scheduled triggers stay queued.
+        queued RUN_CONTINUATION and BACKGROUND_TASK triggers: a run between
+        turns exists only as those rows (and, while it waits for background
+        tasks, as the host's waiting record, which the host clears). User
+        messages and scheduled triggers stay queued.
 
         Returns True when there was a run to stop. Awaits full settlement
         (bounded by STOP_SETTLE_TIMEOUT_S) before returning, so the caller
@@ -418,16 +424,25 @@ class SessionRuntimeManager:
     async def _purge_continuations(
         self, session_id: str, framework_task_key=None
     ) -> int:
-        """Drop a session's queued run-continuation triggers."""
+        """Drop a session's queued run-continuation triggers, and its
+        background-task notifications when the whole session's run stops
+        (a stopped run is not continued by a task that ends later)."""
         queue = self._queues.get(session_id)
         if queue is None:
             return 0
         return await queue.purge(
             lambda t: (
-                t.source == TriggerSource.RUN_CONTINUATION.value
-                and (
-                    framework_task_key is None
-                    or (t.payload or {}).get("framework_task_key") == framework_task_key
+                (
+                    t.source == TriggerSource.RUN_CONTINUATION.value
+                    and (
+                        framework_task_key is None
+                        or (t.payload or {}).get("framework_task_key")
+                        == framework_task_key
+                    )
+                )
+                or (
+                    t.source == TriggerSource.BACKGROUND_TASK.value
+                    and framework_task_key is None
                 )
             )
         )

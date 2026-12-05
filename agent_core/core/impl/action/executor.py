@@ -643,12 +643,14 @@ async def _atomic_action_internal_async(
     action_code: str,
     input_data: dict,
     mode: str,
+    pool: Optional[ThreadPoolExecutor] = None,
 ) -> dict:
     """
     Executes an internal action in-process (async version).
     Supports both sync and async action functions.
     For async functions, awaits them directly in the event loop.
-    For sync functions, runs them in a thread pool to avoid blocking.
+    For sync functions, runs them in a thread pool to avoid blocking
+    (``pool``; THREAD_POOL when None).
     """
     try:
         import inspect
@@ -701,7 +703,7 @@ async def _atomic_action_internal_async(
             logger.debug(
                 f"[SYNC] Action '{action_name}' is sync, running in thread pool"
             )
-            thread_future = THREAD_POOL.submit(
+            thread_future = (pool or THREAD_POOL).submit(
                 contextvars.copy_context().run,
                 run_with_input_context,
                 function_to_call,
@@ -751,6 +753,8 @@ class ActionExecutor:
         input_data: dict,
         *,
         timeout: Optional[int] = None,
+        pool: Optional[ThreadPoolExecutor] = None,
+        timeout_override: Optional[float] = None,
     ) -> dict:
         """
         Execute an atomic action.
@@ -759,14 +763,17 @@ class ActionExecutor:
             action: The Action object to execute.
             input_data: Input data to pass to the action.
             timeout: Optional timeout in seconds.
+            pool: Thread pool for a sync action body (THREAD_POOL when None).
+            timeout_override: A timeout that replaces the action's own (a
+                background task runs to its maximum runtime instead).
 
         Returns:
             Result dictionary from the action execution.
         """
         execution_mode = getattr(action, "execution_mode", "sandboxed")
         mode = getattr(action, "mode", "CLI")
-        # Use action's timeout, then parameter, then default
-        effective_timeout = (
+        # Use the override, then the action's timeout, then parameter, then default
+        effective_timeout = timeout_override or (
             getattr(action, "timeout", None) or timeout or DEFAULT_ACTION_TIMEOUT
         )
         logger.debug(f"[EXECUTION CODE] {action.code}")
@@ -791,6 +798,7 @@ class ActionExecutor:
                         action.code,
                         input_data,
                         mode,
+                        pool,
                     ),
                     timeout=effective_timeout,
                 )
@@ -830,6 +838,9 @@ class ActionExecutor:
         self,
         action: Any,
         input_data: dict,
+        *,
+        pool: Optional[ThreadPoolExecutor] = None,
+        timeout_override: Optional[float] = None,
     ) -> dict:
         """
         Execute an action with tracking.
@@ -837,6 +848,8 @@ class ActionExecutor:
         Args:
             action: The Action object to execute.
             input_data: Input data to pass to the action.
+            pool: Thread pool for a sync action body (THREAD_POOL when None).
+            timeout_override: Replaces the action's own timeout.
 
         Returns:
             Result dictionary from the action execution.
@@ -848,7 +861,9 @@ class ActionExecutor:
             if getattr(action, "action_type", "atomic") != "atomic":
                 raise ValueError("Only atomic actions supported")
 
-            return await self.execute_atomic_action(action, input_data)
+            return await self.execute_atomic_action(
+                action, input_data, pool=pool, timeout_override=timeout_override
+            )
 
         finally:
             self._inflight.pop(run_id, None)

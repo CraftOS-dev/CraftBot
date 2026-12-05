@@ -2,7 +2,8 @@
 
 Run: python -m unittest discover -s tests/windows_shell -v
 Like the action registry, load each function's source without its decorator.
-Only unrelated Node PATH setup and cancellation registration are stubbed;
+Only unrelated Node PATH setup, cancellation registration and logging are
+stubbed; the agent_core modules the actions use load from their files, and
 commands execute through the production launchers using real OS processes.
 """
 
@@ -15,7 +16,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import types
 import unittest
 from unittest.mock import Mock, patch
@@ -24,11 +24,60 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[2]
 ACTIONS = ROOT / "app/data/action"
 HERE = Path(__file__).resolve().parent
-_spec = importlib.util.spec_from_file_location(
-    "agent_core.utils.windows_process", ROOT / "agent_core/utils/windows_process.py"
+
+
+def load_module(name, path, imports=()):
+    """Load an agent_core module from its file without importing the
+    agent_core package (whose dependencies are not installed here). The
+    modules in imports stand in sys.modules while it loads."""
+    spec = importlib.util.spec_from_file_location(name, ROOT / path)
+    module = importlib.util.module_from_spec(spec)
+    stand_ins = {item.__name__: item for item in (*imports, module)}
+    previous = {key: sys.modules.get(key) for key in stand_ins}
+    sys.modules.update(stand_ins)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                del sys.modules[key]
+            else:
+                sys.modules[key] = value
+    return module
+
+
+_windows_process = load_module(
+    "agent_core.utils.windows_process", "agent_core/utils/windows_process.py"
 )
-_windows_process = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_windows_process)
+_logger = types.ModuleType("agent_core.utils.logger")
+_logger.logger = Mock()
+_event = load_module(
+    "agent_core.core.event_stream.event", "agent_core/core/event_stream/event.py"
+)
+_settings_manager = load_module(
+    "agent_core.core.impl.settings.manager",
+    "agent_core/core/impl/settings/manager.py",
+    (_logger,),
+)
+_settings = types.ModuleType("agent_core.core.impl.settings")
+_settings.settings_manager = _settings_manager.settings_manager
+_background = load_module(
+    "agent_core.core.impl.action.background",
+    "agent_core/core/impl/action/background.py",
+    (_logger, _event),
+)
+# What the actions import from agent_core while they run.
+AGENT_CORE_MODULES = {
+    module.__name__: module
+    for module in (
+        _windows_process,
+        _logger,
+        _event,
+        _settings_manager,
+        _settings,
+        _background,
+    )
+}
 
 
 def load_action(file_name, function_name):
@@ -85,7 +134,7 @@ class ShellSchemaTests(unittest.TestCase):
         for metadata in (self.shell_metadata, self.powershell_metadata):
             self.assertEqual(
                 sorted(metadata["output_schema"]),
-                ["message", "pid", "return_code", "status", "stderr", "stdout"],
+                ["message", "return_code", "status", "stderr", "stdout"],
             )
 
     def test_empty_source_does_not_launch(self):
@@ -106,7 +155,7 @@ class ShellSchemaTests(unittest.TestCase):
         app.node_runtime = types.SimpleNamespace(child_env=child_env)
         shells = ("powershell", "pwsh", "bash", "sh", "zsh", " PowerShell ", None)
         for shell in shells:
-            for mode in ({}, {"background": True}, {"simulated_mode": True}):
+            for mode in ({}, {"simulated_mode": True}):
                 with (
                     self.subTest(shell=shell, mode=mode),
                     patch.dict(sys.modules, {"app": app}),
@@ -120,7 +169,7 @@ class ShellSchemaTests(unittest.TestCase):
                     self.assertEqual(result["return_code"], -1, result)
                     self.assertEqual(result["stdout"], "")
                     self.assertEqual(result["stderr"], "")
-                    self.assertIsNone(result["pid"])
+                    self.assertNotIn("pid", result)
                     self.assertIn("cmd.exe", result["message"])
                     self.assertIn("run_powershell", result["message"])
                     spawn.assert_not_called()
@@ -143,7 +192,7 @@ class WindowsShellTests(unittest.TestCase):
             {
                 "app": app,
                 self.cancellation.__name__: self.cancellation,
-                "agent_core.utils.windows_process": _windows_process,
+                **AGENT_CORE_MODULES,
             },
         )
         modules.start()
@@ -238,37 +287,53 @@ class WindowsShellTests(unittest.TestCase):
         self.assert_output(result, "ok")
         self.assertEqual(result["stderr"], "warning")
 
-    def test_background_returns_pid_and_completes(self):
-        with tempfile.TemporaryDirectory() as directory:
-            marker = Path(directory) / "done.txt"
-            escaped = str(marker).replace("'", "''")
-            processes = []
-            real_popen = subprocess.Popen
+    def run_as_background_task(self, run, source):
+        """Run an action as a background task (run_in_background): the task
+        is current while it runs. Returns its result and its output."""
+        import asyncio
 
-            def track_process(*args, **kwargs):
-                process = real_popen(*args, **kwargs)
-                processes.append(process)
-                return process
-
-            with patch("subprocess.Popen", side_effect=track_process):
-                result = self.powershell(
-                    f"Start-Sleep -Milliseconds 300; [IO.File]::WriteAllText('{escaped}', 'done')",
-                    background=True,
-                )
-            self.assertEqual(result["status"], "background", result)
-            self.assertGreater(result["pid"], 0)
+        async def scenario(directory):
+            tasks = _background.BackgroundTasks()
+            task = tasks.create(
+                run_id="r1",
+                session_id="s1",
+                action_name="probe",
+                display_name="Probe",
+                wait_for_result=True,
+                output_dir=Path(directory),
+                carry={},
+                parameters={},
+            )
+            token = _background.bind_task(task)
             try:
-                deadline = time.monotonic() + 15
-                while not marker.exists() and time.monotonic() < deadline:
-                    time.sleep(0.05)
-                self.assertEqual(marker.read_text(), "done")
+                result = await asyncio.to_thread(run, source)
             finally:
-                subprocess.run(
-                    ["taskkill", "/F", "/T", "/PID", str(result["pid"])],
-                    capture_output=True,
-                    creationflags=subprocess.CREATE_NO_WINDOW,
-                )
-                processes[0].wait(timeout=5)
+                _background.unbind_task(token)
+            output, _ = await asyncio.to_thread(task.read_new_output, 10_000)
+            await tasks.shutdown()
+            return result, output
+
+        with tempfile.TemporaryDirectory() as directory:
+            return asyncio.run(scenario(directory))
+
+    def test_a_background_task_streams_its_output_and_returns_at_exit(self):
+        cases = (
+            (
+                self.powershell,
+                "Write-Output 'one'; Start-Sleep -Milliseconds 300; Write-Output 'two'",
+            ),
+            (self.cmd, "echo one && ping -n 2 127.0.0.1 >nul && echo two"),
+        )
+        for run, source in cases:
+            with self.subTest(source=source):
+                result, output = self.run_as_background_task(run, source)
+                self.assertEqual(result["status"], "success", result)
+                self.assertEqual(result["return_code"], 0, result)
+                self.assertIn("two", result["stdout"])
+                self.assertNotIn("pid", result)
+                # The task's output holds every line as it was written.
+                self.assertIn("one", output)
+                self.assertIn("two", output)
 
     # ── run_shell (cmd.exe) ──────────────────────────────────────────────
 

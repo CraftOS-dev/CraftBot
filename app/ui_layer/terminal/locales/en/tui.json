@@ -76,7 +76,9 @@
     "moreDone_one": "{{count}} more done",
     "moreDone_other": "{{count}} more done",
     "subagent_one": "Sub-agent {{name}} · {{count}} action",
-    "subagent_other": "Sub-agent {{name}} · {{count}} actions"
+    "subagent_other": "Sub-agent {{name}} · {{count}} actions",
+    "waitingTasks_one": "Waiting for {{count}} background task",
+    "waitingTasks_other": "Waiting for {{count}} background tasks"
   },
   "question": {
     "title": "{{name}} is asking · {{index}} of {{total}}",
@@ -125,7 +127,12 @@
     "detailsHint": "Details in the transcript (Ctrl+O)",
     "error": "Error",
     "system": "System",
-    "references": "With: {{list}}"
+    "references": "With: {{list}}",
+    "background_one": "{{count}} running in the background",
+    "background_other": "{{count}} running in the background",
+    "backgroundDone": "finished in the background",
+    "backgroundFailed": "failed in the background",
+    "backgroundStopped": "stopped in the background"
   },
   "help": {
     "chat": "Chat",
@@ -232,5 +239,9 @@
     "hint": "fold",
     "action": "Fold the context now",
     "running": "Folding the context..."
+  },
+  "background": {
+    "title_one": "{{count}} background task",
+    "title_other": "{{count}} background tasks"
   }
 }

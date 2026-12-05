@@ -12,7 +12,9 @@
   },
   "working": {
     "label": "工作中",
-    "aria": "智能体工作中"
+    "aria": "智能体工作中",
+    "waitingTasks_one": "正在等待 {{count}} 个后台任务",
+    "waitingTasks_other": "正在等待 {{count}} 个后台任务"
   },
   "composer": {
     "placeholder": "有什么我可以帮你的？",
@@ -165,5 +167,13 @@
     "title": "Agent App",
     "noInstalled": "没有已安装的应用。",
     "close": "关闭"
+  },
+  "backgroundTasks": {
+    "summary_one": "{{count}} 个后台任务",
+    "summary_other": "{{count}} 个后台任务",
+    "button_one": "{{count}} 个任务",
+    "button_other": "{{count}} 个任务",
+    "stop": "停止任务",
+    "stopAria": "停止 {{name}}"
   }
 }

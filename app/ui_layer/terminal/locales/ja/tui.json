@@ -76,7 +76,9 @@
     "moreDone_one": "ほか {{count}} 件完了",
     "moreDone_other": "ほか {{count}} 件完了",
     "subagent_one": "サブエージェント {{name}} · {{count}} 件のアクション",
-    "subagent_other": "サブエージェント {{name}} · {{count}} 件のアクション"
+    "subagent_other": "サブエージェント {{name}} · {{count}} 件のアクション",
+    "waitingTasks_one": "{{count}} 件のバックグラウンドタスクを待機中",
+    "waitingTasks_other": "{{count}} 件のバックグラウンドタスクを待機中"
   },
   "question": {
     "title": "{{name}} からの質問 · {{index}} / {{total}}",
@@ -125,7 +127,12 @@
     "detailsHint": "詳細は会話ログで確認できます (Ctrl+O)",
     "error": "エラー",
     "system": "システム",
-    "references": "添付：{{list}}"
+    "references": "添付：{{list}}",
+    "background_one": "{{count}} 件をバックグラウンドで実行中",
+    "background_other": "{{count}} 件をバックグラウンドで実行中",
+    "backgroundDone": "バックグラウンドで完了",
+    "backgroundFailed": "バックグラウンドで失敗",
+    "backgroundStopped": "バックグラウンドで停止"
   },
   "help": {
     "chat": "チャット",
@@ -232,5 +239,9 @@
     "hint": "折りたたむ",
     "action": "今すぐコンテキストを折りたたむ",
     "running": "コンテキストを折りたたみ中..."
+  },
+  "background": {
+    "title_one": "バックグラウンドタスク {{count}} 件",
+    "title_other": "バックグラウンドタスク {{count}} 件"
   }
 }

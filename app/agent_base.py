@@ -105,6 +105,7 @@ from app.triggers import (
     TriggerStore,
 )
 from agent_core.core.event_stream.event import EventType
+from agent_core.core.impl.action.background import StopReason
 from app.session.session_manager import SessionManager
 from app.event_stream import EventStreamManager
 from app.scheduler import SchedulerManager
@@ -535,6 +536,16 @@ class AgentBase:
         # Mirrors the RUN_STATE_CHANGED events so the UI can seed its
         # per-session busy state on connect.
         self.busy_sessions: set[str] = set()
+        # Runs waiting for their background tasks: session id -> the task ids
+        # the run waits for. The run is still open (busy), with no turn in
+        # flight and no continuation queued: a task's notification continues
+        # it (_finalize_turn parks it, react resumes it).
+        self.waiting_runs: Dict[str, list] = {}
+        self.action_manager.background.configure(
+            notifier=self._notify_background_task,
+            own_process=self._own_background_process,
+            chat_of=self.subagent_manager.chat_of,
+        )
         # Sessions whose event stream a user-requested fold is summarizing
         # (fold_session); the chat input's context button shows it.
         self.folding_sessions: set[str] = set()
@@ -620,6 +631,10 @@ class AgentBase:
         session = self.session_manager.get(session_id)
         if not session or session.type == SessionType.MAIN:
             return False
+        await self.action_manager.background.stop_session(
+            session_id, StopReason.SESSION_RESET
+        )
+        self.waiting_runs.pop(session_id, None)
         await self.trigger_service.cancel_sessions([session_id])
         # Removing its event stream also deletes its Mini Browser and profile
         # (_on_stream_removed).
@@ -638,6 +653,11 @@ class AgentBase:
         """
         # Runs can exist as queued continuations without a UI busy marker.
         await self.request_run_stop(session_id)
+        # The run's own tasks stopped with it; the ones that outlive runs
+        # (servers, watchers) belong to the old session too.
+        await self.action_manager.background.stop_session(
+            session_id, StopReason.SESSION_RESET
+        )
         if not self.session_manager.clear_session(session_id):
             return False
         self._persist_llm_session(session_id)
@@ -754,6 +774,19 @@ class AgentBase:
             is_aggregated_batch = bool(_payload.get("queued_user_messages")) or (
                 len(_payload.get("aggregated_triggers") or []) > 1
             )
+            if (
+                trigger.source == TriggerSource.BACKGROUND_TASK.value
+                and not is_aggregated_batch
+                and not self._has_unread_events(session_id)
+            ):
+                # A turn before this one already read what the task logged
+                # (it ended while a turn was running): nothing is new, so no
+                # LLM call.
+                logger.info(
+                    f"[BACKGROUND] Notification for {session_id} already read; "
+                    "no turn needed"
+                )
+                return
             if trigger.source == TriggerSource.MEMORY.value:
                 prepared = self._prepare_memory_run()
                 if prepared is None:
@@ -822,15 +855,29 @@ class AgentBase:
             typing_task = start_typing(trigger_data.payload or {})
 
             # ----- Run-start bookkeeping -----
-            if trigger.source in RUN_START_SOURCES:
+            # A background task's notification starts a run only when the
+            # session has none open; otherwise it continues that run (the
+            # run that waits for the task).
+            if trigger.source in RUN_START_SOURCES or (
+                trigger.source == TriggerSource.BACKGROUND_TASK.value
+                and session_id not in self.busy_sessions
+            ):
                 self.session_manager.start_run(session_id)
                 self._emit_run_state(session_id, "running")
                 await self._apply_workflow_capabilities(session, trigger.payload)
+            elif self.waiting_runs.pop(session_id, None) is not None:
+                # A run waiting for its background tasks takes its next turn.
+                self._emit_run_state(session_id, "running")
 
             # Refresh per-turn state for this session
             await self.state_manager.start_turn(session_id)
 
             # ----- The one turn pipeline -----
+            # A background task started in this turn keeps what the run
+            # carries, so its notification continues this run's origin.
+            from agent_core.core.impl.action.context import current_run_carry
+
+            carry_token = current_run_carry.set(self._run_carry(trigger))
             # The reply streams: the chat shows it as it is written, and its
             # complete actions start before it ends when the turn allows.
             reply_stream = self._open_reply_stream(trigger_data, session_id)
@@ -860,6 +907,8 @@ class AgentBase:
             except Exception:
                 await reply_stream.abort(cancel_actions=False)
                 raise
+            finally:
+                current_run_carry.reset(carry_token)
 
             await self._finalize_turn(session, trigger, action_output)
 
@@ -1211,7 +1260,9 @@ class AgentBase:
         except Exception as e:
             logger.debug(f"[REACT] Turn-cause announcement failed: {e}")
 
-    def _emit_run_state(self, session_id: str, state: str) -> None:
+    def _emit_run_state(
+        self, session_id: str, state: str, waiting_on: Optional[list] = None
+    ) -> None:
         """Track and broadcast a session's run state.
 
         ``state`` is one of ``"running"`` | ``"stopping"`` | ``"idle"``.
@@ -1220,8 +1271,12 @@ class AgentBase:
         instead of flickering whenever no action happens to be executing.
         ``"stopping"`` covers the window between a user force-stop request
         and the run being fully shut (processes killed, turn settled).
+        ``waiting_on``: the background task ids a running run is waiting for
+        between turns (the chat says "Waiting for N background tasks");
+        empty while it works.
         """
         if state == "idle":
+            self.waiting_runs.pop(session_id, None)
             self.busy_sessions.discard(session_id)
             # A run just settled: persist the session's event stream so the
             # actions/reasoning it produced survive a crash or hard kill
@@ -1245,6 +1300,7 @@ class AgentBase:
                             # Derived boolean kept for consumers that only
                             # care about in-flight vs idle.
                             "busy": state != "idle",
+                            "waiting_on": list(waiting_on or []),
                         },
                     )
                 )
@@ -1737,6 +1793,16 @@ class AgentBase:
 
         run_ends = task_finished or bool(action_output.get("run_ends", False))
 
+        if run_ends and not task_finished:
+            waiting = self.action_manager.background.waiting_ids(session.id)
+            if waiting:
+                # The agent ended its turn while background tasks this run
+                # waits for are still running: the run stays open, and their
+                # notifications continue it (like Claude Code, ending a turn
+                # is how the agent waits).
+                self._wait_for_background_tasks(session.id, waiting)
+                return
+
         if run_ends:
             from app.agent_app.framework_host import get_host
 
@@ -1888,6 +1954,42 @@ class AgentBase:
         # are cancelled and its sub-agents lose browser access for good (the
         # turn cancel below also cancels a sub-agent the turn is running).
         self._notify_mini_browser("cancel_owner", session_id, include_children=True)
+        # The background tasks the run waits for are part of the run: they
+        # stop with it, while its turn is cancelled (a turn left running
+        # until they unwind would go on acting after the stop). Tasks that
+        # outlive runs (servers, watchers) keep running; the chat stops them
+        # one by one.
+        background = self.action_manager.background
+        was_waiting = False
+        stopping_tasks = None
+        if framework_task_key is None:
+            was_waiting = self.waiting_runs.pop(session_id, None) is not None
+            stopping_tasks = asyncio.ensure_future(
+                background.stop_session(
+                    session_id, StopReason.RUN_STOPPED, waiting_only=True
+                )
+            )
+        else:
+            # An Agent App task's run: the turns that carry its key. Only the
+            # tasks it waits for stop; another run in the session goes on.
+            run_tasks = [
+                t
+                for t in background.running(session_id)
+                if t.wait_for_result
+                and t.carry.get("framework_task_key") == framework_task_key
+            ]
+            if any(t.id in self.waiting_runs.get(session_id, []) for t in run_tasks):
+                self.waiting_runs.pop(session_id, None)
+                was_waiting = True
+
+            async def stop_run_tasks() -> list:
+                await asyncio.gather(
+                    *(background.stop(t, StopReason.RUN_STOPPED) for t in run_tasks)
+                )
+                return run_tasks
+
+            if run_tasks:
+                stopping_tasks = asyncio.ensure_future(stop_run_tasks())
         try:
             stopped = await self.session_runtime.request_stop(
                 session_id,
@@ -1900,7 +2002,13 @@ class AgentBase:
         except Exception:
             logger.error(f"[RUN] request_stop failed for {session_id}", exc_info=True)
             raise
+        stopped_tasks = await stopping_tasks if stopping_tasks is not None else []
         if not stopped:
+            if was_waiting or stopped_tasks:
+                # The run was between turns, waiting for its tasks: no turn
+                # to cancel, but a run to settle.
+                await self._on_run_stopped(session_id)
+                return True
             # Nothing was running (stale UI state) — settle the UI to idle.
             self._emit_run_state(session_id, "idle")
         return stopped
@@ -1957,6 +2065,178 @@ class AgentBase:
 
         self._emit_run_state(session_id, "idle")
         logger.info(f"[RUN] Run force-stopped for session {session_id}")
+
+    # ----- Background tasks -----
+
+    @staticmethod
+    def _run_carry(trigger: Trigger) -> dict:
+        """What the run carries turn to turn (RUN_CARRY_KEYS)."""
+        payload = trigger.payload or {}
+        return {k: payload[k] for k in RUN_CARRY_KEYS if payload.get(k) is not None}
+
+    def _has_unread_events(self, session_id: str) -> bool:
+        """Whether the session's stream holds events no request carried yet."""
+        if not self.event_stream_manager.has_stream(session_id):
+            return False
+        stream = self.event_stream_manager.get_stream_by_id(session_id)
+        return any(not rec.delivered for rec in list(stream.tail_events))
+
+    def _wait_for_background_tasks(self, session_id: str, task_ids: list) -> None:
+        """Keep the run open, between turns, until its background tasks
+        notify it. The stream says so (the next turn knows why it runs), the
+        chat shows "Waiting for N background tasks"."""
+        tasks = [
+            t
+            for t in self.action_manager.background.running(session_id)
+            if t.id in task_ids
+        ]
+        names = ", ".join(f"{t.id} ({t.action_name})" for t in tasks)
+        self.event_stream_manager.log(
+            "background tasks",
+            f"The run is waiting for background task(s) {names}. It continues "
+            "when you are notified of their results.",
+            event_type=EventType.INTERNAL,
+            task_id=session_id,
+        )
+        self.waiting_runs[session_id] = list(task_ids)
+        self._emit_run_state(session_id, "running", waiting_on=task_ids)
+        # A waiting run can last long: keep what it did so far.
+        self._persist_session_stream(session_id)
+        logger.info(f"[BACKGROUND] Run of {session_id} waits for {task_ids}")
+
+    async def _notify_background_task(self, task, event: str) -> None:
+        """A background task ended or sent a note: notify its session through
+        the trigger queue. Its action_end (or note) is already in the stream;
+        the trigger only wakes the session, continuing the run it carries. A
+        sub-agent's task has no session here: its next turn reads the end in
+        its stream (a background sub-agent asleep on its tasks wakes when one
+        ends: SubAgentRunner)."""
+        from agent_core.core.impl.action.background import ENDED
+
+        if self.session_manager.get(task.session_id) is None:
+            return
+        what = (
+            "ended; its result is in the event stream"
+            if event == ENDED
+            else "sent a notification; it is in the event stream"
+        )
+        await self.trigger_service.emit(
+            TriggerSpec(
+                source=TriggerSource.BACKGROUND_TASK,
+                description=(
+                    f"Background task {task.id} ({task.action_name}) {what}. "
+                    "Continue the work that depends on it, or tell the user "
+                    "what it means."
+                ),
+                priority=5,
+                session_id=task.session_id,
+                payload={**task.carry, "background_task_ids": [task.id]},
+            )
+        )
+
+    @staticmethod
+    def _own_background_process(task, pid: int, running: bool) -> None:
+        """A background task's child process goes in the process ledger
+        while it runs, so a start after a crash can stop it
+        (_reap_background_processes). On the thread that started it."""
+        from app.process_ledger import ROLE_BACKGROUND_TASK, get_ledger
+
+        ledger = get_ledger()
+        if running:
+            ledger.register(
+                pid,
+                ROLE_BACKGROUND_TASK,
+                owner=task.session_id,
+                label=f"task {task.id} ({task.action_name})",
+            )
+        else:
+            ledger.forget(pid)
+
+    @staticmethod
+    def _reap_background_processes() -> None:
+        """Stop the processes of background tasks the previous process left
+        running: a clean exit stops them, a crash leaves them in the process
+        ledger. Blocking; runs before any session can start a task."""
+        from app.process_ledger import ROLE_BACKGROUND_TASK, get_ledger
+
+        reaped = get_ledger().reap(role=ROLE_BACKGROUND_TASK)
+        if reaped:
+            logger.info(
+                f"[RESTORE] Stopped {reaped} process tree(s) of background "
+                "tasks the previous run left running"
+            )
+
+    async def _recover_interrupted_tasks(self) -> None:
+        """Record the background tasks the previous process did not finish.
+
+        A task whose handle (ACTION_BACKGROUND) is in a restored stream with
+        no action_end of its run died with that process: its action_end is
+        written now, as interrupted. A session whose run waited for such a
+        task is notified, so the run continues (start it again, or report).
+        Clean shutdowns and crashes take this same path.
+        """
+        from agent_core.core.event_stream.event import ActionStatus
+
+        wake: Dict[str, list] = {}
+        for session_id, stream in self.event_stream_manager.get_all_streams_with_ids():
+            records = list(stream.tail_events)
+            ended = {
+                r.event.action_id
+                for r in records
+                if r.event.event_type is EventType.ACTION_END and r.event.action_id
+            }
+            unfinished = [
+                r.event
+                for r in records
+                if r.event.event_type is EventType.ACTION_BACKGROUND
+                and r.event.action_id
+                and r.event.action_id not in ended
+            ]
+            for ev in unfinished:
+                handle = ev.action_output or {}
+                task_id = handle.get("task_id") or ev.action_id
+                name = ev.action_display_name or ev.action_name or "Action"
+                self.event_stream_manager.log(
+                    "action_end",
+                    f"Background task {task_id} ({ev.action_name}) was "
+                    "interrupted: CraftBot restarted before it finished. Start "
+                    "it again if its result is still needed.",
+                    event_type=EventType.ACTION_END,
+                    display_message=f"{name} → interrupted",
+                    action_name=ev.action_name,
+                    action_display_name=ev.action_display_name,
+                    action_id=ev.action_id,
+                    action_output={
+                        "status": "error",
+                        "error": "Interrupted by a restart.",
+                        "task_id": task_id,
+                    },
+                    action_status=ActionStatus.INTERRUPTED.value,
+                    task_id=session_id,
+                )
+                if handle.get("wait_for_result"):
+                    wake.setdefault(session_id, []).append(task_id)
+            if unfinished:
+                self._persist_session_stream(session_id)
+                logger.info(
+                    f"[RESTORE] {len(unfinished)} background task(s) of "
+                    f"{session_id} were interrupted by the restart"
+                )
+        for session_id, task_ids in wake.items():
+            await self.trigger_service.emit(
+                TriggerSpec(
+                    source=TriggerSource.BACKGROUND_TASK,
+                    description=(
+                        f"Background task(s) {', '.join(task_ids)} were "
+                        "interrupted by a restart before they finished; see "
+                        "the event stream. Start them again if their results "
+                        "are still needed, or tell the user."
+                    ),
+                    priority=5,
+                    session_id=session_id,
+                    payload={"background_task_ids": task_ids},
+                )
+            )
 
     async def _finish_skill_workflow(self, session: Session, meta: dict) -> None:
         """Post-run hook for skill creation/improvement runs."""
@@ -4409,6 +4689,17 @@ class AgentBase:
         except Exception as e:
             logger.warning(f"[RESTORE] Trigger rehydration failed: {e}")
 
+        # Background tasks the previous process did not finish: the processes
+        # a crash left running, then the tasks' records.
+        try:
+            await asyncio.to_thread(self._reap_background_processes)
+        except Exception as e:
+            logger.warning(f"[RESTORE] Background task process cleanup failed: {e}")
+        try:
+            await self._recover_interrupted_tasks()
+        except Exception as e:
+            logger.warning(f"[RESTORE] Background task recovery failed: {e}")
+
         # Ledger housekeeping: stale INTENT rows stop blocking, old settled
         # rows age out (payloads can contain message content).
         try:
@@ -4555,6 +4846,12 @@ class AgentBase:
                 await self.session_runtime.stop()
             except Exception as e:
                 logger.warning(f"[SHUTDOWN] Session runtime stop failed: {e}")
+            # Background tasks die with the process; the next boot records
+            # them as interrupted (_recover_interrupted_tasks).
+            try:
+                await self.action_manager.background.shutdown()
+            except Exception as e:
+                logger.warning(f"[SHUTDOWN] Background task stop failed: {e}")
             # Close the Mini Browser while the loop still runs (no turn is
             # mid-flight now): Chromium flushes the profile and exits cleanly.
             await self._shutdown_mini_browser()

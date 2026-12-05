@@ -68,6 +68,11 @@ def test_dismissal_stops_its_run_without_resuming_it_or_stopping_other_sessions(
             session_runtime=runtime,
             _emit_run_state=Mock(),
             _notify_mini_browser=Mock(),
+            # No run waiting for background tasks, none to stop.
+            waiting_runs={},
+            action_manager=SimpleNamespace(
+                background=SimpleNamespace(stop_session=AsyncMock(return_value=[]))
+            ),
             _handle_chat_message=AsyncMock(),
             event_stream_manager=SimpleNamespace(log=Mock()),
             state_manager=SimpleNamespace(bump_event_stream=Mock()),

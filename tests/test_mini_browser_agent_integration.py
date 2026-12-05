@@ -757,8 +757,21 @@ def bare_agent(monkeypatch):
     agent.busy_sessions = set()
     agent.ui_controller = None
     agent._interface_mode = "browser"
+    _no_background_tasks(agent)
     monkeypatch.setattr(agent, "_persist_session_stream", lambda sid: None)
     return agent
+
+
+def _no_background_tasks(agent) -> None:
+    """A hand-built agent's background-task state: no run waiting, no task."""
+
+    async def stop_session(session_id, reason, waiting_only=False):
+        return []
+
+    agent.waiting_runs = {}
+    agent.action_manager = types.SimpleNamespace(
+        background=types.SimpleNamespace(stop_session=stop_session)
+    )
 
 
 @pytest.mark.parametrize(
@@ -1333,6 +1346,7 @@ def test_full_reset_keeps_surviving_sessions_in_their_own_streams(
         agent = AgentBase.__new__(AgentBase)
         agent.session_manager = manager
         agent.event_stream_manager = streams
+        _no_background_tasks(agent)
         null = types.SimpleNamespace(clear_all=lambda: None, reset=lambda: None)
         agent.trigger_store = agent.activity_log = agent.state_manager = null
 
@@ -1376,7 +1390,6 @@ def test_browser_agent_is_registered_with_existing_actions(registry):
     registered = registry.list_all_actions()
     for name in actions:
         assert name in registered, f"browser_agent lists unknown action {name}"
-    assert definition.max_iterations > 0 and definition.max_wall_seconds > 0
 
     # The type's own prompt only: the runtime appends <actions> and the
     # reply format (SUBAGENT_DECISION_INSTRUCTIONS).

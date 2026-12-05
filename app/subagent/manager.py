@@ -16,8 +16,16 @@ Lifecycle:
 - :meth:`end` — mark it terminal (status + result + breadcrumb event).
   Called from inside the ``sub_task_end`` action, so the stream stays alive:
   the action's ``action_end`` still has to be logged to it.
+- :meth:`resume` — make it run again after an end: a background sub-agent
+  that ended with background tasks still running sleeps until one ends,
+  then takes turns again (SubAgentRunner).
 - :meth:`release` — drop its stream, LLM session and record once the run
-  is over.
+  is over. Background tasks it started that still run then stop first, so
+  nothing it started outlives it, their ends are logged to its stream, and
+  its result names them.
+
+A sub-agent that has an action which may run in the background also gets the
+actions that control background tasks (task_list, task_output, ...).
 """
 
 from __future__ import annotations
@@ -26,7 +34,9 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional
 
+from agent_core.core.action.action import BackgroundMode
 from agent_core.core.event_stream.event import EventType
+from agent_core.core.impl.action.background import CONTROL_ACTIONS, StopReason
 from agent_core.core.session import MAIN_SESSION_ID
 from app.logger import add_subagent_log_sink, logger, remove_subagent_log_sink
 from app.subagent.registry import get_subagent_definition
@@ -41,7 +51,8 @@ if TYPE_CHECKING:
     from app.session.session_manager import SessionManager
 
 # Observers of sub-agent starts and ends, called as fn(event, sub) with event
-# "spawn" or "end". The interface adapter uses this to tell clients which
+# "spawn", "end" or "resume" (sub.status says the state: "running" again on a
+# resume). The interface adapter uses this to tell clients which
 # session a sub-agent's activity belongs to. Observers must not raise and must
 # not block; a failing observer is logged and skipped.
 _LIFECYCLE_OBSERVERS: List[Callable[[str, SubAgent], None]] = []
@@ -108,7 +119,7 @@ class SubAgentManager:
             agent_type=agent_type,
             parent_session_id=parent_session_id,
             query=query,
-            compiled_actions=definition.compiled_actions,
+            compiled_actions=self._with_task_controls(definition.compiled_actions),
         )
         self.subagents[sub.id] = sub
 
@@ -152,10 +163,44 @@ class SubAgentManager:
                     logger.exception(f"[SubAgentManager] {sub.id} crashed: {e}")
                     self.end(sub.id, "error", f"(sub-agent crashed: {e})")
                 finally:
+                    await self._stop_tasks(sub)
                     self.release(sub.id)
         finally:
             remove_subagent_log_sink(sink)
         return sub
+
+    async def _stop_tasks(self, sub: SubAgent) -> None:
+        """Stop the background tasks a sub-agent started that still run when
+        it ends: nothing it started outlives it. Its result names each one,
+        so the spawning agent knows what was stopped. Before its stream is
+        released, so their ends are logged to it (a stream gone sends them
+        to main's)."""
+        try:
+            stopped = await self.action_manager.background.stop_session(
+                sub.id, StopReason.STARTER_ENDED
+            )
+        except Exception as e:
+            logger.warning(f"[SubAgentManager] Could not stop {sub.id}'s tasks: {e}")
+            return
+        if not stopped:
+            return
+        notes = "\n".join(
+            f"Background task {task.id} ({task.action_name}) was stopped when "
+            "the sub-agent ended."
+            for task in stopped
+        )
+        sub.result = f"{sub.result}\n\n{notes}" if sub.result else notes
+
+    def _with_task_controls(self, actions: List[str]) -> List[str]:
+        """The definition's actions, plus the background-task controls when
+        one of them may run in the background."""
+        if not any(self._may_run_in_background(name) for name in actions):
+            return actions
+        return actions + [name for name in CONTROL_ACTIONS if name not in actions]
+
+    def _may_run_in_background(self, name: str) -> bool:
+        action = self.action_library.retrieve_action(name)
+        return action is not None and action.background != BackgroundMode.NEVER.value
 
     def _parent_workspace(self, parent_session_id: Optional[str]) -> Path:
         """The spawning session's workspace (the main session's when there
@@ -171,6 +216,17 @@ class SubAgentManager:
 
     def get(self, sub_id: str) -> Optional[SubAgent]:
         return self.subagents.get(sub_id)
+
+    def chat_of(self, session_id: str) -> str:
+        """The chat a session's work belongs to: a sub-agent's is the chat
+        that spawned it (through any sub-agents between), any other
+        session's is itself. The chat lists its sub-agents' background
+        tasks, and its agent controls them."""
+        sub = self.subagents.get(session_id)
+        while sub is not None and sub.parent_session_id:
+            session_id = sub.parent_session_id
+            sub = self.subagents.get(session_id)
+        return session_id
 
     # ------------------------------------------------------------------
     # End — status update only, no resource teardown
@@ -215,6 +271,22 @@ class SubAgentManager:
             f"iterations={sub.iterations}"
         )
         _notify_lifecycle("end", sub)
+
+    def resume(self, sub_id: str) -> None:
+        """Make an ended sub-agent run again: a background sub-agent woken by
+        one of its background tasks or a message (SubAgentRunner). A
+        breadcrumb in its stream, and the chat shows it running again."""
+        sub = self.subagents[sub_id]
+        sub.resume()
+        self.event_stream_manager.log(
+            kind="subagent_resume",
+            message="Sub-agent resumed.",
+            event_type=EventType.INTERNAL,
+            display_message=f"subagent[{sub.agent_type}] resumed",
+            task_id=sub_id,
+        )
+        logger.info(f"[SubAgentManager] Resumed {sub_id}")
+        _notify_lifecycle("resume", sub)
 
     # ------------------------------------------------------------------
     # Release — resource teardown

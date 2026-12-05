@@ -59,6 +59,19 @@ DEFAULT_SETTINGS = {
     },
     "web_search": {"google_cse_id": "", "google_cse_base_url": ""},
     "browser": {"port": 7926, "startup_ui": False},
+    # Background tasks (agent_core/core/impl/action/background.py): action
+    # calls that keep running after their turn.
+    "background_tasks": {
+        "max_per_session": 6,
+        "max_running": 16,
+        "max_runtime_minutes": 240,
+        "notify_interval_seconds": 30,
+        "output_read_chars": 6000,
+        "output_file_max_mb": 20,
+        "stop_grace_seconds": 5,
+        "wait_max_seconds": 600,
+        "keep_ended_minutes": 120,
+    },
 }
 
 

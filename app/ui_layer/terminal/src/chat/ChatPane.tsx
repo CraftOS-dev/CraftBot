@@ -34,6 +34,7 @@ import { choiceKey, rejectedKey, useSessionLive } from './sessionLive'
 import { RejectedBlock, REJECTED_ROWS } from './RejectedBlock'
 import { markSeen, requestHistory, sendChat, stopSession } from './intents'
 import { WorkingBlock, workingBlockHeight } from './WorkingBlock'
+import { BackgroundTasks, backgroundTasksHeight } from './BackgroundTasks'
 import { draftLines } from './DraftReply'
 import { ChoiceBox, choiceBoxHeight } from './ChoiceBox'
 import { COMPOSER_CHROME_ROWS, ComposerView, composerTextColumns } from '../input/ComposerView'
@@ -76,7 +77,7 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
   const dispatch = useAppDispatch()
   const g = glyphs()
   const live = useSessionLive(sessionId)
-  const { busy, runState, running, choice, choiceCount, runStart, subagents, units, stepStatus, drafts, preparing, rejected } = live
+  const { busy, runState, running, choice, choiceCount, runStart, subagents, units, stepStatus, drafts, preparing, rejected, backgroundTasks, waitingTasks } = live
   const historyStatus = useAppSelector(s => selectSessionHistoryStatus(s, sessionId))
   const lastMessageId = useAppSelector(s => selectLastMessageIdBySession(s)[sessionId])
   const inner = Math.max(16, divider === 'left' ? columns - 2 : columns - 1)
@@ -164,10 +165,11 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
   const workingRows = busy ? workingBlockHeight(workingItems, subagents.length) : 0
   const choiceRows = choice ? choiceBoxHeight(choice, inner, choiceBody) : 0
   const rejectedRows = rejected ? REJECTED_ROWS : 0
+  const backgroundRows = backgroundTasksHeight(backgroundTasks)
   const textRows = Math.max(1, Math.min(4, TB.layout(model.buffer, composerTextColumns(inner)).rows.length))
   // One blank row between the conversation and the live rows, as in the main chat.
-  const gapRows = busy || choice || rejected ? 1 : 0
-  const transcriptRows = Math.max(1, rows - gapRows - workingRows - choiceRows - rejectedRows - textRows - COMPOSER_CHROME_ROWS)
+  const gapRows = busy || choice || rejected || backgroundRows ? 1 : 0
+  const transcriptRows = Math.max(1, rows - gapRows - workingRows - backgroundRows - choiceRows - rejectedRows - textRows - COMPOSER_CHROME_ROWS)
   const maxOffset = Math.max(0, lines.length - transcriptRows)
   const shownOffset = Math.min(offset, maxOffset)
   const end = lines.length - shownOffset
@@ -254,11 +256,13 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
           stopping={runState === 'stopping'}
           waiting={!!choice}
           status={stepStatus}
+          waitingTasks={waitingTasks}
           items={workingItems}
           subagents={subagents}
           columns={inner}
         />
       ) : null}
+      <BackgroundTasks tasks={backgroundTasks} columns={inner} />
       {rejected ? <RejectedBlock message={rejected} focused={rejectedFocus} columns={inner} /> : null}
       {choice ? (
         <ChoiceBox

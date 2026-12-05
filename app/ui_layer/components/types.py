@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional, List
+from typing import Any, Dict, List, Optional
 import time
 
 # Sentinel recorded as a question message's `option_selected` when the user
@@ -221,6 +221,10 @@ class ActionItem:
     input_data: Optional[str] = None
     output_data: Optional[str] = None
     error_message: Optional[str] = None
+    # The background task this action run went on as: its live state, for
+    # the row and the chat input's task list. In memory only (a task does
+    # not outlive the process that runs it).
+    background: Optional[Dict[str, Any]] = None
 
     @property
     def is_action(self) -> bool:

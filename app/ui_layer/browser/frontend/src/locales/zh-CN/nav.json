@@ -22,7 +22,9 @@
   },
   "dots": {
     "agentWorking": "智能体工作中",
-    "newMessages": "新消息"
+    "newMessages": "新消息",
+    "backgroundTasks_one": "{{count}} 个后台任务正在运行",
+    "backgroundTasks_other": "{{count}} 个后台任务正在运行"
   },
   "sessionMenu": {
     "options": "选项",
@@ -65,7 +67,9 @@
     "thinking": "智能体正在思考",
     "working": "智能体工作中",
     "idle": "智能体空闲中",
-    "ready": "就绪"
+    "ready": "就绪",
+    "background_one": "{{count}} 个后台任务正在运行",
+    "background_other": "{{count}} 个后台任务正在运行"
   },
   "workspace": {
     "failedToNavigate": "导航失败",
