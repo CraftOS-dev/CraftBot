@@ -403,7 +403,7 @@ jobs:
           set -euo pipefail
           # The oldest macOS the binary is built for is the one the launcher
           # checks for, from the same constant.
-          MACOSX_DEPLOYMENT_TARGET="$(sed -n 's/^pub const MIN_MACOS: &str = "\(.*\)";/\1/p' src/preflight.rs)"
+          MACOSX_DEPLOYMENT_TARGET="$(sed -n 's/^pub const MIN_MACOS: &str = "\(.*\)";/\1/p' core/src/preflight.rs)"
           export MACOSX_DEPLOYMENT_TARGET
           echo "MACOSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET"
           cargo build --release --target aarch64-apple-darwin

@@ -13,7 +13,7 @@ import type { AppDispatch, RootState } from '../store'
 import { getSocketClient } from '../store/socket/socketInstance'
 import { onInboundMessage } from '../store/socket/socketMiddleware'
 import type { OutboundEnvelope } from '../store/socket/types'
-import { useAppDispatch } from '../store/hooks'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
 import {
   rejectSubmission as messagesRejectSubmission,
   resubmitSubmission as messagesResubmitSubmission,
@@ -172,7 +172,11 @@ interface WebSocketContextType extends WebSocketState {
 const WebSocketContext = createContext<WebSocketContextType | undefined>(undefined)
 
 export function WebSocketProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<WebSocketState>({ initReceived: false, enhancedPrompt: null })
+  const [enhancedPrompt, setEnhancedPrompt] = useState<string | null>(null)
+  // Read from the store, never from this provider's own listener: the
+  // listener subscribes after the first render, and an `init` that arrives
+  // sooner (a warm backend, a slow first render) would be missed for good.
+  const initReceived = useAppSelector((s) => s.connection.initReceived)
   const navigate = useNavigate()
   const navigateRef = useRef(navigate)
   navigateRef.current = navigate
@@ -200,13 +204,9 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
 
   const handleMessage = useCallback((msg: WSMessage) => {
     switch (msg.type) {
-      case 'init': {
-        // All init payload fields flow through slice handlers in
-        // messageRegistry. The context only needs to flip the "we've seen
-        // init" gate that App.tsx uses to unblock rendering.
-        setState(prev => (prev.initReceived ? prev : { ...prev, initReceived: true }))
-        break
-      }
+      // `init` needs nothing here: every field flows through slice handlers in
+      // messageRegistry, including the connection slice's initReceived that
+      // App.tsx waits on.
 
       // Almost all message handling lives in slices via the registry.
       // The case below is the residue: it needs react-router's navigate.
@@ -263,7 +263,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
 
       case 'prompt_enhanced': {
         const { content } = msg as unknown as { type: string; content: string }
-        setState(prev => ({ ...prev, enhancedPrompt: content }))
+        setEnhancedPrompt(content)
         break
       }
     }
@@ -559,7 +559,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
   }, [sendOrQueue, draftReasoning])
 
   const clearEnhancedPrompt = useCallback(() => {
-    setState(prev => ({ ...prev, enhancedPrompt: null }))
+    setEnhancedPrompt(null)
   }, [])
 
   const sendOptionClick = useCallback((value: string, messageId: string, sessionId: string) => {
@@ -703,7 +703,8 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<WebSocketContextType>(() => ({
-    ...state,
+    initReceived,
+    enhancedPrompt,
     sendMessage,
     retryMessage,
     editMessage,
@@ -741,7 +742,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     removeAgentProfilePicture,
     requestAgentAppList,
   }), [
-    state, sendMessage, retryMessage, editMessage, sendCommand, stopSession, stopBackgroundTask, deleteSession, renameSession, clearSession, closeGenerativeUI,
+    initReceived, enhancedPrompt, sendMessage, retryMessage, editMessage, sendCommand, stopSession, stopBackgroundTask, deleteSession, renameSession, clearSession, closeGenerativeUI,
     setSessionReasoning, foldSession, requestChatHistory, markSessionSeen, openFile, openFolder, requestFilteredMetrics,
     subscribeDashboardMetrics, unsubscribeDashboardMetrics, requestOnboardingStep,
     submitOnboardingStep, skipOnboardingStep, goBackOnboardingStep, checkLocalLLM,

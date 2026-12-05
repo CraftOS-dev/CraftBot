@@ -26,6 +26,7 @@ import uiReducer from './slices/uiSlice'
 import { socketMiddleware } from './socket/socketMiddleware'
 import './socket/versionWatch'
 import './socket/readReceipts'
+import './socket/desktopNotifications'
 import { createUiPersistenceMiddleware, loadPersistedUiState } from './uiState'
 
 // Redux Toolkit's development-only safety checks walk the state on every
