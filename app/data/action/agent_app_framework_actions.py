@@ -185,7 +185,7 @@ async def agent_app_command(input_data: dict) -> dict:
     default=False,
     mode="CLI",
     action_sets=["a2app"],
-    parallelizable=False,
+    parallelizable=True,
     input_schema={
         "args": {"type": "array", "items": {"type": "string"}, "required": True},
         "cwd": {
