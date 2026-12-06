@@ -585,6 +585,7 @@
       "settingsFailed": "儲存設定失敗",
       "qrFailed": "取得 QR 碼失敗",
       "whatsappConnected": "WhatsApp 已成功連接",
+      "wechatConnected": "微信已成功連接",
       "qrExpired": "QR 碼已過期 — 請再試一次。",
       "sessionFailed": "工作階段失敗"
     },
@@ -617,6 +618,29 @@
       "tryAgain": "再試一次",
       "idleDesc": "點按下方按鈕以產生 WhatsApp Web 的 QR 碼。",
       "generateQr": "產生 QR 碼"
+    },
+    "wechat": {
+      "starting": "正在取得微信 QR 碼…",
+      "scanDesc": "用手機微信掃描此 QR 碼即可連接。",
+      "qrAlt": "微信 QR 碼",
+      "linkHint": "開啟微信 → 右上角 + → 掃一掃",
+      "accountNote": "需要使用中國大陸（+86）手機號碼註冊的微信帳號。其他帳號掃描後會顯示暫不支援使用此功能。",
+      "refreshIn": "QR 碼將於 {{time}} 後重新整理",
+      "refreshing": "正在重新整理 QR 碼…",
+      "scanned": "已掃描 QR 碼，請在手機微信上確認連接。",
+      "promoting": "即將完成，正在完成連接…",
+      "expired": "QR 碼在掃描前已過期。",
+      "startAgain": "重新開始",
+      "connectFailed": "連接微信失敗",
+      "tryAgain": "再試一次",
+      "idleDesc": "點按下方按鈕以產生微信的 QR 碼。",
+      "generateQr": "產生 QR 碼"
+    },
+    "qrCode": {
+      "label": "數字",
+      "desc": "{{name}} 在你的手機上顯示了一個數字，請在此輸入以繼續。",
+      "rejected": "數字不符，請重新輸入手機上顯示的數字。",
+      "submit": "繼續"
     },
     "manage": {
       "state": {

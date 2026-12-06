@@ -540,4 +540,5 @@ def test_every_provider_accepts_three_arg_make_listener():
         "lark",
         "telegram_user",
         "whatsapp_web",
+        "wechat",
     }

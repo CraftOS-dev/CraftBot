@@ -2,7 +2,8 @@
  * Settings > Integrations: every integration with its connection state and
  * accounts. Connect with a token (masked fields), with OAuth (CraftBot
  * opens the sign-in page in the system browser and waits for it), with an
- * interactive flow, or for WhatsApp with a QR code drawn in half blocks.
+ * interactive flow, or for QR logins (WhatsApp, WeChat) with a QR code drawn
+ * in half blocks.
  * Connected integrations open their accounts: add another, make one the
  * default, nickname, listen on or off, disconnect one (confirm), disconnect
  * all (confirm), and the integration's own settings. Same messages as the
@@ -78,17 +79,37 @@ interface AccountChanges {
 
 type ConnectAction = 'token' | 'oauth' | 'interactive'
 
-type WhatsAppStatus = 'loading' | 'qr_ready' | 'scanned' | 'promoting' | 'timeout' | 'error'
+type QrStatus = 'loading' | 'qr_ready' | 'scanned' | 'promoting' | 'code_required' | 'timeout' | 'error'
 
 type View =
   | { kind: 'list' }
   | { kind: 'connect'; id: string; form: FormState; index: number; busy: ConnectAction | null; startedAt: number; error: string }
-  | { kind: 'whatsapp'; id: string; status: WhatsAppStatus; qr: string | null; sessionId: string | null; expiresIn: number | null; error: string }
+  | { kind: 'qr'; id: string; status: QrStatus; qr: string | null; sessionId: string | null; expiresIn: number | null; error: string; pin: TB.Buffer; pinRejected: boolean }
   | { kind: 'manage'; id: string; accounts: ManagedAccount[] | null; loading: boolean; index: number; nick: TB.Buffer | null; error: string }
   | { kind: 'config'; id: string; fields: FormField[]; schema: ConfigField[]; form: FormState; baseline: Record<string, unknown>; loading: boolean; saving: boolean }
 
-const WHATSAPP = 'whatsapp_web'
-const LIVE_QR: WhatsAppStatus[] = ['qr_ready', 'scanned', 'promoting']
+const LIVE_QR: QrStatus[] = ['qr_ready', 'scanned', 'promoting', 'code_required']
+
+// Per-integration copy of the QR view (settingsConnect:integrations.*); add
+// an entry, in every locale, when adding a QR-login integration.
+// ``note``: an account requirement the phone would otherwise reveal only
+// after the scan.
+const QR_COPY: Record<string, { starting: string; scanHelp: string; failed: string; connected: string; note?: string }> = {
+  whatsapp_web: {
+    starting: 'integrations.qrStarting',
+    scanHelp: 'integrations.qrScanHelp',
+    failed: 'integrations.qrFailed',
+    connected: 'integrations.whatsappConnected',
+  },
+  wechat: {
+    starting: 'integrations.wechatQrStarting',
+    scanHelp: 'integrations.wechatQrScanHelp',
+    failed: 'integrations.wechatQrFailed',
+    connected: 'integrations.wechatConnected',
+    note: 'integrations.wechatQrAccountNote',
+  },
+}
+const qrCopy = (id: string) => QR_COPY[id] ?? QR_COPY.whatsapp_web
 
 function connectActions(integration: Integration): ConnectAction[] {
   switch (integration.auth_type) {
@@ -168,7 +189,8 @@ export function IntegrationsTab() {
   const connecting = useRef<string | null>(null)
   // Where the config view returns to.
   const configFrom = useRef<View>({ kind: 'list' })
-  const waSession = useRef<string | null>(null)
+  // The live QR login (cancelled when the tab unmounts).
+  const qrSession = useRef<{ id: string; sessionId: string } | null>(null)
 
   const query = filter.text.trim().toLowerCase()
   const items = integrations
@@ -180,20 +202,24 @@ export function IntegrationsTab() {
   const selected = items[listView.index]
   const current = view.kind === 'list' ? null : integrations.find(i => i.id === view.id) ?? null
 
-  // ── WhatsApp polling and cleanup ──
-  const waLive = view.kind === 'whatsapp' && LIVE_QR.includes(view.status) && !!view.sessionId
-  const waSessionId = view.kind === 'whatsapp' ? view.sessionId : null
+  // ── QR login polling and cleanup ──
+  const qrLive = view.kind === 'qr' && LIVE_QR.includes(view.status) && !!view.sessionId
+  const qrId = view.kind === 'qr' ? view.id : null
+  const qrSessionId = view.kind === 'qr' ? view.sessionId : null
   useEffect(() => {
-    if (!waLive || !waSessionId) return
-    const timer = setInterval(() => send('whatsapp_check_status', { session_id: waSessionId }), 2000)
+    if (!qrLive || !qrSessionId) return
+    const timer = setInterval(() => send('integration_qr_status', { id: qrId, session_id: qrSessionId }), 2000)
     return () => clearInterval(timer)
-  }, [waLive, waSessionId])
+  }, [qrLive, qrId, qrSessionId])
   useEffect(() => {
-    waSession.current = view.kind === 'whatsapp' && view.status !== 'timeout' && view.status !== 'error' ? view.sessionId : null
+    qrSession.current =
+      view.kind === 'qr' && view.sessionId && view.status !== 'timeout' && view.status !== 'error'
+        ? { id: view.id, sessionId: view.sessionId }
+        : null
   })
   useEffect(
     () => () => {
-      if (waSession.current) send('whatsapp_cancel', { session_id: waSession.current })
+      if (qrSession.current) send('integration_qr_cancel', { id: qrSession.current.id, session_id: qrSession.current.sessionId })
     },
     [],
   )
@@ -202,7 +228,7 @@ export function IntegrationsTab() {
   useTicker(1000, connectBusy)
   const spinner = useSpinner(
     connectBusy ||
-      (view.kind === 'whatsapp' && (view.status === 'loading' || view.status === 'scanned' || view.status === 'promoting')) ||
+      (view.kind === 'qr' && (view.status === 'loading' || view.status === 'scanned' || view.status === 'promoting')) ||
       (view.kind === 'manage' && (view.loading || addingFor === view.id)) ||
       (view.kind === 'config' && (view.loading || view.saving)) ||
       disconnecting !== null,
@@ -214,18 +240,19 @@ export function IntegrationsTab() {
     filtering ||
     (view.kind === 'connect' && view.busy === null && view.index < connectFields.length) ||
     (view.kind === 'manage' && view.nick !== null) ||
+    (view.kind === 'qr' && view.status === 'code_required') ||
     (view.kind === 'config' && !view.loading && formTyping(view.form, view.fields))
   useTextFocus(active && typing)
 
   // ── Flows ──
-  const startWhatsApp = (id: string) => {
-    setView({ kind: 'whatsapp', id, status: 'loading', qr: null, sessionId: null, expiresIn: null, error: '' })
-    send('whatsapp_start_qr', { force: true })
+  const startQr = (id: string) => {
+    setView({ kind: 'qr', id, status: 'loading', qr: null, sessionId: null, expiresIn: null, error: '', pin: TB.EMPTY, pinRejected: false })
+    send('integration_qr_start', { id, force: true })
   }
 
   const openConnect = (integration: Integration) => {
-    if (integration.auth_type === 'interactive' && integration.id === WHATSAPP) {
-      startWhatsApp(integration.id)
+    if (integration.auth_type === 'interactive' && integration.qr_login) {
+      startQr(integration.id)
       return
     }
     setView({ kind: 'connect', id: integration.id, form: formInit(credentialFields(integration)), index: 0, busy: null, startedAt: 0, error: '' })
@@ -345,7 +372,7 @@ export function IntegrationsTab() {
       showNotice(t('integrations.qrOpenFailed'), 'error')
       return
     }
-    const opened = await openExternal(writeTempFile('whatsapp-qr.png', png))
+    const opened = await openExternal(writeTempFile('login-qr.png', png))
     showNotice(opened ? t('integrations.qrOpened') : t('integrations.qrOpenFailed'), opened ? 'info' : 'error')
   }
 
@@ -360,8 +387,8 @@ export function IntegrationsTab() {
       'integration_apply_account_changes_result',
       'integration_config',
       'integration_config_updated',
-      'whatsapp_qr_result',
-      'whatsapp_status_result',
+      'integration_qr_result',
+      'integration_qr_status_result',
     ],
     (type, d) => {
       const ok = d.success === true
@@ -436,8 +463,8 @@ export function IntegrationsTab() {
           setView({ ...view, saving: false })
           showNotice(error || message || t('integrations.settingsFailed'), 'error')
         }
-      } else if (type === 'whatsapp_qr_result') {
-        if (view.kind !== 'whatsapp' || view.status !== 'loading') return
+      } else if (type === 'integration_qr_result') {
+        if (view.kind !== 'qr' || view.status !== 'loading' || id !== view.id) return
         if (ok && typeof d.qr_code === 'string' && d.qr_code) {
           setView({
             ...view,
@@ -448,14 +475,14 @@ export function IntegrationsTab() {
             error: '',
           })
         } else {
-          setView({ ...view, status: 'error', error: message || t('integrations.qrFailed') })
+          setView({ ...view, status: 'error', error: message || t(qrCopy(view.id).failed) })
         }
-      } else if (type === 'whatsapp_status_result') {
-        if (view.kind !== 'whatsapp') return
+      } else if (type === 'integration_qr_status_result') {
+        if (view.kind !== 'qr' || id !== view.id) return
         const status = str(d.status)
         if (d.connected === true) {
-          waSession.current = null
-          showNotice(message || t('integrations.whatsappConnected'), 'success')
+          qrSession.current = null
+          showNotice(message || t(qrCopy(view.id).connected), 'success')
           const integration = integrations.find(i => i.id === view.id)
           if (integration?.has_config && (integration.config_fields?.length ?? 0) > 0) openManage(integration)
           else setView({ kind: 'list' })
@@ -468,6 +495,8 @@ export function IntegrationsTab() {
           })
         } else if (status === 'scanned' || status === 'promoting') {
           setView({ ...view, status })
+        } else if (status === 'code_required') {
+          setView({ ...view, status, pinRejected: d.code_rejected === true })
         } else if (status === 'timeout' || status === 'cancelled') {
           setView({ ...view, status: 'timeout', error: message || t('integrations.qrExpired') })
         } else if (status === 'error' || status === 'disconnected') {
@@ -532,15 +561,31 @@ export function IntegrationsTab() {
       return key.leftArrow ? (setView({ kind: 'list' }), true) : false
     }
 
-    if (view.kind === 'whatsapp') {
-      if (key.escape || key.leftArrow) {
-        if (view.sessionId && view.status !== 'timeout' && view.status !== 'error') send('whatsapp_cancel', { session_id: view.sessionId })
-        waSession.current = null
+    if (view.kind === 'qr') {
+      // Left arrow moves the cursor while the phone's number is typed.
+      if (key.escape || (key.leftArrow && view.status !== 'code_required')) {
+        if (view.sessionId && view.status !== 'timeout' && view.status !== 'error') {
+          send('integration_qr_cancel', { id: view.id, session_id: view.sessionId })
+        }
+        qrSession.current = null
         setView({ kind: 'list' })
         return true
       }
+      if (view.status === 'code_required') {
+        if (key.return) {
+          const code = view.pin.text.trim()
+          if (code && view.sessionId) {
+            send('integration_qr_code', { id: view.id, session_id: view.sessionId, code })
+            setView({ ...view, status: 'scanned', pin: TB.EMPTY })
+          }
+          return true
+        }
+        const next = fieldKey(view.pin, input, key)
+        if (next) setView({ ...view, pin: next })
+        return true
+      }
       if (input === 'n' && (view.status === 'timeout' || view.status === 'error')) {
-        startWhatsApp(view.id)
+        startQr(view.id)
         return true
       }
       if (input === 'o' && view.qr) {
@@ -697,7 +742,12 @@ export function IntegrationsTab() {
             { keys: 'Enter', label: t('integrations.hintConnect') },
             { keys: 'Esc', label: t('hint.cancel') },
           ]
-      : view.kind === 'whatsapp'
+      : view.kind === 'qr' && view.status === 'code_required'
+        ? [
+            { keys: 'Enter', label: t('integrations.hintConnect') },
+            { keys: 'Esc', label: t('hint.cancel') },
+          ]
+      : view.kind === 'qr'
         ? [
             ...(view.qr ? [{ keys: 'o', label: t('integrations.hintOpenImage') }] : []),
             ...(view.status === 'timeout' || view.status === 'error' ? [{ keys: 'n', label: t('integrations.hintNewCode') }] : []),
@@ -736,8 +786,8 @@ export function IntegrationsTab() {
               ]
   useHints(hints)
 
-  // ── WhatsApp QR (decoded once per code) ──
-  const qrMatrix = useMemo(() => (view.kind === 'whatsapp' && view.qr ? qrMatrixFromDataUrl(view.qr) : null), [view.kind === 'whatsapp' ? view.qr : null])
+  // ── Login QR (decoded once per code) ──
+  const qrMatrix = useMemo(() => (view.kind === 'qr' && view.qr ? qrMatrixFromDataUrl(view.qr) : null), [view.kind === 'qr' ? view.qr : null])
 
   const g = glyphs()
   const footer = confirm ? <ConfirmBlock pending={confirm} width={width} hint={t('common.confirmHint')} /> : <NoticeLine notice={notice} width={width} />
@@ -794,10 +844,12 @@ export function IntegrationsTab() {
     )
   }
 
-  if (view.kind === 'whatsapp') {
-    const name = current?.name ?? 'WhatsApp'
+  if (view.kind === 'qr') {
+    const name = current?.name ?? view.id
+    const copy = qrCopy(view.id)
+    const noteLines = view.status === 'qr_ready' && copy.note ? wrap(t(copy.note), width - 1) : []
     const color = paint.level > 0 && !!ink.brand
-    const room = { rows: height - 3, columns: width - 1 }
+    const room = { rows: height - 3 - noteLines.length, columns: width - 1 }
     let quiet = 2
     let size = qrMatrix ? qrFootprint(qrMatrix.length, quiet) : null
     if (qrMatrix && size && (size.rows > room.rows || size.columns > room.columns)) {
@@ -808,7 +860,7 @@ export function IntegrationsTab() {
     const lines = qrMatrix && fits ? halfBlockLines(qrMatrix, quiet, !color) : []
     const status =
       view.status === 'loading'
-        ? `${spinner} ${t('integrations.qrStarting')}`
+        ? `${spinner} ${t(copy.starting)}`
         : view.status === 'scanned'
           ? `${spinner} ${t('integrations.qrScanned')}`
           : view.status === 'promoting'
@@ -821,7 +873,18 @@ export function IntegrationsTab() {
     return (
       <Box flexDirection="column">
         <Text bold color={ink.brand}>{truncate(`${t('integrations.connectTitle', { name })}  `, width - 1)}<Text color={ink.muted} bold={false}>{status}</Text></Text>
-        {view.status === 'qr_ready' ? <Text color={ink.muted}>{truncate(t('integrations.qrScanHelp'), width - 1)}</Text> : null}
+        {view.status === 'qr_ready' ? <Text color={ink.muted}>{truncate(t(copy.scanHelp), width - 1)}</Text> : null}
+        {noteLines.map((line, i) => (
+          <Text key={`note-${i}`} color={ink.muted}>{line}</Text>
+        ))}
+        {view.status === 'code_required' ? (
+          <>
+            {wrap(view.pinRejected ? t('integrations.qrCodeRejected') : t('integrations.qrCodePrompt', { name }), width - 1).map((line, i) => (
+              <Text key={i} color={view.pinRejected ? ink.warn : ink.muted}>{line}</Text>
+            ))}
+            <TextField label={t('integrations.qrCodeLabel')} buffer={view.pin} focused width={width - 1} placeholder="123456" />
+          </>
+        ) : null}
         {view.status === 'qr_ready' && lines.length > 0
           ? lines.map((line, i) =>
               color ? (
@@ -833,7 +896,7 @@ export function IntegrationsTab() {
           : null}
         {view.status === 'qr_ready' && qrMatrix && !fits && size
           ? // The terminal around this tab: the frame (5 rows) and the tab list (21 columns).
-            wrap(t('integrations.qrTooSmall', { rows: size.rows + 3 + 5, columns: size.columns + 21 }), width - 1).map((line, i) => (
+            wrap(t('integrations.qrTooSmall', { rows: size.rows + 3 + noteLines.length + 5, columns: size.columns + 21 }), width - 1).map((line, i) => (
               <Text key={i} color={ink.warn}>{line}</Text>
             ))
           : null}
@@ -841,7 +904,7 @@ export function IntegrationsTab() {
           <Text color={ink.warn}>{truncate(t('integrations.qrUnreadable'), width - 1)}</Text>
         ) : null}
         {view.status === 'timeout' || view.status === 'error'
-          ? wrap(view.error || t('integrations.qrFailed'), width - 1).map((line, i) => (
+          ? wrap(view.error || t(copy.failed), width - 1).map((line, i) => (
               <Text key={i} color={view.status === 'error' ? ink.error : ink.warn}>{line}</Text>
             ))
           : null}
@@ -944,7 +1007,7 @@ export function IntegrationsTab() {
     integration.auth_type === 'oauth'
       ? t('integrations.authOAuth')
       : integration.auth_type === 'interactive'
-        ? integration.id === WHATSAPP
+        ? integration.qr_login
           ? t('integrations.authQr')
           : t('integrations.authInteractive')
         : t('integrations.authToken')

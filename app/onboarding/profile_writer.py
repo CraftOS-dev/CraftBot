@@ -146,6 +146,7 @@ _PLATFORM_NORMALIZATION = {
     "craftbot interface": "CraftBot Interface",
     "telegram": "Telegram",
     "whatsapp": "WhatsApp",
+    "wechat": "WeChat",
     "discord": "Discord",
     "slack": "Slack",
 }

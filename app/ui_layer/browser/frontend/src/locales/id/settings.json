@@ -585,6 +585,7 @@
       "settingsFailed": "Gagal menyimpan pengaturan",
       "qrFailed": "Gagal mendapatkan kode QR",
       "whatsappConnected": "WhatsApp berhasil tersambung",
+      "wechatConnected": "WeChat berhasil tersambung",
       "qrExpired": "Kode QR kedaluwarsa — coba lagi.",
       "sessionFailed": "Sesi gagal"
     },
@@ -617,6 +618,29 @@
       "tryAgain": "Coba Lagi",
       "idleDesc": "Klik tombol di bawah untuk membuat kode QR untuk WhatsApp Web.",
       "generateQr": "Buat Kode QR"
+    },
+    "wechat": {
+      "starting": "Mengambil kode QR WeChat...",
+      "scanDesc": "Pindai kode QR ini dengan WeChat di ponsel Anda untuk menyambungkan.",
+      "qrAlt": "Kode QR WeChat",
+      "linkHint": "Buka WeChat → ketuk + → Pindai",
+      "accountNote": "Memerlukan akun WeChat yang terdaftar dengan nomor telepon Tiongkok daratan (+86). Untuk akun lain, WeChat menampilkan pesan bahwa akun tidak mendukung fitur ini setelah dipindai.",
+      "refreshIn": "Kode disegarkan dalam {{time}}",
+      "refreshing": "Menyegarkan kode…",
+      "scanned": "QR dipindai. Konfirmasi koneksi di WeChat pada ponsel Anda.",
+      "promoting": "Hampir selesai, menyelesaikan koneksi…",
+      "expired": "Kode QR kedaluwarsa sebelum dipindai.",
+      "startAgain": "Mulai Lagi",
+      "connectFailed": "Gagal tersambung ke WeChat",
+      "tryAgain": "Coba Lagi",
+      "idleDesc": "Klik tombol di bawah untuk membuat kode QR untuk WeChat.",
+      "generateQr": "Buat Kode QR"
+    },
+    "qrCode": {
+      "label": "Angka",
+      "desc": "{{name}} menampilkan angka di ponsel Anda. Masukkan di sini untuk melanjutkan.",
+      "rejected": "Angka tidak cocok. Masukkan lagi angka yang ditampilkan di ponsel Anda.",
+      "submit": "Lanjutkan"
     },
     "manage": {
       "state": {

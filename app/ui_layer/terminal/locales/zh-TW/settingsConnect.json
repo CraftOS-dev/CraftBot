@@ -198,7 +198,15 @@
     "qrFailed": "無法啟動 WhatsApp",
     "qrExpired": "QR 碼已過期。按 n 取得新的 QR 碼。",
     "qrSessionFailed": "連結失敗。按 n 再試一次。",
-    "whatsappConnected": "WhatsApp 已連接"
+    "whatsappConnected": "WhatsApp 已連接",
+    "wechatQrStarting": "正在取得微信 QR 碼...",
+    "wechatQrScanHelp": "在手機上：微信 > + > 掃一掃，然後掃描。",
+    "wechatQrAccountNote": "需要使用中國大陸（+86）手機號碼註冊的微信帳號。其他帳號掃描後會顯示暫不支援使用此功能。",
+    "wechatQrFailed": "無法啟動微信連接",
+    "wechatConnected": "微信已連接",
+    "qrCodePrompt": "{{name}} 在你的手機上顯示了一個數字，請在此輸入。",
+    "qrCodeRejected": "數字不符，請輸入手機上顯示的數字。",
+    "qrCodeLabel": "數字"
   },
   "credentials": {
     "count_one": "已儲存 {{count}} 項",

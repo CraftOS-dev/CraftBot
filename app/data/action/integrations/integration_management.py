@@ -103,8 +103,8 @@ def list_available_integrations(input_data: dict) -> dict:
         "fields before calling this action. "
         "For OAuth integrations (Google, LinkedIn, Slack invite), this will start the OAuth "
         "flow and provide a URL for the user to open in their browser. "
-        "For interactive integrations (WhatsApp Web), this will start a QR code session "
-        "that the user needs to scan with their phone. "
+        "For interactive integrations (WhatsApp Web, WeChat), this will start a QR code "
+        "session that the user needs to scan with their phone. "
         "IMPORTANT: Before calling this action, first use list_available_integrations to "
         "check which integrations are available and their auth requirements, then ask the "
         "user for any required credentials."
@@ -118,8 +118,8 @@ def list_available_integrations(input_data: dict) -> dict:
             "required": True,
             "description": (
                 "The integration to connect, using its exact id. Valid values: slack, "
-                "discord, telegram, whatsapp, whatsapp_business, notion, linkedin, "
-                "posthog, supabase, and "
+                "discord, telegram, whatsapp, whatsapp_business, wechat, notion, "
+                "linkedin, posthog, supabase, and "
                 "the Google Workspace apps as SEPARATE ids — gmail, google_drive, "
                 "google_docs, google_calendar, google_youtube (there is no single "
                 "'google' integration). Call list_available_integrations if unsure."
@@ -149,7 +149,7 @@ def list_available_integrations(input_data: dict) -> dict:
             "description": (
                 "Which auth method to use. 'token' for providing credentials directly, "
                 "'oauth' for browser-based OAuth flow, 'interactive' for QR code scan "
-                "(WhatsApp Web, Telegram user account). If not specified, the best "
+                "(WhatsApp Web, WeChat, Telegram user account). If not specified, the best "
                 "method is chosen automatically based on the integration type."
             ),
             "example": "token",
@@ -210,9 +210,6 @@ def connect_integration(input_data: dict) -> dict:
         from craftos_integrations import (
             get_integration_fields,
             integration_registry,
-        )
-        from craftos_integrations.providers.whatsapp_web.client import (
-            start_qr_session as start_whatsapp_qr_session,
         )
 
         INTEGRATION_REGISTRY = integration_registry()
@@ -362,22 +359,24 @@ def connect_integration(input_data: dict) -> dict:
                     "auth_type": supported_auth,
                 }
 
-            # WhatsApp QR flow. The id is "whatsapp_web" — the provider id, which
-            # is what the registry gate above admits. It read "whatsapp" until
-            # 2026-08-26, so this branch never fired and WhatsApp fell through to
-            # the connect flow's refusal message.
-            if integration_id == "whatsapp_web":
-                loop = asyncio.new_event_loop()
-                try:
-                    result = loop.run_until_complete(start_whatsapp_qr_session())
-                finally:
-                    loop.close()
+            # QR login (whatsapp_web, wechat). It runs on the host loop: the
+            # login keeps a background task alive after this action returns,
+            # which a throwaway event loop would kill when it closed.
+            from app.integrations import (
+                qr_login_provider,
+                qr_login_start,
+                run_on_host_loop,
+            )
+
+            if qr_login_provider(integration_id) is not None:
+                result = run_on_host_loop(qr_login_start(integration_id))
 
                 if result.get("success") and result.get("status") == "qr_ready":
                     return {
                         "status": "qr_ready",
                         "message": result.get(
-                            "message", "Scan the QR code with WhatsApp on your phone."
+                            "message",
+                            f"Scan the QR code with {info['name']} on your phone.",
                         ),
                         "auth_type": "interactive",
                         "qr_code": result.get("qr_code", ""),
@@ -387,7 +386,7 @@ def connect_integration(input_data: dict) -> dict:
                     return {
                         "status": "success",
                         "message": result.get(
-                            "message", "WhatsApp connected successfully!"
+                            "message", f"{info['name']} connected successfully!"
                         ),
                         "auth_type": "interactive",
                     }
@@ -395,14 +394,13 @@ def connect_integration(input_data: dict) -> dict:
                     return {
                         "status": "error",
                         "message": result.get(
-                            "message", "Failed to start WhatsApp session."
+                            "message", f"Failed to start the {info['name']} login."
                         ),
                         "auth_type": "interactive",
                     }
 
-            # whatsapp_web is the only provider declaring interactive auth, and
-            # its QR flow is handled above. Anything else reaching here declared
-            # an interactive auth_type without a flow to run.
+            # Anything else reaching here declared an interactive auth_type
+            # without a QR login to run.
             return {
                 "status": "error",
                 "message": (
@@ -433,8 +431,10 @@ def connect_integration(input_data: dict) -> dict:
     name="check_integration_status",
     description=(
         "Check the connection status of a specific integration, or check the status "
-        "of an ongoing WhatsApp QR code session. Use this to verify if an integration "
-        "is connected, or to poll whether a QR code has been scanned."
+        "of an ongoing QR code login (WhatsApp Web, WeChat). Use this to verify if an "
+        "integration is connected, or to poll whether a QR code has been scanned. When "
+        "a WeChat login reports code_required, ask the user for the number shown in "
+        "WeChat on their phone and pass it as code."
     ),
     default=True,
     action_sets=["core"],
@@ -455,7 +455,13 @@ def connect_integration(input_data: dict) -> dict:
         "session_id": {
             "type": "string",
             "required": False,
-            "description": "Session ID for checking WhatsApp QR scan status (from connect_integration result).",
+            "description": "Session ID for checking QR login status (from connect_integration result).",
+            "example": "",
+        },
+        "code": {
+            "type": "string",
+            "required": False,
+            "description": "The number WeChat shows on the phone during a QR login (only when the status is code_required).",
             "example": "",
         },
     },
@@ -485,8 +491,6 @@ def connect_integration(input_data: dict) -> dict:
     icon="Plug",
 )
 def check_integration_status(input_data: dict) -> dict:
-    import asyncio
-
     if input_data.get("simulated_mode"):
         return {
             "status": "success",
@@ -503,6 +507,7 @@ def check_integration_status(input_data: dict) -> dict:
 
     integration_id = input_data.get("integration_id", "").strip().lower()
     session_id = input_data.get("session_id", "").strip()
+    code = str(input_data.get("code") or "").strip()
 
     if not integration_id:
         return {"status": "error", "message": "integration_id is required."}
@@ -527,46 +532,24 @@ def check_integration_status(input_data: dict) -> dict:
         }
 
     try:
-        # If a session_id is provided, check WhatsApp QR session status.
-        # The id is the provider id, "whatsapp_web" — this read "whatsapp"
-        # until 2026-08-26, so polling with the id the registry actually
-        # reports never entered the branch and the scanned account was never
-        # stored. ("whatsapp" still lands here via INTEGRATION_ALIASES.)
-        if session_id and integration_id == "whatsapp_web":
-            from craftos_integrations.providers.whatsapp_web.client import (
-                check_qr_session_status as check_whatsapp_session_status,
-            )
+        # A session_id means an ongoing QR login (whatsapp_web, wechat):
+        # poll it, passing the phone's number first when one was given.
+        # qr_login_status stores the account once the login completes
+        # (idempotent: repeated polls upsert the same identity).
+        from app.integrations import (
+            qr_login_provider,
+            qr_login_status,
+            qr_login_submit_code,
+            run_on_host_loop,
+        )
 
-            loop = asyncio.new_event_loop()
-            try:
-                result = loop.run_until_complete(
-                    check_whatsapp_session_status(session_id)
+        if session_id and qr_login_provider(integration_id) is not None:
+            if code:
+                result = run_on_host_loop(
+                    qr_login_submit_code(integration_id, session_id, code)
                 )
-            finally:
-                loop.close()
-
-            # On connect, store the account into the AccountSet — the QR
-            # flow itself can't (craftos_integrations never imports the
-            # host). Idempotent: repeated polls upsert the same identity.
-            if result.get("connected") and result.get("credential"):
-                try:
-                    from app.integrations import get_system
-
-                    system = get_system()
-                    system.store_credential(
-                        "whatsapp_web",
-                        result.get("identity"),
-                        result["credential"],
-                    )
-                    system.reconcile_listeners()
-                except Exception as e:
-                    return {
-                        "status": "error",
-                        "connected": False,
-                        "accounts": [],
-                        "message": f"WhatsApp connected but storing the account failed: {e}",
-                    }
-
+            else:
+                result = run_on_host_loop(qr_login_status(integration_id, session_id))
             return {
                 "status": result.get("status", "error"),
                 "connected": result.get("connected", False),

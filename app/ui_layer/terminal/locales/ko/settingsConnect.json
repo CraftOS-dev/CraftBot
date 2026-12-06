@@ -198,7 +198,15 @@
     "qrFailed": "WhatsApp을 시작할 수 없습니다",
     "qrExpired": "코드가 만료되었습니다. n을 눌러 새 코드를 받으세요.",
     "qrSessionFailed": "연결에 실패했습니다. n을 눌러 다시 시도하세요.",
-    "whatsappConnected": "WhatsApp이 연결되었습니다"
+    "whatsappConnected": "WhatsApp이 연결되었습니다",
+    "wechatQrStarting": "WeChat 코드를 가져오는 중...",
+    "wechatQrScanHelp": "휴대폰에서: WeChat > + > 스캔을 연 다음 스캔하세요.",
+    "wechatQrAccountNote": "중국 본토(+86) 전화번호로 가입한 WeChat 계정이 필요합니다. 다른 계정은 스캔 후 이 기능을 사용할 수 없다는 메시지가 표시됩니다.",
+    "wechatQrFailed": "WeChat을 시작할 수 없습니다",
+    "wechatConnected": "WeChat 연결됨",
+    "qrCodePrompt": "{{name}}이(가) 휴대폰에 숫자를 표시했습니다. 여기에 입력하세요.",
+    "qrCodeRejected": "숫자가 일치하지 않습니다. 휴대폰에 표시된 숫자를 입력하세요.",
+    "qrCodeLabel": "숫자"
   },
   "credentials": {
     "count_one": "{{count}}개 저장됨",

@@ -585,6 +585,7 @@
       "settingsFailed": "Error al guardar los ajustes",
       "qrFailed": "Error al obtener el código QR",
       "whatsappConnected": "WhatsApp conectado correctamente",
+      "wechatConnected": "WeChat conectado correctamente",
       "qrExpired": "El código QR caducó; inténtalo de nuevo.",
       "sessionFailed": "Error en la sesión"
     },
@@ -617,6 +618,29 @@
       "tryAgain": "Inténtalo de nuevo",
       "idleDesc": "Haz clic en el botón de abajo para generar un código QR para WhatsApp Web.",
       "generateQr": "Generar código QR"
+    },
+    "wechat": {
+      "starting": "Obteniendo un código QR de WeChat...",
+      "scanDesc": "Escanea este código QR con WeChat en tu teléfono para conectarte.",
+      "qrAlt": "Código QR de WeChat",
+      "linkHint": "Abre WeChat → toca + → Escanear",
+      "accountNote": "Requiere una cuenta de WeChat registrada con un número de teléfono de China continental (+86). Con otras cuentas, WeChat indica tras escanear que la cuenta no admite esta función.",
+      "refreshIn": "El código se actualiza en {{time}}",
+      "refreshing": "Actualizando el código…",
+      "scanned": "QR escaneado. Confirma la conexión en WeChat en tu teléfono.",
+      "promoting": "Casi listo; finalizando la conexión…",
+      "expired": "El código QR caducó antes de escanearse.",
+      "startAgain": "Empezar de nuevo",
+      "connectFailed": "Error al conectar con WeChat",
+      "tryAgain": "Inténtalo de nuevo",
+      "idleDesc": "Haz clic en el botón de abajo para generar un código QR para WeChat.",
+      "generateQr": "Generar código QR"
+    },
+    "qrCode": {
+      "label": "Número",
+      "desc": "{{name}} muestra un número en tu teléfono. Escríbelo aquí para continuar.",
+      "rejected": "Ese número no coincide. Vuelve a escribir el número que aparece en tu teléfono.",
+      "submit": "Continuar"
     },
     "manage": {
       "state": {

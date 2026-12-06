@@ -585,6 +585,7 @@
       "settingsFailed": "設定の保存に失敗しました",
       "qrFailed": "QR コードの取得に失敗しました",
       "whatsappConnected": "WhatsApp に接続しました",
+      "wechatConnected": "WeChat に接続しました",
       "qrExpired": "QR コードの有効期限が切れました — もう一度お試しください。",
       "sessionFailed": "セッションに失敗しました"
     },
@@ -617,6 +618,29 @@
       "tryAgain": "もう一度試す",
       "idleDesc": "下のボタンをクリックして WhatsApp Web の QR コードを生成します。",
       "generateQr": "QR コードを生成"
+    },
+    "wechat": {
+      "starting": "WeChat の QR コードを取得中...",
+      "scanDesc": "スマートフォンの WeChat でこの QR コードをスキャンして接続します。",
+      "qrAlt": "WeChat QR コード",
+      "linkHint": "WeChat を開く → + をタップ → スキャン",
+      "accountNote": "中国本土（+86）の電話番号で登録された WeChat アカウントが必要です。それ以外のアカウントでは、スキャン後にこの機能は利用できないと表示されます。",
+      "refreshIn": "コードは {{time}} 後に更新されます",
+      "refreshing": "コードを更新中…",
+      "scanned": "QR をスキャンしました。スマートフォンの WeChat で接続を確認してください。",
+      "promoting": "もうすぐ完了。接続を仕上げています…",
+      "expired": "スキャンされる前に QR コードの有効期限が切れました。",
+      "startAgain": "もう一度開始",
+      "connectFailed": "WeChat への接続に失敗しました",
+      "tryAgain": "もう一度試す",
+      "idleDesc": "下のボタンをクリックして WeChat の QR コードを生成します。",
+      "generateQr": "QR コードを生成"
+    },
+    "qrCode": {
+      "label": "番号",
+      "desc": "{{name}} がスマートフォンに番号を表示しています。続行するにはここに入力してください。",
+      "rejected": "番号が一致しません。スマートフォンに表示された番号をもう一度入力してください。",
+      "submit": "続行"
     },
     "manage": {
       "state": {

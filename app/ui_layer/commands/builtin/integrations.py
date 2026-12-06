@@ -160,15 +160,19 @@ class IntegrationCommand(Command):
         return CommandResult(success=success, message=message)
 
     async def _connect_interactive(self) -> CommandResult:
-        """QR login. WhatsApp's QR panel lives in the settings page — the
-        terminal cannot render or poll it, so point the user there rather than
+        """QR login. The QR panel lives in the settings page — a slash
+        command cannot render or poll it, so point the user there rather than
         start a session nothing will finish."""
-        if self._integration_name == "whatsapp_web":
+        from app.integrations import qr_login_provider
+
+        provider = qr_login_provider(self._integration_name)
+        if provider is not None:
+            name = getattr(provider, "display_name", None) or self._integration_name
             return CommandResult(
                 success=False,
                 message=(
-                    "WhatsApp connects by scanning a QR code. Open Settings → "
-                    "Integrations → WhatsApp and scan it from your phone."
+                    f"{name} connects by scanning a QR code. Open Settings → "
+                    f"Integrations → {name} and scan it from your phone."
                 ),
             )
         return CommandResult(

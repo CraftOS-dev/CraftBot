@@ -41,6 +41,7 @@ def default_providers() -> List[Provider]:
     from .telegram_bot import TelegramBotProvider
     from .telegram_user import TelegramUserProvider
     from .twitter import TwitterProvider
+    from .wechat import WeChatProvider
     from .whatsapp_business import WhatsAppBusinessProvider
     from .whatsapp_web import WhatsAppWebProvider
 
@@ -59,6 +60,7 @@ def default_providers() -> List[Provider]:
         PostHogProvider(),
         SlackProvider(),
         SupabaseProvider(),
+        WeChatProvider(),
         # Auth-layer bridges — multi-account storage/UI/listeners; the
         # action surface stays, made account-aware centrally
         # (see app/data/action/integrations/account_bridge.py).

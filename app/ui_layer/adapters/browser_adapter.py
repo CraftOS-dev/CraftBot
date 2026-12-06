@@ -118,11 +118,6 @@ from app.ui_layer.settings import (
     create_skill_scaffold,
     get_skill_template,
     remove_skill,
-    # Integration settings
-    # WhatsApp QR code flow
-    start_whatsapp_qr_session,
-    check_whatsapp_session_status,
-    cancel_whatsapp_session,
 )
 from app.ui_layer.themes.base import ThemeAdapter, StyleType
 from app.ui_layer.themes.theme import BaseTheme
@@ -2238,22 +2233,32 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "playbook_list":
             await self._handle_playbook_list()
 
-        # WhatsApp QR code flow handlers — session-scoped: QR/status results
-        # go to the requesting connection only, never broadcast (a second
-        # settings tab used to pick up the broadcast, run its own poll loop
-        # and double-complete the link).
-        elif msg_type == "whatsapp_start_qr":
-            await self._handle_whatsapp_start_qr(
-                ws, force=bool(data.get("force", False))
+        # QR login handlers (whatsapp_web, wechat) — session-scoped: QR/status
+        # results go to the requesting connection only, never broadcast (a
+        # second settings tab used to pick up the broadcast, run its own poll
+        # loop and double-complete the link).
+        elif msg_type == "integration_qr_start":
+            await self._handle_qr_start(
+                data.get("id", ""), ws, force=bool(data.get("force", False))
             )
 
-        elif msg_type == "whatsapp_check_status":
-            session_id = data.get("session_id", "")
-            await self._handle_whatsapp_check_status(session_id, ws)
+        elif msg_type == "integration_qr_status":
+            await self._handle_qr_status(
+                data.get("id", ""), data.get("session_id", ""), ws
+            )
 
-        elif msg_type == "whatsapp_cancel":
-            session_id = data.get("session_id", "")
-            await self._handle_whatsapp_cancel(session_id, ws)
+        elif msg_type == "integration_qr_code":
+            await self._handle_qr_code(
+                data.get("id", ""),
+                data.get("session_id", ""),
+                str(data.get("code", "")),
+                ws,
+            )
+
+        elif msg_type == "integration_qr_cancel":
+            await self._handle_qr_cancel(
+                data.get("id", ""), data.get("session_id", ""), ws
+            )
 
         elif msg_type == "subscribe_dashboard_metrics":
             if ws is not None:
@@ -7365,17 +7370,19 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
     async def _run_interactive_flow(self, integration_id: str) -> None:
         """Execute interactive flow and broadcast result (runs as background task).
 
-        WhatsApp's QR flow has its own message pair (``whatsapp_start_qr`` /
-        ``whatsapp_check_status``) that the settings page drives directly; this
-        path exists for any other integration declaring interactive auth, of
-        which there are currently none.
+        QR-login providers have their own message set (``integration_qr_*``)
+        that the settings page drives directly; this path exists for any
+        other integration declaring interactive auth, of which there are
+        currently none.
         """
         try:
-            if integration_id == "whatsapp_web":
-                result = await start_whatsapp_qr_session()
+            from app.integrations import qr_login_provider, qr_login_start
+
+            if qr_login_provider(integration_id) is not None:
+                result = await qr_login_start(integration_id)
                 success = bool(result.get("success"))
                 message = result.get(
-                    "message", "Use the QR panel to finish connecting WhatsApp."
+                    "message", "Use the QR panel to finish connecting."
                 )
             else:
                 success, message = (
@@ -7943,91 +7950,93 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         """The open outbound channel of every connected socket."""
         return [channel for channel in self._channels.values() if not channel.closed]
 
-    async def _handle_whatsapp_start_qr(self, ws=None, force: bool = False) -> None:
-        """Start a WhatsApp link flow and return the QR to the requesting
-        connection only. ``force`` (explicit user click) bypasses the
-        just-connected ghost-flow guard."""
-        try:
-            result = await start_whatsapp_qr_session(force=force)
-            await self._send_to(ws, {"type": "whatsapp_qr_result", "data": result})
-        except Exception as e:
-            await self._send_to(
-                ws,
-                {
-                    "type": "whatsapp_qr_result",
-                    "data": {
-                        "success": False,
-                        "status": "error",
-                        "message": str(e),
-                    },
-                },
-            )
+    async def _handle_qr_start(
+        self, integration_id: str, ws=None, force: bool = False
+    ) -> None:
+        """Start a QR login and return the QR to the requesting connection
+        only. ``force`` (explicit user click) lets the provider replace a
+        login already in progress."""
+        from app.integrations import qr_login_start
 
-    async def _handle_whatsapp_check_status(self, session_id: str, ws=None) -> None:
-        """Poll a WhatsApp link flow (states: qr_ready / scanned / promoting /
-        connected / timeout / cancelled / error). Idempotent completion —
-        a second poller gets the same connected result, and the account
-        upsert below is an idempotent write."""
         try:
-            result = await check_whatsapp_session_status(session_id)
-            # On connect, store the account into the AccountSet — the QR flow
-            # itself can't (craftos_integrations never imports the host); the
-            # v2 ListenerManager then picks the account up via reconcile.
-            if result.get("connected") and result.get("credential"):
-                try:
-                    from app.integrations import get_system
-
-                    system = get_system()
-                    identity = system.store_credential(
-                        "whatsapp_web",
-                        result.get("identity"),
-                        result["credential"],
-                    )
-                    system.reconcile_listeners()
-                    logger.info(
-                        f"[INTEGRATIONS] whatsapp_web account '{identity}' "
-                        f"stored via QR session {session_id}"
-                    )
-                except Exception as e:
-                    logger.error(
-                        f"[INTEGRATIONS] storing whatsapp_web QR account "
-                        f"failed (session {session_id}): {e!r}"
-                    )
-            await self._send_to(ws, {"type": "whatsapp_status_result", "data": result})
-            if result.get("connected"):
-                # The integrations *list* refresh stays a broadcast — every
-                # tab should see the new account.
-                await self._handle_integration_list()
+            result = await qr_login_start(integration_id, force=force)
         except Exception as e:
-            await self._send_to(
-                ws,
-                {
-                    "type": "whatsapp_status_result",
-                    "data": {
-                        "success": False,
-                        "status": "error",
-                        "connected": False,
-                        "message": str(e),
-                    },
-                },
-            )
+            result = {"success": False, "status": "error", "message": str(e)}
+        await self._send_to(
+            ws,
+            {"type": "integration_qr_result", "data": {**result, "id": integration_id}},
+        )
 
-    async def _handle_whatsapp_cancel(self, session_id: str, ws=None) -> None:
-        """Cancel a WhatsApp link flow."""
+    async def _handle_qr_status(
+        self, integration_id: str, session_id: str, ws=None
+    ) -> None:
+        """Poll a QR login (states: qr_ready / scanned / promoting /
+        code_required / connected / timeout / cancelled / error). On
+        connect the account is stored (an idempotent upsert, so a second
+        poller gets the same connected result harmlessly)."""
+        from app.integrations import qr_login_status
+
         try:
-            result = cancel_whatsapp_session(session_id)
-            await self._send_to(ws, {"type": "whatsapp_cancel_result", "data": result})
+            result = await qr_login_status(integration_id, session_id)
         except Exception as e:
-            await self._send_to(
-                ws,
-                {
-                    "type": "whatsapp_cancel_result",
-                    "data": {
-                        "success": False,
-                        "message": str(e),
-                    },
-                },
+            logger.error(
+                f"[INTEGRATIONS] {integration_id} QR session {session_id} "
+                f"status failed: {e!r}"
             )
+            result = {
+                "success": False,
+                "status": "error",
+                "connected": False,
+                "message": str(e),
+            }
+        await self._send_qr_status(integration_id, result, ws)
+
+    async def _handle_qr_code(
+        self, integration_id: str, session_id: str, code: str, ws=None
+    ) -> None:
+        """Pass the number the phone shows to a waiting QR login."""
+        from app.integrations import qr_login_submit_code
+
+        try:
+            result = await qr_login_submit_code(integration_id, session_id, code)
+        except Exception as e:
+            result = {
+                "success": False,
+                "status": "error",
+                "connected": False,
+                "message": str(e),
+            }
+        await self._send_qr_status(integration_id, result, ws)
+
+    async def _send_qr_status(
+        self, integration_id: str, result: Dict[str, Any], ws=None
+    ) -> None:
+        # The credential never leaves the backend.
+        data = {k: v for k, v in result.items() if k != "credential"}
+        data["id"] = integration_id
+        await self._send_to(ws, {"type": "integration_qr_status_result", "data": data})
+        if result.get("connected"):
+            # The integrations *list* refresh stays a broadcast — every tab
+            # should see the new account.
+            await self._handle_integration_list()
+
+    async def _handle_qr_cancel(
+        self, integration_id: str, session_id: str, ws=None
+    ) -> None:
+        """Cancel a QR login."""
+        from app.integrations import qr_login_cancel
+
+        try:
+            result = await qr_login_cancel(integration_id, session_id)
+        except Exception as e:
+            result = {"success": False, "message": str(e)}
+        await self._send_to(
+            ws,
+            {
+                "type": "integration_qr_cancel_result",
+                "data": {**result, "id": integration_id},
+            },
+        )
 
     async def _broadcast(self, message: Dict[str, Any]) -> None:
         """Queue a message for every connected client.

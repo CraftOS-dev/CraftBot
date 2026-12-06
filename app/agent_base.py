@@ -2908,6 +2908,7 @@ class AgentBase:
                 "telegram_mtproto": "telegram_user",
                 "slack": "slack",
                 "discord": "discord",
+                "wechat": "wechat",
                 "linkedin": "linkedin",
                 "notion": "notion",
                 "outlook": "outlook",
