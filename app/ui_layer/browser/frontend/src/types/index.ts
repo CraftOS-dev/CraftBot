@@ -605,22 +605,6 @@ export interface Settings {
 // MCP Settings Types
 // ─────────────────────────────────────────────────────────────────────
 
-export interface MCPServerConfig {
-  name: string
-  description: string
-  enabled: boolean
-  transport: 'stdio' | 'sse' | 'websocket'
-  command?: string
-  action_set: string
-  env: Record<string, string>
-}
-
-export interface MCPListResponse {
-  success: boolean
-  servers?: MCPServerConfig[]
-  error?: string
-}
-
 export interface MCPActionResponse {
   success: boolean
   message?: string

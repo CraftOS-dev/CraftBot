@@ -544,12 +544,6 @@
     "validation": {
       "nameRequired": "設定には「name」フィールドが必要です",
       "invalidJson": "JSON 形式が無効です"
-    },
-    "env": {
-      "title": "{{name}} を設定",
-      "desc": "この MCP サーバーに必要な環境変数を設定します。",
-      "none": "設定する環境変数はありません。",
-      "placeholder": "{{key}} を入力..."
     }
   },
   "integrations": {

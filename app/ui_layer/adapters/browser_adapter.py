@@ -104,8 +104,8 @@ from app.ui_layer.settings import (
     remove_mcp_server,
     enable_mcp_server,
     disable_mcp_server,
-    get_server_env_vars,
     update_mcp_server_env,
+    save_mcp_server,
     # Skill settings
     list_skills,
     get_skill_info,
@@ -1005,6 +1005,10 @@ class BrowserAdapter(InterfaceAdapter):
 
         # Staged bundle bytes keyed by short-lived token (inspect → import flow)
         self._staged_bundles: Dict[str, bytes] = {}
+
+        # MCP reloads after a settings change, held until done so a task is
+        # not garbage collected mid-run (_schedule_mcp_refresh).
+        self._mcp_refresh_tasks: Set[asyncio.Task] = set()
 
         from app.agent_app.framework_host import FrameworkHost
 
@@ -2100,15 +2104,16 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             config = data.get("config", "{}")
             await self._handle_mcp_add_json(name, config)
 
-        elif msg_type == "mcp_get_env":
-            name = data.get("name", "")
-            await self._handle_mcp_get_env(name)
-
         elif msg_type == "mcp_update_env":
             name = data.get("name", "")
             env_key = data.get("key", "")
             env_value = data.get("value", "")
             await self._handle_mcp_update_env(name, env_key, env_value)
+
+        elif msg_type == "mcp_save_server":
+            await self._handle_mcp_save_server(
+                data.get("server") or {}, bool(data.get("create"))
+            )
 
         # Slash command list (for autocomplete)
         elif msg_type == "command_list":
@@ -6449,9 +6454,27 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
     # ─────────────────────────────────────────────────────────────────────
 
     async def _handle_mcp_list(self) -> None:
-        """Get list of configured MCP servers."""
+        """Get list of configured MCP servers, with their live connection
+        status. Carries no env or header values (see mcp_settings)."""
         try:
             servers = list_mcp_servers()
+            try:
+                from app.mcp import mcp_client
+
+                live = mcp_client.get_status().get("servers", {})
+            except Exception:
+                live = {}
+            for server in servers:
+                state = live.get(server.get("name"))
+                server["status"] = (
+                    {
+                        "connected": bool(state.get("connected")),
+                        "error": state.get("error"),
+                        "tool_count": state.get("tool_count", 0),
+                    }
+                    if state
+                    else None
+                )
             await self._broadcast(
                 {
                     "type": "mcp_list",
@@ -6486,9 +6509,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
-            # Refresh the list
+            # Refresh the list, and again once the reconnect is done.
             if success:
                 await self._handle_mcp_list()
+                self._schedule_mcp_refresh()
         except Exception as e:
             await self._broadcast(
                 {
@@ -6515,9 +6539,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
-            # Refresh the list
+            # Refresh the list, and again once the reconnect is done.
             if success:
                 await self._handle_mcp_list()
+                self._schedule_mcp_refresh()
         except Exception as e:
             await self._broadcast(
                 {
@@ -6544,9 +6569,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
-            # Refresh the list
+            # Refresh the list, and again once the reconnect is done.
             if success:
                 await self._handle_mcp_list()
+                self._schedule_mcp_refresh()
         except Exception as e:
             await self._broadcast(
                 {
@@ -6573,39 +6599,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
-            # Refresh the list
+            # Refresh the list, and again once the reconnect is done.
             if success:
                 await self._handle_mcp_list()
+                self._schedule_mcp_refresh()
         except Exception as e:
             await self._broadcast(
                 {
                     "type": "mcp_add_json",
-                    "data": {
-                        "success": False,
-                        "error": str(e),
-                        "name": name,
-                    },
-                }
-            )
-
-    async def _handle_mcp_get_env(self, name: str) -> None:
-        """Get environment variables for an MCP server."""
-        try:
-            env_vars = get_server_env_vars(name)
-            await self._broadcast(
-                {
-                    "type": "mcp_get_env",
-                    "data": {
-                        "success": True,
-                        "name": name,
-                        "env": env_vars,
-                    },
-                }
-            )
-        except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "mcp_get_env",
                     "data": {
                         "success": False,
                         "error": str(e),
@@ -6646,6 +6647,66 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
+
+    async def _handle_mcp_save_server(self, form: Any, create: bool) -> None:
+        """Add or edit a server from the settings form. Uses the same
+        validation as the JSON file; secrets are write-only (see
+        mcp_settings.save_mcp_server)."""
+        name = form.get("name", "") if isinstance(form, dict) else ""
+        if not isinstance(form, dict):
+            success, message = False, "Invalid server form"
+        else:
+            try:
+                success, message = save_mcp_server(form, create=bool(create))
+            except Exception as e:
+                logger.error(f"[MCP] Saving server '{name}' failed: {type(e).__name__}")
+                success, message = False, "Could not save the server"
+        await self._broadcast(
+            {
+                "type": "mcp_save_server",
+                "data": {"success": success, "message": message, "name": name},
+            }
+        )
+        if success:
+            await self._handle_mcp_list()
+            self._schedule_mcp_refresh()
+
+    def _schedule_mcp_refresh(self) -> None:
+        """Apply a settings change (save, enable, disable, remove, add from
+        JSON) now instead of waiting for the file watcher, and push the list
+        again once the connection result is known, so the status line is not
+        stale. The watcher's own reload then finds nothing to change."""
+        try:
+            from app.mcp import mcp_client
+        except Exception:
+            return
+        if mcp_client.config is None:
+            return  # MCP is not running in this process
+
+        mcp_loop = mcp_client.event_loop
+        if mcp_loop is asyncio.get_running_loop():
+            mcp_loop = None
+
+        async def refresh() -> None:
+            try:
+                if mcp_loop is not None:
+                    # MCP connections belong to the client's loop; never
+                    # touch them from another one. The list is still sent
+                    # from this loop once the reload there is done.
+                    await asyncio.wrap_future(
+                        asyncio.run_coroutine_threadsafe(mcp_client.reload(), mcp_loop)
+                    )
+                else:
+                    await mcp_client.reload()
+            except Exception as e:
+                logger.warning(
+                    f"[MCP] Reload after settings change failed: {type(e).__name__}"
+                )
+            await self._handle_mcp_list()
+
+        task = asyncio.create_task(refresh())
+        self._mcp_refresh_tasks.add(task)
+        task.add_done_callback(self._mcp_refresh_tasks.discard)
 
     # ─────────────────────────────────────────────────────────────────────
     # Skill Settings Handlers

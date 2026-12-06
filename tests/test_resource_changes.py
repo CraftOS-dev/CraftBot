@@ -165,6 +165,11 @@ def test_mutation_replies_map_to_their_resource_with_ids():
             ["github"],
         ),
         (
+            {"type": "mcp_save_server", "data": {"success": True, "name": "stitch"}},
+            Resource.MCP_SERVERS,
+            ["stitch"],
+        ),
+        (
             {"type": "integration_config_updated", "data": {"id": "slack"}},
             Resource.INTEGRATIONS,
             ["slack"],

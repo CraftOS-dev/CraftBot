@@ -544,12 +544,6 @@
     "validation": {
       "nameRequired": "구성에 \"name\" 필드가 포함되어야 합니다",
       "invalidJson": "잘못된 JSON 형식"
-    },
-    "env": {
-      "title": "{{name}} 구성",
-      "desc": "이 MCP 서버에 필요한 환경 변수를 설정하세요.",
-      "none": "구성할 환경 변수가 없습니다.",
-      "placeholder": "{{key}} 입력..."
     }
   },
   "integrations": {

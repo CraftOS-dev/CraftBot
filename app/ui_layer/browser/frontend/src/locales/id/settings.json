@@ -544,12 +544,6 @@
     "validation": {
       "nameRequired": "Konfigurasi harus menyertakan bidang \"name\"",
       "invalidJson": "Format JSON tidak valid"
-    },
-    "env": {
-      "title": "Konfigurasikan {{name}}",
-      "desc": "Tetapkan variabel lingkungan yang diperlukan untuk server MCP ini.",
-      "none": "Tidak ada variabel lingkungan untuk dikonfigurasi.",
-      "placeholder": "Masukkan {{key}}..."
     }
   },
   "integrations": {
