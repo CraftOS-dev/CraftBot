@@ -39,9 +39,10 @@ describe('needsConfig', () => {
     expect(needsConfig(server({ needs_config: false, env: { A: false } }))).toBe(false)
   })
 
-  it('falls back to which env keys are set', () => {
-    expect(needsConfig(server({ env: { A: true, B: false } }))).toBe(true)
-    expect(needsConfig(server({ env: { A: true } }))).toBe(false)
-    expect(needsConfig(server({ env: {} }))).toBe(false)
+  it('follows only the backend flag, which also covers header references', () => {
+    // The flag is always sent; an unset env key alone does not decide.
+    expect(needsConfig(server({ needs_config: false, env: { A: true, B: false } }))).toBe(false)
+    expect(needsConfig(server({ needs_config: true, env: {} }))).toBe(true)
+    expect(needsConfig(server({ env: { A: false } }))).toBe(false)
   })
 })

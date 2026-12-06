@@ -22,11 +22,13 @@ export interface MCPServerConfig {
   enabled: boolean
   transport: string
   command?: string | null
-  /** Never sent (arguments can hold tokens): see args_count. */
-  args?: string[] | null
+  /** How many arguments are saved; they are never sent (they can hold
+   * tokens). */
   args_count?: number
   /** Redacted: user info and query string removed. */
   url?: string | null
+  /** `url` is not the stored URL (parts hidden): never send it back. */
+  url_redacted?: boolean
   timeout?: number | null
   action_set: string | null
   /** Env key -> whether a value is set. */
