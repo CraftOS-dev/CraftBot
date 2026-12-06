@@ -152,18 +152,24 @@ def _header_is_template(value: Any) -> bool:
 def _mcp_needs_config(server: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """What the recipient must fill in before a bundled server can connect:
     empty env values (including ones its headers reference) and headers
-    whose value was blanked on export."""
+    whose value was blanked on export. The env keys come from the same
+    check /mcp list uses (``MCPServerConfig.missing_env_keys``)."""
     env = server.get("env") or {}
     if not isinstance(env, dict):
         env = {}
-    missing = [k for k in env if not env.get(k)]
     headers = server.get("headers") or {}
     if not isinstance(headers, dict):
         headers = {}
-    for value in headers.values():
-        for ref in _ENV_REF_RE.findall(value) if isinstance(value, str) else []:
-            if not env.get(ref) and ref not in missing:
-                missing.append(ref)
+    try:
+        missing = MCPServerConfig.from_dict(server).missing_env_keys()
+    except (MCPConfigError, ValueError, TypeError, KeyError):
+        # An entry the runtime would reject (previewed, never imported):
+        # read its env and headers as they are.
+        missing = [k for k in env if not env.get(k)]
+        for value in headers.values():
+            for ref in _ENV_REF_RE.findall(value) if isinstance(value, str) else []:
+                if not env.get(ref) and ref not in missing:
+                    missing.append(ref)
     blank_headers = [k for k, v in headers.items() if v == ""]
     if not missing and not blank_headers:
         return None

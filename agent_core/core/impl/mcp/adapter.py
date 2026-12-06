@@ -305,46 +305,15 @@ class MCPActionAdapter:
         return count
 
     @staticmethod
-    def unregister_mcp_tools(server_name: str) -> int:
-        """
-        Unregister all MCP tools from a specific server.
-
-        Note: The ActionRegistry doesn't have a built-in unregister method,
-        so this creates a workaround by removing from the internal registry.
-
-        Args:
-            server_name: Name of the MCP server
-
-        Returns:
-            Number of tools unregistered
-        """
-        prefix = f"mcp_{server_name}_"
-        count = 0
-
-        # Find and remove matching actions
-        actions_to_remove = [
-            name
-            for name in registry_instance._registry.keys()
-            if name.startswith(prefix)
-        ]
-
-        for action_name in actions_to_remove:
-            del registry_instance._registry[action_name]
-            count += 1
-            logger.debug(f"Unregistered MCP action: {action_name}")
-
-        return count
-
-    @staticmethod
     def action_name(server_name: str, tool_name: str) -> str:
         """The action name an MCP tool is registered under."""
         return f"mcp_{server_name}_{tool_name}"
 
     @staticmethod
     def unregister_actions(action_names) -> int:
-        """Unregister exactly these actions (unlike unregister_mcp_tools,
-        whose prefix match also hits a server whose name extends this one,
-        e.g. "foo" and "foo_bar")."""
+        """Unregister exactly these actions. (Matching by the "mcp_{server}_"
+        prefix would also hit a server whose name extends this one, e.g.
+        "foo" and "foo_bar".)"""
         count = 0
         for action_name in list(action_names):
             if registry_instance._registry.pop(action_name, None) is not None:

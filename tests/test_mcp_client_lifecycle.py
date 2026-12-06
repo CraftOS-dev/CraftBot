@@ -395,23 +395,44 @@ def test_a_reload_reconnects_a_server_whose_connection_died(client, tmp_path):
         try:
             path = write(tmp_path / "mcp.json", [entry("srv_a", url_a, KEY_A)])
             await client.initialize(path)
-            # The session ends and cannot be renewed: the transport gives up.
-            a.expire()
-            a.status_for = {"initialize": 503}
-            failed = await client.call_tool("srv_a", "echo", {"text": "1"})
+            # The connection dies; settings are unchanged.
+            await client.servers["srv_a"]._transport.disconnect()
             dead = not client.servers["srv_a"].is_connected
-            # The server recovers; settings are unchanged.
-            a.status_for = {}
             result = await client.reload(path)
             again = await client.call_tool("srv_a", "echo", {"text": "2"})
             await client.disconnect_all()
-            return failed, dead, result, again
+            return dead, result, again
         finally:
             await a.stop()
             await b.stop()
 
-    failed, dead, result, again = asyncio.run(scenario())
-    assert failed["status"] == "error"
+    dead, result, again = asyncio.run(scenario())
     assert dead
     assert result["reconnected"] == ["srv_a"]
+    assert again["result"] == "a:2"
+
+
+def test_a_failed_session_renewal_fails_one_call_and_the_next_renews(client, tmp_path):
+    async def scenario():
+        a, url_a, b, url_b = await two_servers()
+        try:
+            path = write(tmp_path / "mcp.json", [entry("srv_a", url_a, KEY_A)])
+            await client.initialize(path)
+            # The session ends and, for now, cannot be renewed.
+            a.expire()
+            a.status_for = {"initialize": 503}
+            failed = await client.call_tool("srv_a", "echo", {"text": "1"})
+            connected = client.servers["srv_a"].is_connected
+            # The server recovers: the next call renews, with no reload.
+            a.status_for = {}
+            again = await client.call_tool("srv_a", "echo", {"text": "2"})
+            await client.disconnect_all()
+            return failed, connected, again
+        finally:
+            await a.stop()
+            await b.stop()
+
+    failed, connected, again = asyncio.run(scenario())
+    assert failed["status"] == "error"
+    assert connected
     assert again["result"] == "a:2"

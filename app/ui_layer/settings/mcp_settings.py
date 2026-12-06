@@ -81,16 +81,6 @@ def save_mcp_config(config: MCPConfig) -> bool:
         return False
 
 
-def _missing_config(server: MCPServerConfig) -> List[str]:
-    """Env keys the server needs but has no value for: empty env entries,
-    and variables its headers reference."""
-    missing = [k for k, v in (server.env or {}).items() if not v]
-    for ref in server.header_env_refs():
-        if not server.env.get(ref) and ref not in missing:
-            missing.append(ref)
-    return missing
-
-
 def describe_server(server: MCPServerConfig) -> Dict[str, Any]:
     """A server as the UI and /mcp see it: no env or header values."""
     platform_blocked = not _path_usable_on_current_platform(
@@ -102,7 +92,7 @@ def describe_server(server: MCPServerConfig) -> Dict[str, Any]:
             server.name,
             sys.platform,
         )
-    missing = _missing_config(server)
+    missing = server.missing_env_keys()
     return {
         "name": server.name,
         "description": server.description,
@@ -282,7 +272,9 @@ def remove_mcp_server(name: str) -> tuple[bool, str]:
     Returns:
         Tuple of (success, message)
     """
-    config = load_mcp_config()
+    config, error = _load_for_update()
+    if config is None:
+        return False, error
 
     if not config.get_server_by_name(name) and not config.get_invalid_entries(name):
         return False, f"Server '{name}' not found"
@@ -299,7 +291,9 @@ def enable_mcp_server(name: str) -> tuple[bool, str]:
     Returns:
         Tuple of (success, message)
     """
-    config = load_mcp_config()
+    config, error = _load_for_update()
+    if config is None:
+        return False, error
 
     if not config.get_server_by_name(name):
         return False, f"Server '{name}' not found"
@@ -316,7 +310,9 @@ def disable_mcp_server(name: str) -> tuple[bool, str]:
     Returns:
         Tuple of (success, message)
     """
-    config = load_mcp_config()
+    config, error = _load_for_update()
+    if config is None:
+        return False, error
 
     if not config.get_server_by_name(name):
         return False, f"Server '{name}' not found"
@@ -333,7 +329,9 @@ def update_mcp_server_env(name: str, env_key: str, env_value: str) -> tuple[bool
     Returns:
         Tuple of (success, message)
     """
-    config = load_mcp_config()
+    config, error = _load_for_update()
+    if config is None:
+        return False, error
     server = config.get_server_by_name(name)
 
     if not server:
@@ -349,7 +347,9 @@ def set_mcp_server_header(
 ) -> Tuple[bool, str]:
     """Set (or, with ``value=None``, remove) one header of an http server.
     Validated exactly like the JSON file; nothing is saved on error."""
-    config = load_mcp_config()
+    config, error = _load_for_update()
+    if config is None:
+        return False, error
     server = config.get_server_by_name(name)
     if not server:
         return False, f"Server '{name}' not found"

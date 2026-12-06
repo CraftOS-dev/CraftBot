@@ -583,25 +583,13 @@ class SSETransport(MCPTransport):
         """Listen for SSE events."""
         import json
 
-        # SSE fields arrive in any order; an event is complete at the blank line.
-        event_name = ""
-        data_lines: List[str] = []
         try:
             async with self._client.stream("GET", self.url) as response:
-                async for line in _sse_lines(response.aiter_bytes()):
-                    if line:
-                        field_name, _, value = line.partition(":")
-                        value = value[1:] if value.startswith(" ") else value
-                        if field_name == "event":
-                            event_name = value
-                        elif field_name == "data":
-                            data_lines.append(value)
-                        continue
-                    data = "\n".join(data_lines)
-                    name, event_name, data_lines = event_name, "", []
+                async for event in _sse_events(_sse_lines(response.aiter_bytes())):
+                    data = event.data
                     if not data:
                         continue
-                    if name == "endpoint":
+                    if event.event == "endpoint":
                         self._accept_endpoint(data.strip())
                         continue
                     try:
@@ -889,6 +877,79 @@ async def _sse_lines(chunks, max_line_bytes: int = _MAX_SSE_LINE_BYTES):
         yield buffer.decode("utf-8", errors="replace")
 
 
+@dataclass
+class _SSEStreamState:
+    """What an SSE stream has set so far, whether or not an event followed:
+    the last event id (sent as Last-Event-ID to resume) and the reconnection
+    time the server asked for, in milliseconds."""
+
+    last_event_id: Optional[str] = None
+    retry_ms: Optional[int] = None
+
+
+@dataclass
+class _SSEEvent:
+    event: str  # "message" when the stream named no type
+    data: str
+    id: Optional[str]  # the last event id in force when it was dispatched
+    retry: Optional[int]  # the last valid retry value, in milliseconds
+
+
+async def _sse_events(
+    lines,
+    state: Optional[_SSEStreamState] = None,
+    *,
+    max_data_size: Optional[int] = None,
+):
+    """The events of an SSE line stream (from ``_sse_lines``), parsed as the
+    SSE spec says: lines starting with ":" are comments; one space after the
+    field's colon is dropped; ``data`` lines are joined with "\\n"; a blank
+    line dispatches the event, if it had any ``data`` line; an incomplete
+    event at the end of the stream is dropped; ``retry`` counts only if it is
+    all ASCII digits; an ``id`` containing NUL is ignored. Unknown fields are
+    ignored.
+
+    ``state``, if given, is updated as ``id`` and ``retry`` fields arrive,
+    including ones no event follows. ``max_data_size`` bounds the data of one
+    event (characters, as received)."""
+    if state is None:
+        state = _SSEStreamState()
+    event_type = ""
+    data: List[str] = []
+    size = 0
+    async for line in lines:
+        if not line:
+            if data:
+                yield _SSEEvent(
+                    event=event_type or "message",
+                    data="\n".join(data),
+                    id=state.last_event_id,
+                    retry=state.retry_ms,
+                )
+            event_type, data, size = "", [], 0
+            continue
+        if line.startswith(":"):
+            continue
+        field_name, _, value = line.partition(":")
+        if value.startswith(" "):
+            value = value[1:]
+        if field_name == "event":
+            event_type = value
+        elif field_name == "data":
+            size += len(value)
+            if max_data_size is not None and size > max_data_size:
+                raise _HTTPTransportError(
+                    "stream event exceeds the 16 MB message limit"
+                )
+            data.append(value)
+        elif field_name == "id":
+            if "\x00" not in value:
+                state.last_event_id = value
+        elif field_name == "retry":
+            if value and value.isascii() and value.isdigit():
+                state.retry_ms = int(value)
+
+
 class StreamableHTTPTransport(MCPTransport):
     """Streamable HTTP transport (MCP 2025-03-26 and later).
 
@@ -921,8 +982,6 @@ class StreamableHTTPTransport(MCPTransport):
     DEFAULT_RETRY_MS = 1000
     MAX_RETRY_MS = 5000
     DELETE_TIMEOUT = 5.0
-    # How long to keep reading a stream after its response (see _drain).
-    DRAIN_TIMEOUT = 1.0
 
     def __init__(
         self,
@@ -944,6 +1003,12 @@ class StreamableHTTPTransport(MCPTransport):
         self._session_id: Optional[str] = None
         self._protocol_version: Optional[str] = None
         self._renew_lock = asyncio.Lock()
+        # Session renewals finished so far (succeeded or failed), and whether
+        # the last one failed (then the next request renews before it is
+        # sent) and why.
+        self._renewals_finished = 0
+        self._session_lost = False
+        self._renewal_error = ""
         self._request_id = 0
         self.server_info: Dict[str, Any] = {}
         self.last_error: Optional[str] = None
@@ -972,6 +1037,7 @@ class StreamableHTTPTransport(MCPTransport):
         import httpx
 
         self.last_error = None
+        self._session_lost = False  # a fresh initialize starts a fresh session
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(self.timeout),
             follow_redirects=False,
@@ -1087,32 +1153,53 @@ class StreamableHTTPTransport(MCPTransport):
         """``_exchange``, and if the server says the session ended (404 with
         a session id) start a new session and retry once, as the spec
         requires. The server rejected the original request without running
-        it, so the retry cannot run it twice."""
-        expired = self._session_id
+        it, so the retry cannot run it twice.
+
+        If the new session cannot be started, only this request fails: the
+        transport stays connected and the next request tries again."""
+        renewals_seen = self._renewals_finished
+        if not self._session_lost:
+            try:
+                return await self._exchange(method, params)
+            except _SessionExpired:
+                pass
         try:
-            return await self._exchange(method, params)
-        except _SessionExpired:
-            pass
-        try:
-            await self._renew_session(expired)
+            await self._renew_session(renewals_seen)
         except _HTTPTransportError as e:
-            self._connected = False
             raise _HTTPTransportError(
                 f"the server ended the MCP session and a new one could not be started: {e}"
             ) from None
         return await self._exchange(method, params)
 
-    async def _renew_session(self, expired: Optional[str]) -> None:
-        """Run a fresh initialize, once for all requests that saw ``expired``
-        end (concurrent requests share one renewal)."""
+    async def _renew_session(self, renewals_seen: int) -> None:
+        """Run a fresh initialize, once for all requests that started before
+        it (concurrent requests share one renewal). A request that started
+        before a renewal that finished meanwhile uses its result: the new
+        session, or the failure (it does not try again itself)."""
         async with self._renew_lock:
-            if self._session_id != expired:
+            if self._renewals_finished != renewals_seen:
+                if self._session_lost:
+                    raise _HTTPTransportError(self._renewal_error)
                 return  # another request already renewed it
             logger.info(f"{self._log_prefix()} Session ended; starting a new one")
             # The old id stays in place until the new initialize replaces it:
             # requests running meanwhile keep a session header, get their own
             # 404, and then wait here for this renewal.
-            await self._initialize()
+            try:
+                await self._initialize()
+            except _HTTPTransportError as e:
+                # The old session is gone on the server: stop sending its id,
+                # and renew before the next request instead of sending it.
+                self._session_id = None
+                self._session_lost = True
+                self._renewal_error = str(e)
+                self._renewals_finished += 1
+                raise
+            # (A timeout or cancellation finishes nothing: the next request
+            # that sees the session gone tries again.)
+            self._session_lost = False
+            self._renewal_error = ""
+            self._renewals_finished += 1
 
     async def _exchange(
         self, method: str, params: Optional[Dict], *, initializing: bool = False
@@ -1279,38 +1366,43 @@ class StreamableHTTPTransport(MCPTransport):
         chunks: List[bytes] = []
         size = 0
         body = response.aiter_bytes()
-        async for chunk in body:
-            size += len(chunk)
-            if size > limit:
-                await self._drain(body)
-                return None
-            chunks.append(chunk)
+        try:
+            async for chunk in body:
+                size += len(chunk)
+                if size > limit:
+                    return None
+                chunks.append(chunk)
+        finally:
+            await self._close_stream(body)
         return b"".join(chunks)
 
-    async def _drain(self, iterator) -> None:
-        """Read an httpx stream iterator to its end, discarding the data,
-        for at most DRAIN_TIMEOUT seconds.
+    async def _close_stream(self, iterator) -> None:
+        """Stop an httpx stream iterator now, without reading the rest of
+        the stream, and unwind its whole chain of async generators (bytes →
+        raw → httpcore's connection stream) while the event loop runs.
 
-        Stopping half way leaves httpx's chain of async generators (lines →
-        text → bytes → httpcore's connection stream) suspended; the garbage
-        collector then finalises httpcore's generator in another task, which
-        it rejects ("exit cancel scope in a different task"). Reading to the
-        end — or being cancelled at a socket read by the timeout — unwinds the
-        whole chain here instead. Servers close a response stream after the
-        response, so this normally returns at once."""
+        ``iterator.aclose()`` alone is not enough: it closes only the outer
+        generator, and the inner ones stay suspended until the garbage
+        collector finalises them, outside any task or after the loop has
+        closed ("async generator ignored GeneratorExit", "no running event
+        loop"). So one read is started and cancelled at once: the
+        cancellation is raised at the read inside httpcore and unwinds every
+        generator in turn, as a timeout would. Nothing is waited for, so a
+        server that keeps a stream open after the response costs no time.
+        On a finished iterator the read ends at once."""
 
-        async def exhaust() -> None:
+        async def read_rest() -> None:
             async for _ in iterator:
                 pass
 
+        reader = asyncio.ensure_future(read_rest())
+        # Its result is discarded, failure included (and marked retrieved).
+        reader.add_done_callback(lambda task: task.cancelled() or task.exception())
         try:
-            await asyncio.wait_for(exhaust(), timeout=self.DRAIN_TIMEOUT)
-        except asyncio.TimeoutError:
-            logger.debug(
-                f"{self._log_prefix()} Server kept a response stream open; closing it"
-            )
-        except Exception:  # noqa: BLE001 — the stream is being discarded
-            pass
+            await asyncio.sleep(0)  # let it start: it reaches a read, or ends
+        finally:
+            reader.cancel()
+            await asyncio.wait([reader])
 
     async def _read_json(self, response) -> Any:
         body = await self._read_limited(response, self.MAX_MESSAGE_BYTES)
@@ -1397,7 +1489,6 @@ class StreamableHTTPTransport(MCPTransport):
         chunks = stream.aiter_bytes()
         lines = _sse_lines(chunks, self.MAX_MESSAGE_BYTES)
         messages = self._sse_messages(lines, outcome)
-        cancelled = False
         try:
             async for message in messages:
                 if "method" in message:
@@ -1409,59 +1500,35 @@ class StreamableHTTPTransport(MCPTransport):
                 ):
                     outcome.response = message
                     break
-        except asyncio.CancelledError:
-            cancelled = True
-            raise
         finally:
-            # Our parser and line splitter: no I/O, they close at their yield.
+            # Whatever ended the loop (the response, an oversized line or
+            # event, a cancellation), close the parser, the line splitter and
+            # httpx's iterator here without reading the rest of the stream:
+            # a server may keep it open after the response (see _close_stream).
             await messages.aclose()
             await lines.aclose()
-            # Whatever ended the loop (the response, an oversized line or
-            # event), read on to the end of this same stream instead of
-            # abandoning httpx's generator mid-iteration (see _drain). A
-            # finished stream makes this a no-op; a cancellation already
-            # unwound it.
-            if not cancelled:
-                await self._drain(chunks)
+            await self._close_stream(chunks)
         return outcome
 
     async def _sse_messages(self, lines, outcome: "_StreamOutcome"):
-        """JSON-RPC objects from an SSE line stream; records event ids and
-        retry hints on ``outcome`` for resumption."""
-        event = "message"
-        data: List[str] = []
-        size = 0
-        async for line in lines:
-            if line:
-                if line.startswith(":"):
+        """JSON-RPC objects from an SSE line stream; the last event id and
+        retry hint are kept on ``outcome`` for resumption."""
+        events = _sse_events(lines, outcome, max_data_size=self.MAX_MESSAGE_BYTES)
+        try:
+            async for event in events:
+                if event.event != "message" or not event.data.strip():
                     continue
-                field_name, _, value = line.partition(":")
-                value = value[1:] if value.startswith(" ") else value
-                if field_name == "event":
-                    event = value or "message"
-                elif field_name == "data":
-                    size += len(value)
-                    if size > self.MAX_MESSAGE_BYTES:
-                        raise _HTTPTransportError(
-                            "stream event exceeds the 16 MB message limit"
-                        )
-                    data.append(value)
-                elif field_name == "id":
-                    if "\x00" not in value:
-                        outcome.last_event_id = value
-                elif field_name == "retry" and value.isdigit():
-                    outcome.retry_ms = int(value)
-                continue
-            payload, kind, data, size, event = "\n".join(data), event, [], 0, "message"
-            if kind != "message" or not payload.strip():
-                continue
-            try:
-                message = json.loads(payload)
-            except ValueError:
-                logger.debug(f"{self._log_prefix()} Ignoring malformed stream event")
-                continue
-            if isinstance(message, dict):
-                yield message
+                try:
+                    message = json.loads(event.data)
+                except ValueError:
+                    logger.debug(
+                        f"{self._log_prefix()} Ignoring malformed stream event"
+                    )
+                    continue
+                if isinstance(message, dict):
+                    yield message
+        finally:
+            await events.aclose()
 
     async def _answer_server_request(self, message: Dict[str, Any]) -> None:
         if message.get("method") == "ping":
@@ -1483,10 +1550,8 @@ class StreamableHTTPTransport(MCPTransport):
 
 
 @dataclass
-class _StreamOutcome:
+class _StreamOutcome(_SSEStreamState):
     response: Optional[Dict[str, Any]] = None
-    last_event_id: Optional[str] = None
-    retry_ms: Optional[int] = None
 
 
 class MCPServerConnection:

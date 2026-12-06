@@ -413,3 +413,140 @@ def test_adding_a_server_never_replaces_an_unreadable_config(config_path):
     assert "invalid JSON at line 1" in message and "nothing was saved" in message
     assert SECRET not in message
     assert config_path.read_text(encoding="utf-8") == broken
+
+
+BROKEN_CONFIG = (
+    '{"mcp_servers": [{"name": "local", "transport": "http", '
+    '"url": "https://mcp.example.com/mcp", "headers": {"X-Key": "${K}"}, '
+    '"env": {"K": "%s"}},]}' % SECRET
+)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("remove", "local"),
+        ("enable", "local"),
+        ("disable", "local"),
+        ("env", "local", "K", "new-value"),
+        ("header", "local", "X-Other", "value"),
+        ("header", "local", "X-Key", "--remove"),
+    ],
+    ids=["remove", "enable", "disable", "env", "header-set", "header-remove"],
+)
+def test_every_change_refuses_an_unreadable_config_and_leaves_it_alone(
+    config_path, args
+):
+    # Before, these loaded the empty fallback config: "not found", and the
+    # commands that found nothing to change returned without a clear reason.
+    config_path.write_bytes(BROKEN_CONFIG.encode("utf-8"))
+    result = run_command(*args)
+    assert result.success is False
+    assert "Could not read mcp_config.json" in result.message
+    assert "nothing was saved" in result.message
+    assert "not found" not in result.message
+    assert SECRET not in result.message
+    assert config_path.read_bytes() == BROKEN_CONFIG.encode("utf-8")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda: mcp_settings.remove_mcp_server("local"),
+        lambda: mcp_settings.enable_mcp_server("local"),
+        lambda: mcp_settings.disable_mcp_server("local"),
+        lambda: mcp_settings.update_mcp_server_env("local", "K", "v"),
+        lambda: mcp_settings.set_mcp_server_header("local", "X-Other", "v"),
+        lambda: mcp_settings.set_mcp_server_header("local", "X-Key", None),
+    ],
+    ids=["remove", "enable", "disable", "env", "header-set", "header-remove"],
+)
+def test_settings_functions_refuse_an_unreadable_config(config_path, change):
+    # The browser's settings page calls these directly, without /mcp.
+    config_path.write_bytes(BROKEN_CONFIG.encode("utf-8"))
+    ok, message = change()
+    assert ok is False
+    assert message.startswith("Could not read mcp_config.json (invalid JSON")
+    assert config_path.read_bytes() == BROKEN_CONFIG.encode("utf-8")
+
+
+# ── One missing-env check for /mcp list and the bundle importer ──
+
+MISSING_ENV_CASES = {
+    # Empty env values only.
+    "env_only": {
+        "name": "env_only",
+        "command": "srv",
+        "env": {"ZETA": "", "ALPHA": "", "SET": "x"},
+    },
+    # Header references only (one of them filled in).
+    "header_only": stitch(
+        name="header_only",
+        env={"HAVE": "x"},
+        headers={"X-B": "${BETA}", "X-A": "Bearer ${ALPHA} ${HAVE}"},
+    ),
+    # Both, with a key that is empty in env and referenced by a header.
+    "both": stitch(
+        name="both",
+        env={"GAMMA": "", "DELTA": ""},
+        headers={"X-G": "${GAMMA}", "X-E": "${EPSILON}"},
+    ),
+}
+
+
+def test_list_and_bundle_import_report_the_same_missing_env_keys(config_path, tmp_path):
+    servers = list(MISSING_ENV_CASES.values()) + [
+        # Invalid: the importer rejects it, /mcp list shows it as invalid;
+        # neither asks for its env.
+        stitch(name="invalid", url="ftp://x", env={"OMEGA": ""}),
+    ]
+    write(config_path, [])
+    added, _, needs, invalid = profile_bundle._apply_mcp(
+        write_bundle(tmp_path, servers), "overwrite"
+    )
+    assert added == list(MISSING_ENV_CASES)
+    assert [entry["name"] for entry in invalid] == ["invalid"]
+    imported = {entry["name"]: entry["env_keys"] for entry in needs}
+
+    write(config_path, servers)
+    listed = {
+        server["name"]: server["missing_env"]
+        for server in mcp_settings.list_mcp_servers()
+    }
+
+    expected = {
+        "env_only": ["ALPHA", "ZETA"],
+        "header_only": ["ALPHA", "BETA"],
+        "both": ["DELTA", "EPSILON", "GAMMA"],
+    }
+    assert {name: listed[name] for name in expected} == expected
+    assert imported == expected
+    assert listed["invalid"] == []
+
+
+def test_missing_env_keys_is_sorted_and_ignores_set_aside_headers():
+    from agent_core.core.impl.mcp.config import MCPServerConfig
+
+    http = MCPServerConfig.from_dict(
+        stitch(env={"B": "", "A": ""}, headers={"X": "${A} ${C}", "Y": "${C}"})
+    )
+    assert http.missing_env_keys() == ["A", "B", "C"]
+    # Headers on stdio are kept aside and never sent: not needed.
+    stdio = MCPServerConfig.from_dict(
+        {"name": "s", "command": "srv", "env": {}, "headers": {"X": "${UNUSED}"}}
+    )
+    assert stdio.missing_env_keys() == []
+    assert (
+        profile_bundle._mcp_needs_config(
+            {"name": "s", "command": "srv", "env": {}, "headers": {"X": "${UNUSED}"}}
+        )
+        is None
+    )
+
+
+def test_bundle_preview_of_an_invalid_entry_reads_it_as_it_is():
+    # Not loadable by the runtime, so the raw entry is read (unchanged).
+    needs = profile_bundle._mcp_needs_config(
+        {"name": "bad", "transport": "nope", "env": {"Z": "", "A": ""}}
+    )
+    assert needs == {"name": "bad", "env_keys": ["Z", "A"]}
