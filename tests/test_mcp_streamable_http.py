@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import socket
+import time
 from typing import List, Optional
 
 import httpx
@@ -25,7 +26,10 @@ from agent_core.core.impl.mcp.server import (
     MCPServerConnection,
     StreamableHTTPTransport,
     _HTTPTransportError,
+    _sse_events,
     _sse_lines,
+    _SSEEvent,
+    _SSEStreamState,
 )
 from tests.mcp_http_mock import serve
 
@@ -326,7 +330,40 @@ def test_concurrent_requests_share_one_session_renewal():
     assert len(server.calls("initialize")) == 2  # one renewal, not five
 
 
-def test_a_failed_session_renewal_disconnects_with_the_reason():
+def test_a_failed_session_renewal_fails_that_request_and_the_next_one_renews():
+    async def scenario():
+        server, url = await serve()
+        try:
+            transport = StreamableHTTPTransport(url, timeout=10)
+            assert await transport.connect()
+            server.expire()
+            server.status_for = {"initialize": 503}  # the server is down
+            failed = await transport.send_request("tools/list", {})
+            after_failure = (transport.is_connected, transport.session_id)
+            server.status_for = {}  # ...and back
+            again = await transport.send_request("tools/list", {})
+            state = (transport.is_connected, transport.session_id)
+            await transport.disconnect()
+            return server, failed, after_failure, again, state
+        finally:
+            await server.stop()
+
+    server, failed, after_failure, again, state = run(scenario())
+    message = failed["error"]["message"]
+    assert "ended the MCP session and a new one could not be started" in message
+    assert "HTTP 503" in message
+    # Still connected, with the stale session id dropped.
+    assert after_failure == (True, None)
+    # The next request renewed the session itself: no reload needed.
+    assert again["result"]["tools"][0]["name"] == "echo"
+    assert state == (True, "session-2")
+    assert len(server.calls("initialize")) == 3  # connect, failed, renewed
+    # The stale id was never sent again; the retry went out on the new one.
+    sent = [r["headers"].get("mcp-session-id") for r in server.calls("tools/list")]
+    assert sent == ["session-1", "session-2"]
+
+
+def test_requests_after_a_failed_renewal_share_one_new_renewal():
     async def scenario():
         server, url = await serve()
         try:
@@ -334,18 +371,24 @@ def test_a_failed_session_renewal_disconnects_with_the_reason():
             assert await transport.connect()
             server.expire()
             server.status_for = {"initialize": 503}
-            result = await transport.send_request("tools/list", {})
-            connected = transport.is_connected
+            failed = await asyncio.gather(
+                *[transport.send_request("tools/list", {}) for _ in range(3)]
+            )
+            inits_after_failure = len(server.calls("initialize"))
+            server.status_for = {}
+            results = await asyncio.gather(
+                *[transport.send_request("tools/list", {}) for _ in range(5)]
+            )
             await transport.disconnect()
-            return result, connected
+            return server, failed, inits_after_failure, results
         finally:
             await server.stop()
 
-    result, connected = run(scenario())
-    message = result["error"]["message"]
-    assert "ended the MCP session and a new one could not be started" in message
-    assert "HTTP 503" in message
-    assert connected is False
+    server, failed, inits_after_failure, results = run(scenario())
+    assert all("error" in r for r in failed)
+    assert inits_after_failure == 2  # concurrent failures shared one attempt
+    assert all("result" in r for r in results)
+    assert len(server.calls("initialize")) == 3  # one renewal, not five
 
 
 def test_redirects_are_not_followed_so_headers_stay_with_the_configured_url(log_lines):
@@ -886,3 +929,175 @@ def test_a_renewed_session_without_an_id_stops_sending_the_old_one():
     assert session_id is None and connected
     renewal = seen.index(("initialize", None), 1)
     assert all(sid is None for _, sid in seen[renewal:])
+
+
+# ── Streams are closed, never read to the end ──
+
+
+def test_a_response_stream_left_open_is_closed_without_waiting():
+    # The spec lets a server keep the SSE stream open after the response.
+    async def scenario():
+        server, url = await serve(mode="sse")
+        server.keep_open = True
+        try:
+            transport = StreamableHTTPTransport(url, timeout=10)
+            assert await transport.connect()
+            started = time.perf_counter()
+            result = await transport.send_request("tools/list", {})
+            elapsed = time.perf_counter() - started
+            await transport.disconnect()
+            return result, elapsed
+        finally:
+            await server.stop()
+
+    result, elapsed = run(scenario())
+    assert result["result"]["tools"][0]["name"] == "echo"
+    assert elapsed < 0.3
+
+
+class _EndlessBody(httpx.AsyncByteStream):
+    """A body that never ends; counts the chunks handed to the client."""
+
+    CHUNK = b"a" * 256
+
+    def __init__(self):
+        self.reads = 0
+
+    async def __aiter__(self):
+        while True:
+            await asyncio.sleep(0)  # a socket read: where a close interrupts it
+            self.reads += 1
+            yield self.CHUNK
+
+
+@pytest.mark.parametrize(
+    "limit_attr, status, message",
+    [
+        ("MAX_MESSAGE_BYTES", 200, "16 MB message limit"),
+        ("MAX_ERROR_BODY_BYTES", 500, "failed with HTTP 500"),
+    ],
+    ids=["response", "error-body"],
+)
+def test_an_oversized_body_stops_being_read_at_the_limit(
+    monkeypatch, limit_attr, status, message
+):
+    monkeypatch.setattr(StreamableHTTPTransport, limit_attr, 1024)
+    body = _EndlessBody()
+
+    def handler(request):
+        return init_ok(request) or httpx.Response(
+            status, headers={"Content-Type": "application/json"}, stream=body
+        )
+
+    async def scenario():
+        transport = mock_transport(handler)
+        assert await transport.connect()
+        started = time.perf_counter()
+        result = await transport.send_request("tools/list", {})
+        return result, time.perf_counter() - started
+
+    result, elapsed = run(scenario())
+    assert message in result["error"]["message"]
+    # The chunks up to the limit, plus the one that crossed it: no more.
+    assert body.reads == 1024 // len(_EndlessBody.CHUNK) + 1
+    assert elapsed < 0.3
+
+
+# ── The SSE event parser (shared by both HTTP transports) ──
+
+
+def _events(lines, state=None, **kwargs) -> List[_SSEEvent]:
+    async def source():
+        for line in lines:
+            yield line
+
+    async def collect():
+        return [event async for event in _sse_events(source(), state, **kwargs)]
+
+    return run(collect())
+
+
+def test_sse_events_join_data_lines_and_dispatch_on_a_blank_line():
+    events = _events(["data: one", "data:two", "data:  three", "", "data: next", ""])
+    assert [e.data for e in events] == ["one\ntwo\n three", "next"]
+    assert all(e.event == "message" for e in events)
+
+
+def test_sse_events_skip_comments_and_unknown_fields():
+    events = _events([": keep-alive", ":", "foo: bar", "data: x", ": mid", ""])
+    assert [(e.event, e.data) for e in events] == [("message", "x")]
+
+
+def test_sse_events_take_the_event_type_and_reset_it_after_each_event():
+    events = _events(["event: endpoint", "data: /post", "", "data: {}", ""])
+    assert [(e.event, e.data) for e in events] == [
+        ("endpoint", "/post"),
+        ("message", "{}"),
+    ]
+    assert _events(["event:", "data: x", ""])[0].event == "message"
+
+
+def test_sse_events_dispatch_only_blocks_with_data():
+    # A blank "data" field is still data; a block with none is not an event.
+    events = _events(["event: x", "id: 1", "", "data", "", "data:", ""])
+    assert [(e.event, e.data) for e in events] == [("message", ""), ("message", "")]
+
+
+def test_sse_events_drop_an_incomplete_event_at_the_end():
+    assert _events(["data: complete", "", "data: cut off"]) == [
+        _SSEEvent(event="message", data="complete", id=None, retry=None)
+    ]
+
+
+def test_sse_events_ids_persist_and_ids_with_nul_are_ignored():
+    events = _events(
+        [
+            "id: 1",
+            "data: a",
+            "",
+            "data: b",
+            "",
+            "id: 2\x00",
+            "data: c",
+            "",
+            "id:",
+            "data: d",
+            "",
+        ]
+    )
+    assert [e.id for e in events] == ["1", "1", "1", ""]
+
+
+def test_sse_events_retry_counts_only_when_all_ascii_digits():
+    events = _events(
+        [
+            "retry: 250",
+            "data: a",
+            "",
+            "retry: 12a",
+            "retry:",
+            "retry: -5",
+            "retry: １２",  # fullwidth digits: str.isdigit() is True
+            "retry: ²",  # superscript two: int() would fail on it
+            "data: b",
+            "",
+        ]
+    )
+    assert [e.retry for e in events] == [250, 250]
+
+
+def test_sse_events_record_ids_and_retry_on_state_even_without_an_event():
+    state = _SSEStreamState()
+    assert _events(["id: evt-7", "retry: 40", "", "id: evt-8"], state) == []
+    assert (state.last_event_id, state.retry_ms) == ("evt-8", 40)
+
+
+def test_sse_events_bound_the_data_of_one_event():
+    assert len(_events(["data: " + "x" * 10, ""], max_data_size=10)) == 1
+    with pytest.raises(_HTTPTransportError, match="16 MB message limit"):
+        _events(["data: " + "x" * 6, "data: " + "x" * 5, ""], max_data_size=10)
+    # The bound is per event.
+    assert (
+        len(_events(["data: " + "x" * 6, "", "data: " + "x" * 6, ""], max_data_size=10))
+        == 2
+    )

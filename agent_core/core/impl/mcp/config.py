@@ -305,6 +305,16 @@ class MCPServerConfig:
                     refs.append(ref)
         return refs
 
+    def missing_env_keys(self) -> List[str]:
+        """Env keys this server needs but has no value for, sorted: env
+        entries with an empty value, and ``${NAME}`` references in its
+        headers that env does not fill. Only http entries have headers here;
+        on other transports they are set aside unused (see
+        ``_set_aside_http_only_fields``), so their references are not needed."""
+        missing = {key for key, value in self.env.items() if not value}
+        missing.update(ref for ref in self.header_env_refs() if not self.env.get(ref))
+        return sorted(missing)
+
     def resolve_headers(self) -> Dict[str, str]:
         """The headers to send, with ``${NAME}`` filled from this server's
         ``env``. Raises MCPConfigError naming every missing or empty
