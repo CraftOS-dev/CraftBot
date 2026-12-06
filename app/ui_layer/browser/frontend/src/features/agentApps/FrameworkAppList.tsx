@@ -8,7 +8,7 @@ import { useAppSelector } from '../../store/hooks'
 import { frameworkAppKey, type FrameworkInstall } from '../../store/slices/agentAppSlice'
 import type { FrameworkRegistryApp, SessionInfo } from '../../types'
 import type { useSortableList } from '../../hooks'
-import { FrameworkAppControls, FrameworkAppFeedback } from './FrameworkAppControls'
+import { FrameworkAppControls } from './FrameworkAppControls'
 import { FrameworkAppDelete, FrameworkAppTheme } from './FrameworkAppDialogs'
 import { frameworkSessionIdentity } from './frameworkIdentity'
 import navStyles from '../../components/layout/NavBar.module.css'
@@ -53,7 +53,7 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
     el.scrollIntoView({ block: 'nearest' })
   }
 
-  // Registry notices and lifecycle feedback can move the row without scrolling.
+  // Registry notices can move the row without scrolling.
   // Keep an open menu attached to its button when that happens.
   useLayoutEffect(() => {
     if (!menu || !menuButton.current) return
@@ -160,7 +160,6 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
               <MoreHorizontal size={14} />
             </button>
           </div>
-          <div className={styles.rowFeedback}><FrameworkAppFeedback app={app} /></div>
         </li>
       })}
     </ul>
