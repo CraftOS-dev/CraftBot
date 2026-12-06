@@ -112,6 +112,7 @@ def describe_server(server: MCPServerConfig) -> Dict[str, Any]:
             sys.platform,
         )
     missing = server.missing_env_keys()
+    shown_url = redact_url(server.url) if server.url else None
     return {
         "name": server.name,
         "description": server.description,
@@ -120,9 +121,11 @@ def describe_server(server: MCPServerConfig) -> Dict[str, Any]:
         "command": server.command,
         # Arguments can carry tokens (--api-key ...): count only. The
         # editor keeps them unless the user enters a new list.
-        "args": None,
         "args_count": len(server.args or []),
-        "url": redact_url(server.url) if server.url else None,
+        "url": shown_url,
+        # The shown URL is not the stored one (credentials, query or
+        # fragment hidden): the editor must not send it back as the URL.
+        "url_redacted": bool(server.url) and shown_url != server.url,
         "timeout": server.timeout,
         "action_set": server.resolved_action_set_name,
         # Key -> whether a value is set (values are never sent).
@@ -169,9 +172,9 @@ def list_mcp_servers() -> List[Dict[str, Any]]:
                 if isinstance(raw.get("transport"), str)
                 else None,
                 "command": None,
-                "args": None,
                 "args_count": 0,
                 "url": None,
+                "url_redacted": False,
                 "timeout": None,
                 "action_set": None,
                 "env": {},
@@ -184,30 +187,6 @@ def list_mcp_servers() -> List[Dict[str, Any]]:
             }
         )
     return servers
-
-
-def get_server_env_vars(server_name: str) -> Dict[str, str]:
-    """Get the environment variables for an existing server.
-
-    Returns raw values: for server-side use only. Anything sent to a client
-    should use ``get_server_env_status``.
-    """
-    config = load_mcp_config()
-    server = config.get_server_by_name(server_name)
-    if server:
-        return server.env
-    return {}
-
-
-def get_server_env_status(server_name: str) -> Optional[Dict[str, bool]]:
-    """Which env keys of a server are set (None if there is no such server)."""
-    server = load_mcp_config().get_server_by_name(server_name)
-    if server is None:
-        return None
-    status = _env_status(server.env)
-    for ref in server.header_env_refs():
-        status.setdefault(ref, False)
-    return status
 
 
 def _build_server(data: Dict[str, Any]) -> Tuple[Optional[MCPServerConfig], str]:
@@ -336,7 +315,9 @@ def save_mcp_server(form: Dict[str, Any], *, create: bool) -> Tuple[bool, str]:
     if "command" in form:
         data["command"] = form["command"] or None
     if form.get("args") is not None:  # None keeps the stored arguments
-        data["args"] = list(form["args"])
+        # Checked by MCPServerConfig like the file; list() would split a
+        # string into characters.
+        data["args"] = form["args"]
 
     old_headers = _stored_headers(existing) if existing else {}
     old_env = existing.env if existing else {}
@@ -391,10 +372,9 @@ def _merge_write_only(
         seen.add(folded)
         value = item.get("value")
         if value is None:
-            lookup_key = key.lower() if case_insensitive else key
-            if lookup_key not in lookup:
+            if folded not in lookup:
                 raise MCPConfigError(f"Enter a value for {label} '{key}'")
-            value = lookup[lookup_key]
+            value = lookup[folded]
         elif not isinstance(value, str):
             raise MCPConfigError(f"The value for {label} '{key}' must be text")
         merged[key] = value

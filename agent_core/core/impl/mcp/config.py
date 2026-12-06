@@ -257,6 +257,24 @@ class MCPServerConfig:
             self.env = {}
         if not isinstance(self.env, dict):
             raise MCPConfigError(f"Server '{self.name}': 'env' must be an object")
+        # A wrong type would half-work (the string "false" is truthy, and
+        # list("abc") is three arguments): such an entry is invalid instead.
+        if not isinstance(self.enabled, bool):
+            raise MCPConfigError(
+                f"Server '{self.name}': 'enabled' must be true or false"
+            )
+        if self.args is None:
+            self.args = []
+        if not isinstance(self.args, list) or not all(
+            isinstance(arg, str) for arg in self.args
+        ):
+            raise MCPConfigError(
+                f"Server '{self.name}': 'args' must be a list of strings"
+            )
+        if self.description is not None and not isinstance(self.description, str):
+            raise MCPConfigError(
+                f"Server '{self.name}': 'description' must be a string"
+            )
 
         if transport != "http":
             self._set_aside_http_only_fields(transport)

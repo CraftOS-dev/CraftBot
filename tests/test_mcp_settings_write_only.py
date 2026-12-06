@@ -71,13 +71,19 @@ def test_list_reports_env_and_headers_without_values(config_path):
     assert servers["local"]["needs_config"] is True
 
 
-def test_env_status_names_keys_only(config_path):
-    write(config_path, [stitch(env={"STITCH_KEY": SECRET, "UNUSED": ""})])
-    assert mcp_settings.get_server_env_status("stitch") == {
-        "STITCH_KEY": True,
-        "UNUSED": False,
-    }
-    assert mcp_settings.get_server_env_status("missing") is None
+def test_the_mcp_get_env_path_is_gone():
+    # Nothing sends mcp_get_env any more (the list says which env keys are
+    # set), and get_server_env_vars returned raw secrets with no caller.
+    import app.ui_layer.settings as settings
+    from app.ui_layer.adapters.browser_adapter import BrowserAdapter
+    from app.ui_layer.events.resource_changes import _RESOURCE_BY_MESSAGE_TYPE
+
+    for name in ("get_server_env_vars", "get_server_env_status"):
+        assert not hasattr(mcp_settings, name), name
+        assert not hasattr(settings, name), name
+        assert name not in settings.__all__, name
+    assert not hasattr(BrowserAdapter, "_handle_mcp_get_env")
+    assert "mcp_get_env" not in _RESOURCE_BY_MESSAGE_TYPE
 
 
 # ───────────────────────── Editing from the form (write-only) ───────────────
@@ -183,16 +189,13 @@ def adapter(monkeypatch):
     return instance, sent
 
 
-def test_browser_list_and_env_carry_no_values(config_path, adapter):
+def test_browser_list_carries_no_values(config_path, adapter):
     instance, sent = adapter
     write(config_path, [stitch()])
     asyncio.run(instance._handle_mcp_list())
-    asyncio.run(instance._handle_mcp_get_env("stitch"))
     assert sent[0]["type"] == "mcp_list" and sent[0]["data"]["success"]
-    assert sent[1] == {
-        "type": "mcp_get_env",
-        "data": {"success": True, "name": "stitch", "env": {"STITCH_KEY": True}},
-    }
+    (server,) = sent[0]["data"]["servers"]
+    assert server["env"] == {"STITCH_KEY": True}
     assert SECRET not in json.dumps(sent)
 
 
@@ -222,7 +225,7 @@ def test_stdio_arguments_are_never_listed_and_kept_on_edit(config_path):
         [{"name": "local", "command": "srv", "args": ["--api-key", SECRET]}],
     )
     (server,) = mcp_settings.list_mcp_servers()
-    assert server["args"] is None and server["args_count"] == 2
+    assert "args" not in server and server["args_count"] == 2
     assert SECRET not in json.dumps(server)
     assert mcp_settings.save_mcp_server(
         {"name": "local", "description": "d", "args": None}, create=False
@@ -321,3 +324,156 @@ def test_switching_away_from_http_keeps_the_saved_headers(config_path):
     )
     assert ok
     assert read(config_path)["mcp_servers"][0]["headers"] == stitch()["headers"]
+
+
+# ───────────────────────── Field types (enabled, args, description) ──────────
+
+BAD_FIELDS = [
+    ({"enabled": "false"}, "'enabled' must be true or false"),
+    ({"args": "abc"}, "'args' must be a list of strings"),
+    ({"args": [1, None]}, "'args' must be a list of strings"),
+    ({"description": 123}, "'description' must be a string"),
+]
+BAD_IDS = ["enabled-string", "args-string", "args-non-strings", "description-number"]
+
+
+def local(**overrides) -> Dict[str, Any]:
+    entry = {"name": "local", "command": "srv", "args": ["--port", "1"]}
+    entry.update(overrides)
+    return entry
+
+
+@pytest.mark.parametrize("bad, message", BAD_FIELDS, ids=BAD_IDS)
+def test_a_wrongly_typed_field_in_the_file_is_an_invalid_entry(
+    config_path, bad, message
+):
+    # "enabled": "false" used to load as enabled (a non-empty string is
+    # truthy), and "args": "abc" as three arguments.
+    write(config_path, [local(**bad), stitch()])
+    config = mcp_settings.load_mcp_config()
+    assert [s.name for s in config.mcp_servers] == ["stitch"]
+    listed = {s["name"]: s for s in mcp_settings.list_mcp_servers()}
+    assert listed["local"]["invalid"] is True
+    assert message in listed["local"]["error"]
+
+
+@pytest.mark.parametrize("bad, message", BAD_FIELDS, ids=BAD_IDS)
+def test_a_wrongly_typed_field_from_the_form_is_refused(config_path, bad, message):
+    write(config_path, [local()])
+    before = config_path.read_bytes()
+    ok, error = mcp_settings.save_mcp_server({"name": "local", **bad}, create=False)
+    assert ok is False and message in error
+    assert config_path.read_bytes() == before
+    ok, error = mcp_settings.save_mcp_server(
+        {"name": "new", "transport": "stdio", "command": "srv", **bad}, create=True
+    )
+    assert ok is False and message in error
+    assert config_path.read_bytes() == before
+
+
+def test_null_args_and_description_still_load(config_path):
+    write(
+        config_path,
+        [local(args=None, description=None), {"name": "bare", "command": "x"}],
+    )
+    config = mcp_settings.load_mcp_config()
+    assert config.invalid_servers == []
+    by_name = {s.name: s for s in config.mcp_servers}
+    assert by_name["local"].args == [] and by_name["local"].description is None
+    assert by_name["bare"].args == [] and by_name["bare"].description == ""
+
+
+# ───────────────────────── Headers across a transport switch ────────────────
+
+
+def test_a_header_deleted_before_a_switch_to_stdio_stays_deleted(config_path):
+    # The editor now sends headers on every transport; the backend keeps the
+    # rows it is sent aside on stdio, and only those.
+    write(config_path, [stitch()])
+    ok, _ = mcp_settings.save_mcp_server(
+        {
+            "name": "stitch",
+            "transport": "stdio",
+            "command": "srv",
+            "args": [],
+            "headers": [{"name": "X-Api-Key", "value": None}],  # X-Literal deleted
+        },
+        create=False,
+    )
+    assert ok
+    ok, _ = mcp_settings.save_mcp_server(
+        {
+            "name": "stitch",
+            "transport": "http",
+            "url": "https://mcp.example.com/mcp",
+            "headers": [{"name": "X-Api-Key", "value": None}],
+        },
+        create=False,
+    )
+    assert ok
+    (saved,) = read(config_path)["mcp_servers"]
+    assert saved["headers"] == {"X-Api-Key": "${STITCH_KEY}"}
+
+
+# ───────────────────────── List payload ─────────────────────────────────────
+
+
+def test_list_flags_a_redacted_url_and_sends_no_args_key(config_path):
+    write(
+        config_path,
+        [
+            stitch(),
+            stitch(name="keyed", url="https://mcp.example.com/mcp?key=1"),
+            local(),
+            stitch(name="broken", url="ftp://x"),
+        ],
+    )
+    listed = {s["name"]: s for s in mcp_settings.list_mcp_servers()}
+    assert listed["stitch"]["url_redacted"] is False
+    assert listed["stitch"]["url"] == "https://mcp.example.com/mcp"
+    assert listed["keyed"]["url_redacted"] is True
+    assert "key=1" not in listed["keyed"]["url"]
+    assert listed["local"]["url_redacted"] is False
+    assert listed["broken"]["url_redacted"] is False
+    for server in listed.values():
+        assert "args" not in server  # always None before; args_count says it
+    assert listed["local"]["args_count"] == 2
+
+
+# ───────────────────────── Status refresh after every change ────────────────
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda a: a._handle_mcp_enable("local"),
+        lambda a: a._handle_mcp_disable("local"),
+        lambda a: a._handle_mcp_remove("local"),
+        lambda a: a._handle_mcp_add_json("other", '{"command": "srv"}'),
+        lambda a: a._handle_mcp_save_server(
+            {"name": "local", "description": "d"}, False
+        ),
+    ],
+    ids=["enable", "disable", "remove", "add-json", "save"],
+)
+def test_every_settings_change_refreshes_the_status_after_reconnecting(
+    config_path, adapter, call
+):
+    instance, sent = adapter
+    write(config_path, [local()])
+    refreshes: List[int] = []
+    instance._schedule_mcp_refresh = lambda: refreshes.append(1)
+    asyncio.run(call(instance))
+    assert sent[0]["data"]["success"] is True, sent[0]
+    assert sent[1]["type"] == "mcp_list"
+    assert refreshes == [1]
+
+
+def test_a_failed_change_schedules_no_refresh(config_path, adapter):
+    instance, sent = adapter
+    write(config_path, [local()])
+    refreshes: List[int] = []
+    instance._schedule_mcp_refresh = lambda: refreshes.append(1)
+    asyncio.run(instance._handle_mcp_enable("missing"))
+    assert sent[0]["data"]["success"] is False
+    assert refreshes == []

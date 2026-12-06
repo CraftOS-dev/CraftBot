@@ -104,7 +104,6 @@ from app.ui_layer.settings import (
     remove_mcp_server,
     enable_mcp_server,
     disable_mcp_server,
-    get_server_env_status,
     update_mcp_server_env,
     save_mcp_server,
     # Skill settings
@@ -2100,10 +2099,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             name = data.get("name", "")
             config = data.get("config", "{}")
             await self._handle_mcp_add_json(name, config)
-
-        elif msg_type == "mcp_get_env":
-            name = data.get("name", "")
-            await self._handle_mcp_get_env(name)
 
         elif msg_type == "mcp_update_env":
             name = data.get("name", "")
@@ -6510,9 +6505,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
-            # Refresh the list
+            # Refresh the list, and again once the reconnect is done.
             if success:
                 await self._handle_mcp_list()
+                self._schedule_mcp_refresh()
         except Exception as e:
             await self._broadcast(
                 {
@@ -6539,9 +6535,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
-            # Refresh the list
+            # Refresh the list, and again once the reconnect is done.
             if success:
                 await self._handle_mcp_list()
+                self._schedule_mcp_refresh()
         except Exception as e:
             await self._broadcast(
                 {
@@ -6568,9 +6565,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
-            # Refresh the list
+            # Refresh the list, and again once the reconnect is done.
             if success:
                 await self._handle_mcp_list()
+                self._schedule_mcp_refresh()
         except Exception as e:
             await self._broadcast(
                 {
@@ -6597,52 +6595,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
-            # Refresh the list
+            # Refresh the list, and again once the reconnect is done.
             if success:
                 await self._handle_mcp_list()
+                self._schedule_mcp_refresh()
         except Exception as e:
             await self._broadcast(
                 {
                     "type": "mcp_add_json",
-                    "data": {
-                        "success": False,
-                        "error": str(e),
-                        "name": name,
-                    },
-                }
-            )
-
-    async def _handle_mcp_get_env(self, name: str) -> None:
-        """Which env keys of an MCP server are set. Values are never sent
-        to the browser; the editor is write-only."""
-        try:
-            env_status = get_server_env_status(name)
-            if env_status is None:
-                await self._broadcast(
-                    {
-                        "type": "mcp_get_env",
-                        "data": {
-                            "success": False,
-                            "error": f"Server '{name}' not found",
-                            "name": name,
-                        },
-                    }
-                )
-                return
-            await self._broadcast(
-                {
-                    "type": "mcp_get_env",
-                    "data": {
-                        "success": True,
-                        "name": name,
-                        "env": env_status,
-                    },
-                }
-            )
-        except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "mcp_get_env",
                     "data": {
                         "success": False,
                         "error": str(e),
@@ -6708,9 +6668,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             self._schedule_mcp_refresh()
 
     def _schedule_mcp_refresh(self) -> None:
-        """Apply a saved change now (instead of waiting for the file watcher)
-        and push the list again once the connection result is known. The
-        watcher's own reload then finds nothing to change."""
+        """Apply a settings change (save, enable, disable, remove, add from
+        JSON) now instead of waiting for the file watcher, and push the list
+        again once the connection result is known, so the status line is not
+        stale. The watcher's own reload then finds nothing to change."""
         try:
             from app.mcp import mcp_client
         except Exception:

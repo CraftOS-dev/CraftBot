@@ -549,12 +549,6 @@
       "nameRequired": "Configuration must include a \"name\" field",
       "invalidJson": "Invalid JSON format"
     },
-    "env": {
-      "title": "Configure {{name}}",
-      "desc": "Set the required environment variables for this MCP server.",
-      "none": "No environment variables to configure.",
-      "placeholder": "Enter {{key}}..."
-    },
     "addJson": "Add from JSON",
     "invalid": "Invalid",
     "invalidEntry": "This entry is not valid and is not loaded: {{error}}",

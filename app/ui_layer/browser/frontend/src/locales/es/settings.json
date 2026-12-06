@@ -544,12 +544,6 @@
     "validation": {
       "nameRequired": "La configuración debe incluir un campo \"name\"",
       "invalidJson": "Formato JSON no válido"
-    },
-    "env": {
-      "title": "Configurar {{name}}",
-      "desc": "Define las variables de entorno necesarias para este servidor MCP.",
-      "none": "No hay variables de entorno que configurar.",
-      "placeholder": "Introduce {{key}}..."
     }
   },
   "integrations": {

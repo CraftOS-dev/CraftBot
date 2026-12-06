@@ -117,7 +117,6 @@ export function MCPSettings() {
     .filter(s => !query
       || s.name.toLowerCase().includes(query)
       || (s.description && s.description.toLowerCase().includes(query)))
-    .slice()
     .sort((a, b) => localeCompare(a.name, b.name))
 
   const totalServers = servers.length

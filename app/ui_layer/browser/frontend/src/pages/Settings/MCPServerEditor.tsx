@@ -6,6 +6,7 @@ import { useToast } from '../../contexts/ToastContext'
 import styles from './SettingsPage.module.css'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import type { MCPServerConfig } from '../../store/slices/mcpSettingsSlice'
+import { buildServerForm, initialEnvKeys, initialUrl, type Transport } from './mcpServerForm'
 
 /**
  * Add or edit one MCP server with a form instead of raw JSON.
@@ -13,13 +14,12 @@ import type { MCPServerConfig } from '../../store/slices/mcpSettingsSlice'
  * Secrets are write-only: the backend never sends env or header values, so
  * rows that already have a value start empty and say so. A row left empty
  * is sent as `value: null`, which keeps the stored value; typing replaces
- * it; removing the row deletes it. Validation is the backend's (the same
- * rules as mcp_config.json); its message is shown here as-is.
+ * it; removing the row deletes it (see mcpServerForm). Validation is the
+ * backend's (the same rules as mcp_config.json); its message is shown here
+ * as-is.
  */
 
-type Transport = 'stdio' | 'http' | 'sse' | 'websocket'
 const TRANSPORTS: Transport[] = ['http', 'stdio', 'sse', 'websocket']
-const URL_HIDDEN_MARK = '(credentials/query hidden)'
 
 interface Row {
   id: number
@@ -45,25 +45,11 @@ const row = (name = '', stored = false, uses?: string[]): Row => ({
   uses,
 })
 
-/** The first name used by two rows, or null. */
-const duplicateName = (rows: Row[], caseInsensitive: boolean): string | null => {
-  const seen = new Set<string>()
-  for (const r of rows) {
-    const name = r.name.trim()
-    if (!name) continue
-    const key = caseInsensitive ? name.toLowerCase() : name
-    if (seen.has(key)) return name
-    seen.add(key)
-  }
-  return null
-}
-
 export function MCPServerEditor({ mode, server, onClose }: Props) {
   const { t } = useTranslation(['settings', 'common'])
   const { send, onMessage } = useSettingsWebSocket()
   const { showToast } = useToast()
 
-  const initialUrl = server?.url && !server.url.includes(URL_HIDDEN_MARK) ? server.url : ''
   const [name, setName] = useState(server?.name ?? '')
   const [description, setDescription] = useState(server?.description ?? '')
   const [transport, setTransport] = useState<Transport>(
@@ -71,7 +57,7 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
       ? (server!.transport as Transport)
       : mode === 'create' ? 'http' : 'stdio',
   )
-  const [url, setUrl] = useState(initialUrl)
+  const [url, setUrl] = useState(() => initialUrl(server))
   const [command, setCommand] = useState(server?.command ?? '')
   // Write-only like env: saved arguments are kept unless replaced.
   const [args, setArgs] = useState('')
@@ -81,7 +67,7 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
     () => (server?.headers ?? []).map(h => row(h.name, true, h.uses)),
   )
   const [env, setEnv] = useState<Row[]>(
-    () => Object.entries(server?.env ?? {}).map(([key, isSet]) => row(key, isSet)),
+    () => initialEnvKeys(server).map(([key, isSet]) => row(key, isSet)),
   )
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -108,47 +94,20 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
 
   const submit = () => {
     setError('')
-    const trimmed = name.trim()
-    if (!trimmed) {
-      setError(t('settings:mcp.editor.nameRequired'))
+    const result = buildServerForm({
+      mode, name, description, transport, url, urlKept, command, args, savedArgs, timeout, headers, env,
+    })
+    if ('error' in result) {
+      setError(
+        result.error === 'duplicate'
+          ? t('settings:mcp.editor.duplicate', { name: result.name })
+          : t(`settings:mcp.editor.${result.error}`),
+      )
       return
     }
-    if (isUrlTransport && !url.trim() && !urlKept) {
-      setError(t('settings:mcp.editor.urlRequired'))
-      return
-    }
-    // A second row for a key would replace the first one's (stored) value.
-    const duplicate =
-      duplicateName(env, false) ?? (transport === 'http' ? duplicateName(headers, true) : null)
-    if (duplicate) {
-      setError(t('settings:mcp.editor.duplicate', { name: duplicate }))
-      return
-    }
-    const form: Record<string, unknown> = {
-      name: trimmed,
-      description,
-      transport,
-      env: env
-        .filter(r => r.name.trim())
-        .map(r => ({ key: r.name.trim(), value: r.stored && r.value === '' ? null : r.value })),
-    }
-    if (mode === 'create') form.enabled = true
-    if (isUrlTransport) {
-      form.url = url.trim() ? url.trim() : null // null keeps the stored URL
-    } else {
-      form.command = command.trim()
-      const typed = args.split('\n').map(a => a.trim()).filter(Boolean)
-      form.args = typed.length === 0 && savedArgs > 0 ? null : typed // null keeps them
-    }
-    if (transport === 'http') {
-      form.timeout = timeout.trim() === '' ? null : Number(timeout)
-      form.headers = headers
-        .filter(r => r.name.trim())
-        .map(r => ({ name: r.name.trim(), value: r.stored && r.value === '' ? null : r.value }))
-    }
-    savingName.current = trimmed
+    savingName.current = name.trim()
     setSaving(true)
-    send('mcp_save_server', { server: form, create: mode === 'create' })
+    send('mcp_save_server', { server: result.form, create: mode === 'create' })
   }
 
   const renderRows = (

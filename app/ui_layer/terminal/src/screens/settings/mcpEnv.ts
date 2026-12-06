@@ -7,11 +7,10 @@
  */
 import type { MCPServerConfig } from '../../../../browser/frontend/src/store/slices/mcpSettingsSlice'
 
-/** The backend says whether a server still needs values (env says only
- * which keys are set: values are never sent to a client). */
+/** The backend says whether a server still needs values: it always sends
+ * `needs_config` (env and header references), and ships with this client. */
 export function needsConfig(server: MCPServerConfig): boolean {
-  if (typeof server.needs_config === 'boolean') return server.needs_config
-  return Object.values(server.env ?? {}).some(isSet => !isSet)
+  return server.needs_config === true
 }
 
 /** Env keys to save: those the user typed a value for. Stored values never

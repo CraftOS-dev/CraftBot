@@ -544,12 +544,6 @@
     "validation": {
       "nameRequired": "設定必須包含「name」欄位",
       "invalidJson": "JSON 格式無效"
-    },
-    "env": {
-      "title": "設定 {{name}}",
-      "desc": "設定此 MCP 伺服器所需的環境變數。",
-      "none": "沒有需要設定的環境變數。",
-      "placeholder": "輸入 {{key}}…"
     }
   },
   "integrations": {
