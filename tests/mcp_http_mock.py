@@ -44,6 +44,8 @@ class MockStreamableServer:
         self.pre_messages: List[Dict[str, Any]] = []  # SSE before response
         self.close_early = False  # SSE: end the stream without a response
         self.resumable = False  # SSE: close after an event id, resume via GET
+        self.keep_open = False  # SSE: keep the stream open after the response
+        self._stopping = asyncio.Event()  # ends streams held open
         self.expired: set = set()  # session ids that now get HTTP 404
         self._sessions_issued = 1
         self.redirect_to: Optional[str] = None
@@ -161,6 +163,9 @@ class MockStreamableServer:
         await stream.write(
             f"event: message\nid: 1\ndata: {json.dumps(response)}\n\n".encode()
         )
+        if self.keep_open:
+            # Allowed by the spec; the client must not wait for the end.
+            await self._stopping.wait()
         return stream
 
     async def _get(self, request: web.Request) -> web.StreamResponse:
@@ -194,6 +199,7 @@ class MockStreamableServer:
         return f"http://127.0.0.1:{self.port}/mcp"
 
     async def stop(self) -> None:
+        self._stopping.set()
         await self._runner.cleanup()
 
 
