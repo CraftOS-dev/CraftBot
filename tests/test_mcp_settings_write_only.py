@@ -551,10 +551,13 @@ def test_refresh_on_the_same_loop_reloads_then_sends_the_list(config_path, monke
     assert [m["type"] for m in sent] == ["mcp_list"]
 
 
-def test_refresh_tasks_are_a_plain_attribute_set_up_by_init():
+def test_refresh_tasks_are_a_plain_attribute_set_up_by_init(tmp_path, monkeypatch):
     from unittest.mock import MagicMock
 
+    import app.agent_app.framework_store as framework_store
     from app.ui_layer.adapters.browser_adapter import BrowserAdapter
 
+    # The adapter opens its Agent App receipts store: keep it out of the repo.
+    monkeypatch.setattr(framework_store, "STATE_ROOT", tmp_path)
     instance = BrowserAdapter(MagicMock(), port=7999)
     assert instance.__dict__.get("_mcp_refresh_tasks") == set()
