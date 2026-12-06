@@ -477,3 +477,84 @@ def test_a_failed_change_schedules_no_refresh(config_path, adapter):
     asyncio.run(instance._handle_mcp_enable("missing"))
     assert sent[0]["data"]["success"] is False
     assert refreshes == []
+
+
+def _run_refresh(monkeypatch, config_path, mcp_loop_for):
+    """Run _schedule_mcp_refresh with MCP "running" on the loop that
+    mcp_loop_for(adapter loop) returns; give back the loop the reload ran
+    on and what the adapter sent."""
+    from app.mcp import mcp_client
+    from app.ui_layer.adapters.browser_adapter import BrowserAdapter
+
+    write(config_path, [local()])
+    client_type = type(mcp_client)
+    loops: Dict[str, Any] = {}
+    monkeypatch.setattr(client_type, "config", property(lambda self: object()))
+    monkeypatch.setattr(client_type, "event_loop", property(lambda self: loops["mcp"]))
+    reloaded_on: List[Any] = []
+
+    async def reload(self) -> None:
+        await asyncio.sleep(0.01)
+        reloaded_on.append(asyncio.get_running_loop())
+
+    monkeypatch.setattr(client_type, "reload", reload)
+    sent: List[Dict[str, Any]] = []
+    instance = object.__new__(BrowserAdapter)
+    instance._mcp_refresh_tasks = set()
+
+    async def broadcast(message):
+        sent.append(message)
+
+    instance._broadcast = broadcast
+
+    async def main() -> Any:
+        loops["mcp"] = mcp_loop_for(asyncio.get_running_loop())
+        instance._schedule_mcp_refresh()
+        tasks = list(instance._mcp_refresh_tasks)
+        assert tasks, "no refresh was scheduled on the adapter's loop"
+        await asyncio.wait_for(asyncio.gather(*tasks), 5)
+        assert instance._mcp_refresh_tasks == set()  # released when done
+        return asyncio.get_running_loop()
+
+    return asyncio.run(main()), reloaded_on, sent
+
+
+def test_refresh_sends_the_list_after_a_reload_on_another_loop(
+    config_path, monkeypatch
+):
+    # MCP runs its own loop in another thread: the reload must run there,
+    # and the list must still be sent (from the adapter's loop) once it is
+    # done, as on the same loop.
+    import threading
+
+    other = asyncio.new_event_loop()
+    thread = threading.Thread(target=other.run_forever, daemon=True)
+    thread.start()
+    try:
+        adapter_loop, reloaded_on, sent = _run_refresh(
+            monkeypatch, config_path, lambda _: other
+        )
+    finally:
+        other.call_soon_threadsafe(other.stop)
+        thread.join(5)
+        other.close()
+    assert reloaded_on == [other] and other is not adapter_loop
+    assert [m["type"] for m in sent] == ["mcp_list"]
+    assert sent[0]["data"]["success"] is True
+
+
+def test_refresh_on_the_same_loop_reloads_then_sends_the_list(config_path, monkeypatch):
+    adapter_loop, reloaded_on, sent = _run_refresh(
+        monkeypatch, config_path, lambda loop: loop
+    )
+    assert reloaded_on == [adapter_loop]
+    assert [m["type"] for m in sent] == ["mcp_list"]
+
+
+def test_refresh_tasks_are_a_plain_attribute_set_up_by_init():
+    from unittest.mock import MagicMock
+
+    from app.ui_layer.adapters.browser_adapter import BrowserAdapter
+
+    instance = BrowserAdapter(MagicMock(), port=7999)
+    assert instance.__dict__.get("_mcp_refresh_tasks") == set()

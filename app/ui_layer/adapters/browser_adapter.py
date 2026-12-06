@@ -1006,6 +1006,10 @@ class BrowserAdapter(InterfaceAdapter):
         # Staged bundle bytes keyed by short-lived token (inspect → import flow)
         self._staged_bundles: Dict[str, bytes] = {}
 
+        # MCP reloads after a settings change, held until done so a task is
+        # not garbage collected mid-run (_schedule_mcp_refresh).
+        self._mcp_refresh_tasks: Set[asyncio.Task] = set()
+
         from app.agent_app.framework_host import FrameworkHost
 
         agent = self._controller.agent
@@ -6679,26 +6683,30 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         if mcp_client.config is None:
             return  # MCP is not running in this process
 
+        mcp_loop = mcp_client.event_loop
+        if mcp_loop is asyncio.get_running_loop():
+            mcp_loop = None
+
         async def refresh() -> None:
             try:
-                await mcp_client.reload()
+                if mcp_loop is not None:
+                    # MCP connections belong to the client's loop; never
+                    # touch them from another one. The list is still sent
+                    # from this loop once the reload there is done.
+                    await asyncio.wrap_future(
+                        asyncio.run_coroutine_threadsafe(mcp_client.reload(), mcp_loop)
+                    )
+                else:
+                    await mcp_client.reload()
             except Exception as e:
                 logger.warning(
                     f"[MCP] Reload after settings change failed: {type(e).__name__}"
                 )
             await self._handle_mcp_list()
 
-        mcp_loop = mcp_client.event_loop
-        if mcp_loop is not None and mcp_loop is not asyncio.get_running_loop():
-            # MCP connections belong to the client's loop; never touch
-            # them from another one.
-            asyncio.run_coroutine_threadsafe(mcp_client.reload(), mcp_loop)
-            return
         task = asyncio.create_task(refresh())
-        # Held until done so the task is not garbage collected mid-run.
-        tasks: Set[asyncio.Task] = self.__dict__.setdefault("_mcp_refresh_tasks", set())
-        tasks.add(task)
-        task.add_done_callback(tasks.discard)
+        self._mcp_refresh_tasks.add(task)
+        task.add_done_callback(self._mcp_refresh_tasks.discard)
 
     # ─────────────────────────────────────────────────────────────────────
     # Skill Settings Handlers
