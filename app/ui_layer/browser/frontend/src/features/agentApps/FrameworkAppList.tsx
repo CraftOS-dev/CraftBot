@@ -87,7 +87,7 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
   }, [menu])
 
   const hasApps = entries.length > 0
-  if (!hasApps && snapshot.status === 'success' && !snapshot.warning && !dialog) return null
+  if (!hasApps && snapshot.status === 'success' && !dialog) return null
   const stale = !connected || snapshot.status !== 'success'
   const statusLabel = (status: FrameworkRegistryApp['status']) => {
     const label = t(`registry.status.${status}`)
@@ -95,15 +95,11 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
   }
 
   return <section className={styles.registry} aria-label={t('registry.title')}>
-    {!connected && <p className={styles.notice}>{t('registry.disconnected')}</p>}
-    {connected && !snapshot.hasSnapshot && (snapshot.status === 'loading' || snapshot.status === 'idle') &&
+    {connected &&!snapshot.hasSnapshot && (snapshot.status === 'loading' || snapshot.status === 'idle') &&
       <p className={styles.notice} role="status"><Loader2 size={12} className={styles.spinner} />{t('registry.loading')}</p>}
     {snapshot.status === 'error' && <p className={styles.notice} role="alert" title={snapshot.error || undefined}>
       {t('registry.failed')}
     </p>}
-    {snapshot.warning && <details className={styles.notice}>
-      <summary>{t('registry.warning')}</summary><p>{snapshot.warning}</p>
-    </details>}
     <ul className={`${styles.list} ${flyout ? styles.flyoutList : ''}`}>
       {entries.map(entry => {
         if (entry.kind === 'pending') return <li key={entry.id} ref={sortable?.rowRef(entry.id)} style={sortable?.rowStyle(entry.id)}>{renderPending?.(entry.session)}</li>

@@ -137,7 +137,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   const pendingFrameworkApps = useAppSelector(selectPendingFrameworkApps)
   const frameworkInstalls = useAppSelector(state => state.agentApp.frameworkInstalls)
   const installingApps = useMemo(() => Object.values(frameworkInstalls), [frameworkInstalls])
-  const frameworkEmpty = framework.status === 'success' && !framework.warning
+  const frameworkEmpty = framework.status === 'success'
     && framework.apps.length === 0 && pendingFrameworkApps.length === 0 && installingApps.length === 0
   // Running installs always go last and are never saved in the drag order:
   // their rows are replaced by the installed app.

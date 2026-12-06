@@ -4,8 +4,6 @@
 .flyoutButton { flex: 1 1 auto; min-width: 0; }
 .list > li:hover .flyoutButton { padding-right: 30px; }
 .notice { display: flex; align-items: center; gap: 6px; margin: 6px 12px; font-size: var(--text-xs); color: var(--text-secondary); overflow-wrap: anywhere; }
-details.notice { display: block; }
-details.notice summary { cursor: pointer; }
 .spinner { flex-shrink: 0; animation: spin 1s linear infinite; }
 .controls { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); min-width: 0; }
 .feedback { margin: 5px 0; font-size: var(--text-xs); color: var(--text-secondary); overflow-wrap: anywhere; }
