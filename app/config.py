@@ -823,3 +823,10 @@ SUPABASE_SHARED_CLIENT_ID: str = get_credential(
 SUPABASE_SHARED_CLIENT_SECRET: str = get_credential(
     "supabase", "client_secret", "SUPABASE_SHARED_CLIENT_SECRET"
 )
+
+# Dropbox (PKCE public client: the app key is all OAuth needs; empty until
+# CraftBot's Dropbox app is registered, in which case users connect with the
+# App key of their own Dropbox app)
+DROPBOX_SHARED_APP_KEY: str = get_credential(
+    "dropbox", "app_key", "DROPBOX_SHARED_APP_KEY"
+)

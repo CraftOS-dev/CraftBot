@@ -53,6 +53,7 @@ from app.config import (
     HUBSPOT_SHARED_CLIENT_SECRET,
     SUPABASE_SHARED_CLIENT_ID,
     SUPABASE_SHARED_CLIENT_SECRET,
+    DROPBOX_SHARED_APP_KEY,
     SLACK_SHARED_CLIENT_ID,
     SLACK_SHARED_CLIENT_SECRET,
     TELEGRAM_SHARED_BOT_TOKEN,
@@ -4208,6 +4209,8 @@ class AgentBase:
                 # Supabase (only used by the OAuth path; personal-access-token login needs nothing)
                 "SUPABASE_SHARED_CLIENT_ID": SUPABASE_SHARED_CLIENT_ID,
                 "SUPABASE_SHARED_CLIENT_SECRET": SUPABASE_SHARED_CLIENT_SECRET,
+                # Dropbox (one-click sign-in; users' own app keys need nothing)
+                "DROPBOX_SHARED_APP_KEY": DROPBOX_SHARED_APP_KEY,
                 # Slack (only used by the `invite` OAuth path)
                 "SLACK_SHARED_CLIENT_ID": SLACK_SHARED_CLIENT_ID,
                 "SLACK_SHARED_CLIENT_SECRET": SLACK_SHARED_CLIENT_SECRET,

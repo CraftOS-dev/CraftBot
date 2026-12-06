@@ -119,7 +119,7 @@ def list_available_integrations(input_data: dict) -> dict:
             "description": (
                 "The integration to connect, using its exact id. Valid values: slack, "
                 "discord, telegram, whatsapp, whatsapp_business, wechat, notion, "
-                "linkedin, posthog, supabase, and "
+                "linkedin, posthog, supabase, dropbox, and "
                 "the Google Workspace apps as SEPARATE ids — gmail, google_drive, "
                 "google_docs, google_calendar, google_youtube (there is no single "
                 "'google' integration). Call list_available_integrations if unsure."
@@ -138,7 +138,9 @@ def list_available_integrations(input_data: dict) -> dict:
                 "notion: {token}, "
                 "posthog: {api_key, host(optional: 'us'/'eu'/self-hosted URL), "
                 "project_id(optional)}, "
-                "supabase: {access_token (personal access token, sbp_…)}. "
+                "supabase: {access_token (personal access token, sbp_…)}, "
+                "dropbox: {app_key (App key of the user's own Dropbox app; Dropbox "
+                "then opens in the browser to approve)}. "
                 "Leave empty for OAuth or interactive (QR code) flows."
             ),
             "example": {"bot_token": "123456:ABC-DEF"},

@@ -541,4 +541,5 @@ def test_every_provider_accepts_three_arg_make_listener():
         "telegram_user",
         "whatsapp_web",
         "wechat",
+        "dropbox",
     }
