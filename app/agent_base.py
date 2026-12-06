@@ -54,6 +54,8 @@ from app.config import (
     SUPABASE_SHARED_CLIENT_ID,
     SUPABASE_SHARED_CLIENT_SECRET,
     DROPBOX_SHARED_APP_KEY,
+    MONDAY_SHARED_CLIENT_ID,
+    MONDAY_SHARED_CLIENT_SECRET,
     SLACK_SHARED_CLIENT_ID,
     SLACK_SHARED_CLIENT_SECRET,
     TELEGRAM_SHARED_BOT_TOKEN,
@@ -4211,6 +4213,9 @@ class AgentBase:
                 "SUPABASE_SHARED_CLIENT_SECRET": SUPABASE_SHARED_CLIENT_SECRET,
                 # Dropbox (one-click sign-in; users' own app keys need nothing)
                 "DROPBOX_SHARED_APP_KEY": DROPBOX_SHARED_APP_KEY,
+                # monday.com (one-click sign-in; API tokens need nothing)
+                "MONDAY_SHARED_CLIENT_ID": MONDAY_SHARED_CLIENT_ID,
+                "MONDAY_SHARED_CLIENT_SECRET": MONDAY_SHARED_CLIENT_SECRET,
                 # Slack (only used by the `invite` OAuth path)
                 "SLACK_SHARED_CLIENT_ID": SLACK_SHARED_CLIENT_ID,
                 "SLACK_SHARED_CLIENT_SECRET": SLACK_SHARED_CLIENT_SECRET,

@@ -542,4 +542,5 @@ def test_every_provider_accepts_three_arg_make_listener():
         "whatsapp_web",
         "wechat",
         "dropbox",
+        "monday",
     }
