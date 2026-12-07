@@ -27,6 +27,8 @@
   "sessionMenu": {
     "options": "Opsi",
     "sessionOptions": "Opsi sesi",
+    "pin": "Sematkan",
+    "unpin": "Lepas sematan",
     "clearConversation": "Bersihkan percakapan",
     "createSkill": "Buat keahlian dari sesi ini"
   },

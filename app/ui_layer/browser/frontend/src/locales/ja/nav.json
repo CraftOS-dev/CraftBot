@@ -27,6 +27,8 @@
   "sessionMenu": {
     "options": "オプション",
     "sessionOptions": "セッションのオプション",
+    "pin": "ピン留め",
+    "unpin": "ピン留めを外す",
     "clearConversation": "会話をクリア",
     "createSkill": "このセッションからスキルを作成"
   },

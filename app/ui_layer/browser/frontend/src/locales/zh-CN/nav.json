@@ -27,6 +27,8 @@
   "sessionMenu": {
     "options": "选项",
     "sessionOptions": "会话选项",
+    "pin": "置顶",
+    "unpin": "取消置顶",
     "clearConversation": "清空对话",
     "createSkill": "根据此会话创建技能"
   },

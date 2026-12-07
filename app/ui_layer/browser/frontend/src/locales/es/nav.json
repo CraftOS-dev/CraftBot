@@ -27,6 +27,8 @@
   "sessionMenu": {
     "options": "Opciones",
     "sessionOptions": "Opciones de la sesión",
+    "pin": "Fijar",
+    "unpin": "Dejar de fijar",
     "clearConversation": "Borrar conversación",
     "createSkill": "Crear habilidad a partir de esta sesión"
   },

@@ -58,6 +58,9 @@ export const UI_STATE = {
     agentAppExpanded: defineUiState('nav.agentAppExpanded', true, 'preference'),
     /** Agent App ids in drag-and-drop order; apps created since go last. */
     agentAppOrder: defineUiState<string[]>('nav.agentAppOrder', [], 'preference'),
+    /** Pinned chat session ids in drag-and-drop order. Pinned chats sit
+     *  between Main and the other chats; pinning adds a chat last. */
+    pinnedChats: defineUiState<string[]>('nav.pinnedChats', [], 'preference'),
   },
 
   tour: {
