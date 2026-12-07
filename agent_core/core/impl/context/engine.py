@@ -555,12 +555,12 @@ class ContextEngine(EventStreamContext):
                 lines.append(f"Session Workspace: {workspace_dir}")
                 lines.append(
                     f"  - EVENT.md ({workspace_dir}/EVENT.md): this session's full "
-                    f"event log; grep/read it to recover detail summarized out of "
-                    f"context. Read-only."
+                    f"event log; use it for full traceability (grep/read it to "
+                    f"recover detail summarized out of context). Read-only."
                 )
                 lines.append(
-                    f"  - NOTE.md ({workspace_dir}/NOTE.md): your scratchpad; read "
-                    f"AND write it to keep working notes that must survive "
+                    f"  - NOTE.md ({workspace_dir}/NOTE.md): the notes you wrote; "
+                    f"read AND write it to keep working notes that must survive "
                     f"event-stream summarization."
                 )
             # Loaded skills are not listed here: this block sits ahead of the

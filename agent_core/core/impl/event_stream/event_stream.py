@@ -231,7 +231,7 @@ class EventStream:
                 f"Summarized event stream, {folded_tokens} tokens were folded "
                 "into summary"
             )
-        line += " Detail from those events is gone; read your NOTE.md if you need it."
+        line += " Full detail of those events is in this session's EVENT.md; your own notes are in NOTE.md."
         ev = Event(
             message=line,
             kind="summarization",

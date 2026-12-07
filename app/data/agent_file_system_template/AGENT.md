@@ -944,7 +944,7 @@ to you each turn in the `<session>` state block — do not guess it).
 
 **EVENT.md** — this session's complete chronological event log. Append-only.
 - Write access: EventStreamManager. Hard rule: DO NOT edit.
-- Read pattern: `read_file` / `grep_files` on THIS session's copy for self-troubleshooting. Your live context only carries a summarized slice, so grep here to recover full detail. See `## Errors`.
+- Read pattern: `read_file` / `grep_files` on THIS session's copy for full traceability and self-troubleshooting. Your live context only carries a summarized slice, so grep here to recover full detail. See `## Errors`.
 - Format: `[YYYY-MM-DD HH:MM:SS] [event_type]: payload`. Multi-line payloads continue on subsequent lines. Auto-rotated when the size threshold is exceeded.
 
 **EVENT_UNPROCESSED.md** — this session's staging buffer for events awaiting memory distillation.
@@ -954,9 +954,9 @@ to you each turn in the `<session>` state block — do not guess it).
 - Filter: only user messages and agent messages (on every platform) are staged. Every other event (actions, errors, system notes, requirements, triggers, warnings) stays in EVENT.md only.
 - Skip flag: during memory-processing runs, `set_skip_unprocessed_logging(True)` prevents the run's own events from looping back. Reset automatically at run end.
 
-**NOTE.md**: your note for this session. You may freely read AND write it (the only per-session file you may write).
+**NOTE.md**: the notes you wrote for this session. You may freely read AND write it (the only per-session file you may write).
 - Older events in the event stream get summarized and lose detail. Keep anything you must not lose in NOTE.md, and read it back when you need it.
-- Every summarization leaves a notice in the event stream. Detail from the summarized events is gone; read NOTE.md if you need it.
+- Every summarization leaves a notice in the event stream. Full detail of the summarized events is in EVENT.md; your own notes are in NOTE.md.
 - It persists for the life of the session and is removed only when the session is deleted. `/clear` resets it to the fresh scratchpad.
 
 To review past dialogue or past run outcomes, grep THIS session's EVENT.md or use `memory_search`.
