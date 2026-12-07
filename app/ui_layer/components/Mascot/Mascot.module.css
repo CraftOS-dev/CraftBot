@@ -89,6 +89,15 @@
   transition: transform 220ms ease-out;
 }
 
+/* Antenna parts (stem, and tip with its beacon wave). While the eyes follow
+   the cursor, useCursorEyeTracking sets --mascot-antenna-x on the <svg>,
+   and the antenna slides sideways by it, horizontally only and opposite
+   the eyes, so the head reads as turning. Same 220ms ease as the eyes. */
+.antennaPart {
+  transform: translateX(var(--mascot-antenna-x, 0px));
+  transition: transform 220ms ease-out;
+}
+
 .eyeLeft  { animation-delay: 0ms; }
 .eyeRight { animation-delay: 120ms; }
 
@@ -103,13 +112,17 @@
   animation: mascotWiggle 600ms ease-in-out;
 }
 
-/* Body silhouette is near-white — in light mode it blends into the bg,
-   so we stroke a thin outline. Dark mode needs no outline. */
-.body {
+/* Body silhouette is near-white, so in light mode it blends into the bg
+   and gets a thin outline. It traces the white square only (CHEST_D) and
+   is painted in front of the orange antenna stem, so the line crosses the
+   stem's base. The fill (the body white) is painted over the stroke, so
+   only its outer half shows. Dark mode needs no outline. */
+.bodyOutline {
   stroke: none;
 }
 
-[data-theme="light"] .body {
+[data-theme="light"] .bodyOutline {
+  fill: #fffefe;
   stroke: var(--text-muted, var(--border-secondary));
   stroke-width: 3;
   paint-order: stroke fill;

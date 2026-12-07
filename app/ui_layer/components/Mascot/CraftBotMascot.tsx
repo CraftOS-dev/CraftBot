@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref } from 'react'
-import { LEFT_EYE_D, RIGHT_EYE_D, BODY_D, FOREHEAD_D, ANTENNA_D } from './mascotPaths'
+import { LEFT_EYE_D, RIGHT_EYE_D, CHEST_D, FOREHEAD_D, ANTENNA_D } from './mascotPaths'
 import { getPose } from './poses'
 import type { MascotState } from './types'
 import type { ReactionKind } from './mascotEngine'
@@ -22,7 +22,9 @@ interface Props {
   /** External handle to the <g> that wraps the eyes. useCursorEyeTracking
    *  writes its `transform` attribute directly for the idle eye-following
    *  animation; the component must NOT bind that attribute in JSX or React
-   *  will clobber the hook's writes on every render. */
+   *  will clobber the hook's writes on every render. The hook also sets
+   *  --mascot-antenna-x on this <svg>, which slides the antenna parts
+   *  (.antennaPart) sideways, opposite the gaze. */
   eyeGroupRef?: Ref<SVGGElement>
   /** Beacon episode: when true, the mascot stands slightly taller and its
    *  antenna emits a yellow light wave (pulses ~4× over the episode). Driven
@@ -35,12 +37,12 @@ interface Props {
 // Geometry & visual constants
 // ─────────────────────────────────────────────────────────────────────
 
-// Single mirror pivot used for the entire SVG content. The body path's
-// world X-range is 9–157 (chest spans -43→+105 in local coords plus the
-// translate(52,…)), midpoint x=83. The chest portion of the silhouette is
-// symmetric around that axis, so mirroring the full body path here leaves
-// the "white square" visually unchanged while the head bump + forehead
-// flip to the right side. Eyes and antenna ride along on the same pivot.
+// Single mirror pivot used for the entire SVG content. The white square's
+// world X-range is 9 to 157 (it spans -43 to +105 in local coords plus the
+// translate(52,…)), midpoint x=83. The square is symmetric around that
+// axis, so mirroring it here leaves it visually unchanged while the antenna
+// stem flips to the right side. Eyes and antenna ride along on the same
+// pivot.
 const MIRROR = 'translate(166 0) scale(-1 1)'
 
 // Happy-reaction "> <" bracket eyes. Positioned slightly below the default
@@ -301,14 +303,28 @@ export function CraftBotMascot({
              antenna + eyes flip sides. */}
           <g transform={facing === 'left' ? MIRROR : undefined}>
             <path
-              className={styles.body}
-              d={BODY_D}
+              d={CHEST_D}
               fill="#FFFEFE"
               transform="translate(52,31) scale(1,0.94)"
             />
+            {/* Antenna stem. The .antennaPart groups (stem, and tip with
+                its beacon wave) slide sideways together while the eyes
+                follow the cursor; see useCursorEyeTracking. */}
+            <g className={styles.antennaPart}>
+              <path
+                d={FOREHEAD_D}
+                fill="#FF4F19"
+                transform="translate(52,31) scale(1,0.94)"
+              />
+            </g>
+            {/* Light-mode outline around the white square only (CHEST_D).
+                Painted after the antenna stem, so the line runs in front of
+                the stem's base. In light mode it also repaints the white
+                square over the inner half of its own stroke. */}
             <path
-              d={FOREHEAD_D}
-              fill="#FF4F19"
+              className={styles.bodyOutline}
+              d={CHEST_D}
+              fill="none"
               transform="translate(52,31) scale(1,0.94)"
             />
             <FaceEyes reaction={reaction} sleeping={pose.sleeping} eyeGroupRef={eyeGroupRef} />
@@ -316,13 +332,15 @@ export function CraftBotMascot({
                 antenna tip, pulsing while `beacon` is active (invisible
                 otherwise). Rides inside the mirror group so it stays on the
                 antenna when the mascot flips. */}
-            <circle
-              className={`${styles.antennaBeacon} ${beacon ? styles.beaconPulsing : ''}`}
-              cx="48"
-              cy="12"
-              r="4"
-            />
-            <path d={ANTENNA_D} fill="#FF4F18" transform="translate(52,2)" />
+            <g className={styles.antennaPart}>
+              <circle
+                className={`${styles.antennaBeacon} ${beacon ? styles.beaconPulsing : ''}`}
+                cx="48"
+                cy="12"
+                r="4"
+              />
+              <path d={ANTENNA_D} fill="#FF4F18" transform="translate(52,2)" />
+            </g>
           </g>
 
           {/* Overlays outside the mirror group — see each sub-component
