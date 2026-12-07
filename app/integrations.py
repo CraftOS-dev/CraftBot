@@ -94,6 +94,11 @@ _ATTACHMENT_HINTS: Dict[str, Any] = {
         if att.get("id")
         else ""
     ),
+    "dropbox": lambda att: (
+        f"retrieve with download_dropbox_file(path={att['id']!r}, dest_path=...)"
+        if att.get("id")
+        else ""
+    ),
     "wechat": lambda att: (
         f"retrieve with download_wechat_media(media_id={att['id']!r}, save_dir=...)"
         if att.get("id")

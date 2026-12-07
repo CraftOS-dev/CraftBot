@@ -1,6 +1,6 @@
 # craftos_integrations
 
-A plug-and-play package of 27 external integrations (Discord, Slack, Telegram Bot + User, GitHub, Jira, Stripe, HubSpot, Notion, LinkedIn, Outlook, PostHog, Supabase, Figma, Twitter, WhatsApp Web/Business, WeChat, LINE, Lark + Lark Calendar/Drive, plus per-service Google: Gmail / Calendar / Drive / Docs / YouTube) that any Python host can drop in.
+A plug-and-play package of 28 external integrations (Discord, Dropbox, Slack, Telegram Bot + User, GitHub, Jira, Stripe, HubSpot, Notion, LinkedIn, Outlook, PostHog, Supabase, Figma, Twitter, WhatsApp Web/Business, WeChat, LINE, Lark + Lark Calendar/Drive, plus per-service Google: Gmail / Calendar / Drive / Docs / YouTube) that any Python host can drop in.
 
 The package owns:
 
@@ -202,6 +202,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | telegram_user     | interactive | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`                                   |
 | whatsapp_web      | interactive | (none — uses Node bridge + QR scan)                                      |
 | wechat            | interactive | (none — QR scan with WeChat; Tencent iLink bot API)                      |
+| dropbox           | token → oauth | `DROPBOX_SHARED_APP_KEY` (one-click; PKCE, no secret). Until set, users enter their own Dropbox app's App key |
 | gmail / google_* | oauth+PKCE  | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (shared across all five Google integrations) |
 | outlook           | oauth+PKCE  | `OUTLOOK_CLIENT_ID`                                                      |
 | linkedin          | oauth       | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`                           |
