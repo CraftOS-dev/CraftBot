@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppSelector } from '../../browser/frontend/src/store/hooks'
-import { selectAllActivity } from '../../browser/frontend/src/store/selectors/activity'
-import { parseDict } from '../../browser/frontend/src/components/activity/parse'
+import type { MascotState, NarrationContent } from '@mascot'
+import { useAppSelector } from '../../store/hooks'
+import { selectAllActivity } from '../../store/selectors/activity'
+import { parseDict } from '../../components/activity/parse'
+import { normalizeActionName } from '../../components/activity/actionNames'
 import {
   getMascotFormatter,
   toMascotResultStatus,
-  type MascotActionFormat,
-  type MascotActionStatus,
-} from '../../browser/frontend/src/components/activity/mascotFormatters'
-import type { ActionItem } from '../../browser/frontend/src/types'
-import { MESSAGE_ACTIONS, normalizeActionName } from './mascotEngine'
+} from '../../components/activity/mascotFormatters'
+import type { ActionItem } from '../../types'
 import { formatMessage } from './narrationFormat'
-import type { MascotState } from './types'
 
 // How long each narration phase holds before transitioning. The spec was
 // "after 5 seconds" for both the running-floor and the result-display
@@ -34,19 +32,19 @@ const PHASE_DURATION_MS = 5000
 // parallel actions without revamping the agent base code.
 const PARALLEL_BATCH_MS = 1500
 
-/** Discriminated union describing what the speech bubble should render.
- *  `null` (returned alongside in the snapshot) means "no bubble at all".
- *
- *  The `action` kind carries a pre-formatted MascotActionFormat — the
- *  same POJO shape that mascotFormatters.ts (colocated with the Tasks
- *  panel renderers) produces. Keeping the formatting decisions over
- *  there means the bubble's per-action display stays in sync with the
- *  card-sized renderer for the same action. */
-export type NarrationContent =
-  | { kind: 'action'; format: MascotActionFormat }
-  | { kind: 'message'; text: string }
-  | { kind: 'thinking' }
-  | { kind: 'waiting' }
+/** Action names that route through the narration FSM's 'message' phase
+ *  (single-bubble display of the message body itself) rather than the
+ *  default 'running' to 'result' lane. Matched after normalizeActionName,
+ *  since names sometimes arrive with spaces or hyphens (skill metadata). */
+const MESSAGE_ACTIONS: ReadonlySet<string> = new Set([
+  'send_message',
+  'send_message_with_attachment',
+])
+
+// The bubble content shape (NarrationContent) is defined by the shared
+// mascot module, which renders it. The `action` kind carries a
+// MascotActionFormat built by mascotFormatters.ts (components/activity),
+// one formatter per action name with a generic fallback.
 
 interface NarrationSnapshot {
   bubble: NarrationContent | null
@@ -228,8 +226,8 @@ export function useMascotNarration({ mascotState }: NarrationOptions): Narration
   useEffect(() => {
     // Compute the narratable candidate list ONCE per effect run, reuse
     // for both the preemption check and the synchronous phase logic
-    // below. listNarratableActions builds an item-id Map + filter +
-    // sort, so paying for it once instead of three times per effect is
+    // below. listNarratableActions scans for busy items, then filters and
+    // sorts, so paying for it once instead of three times per effect is
     // a worthwhile win on long action lists.
     const narratable = listNarratableActions(actions)
 
@@ -399,7 +397,3 @@ function resolveBubble(
     }
   }
 }
-
-// Re-export so consumers (SpeechBubble) can type their props against
-// the POJO shape without reaching into the renderer package directly.
-export type { MascotActionFormat, MascotActionStatus }

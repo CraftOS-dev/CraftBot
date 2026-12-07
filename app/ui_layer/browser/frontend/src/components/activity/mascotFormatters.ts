@@ -5,6 +5,7 @@
 // you add a new action name to SUPPORTED_ACTION_NAMES, TypeScript will
 // force you to add the matching formatter to FORMATTER_REGISTRY here.
 
+import type { MascotActionFormat } from '@mascot'
 import { basename, strField, arrField, dictField, numField } from './parse'
 import { extractTodos, isSupportedActionName, normalizeActionName, type SupportedActionName } from './actionNames'
 import i18n from '../../i18n/config'
@@ -26,8 +27,6 @@ function tCount(key: string, n: number): string {
 // Types
 // ─────────────────────────────────────────────────────────────────────
 
-export type MascotActionStatus = 'running' | 'completed' | 'error' | 'cancelled'
-
 /** Project the broader runtime ActionStatus union ('running' | 'pending'
  *  | 'completed' | 'error' | 'cancelled' | 'waiting' | 'paused') down
  *  to the three-value result domain the mascot formatters understand.
@@ -39,18 +38,9 @@ export function toMascotResultStatus(status: string): 'completed' | 'error' | 'c
   return 'completed'
 }
 
-/** Output of a formatter: what the speech bubble actually renders.
- *  - `status` drives the icon (spinner / check / X / ban).
- *  - `label` is the primary line — sans-serif, slightly heavier.
- *  - `body` is the optional secondary line — sans by default.
- *  - `bodyMono: true` switches the body to a monospace font; use for
- *    paths, commands, regex patterns, and other code-like content. */
-export interface MascotActionFormat {
-  status: MascotActionStatus
-  label: string
-  body?: string
-  bodyMono?: boolean
-}
+// A formatter's output is a MascotActionFormat: what the speech bubble
+// actually renders. The shared mascot module defines it, next to the
+// SpeechBubble that draws it.
 
 /** Each supported action provides two formatter functions — one for the
  *  "running" phase, one for the "result" phase. Splitting them (instead

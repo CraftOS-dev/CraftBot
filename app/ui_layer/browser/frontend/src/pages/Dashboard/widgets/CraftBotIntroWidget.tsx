@@ -1,8 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cloud, Users, Github, Box, ChevronRight, ArrowLeft, ExternalLink, Compass } from 'lucide-react'
-import { CraftBotMascot, useMascotState, getPose } from '@mascot'
-import type { MascotState } from '@mascot'
+import { CraftBotMascot, useMascot } from '@mascot'
 import { Button } from '../../../components/ui'
 import { useTour } from '../../../tour'
 import { usePersistedState } from '../../../hooks'
@@ -113,13 +112,10 @@ export function CraftBotIntroWidget() {
   const { t } = useTranslation(['dashboard', 'common'])
   const { startTour } = useTour()
   const cards = buildCards(t as unknown as (key: string) => string)
-  const mascotState = useMascotState()
-  // This widget's mascot never sleeps: any state whose pose renders the
-  // sleeping silhouette shows the awake 'resting' pose here instead. Scoped to
-  // this widget only — the Mascot widget and chat mascot keep sleep behavior.
-  const awakeMascotState: MascotState = getPose(mascotState.state).sleeping
-    ? 'resting'
-    : mascotState.state
+  // The shared live-mascot behavior, with two settings for this widget: it
+  // never sleeps (the sleeping states show the awake pose), and it stays in
+  // place beside the welcome text (no room to wander).
+  const mascot = useMascot({ maxAmplitude: 0, sleeps: false })
   const containerRef = useRef<HTMLDivElement>(null)
   const bannerScrollRef = useRef<HTMLDivElement>(null)
 
@@ -128,11 +124,6 @@ export function CraftBotIntroWidget() {
   const [isEnlarged, setIsEnlarged] = useState(false)
   const [isFourBlocks, setIsFourBlocks] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
-
-  const [reaction, setReaction] = useState<'happy' | null>(null)
-  const [beacon, setBeacon] = useState(false)
-  const [completedCount, setCompletedCount] = useState(0)
-  const timerRef = useRef<number | null>(null)
 
   // Track widget dimensions for 1x1, 2x1/1x2, and 2x2 (4 blocks)
   useEffect(() => {
@@ -165,21 +156,6 @@ export function CraftBotIntroWidget() {
 
     return () => clearInterval(interval)
   }, [showDetails, isHovered])
-
-  const handleMascotClick = () => {
-    setReaction('happy')
-    setBeacon(true)
-    setCompletedCount((prev) => prev + 1)
-
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current)
-    }
-
-    timerRef.current = window.setTimeout(() => {
-      setReaction(null)
-      setBeacon(false)
-    }, 1800)
-  }
 
   const handleScroll = () => {
     if (!bannerScrollRef.current) return
@@ -330,18 +306,19 @@ export function CraftBotIntroWidget() {
     <div ref={containerRef} className={styles.compactSimpleContainer}>
       <div
         className={styles.compactMascotWrapper}
-        onClick={handleMascotClick}
+        onClick={mascot.handleClick}
         role="button"
         tabIndex={0}
         title={t('dashboard:widgets.craftBotIntro.clickMascot')}
       >
-        <CraftBotMascot
-          state={awakeMascotState}
-          size={isFourBlocks ? 80 : isEnlarged ? 64 : 52}
-          reaction={reaction}
-          beacon={beacon}
-          completedCount={completedCount}
-        />
+        {/* The element the engine animates (reaction settle, waiting
+            jumps). Kept inside the wrapper so its hover scale composes. */}
+        <div ref={mascot.wanderRef} className={styles.compactMascotBody}>
+          <CraftBotMascot
+            size={isFourBlocks ? 80 : isEnlarged ? 64 : 52}
+            {...mascot.mascotProps}
+          />
+        </div>
       </div>
 
       <div className={styles.compactSimpleContent}>

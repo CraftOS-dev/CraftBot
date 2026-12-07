@@ -18,7 +18,7 @@
 export const HOP_DURATION_MS = 850
 
 /** How long the "settle back to center" animation runs when the mascot
- *  is being pinned / silenced (e.g. an action card arrives). */
+ *  stops wandering (it falls asleep, or a waiting jump starts mid-hop). */
 export const SETTLE_DURATION_MS = 400
 
 /** Rest between hops, sampled uniformly in this range. Tuned so the
@@ -54,6 +54,22 @@ export const JUMP_REST_MAX_MS = 500
  *  feel mechanical. */
 export const IDLE_CYCLE_MIN_MS = 6_000
 export const IDLE_CYCLE_MAX_MS = 10_000
+
+/** Beacon episode length (stand-taller ramp + 4 antenna pulses + return).
+ *  Must cover the CSS `mascotBeaconStand` duration in Mascot.module.css. */
+export const BEACON_DURATION_MS = 4800
+
+/** Odds that a rest beat plays a beacon instead of a hop. Kept low so
+ *  wandering and idling dominate and the beacon stays a rare treat. */
+export const BEACON_CHANCE = 0.06
+
+/** Exit dive length (crouch, spring up, drop out of sight). The host keeps
+ *  the mascot mounted this long after asking it to leave. */
+export const LEAVE_DURATION_MS = 1000
+
+/** How far the exit dive drops: enough to fully disappear behind the New
+ *  Chat input shell for any mascot size that surface uses. */
+export const LEAVE_DROP_PX = 90
 
 // ─────────────────────────────────────────────────────────────────────
 // Geometry constants
@@ -115,25 +131,6 @@ export function computeMinCoverZoom(stageClientWidth: number, stageClientHeight:
   if (stageClientWidth <= 0 || stageClientHeight <= 0) return 0
   return stageClientWidth / (BG_IMAGE_ASPECT * BG_SCENE_ZOOM * stageClientHeight)
 }
-
-// ─────────────────────────────────────────────────────────────────────
-// Action name handling
-// ─────────────────────────────────────────────────────────────────────
-
-/** Action names sometimes arrive with spaces or hyphens (skill metadata)
- *  instead of snake_case. Normalize before matching against the sets
- *  below — same transform getActionRenderer uses for its registry. */
-export function normalizeActionName(name: string): string {
-  return name.toLowerCase().replace(/[\s-]+/g, '_')
-}
-
-/** Action names that route through the narration FSM's 'message' phase
- *  (single-bubble display of the message body itself) rather than the
- *  default 'running' → 'result' lane. */
-export const MESSAGE_ACTIONS: ReadonlySet<string> = new Set([
-  'send_message',
-  'send_message_with_attachment',
-])
 
 // ─────────────────────────────────────────────────────────────────────
 // DOM-inspection helpers
@@ -298,6 +295,25 @@ export function buildJumpInPlaceKeyframes(): Keyframe[] {
   ]
 }
 
+/** Exit dive keyframes, starting from wherever the body stands (`x`).
+ *  Per-SEGMENT easing (each keyframe's `easing` shapes the leg that leaves
+ *  it): one global curve over a multi-beat sequence averages out to near-
+ *  linear motion, and the crouch, launch and fall each need their own
+ *  physics. */
+export function buildLeaveKeyframes(x: number): Keyframe[] {
+  return [
+    // Settle into the crouch: decelerating sink.
+    { transform: `translate(${x}px, 0) scale(1, 1)`, offset: 0, easing: 'ease-in-out' },
+    // Launch: explosive push-off that decelerates into the apex.
+    { transform: `translate(${x}px, 4px) scale(1.18, 0.82)`, offset: 0.35, easing: 'cubic-bezier(0.2, 0.9, 0.35, 1)' },
+    // Hang: near-still float at the top of the arc.
+    { transform: `translate(${x}px, -28px) scale(0.9, 1.12)`, offset: 0.6, easing: 'linear' },
+    // Gravity: accelerating dive out of sight.
+    { transform: `translate(${x}px, -26px) scale(0.94, 1.06)`, offset: 0.68, easing: 'cubic-bezier(0.55, 0, 0.85, 0.36)' },
+    { transform: `translate(${x}px, ${LEAVE_DROP_PX}px) scale(0.95, 1.02)`, offset: 1 },
+  ]
+}
+
 /** Sample a uniform-random rest delay in [JUMP_REST_MIN_MS, JUMP_REST_MAX_MS]. */
 export function pickJumpRest(): number {
   return JUMP_REST_MIN_MS + Math.random() * (JUMP_REST_MAX_MS - JUMP_REST_MIN_MS)
@@ -314,18 +330,30 @@ export function pickIdleCycleDelay(): number {
 
 /** What the mascot is currently doing.
  *
- *  - `inactive`: not wandering for any external reason (sleeping/pinned/
- *    collapsed). The mascot sits at center, body not animated.
+ *  - `inactive`: not wandering because the mascot is asleep. It sits at
+ *    center, body not animated.
  *  - `resting`: awake, between hops. Breathing animation only. The
- *    wander timer is counting down toward the next hop (wander mode
- *    only — track mode just sits and lets the eyes follow cursor).
+ *    wander timer is counting down toward the next rest beat (wander mode
+ *    only; track mode just sits and lets the eyes follow cursor).
  *  - `hopping`: a hop animation is in flight.
+ *  - `beacon`: a rest beat spent standing taller while the antenna
+ *    pulses. Replaces a hop on BEACON_CHANCE of beats; never overlaps a
+ *    hop or a reaction.
  *  - `reacting`: a click or external trigger pinned the body for a
  *    reaction (happy on click / task success; frustrated on task abort).
- *  - `waitingJump`: agent is waiting for a user reply — body is pinned
+ *  - `waitingJump`: agent is waiting for a user reply. The body is pinned
  *    at the stage center and loops vertical jumps in place.
+ *  - `leaving`: the exit dive is playing. Final: every event except
+ *    SET_LEAVING is ignored.
  */
-export type Phase = 'inactive' | 'resting' | 'hopping' | 'reacting' | 'waitingJump'
+export type Phase =
+  | 'inactive'
+  | 'resting'
+  | 'hopping'
+  | 'beacon'
+  | 'reacting'
+  | 'waitingJump'
+  | 'leaving'
 
 /** Which reaction visual to render while phase === 'reacting'.
  *  - `happy`: > < eyes + yellow ray burst (click + task success).
@@ -351,6 +379,10 @@ export interface EngineState {
   /** Current idle behavior. Determines whether 'resting' arms the wander
    *  timer or stays put for eye-tracking. */
   idleMode: IdleMode
+  /** Counts rest beats that passed in place (no room to hop). Each bump
+   *  re-arms the wander timer, so a mascot that cannot move still keeps
+   *  the regular beat rhythm (and its beacon odds). */
+  beat: number
 }
 
 export const INITIAL_STATE: EngineState = {
@@ -360,16 +392,19 @@ export const INITIAL_STATE: EngineState = {
   facing: 'right',
   reactionKind: 'happy',
   idleMode: 'wander',
+  beat: 0,
 }
 
 export type EngineEvent =
   /** External world says "wander is/isn't allowed right now" (driven by
-   *  the agent's sleeping/pinned/collapsed status). */
+   *  whether the mascot is asleep). */
   | { type: 'SET_ACTIVE', active: boolean }
-  /** Wander timer expired; pick a new target and start hopping. */
+  /** Wander timer expired; end the rest beat with a beacon or a hop. */
   | { type: 'WANDER_TICK', maxAmp: number }
   /** The hop's WAAPI animation reached offset 1. */
   | { type: 'HOP_DONE' }
+  /** The beacon timer expired. */
+  | { type: 'BEACON_DONE' }
   /** The reaction timer expired. */
   | { type: 'REACTION_DONE' }
   /** User clicked the mascot. Carries the visual X at click time so
@@ -385,8 +420,14 @@ export type EngineEvent =
   /** External signal that the agent has entered (active=true) or exited
    *  (active=false) the waiting-for-user-reply state. */
   | { type: 'SET_WAITING', active: boolean }
+  /** The host started (active=true) or called off (active=false) the exit
+   *  dive. `currentVisualX` pins the dive to where the body is on screen. */
+  | { type: 'SET_LEAVING', active: boolean, currentVisualX?: number }
 
 export function transition(state: EngineState, event: EngineEvent): EngineState {
+  // The exit dive is final: only the host calling it off gets through.
+  if (state.phase === 'leaving' && event.type !== 'SET_LEAVING') return state
+
   switch (event.type) {
     case 'SET_ACTIVE': {
       if (event.active) {
@@ -406,10 +447,13 @@ export function transition(state: EngineState, event: EngineEvent): EngineState 
       // already clears its timer on phase change, but the reducer guard
       // protects against any leftover dispatch from a race.
       if (state.phase !== 'resting') return state
+      // Once in a while, spend this rest beat on a beacon instead of a hop.
+      if (Math.random() < BEACON_CHANCE) return { ...state, phase: 'beacon' }
       const target = pickRandomHopTarget(state.position, event.maxAmp)
-      // Sub-pixel "movement" produces no animation but does flip facing;
-      // skip to avoid a no-op hop cycle.
-      if (Math.abs(target - state.position) < 1) return state
+      // No room to move (a stationary mascot, or a stage too tight for a
+      // visible hop): the beat passes in place. A sub-pixel hop would only
+      // flip facing, so skip it, and bump `beat` to re-arm the timer.
+      if (Math.abs(target - state.position) < 1) return { ...state, beat: state.beat + 1 }
       return {
         ...state,
         phase: 'hopping',
@@ -424,6 +468,11 @@ export function transition(state: EngineState, event: EngineEvent): EngineState 
       return { ...state, phase: 'resting', position: state.hopTarget }
     }
 
+    case 'BEACON_DONE': {
+      if (state.phase !== 'beacon') return state
+      return { ...state, phase: 'resting' }
+    }
+
     case 'REACTION_DONE': {
       if (state.phase !== 'reacting') return state
       return { ...state, phase: 'resting' }
@@ -433,9 +482,8 @@ export function transition(state: EngineState, event: EngineEvent): EngineState 
       // Already reacting? Ignore — don't restart mid-reaction.
       if (state.phase === 'reacting') return state
       // From any other phase (including 'inactive' for the wake-from-
-      // sleep path), snap to the click X and react. Note: the external
-      // click handler is responsible for rejecting clicks when the
-      // mascot is pinned by an action card — the FSM accepts them here.
+      // sleep path, and 'beacon', which the click cuts short so happy
+      // never pairs with a beacon), snap to the click X and react.
       return {
         ...state,
         phase: 'reacting',
@@ -484,6 +532,19 @@ export function transition(state: EngineState, event: EngineEvent): EngineState 
       // Leaving waiting — drop back into the normal idle loop. The
       // wander/track cycle picks up wherever idleMode left off.
       if (state.phase !== 'waitingJump') return state
+      return { ...state, phase: 'resting' }
+    }
+
+    case 'SET_LEAVING': {
+      if (event.active) {
+        if (state.phase === 'leaving') return state
+        // Interrupts anything, reactions included: the host is about to
+        // unmount the mascot, so the dive must start now.
+        const x = event.currentVisualX ?? state.position
+        return { ...state, phase: 'leaving', position: x, hopTarget: x }
+      }
+      // Called off before the host unmounted us: back to the idle loop.
+      if (state.phase !== 'leaving') return state
       return { ...state, phase: 'resting' }
     }
   }

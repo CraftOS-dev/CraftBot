@@ -751,6 +751,12 @@
   transform: scale(1.08);
 }
 
+/* Pivot near the feet, like every live mascot, so jump squash-and-stretch
+   deforms up into the body instead of sinking through the floor. */
+.compactMascotBody {
+  transform-origin: 50% 95%;
+}
+
 .compactSimpleContent {
   display: flex;
   flex-direction: column;

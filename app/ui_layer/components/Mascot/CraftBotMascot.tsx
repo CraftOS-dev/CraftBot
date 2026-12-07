@@ -8,8 +8,6 @@ import styles from './Mascot.module.css'
 interface Props {
   state: MascotState
   size?: number
-  /** Used by AgentApp creation: blush appears past 60% progress. */
-  progress?: number
   /** Incremented externally to trigger a celebratory wiggle. */
   completedCount?: number
   /** Visual orientation. 'right' is the default (matches the original art);
@@ -28,8 +26,8 @@ interface Props {
   eyeGroupRef?: Ref<SVGGElement>
   /** Beacon episode: when true, the mascot stands slightly taller and its
    *  antenna emits a yellow light wave (pulses ~4× over the episode). Driven
-   *  externally (DraftMascot orchestrates it) so it never overlaps other
-   *  behaviors — it is a standalone animation. */
+   *  externally (the engine's 'beacon' phase) so it never overlaps other
+   *  behaviors: it is a standalone animation. */
   beacon?: boolean
 }
 
@@ -273,7 +271,6 @@ function useWiggleOnIncrease(counter: number): boolean {
 export function CraftBotMascot({
   state,
   size = 140,
-  progress = 0,
   completedCount = 0,
   facing = 'right',
   reaction = null,
@@ -282,9 +279,6 @@ export function CraftBotMascot({
 }: Props) {
   const wiggling = useWiggleOnIncrease(completedCount)
   const pose = getPose(state)
-  // Blush is pose-driven everywhere except AgentApp creation, where it's a
-  // late-stage progress signal (>60%). OR them so either path lights it up.
-  const showBlush = pose.showBlush || (state === 'creating' && progress > 60)
   const breatheClass = pose.sleeping ? styles.sleepBreathe : styles.breathe
 
   return (
@@ -329,12 +323,6 @@ export function CraftBotMascot({
               r="4"
             />
             <path d={ANTENNA_D} fill="#FF4F18" transform="translate(52,2)" />
-            {showBlush && (
-              <g className={styles.blushPulse}>
-                <ellipse cx="60" cy="129" rx="6" ry="3.5" fill="#FF9BB0" opacity="0.7" />
-                <ellipse cx="148" cy="129" rx="6" ry="3.5" fill="#FF9BB0" opacity="0.7" />
-              </g>
-            )}
           </g>
 
           {/* Overlays outside the mirror group — see each sub-component
