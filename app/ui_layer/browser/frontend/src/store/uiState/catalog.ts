@@ -61,6 +61,9 @@ export const UI_STATE = {
     /** Pinned chat session ids in drag-and-drop order. Pinned chats sit
      *  between Main and the other chats; pinning adds a chat last. */
     pinnedChats: defineUiState<string[]>('nav.pinnedChats', [], 'preference'),
+    /** Unpinned chat session ids in drag-and-drop order; chats not in it yet
+     *  (created since the last drag) go first, by latest activity. */
+    unpinnedChatOrder: defineUiState<string[]>('nav.unpinnedChatOrder', [], 'preference'),
   },
 
   tour: {

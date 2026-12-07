@@ -132,10 +132,12 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
     renameSession,
     clearSession,
   } = useWebSocket()
-  // Apps and pinned chats retain their saved drag-and-drop order; the other
-  // chats follow latest activity.
+  // Apps, pinned chats and unpinned chats each keep their saved drag-and-drop
+  // order. Unpinned chats not in the saved order yet go first, by latest
+  // activity, so before any drag they simply follow activity.
   const [agentAppOrder, setAgentAppOrder] = usePersistedState(UI_STATE.nav.agentAppOrder)
   const [pinnedChatIds, setPinnedChatIds] = usePersistedState(UI_STATE.nav.pinnedChats)
+  const [unpinnedChatOrder, setUnpinnedChatOrder] = usePersistedState(UI_STATE.nav.unpinnedChatOrder)
   const framework = useAppSelector(state => state.agentApp.framework)
   const frameworkSessionIds = useAppSelector(selectFrameworkAppSessionIds)
   const pendingFrameworkApps = useAppSelector(selectPendingFrameworkApps)
@@ -162,16 +164,19 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
 
   const mainSession = useAppSelector(selectMainSession)
   const chatSessions = useAppSelector(selectChatSessions)
-  // Pinned chats sit right below Main in their saved order; the rest keep
-  // the latest-activity order. Ids of chats that no longer exist are skipped.
+  // Pinned chats sit right below Main in their saved order, then the unpinned
+  // chats in theirs. Ids of chats that no longer exist are skipped.
   const pinnedChatSet = useMemo(() => new Set(pinnedChatIds), [pinnedChatIds])
   const pinnedChats = useMemo(() => {
     const byId = new Map(chatSessions.map(session => [session.id, session]))
     return pinnedChatIds.flatMap(id => byId.get(id) ?? [])
   }, [chatSessions, pinnedChatIds])
   const unpinnedChats = useMemo(
-    () => chatSessions.filter(session => !pinnedChatSet.has(session.id)),
-    [chatSessions, pinnedChatSet],
+    () => applySavedOrder(
+      chatSessions.filter(session => !pinnedChatSet.has(session.id)),
+      unpinnedChatOrder, session => session.id, 'first',
+    ),
+    [chatSessions, pinnedChatSet, unpinnedChatOrder],
   )
   const lastMessageIdBySession = useAppSelector(selectLastMessageIdBySession)
   const runStateBySession = useAppSelector(state => state.agent.runStateBySession)
@@ -270,9 +275,9 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   const visibleSidebarApps = showAllAgentApp ? sidebarApps : sidebarApps.slice(0, GROUP_PREVIEW_COUNT)
   const visibleUnpinnedChats = unpinnedChats.slice(0, chatVisibleCount)
 
-  // Drag-to-reorder apps. The rendered rows are always a prefix
-  // of the full list ("Show more"), so the reordered
-  // prefix followed by the untouched tail is the new full order.
+  // Drag-to-reorder apps and unpinned chats. The rendered rows are always a
+  // prefix of the full list ("Show more" / scroll pagination), so the
+  // reordered prefix followed by the untouched tail is the new full order.
   const withTail = (prefix: string[], all: string[]) => {
     const moved = new Set(prefix)
     return [...prefix, ...all.filter(id => !moved.has(id))]
@@ -288,6 +293,12 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   const pinnedChatSortable = useSortableList({
     ids: pinnedChats.map(session => session.id),
     onReorder: setPinnedChatIds,
+    scrollRef,
+  })
+  // Unpinned chats drag among themselves, below the last pinned chat.
+  const unpinnedChatSortable = useSortableList({
+    ids: visibleUnpinnedChats.map(session => session.id),
+    onReorder: ids => setUnpinnedChatOrder(withTail(ids, unpinnedChats.map(session => session.id))),
     scrollRef,
   })
 
@@ -553,12 +564,15 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
     const active = isActive(path)
     const renaming = renamingId === session.id
     const pinned = session.type === 'chat' && pinnedChatSet.has(session.id)
-    const dragging = pinned && pinnedChatSortable.draggingId === session.id
+    // Pinned and unpinned chats each drag within their own group. Main stays
+    // first; a pending app row drags with the Agent App list.
+    const sortable = session.type !== 'chat' ? null : pinned ? pinnedChatSortable : unpinnedChatSortable
+    const dragging = sortable?.draggingId === session.id
     return (
       <div
         key={session.id}
-        ref={pinned ? pinnedChatSortable.rowRef(session.id) : undefined}
-        style={pinned ? pinnedChatSortable.rowStyle(session.id) : undefined}
+        ref={sortable?.rowRef(session.id)}
+        style={sortable?.rowStyle(session.id)}
         className={`${styles.sessionRow} ${active ? styles.sessionRowActive : ''} ${opts.isMain ? styles.sessionRowMain : ''} ${dragging ? styles.rowDragging : ''}`}
         title={opts.isMain ? t('nav:items.main') : session.title}
         {...(opts.isMain ? tourAnchorProps('nav-main-session') : {})}
@@ -580,7 +594,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
             <button
               className={opts.flyout ? `${styles.flyoutItem} ${active ? styles.flyoutItemActive : ''}` : opts.isApp ? `${styles.agentAppTab} ${active ? styles.agentAppTabActive : ''}` : styles.sessionRowButton}
               {...(opts.isApp ? agentAppSortable.handleProps(`pending:${session.id}`)
-                : pinned ? pinnedChatSortable.handleProps(session.id) : {})}
+                : sortable?.handleProps(session.id))}
               onClick={() => { navigate(path); if (opts.flyout) setFlyout(null) }}
               title={opts.isMain ? t('nav:items.main') : session.title}
             >
