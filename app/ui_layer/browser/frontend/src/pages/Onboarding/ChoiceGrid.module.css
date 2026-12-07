@@ -1,0 +1,73 @@
+/* The optional setup's choice grid, as in craftbot-live's onboarding. */
+
+.options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+@media (max-width: 520px) {
+  .options {
+    grid-template-columns: 1fr;
+  }
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  min-height: 60px;
+  text-align: left;
+  padding: var(--space-3) var(--space-4);
+  background: transparent;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color var(--transition-base), background var(--transition-base);
+}
+
+.option:hover {
+  border-color: var(--border-hover);
+  background: var(--bg-hover);
+}
+
+.option:focus-visible {
+  outline: none;
+  border-color: var(--border-hover);
+  box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+.optionSelected,
+.optionSelected:hover {
+  border-color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+.optionIcon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  font-family: 'Noto Emoji', sans-serif;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--text-secondary);
+  transition: color var(--transition-base);
+}
+
+.optionSelected .optionIcon {
+  color: var(--text-primary);
+}
+
+.optionLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-base);
+  font-weight: var(--font-medium);
+  line-height: var(--leading-tight);
+}

@@ -80,7 +80,10 @@
   "stepPrompt": {
     "provider": "AI mana yang akan menjalankan saya?",
     "userProfile": "Jadi, saya harus memanggil Anda apa?",
-    "agentName": "Dan Anda ingin memanggil saya apa?"
+    "agentName": "Dan Anda ingin memanggil saya apa?",
+    "goal": "Hai, aku {{name}}! Apa yang bisa kubantu?",
+    "priority": "Apa yang paling penting saat ini?",
+    "bundle": "Ini peran yang akan kujalankan untukmu."
   },
   "intro": {
     "greeting": "<1>Senang bertemu dengan Anda, saya CraftBot!</1><2/>Saya di sini untuk membantu Anda dalam pekerjaan maupun kehidupan.",
@@ -92,6 +95,270 @@
   "nav": {
     "testingApiKey": "Menguji Kunci API…",
     "getStarted": "Mulai",
-    "finish": "Selesai"
+    "finish": "Selesai",
+    "personalize": "Personalisasi",
+    "settingUp": "Menyiapkan…"
+  },
+  "goals": {
+    "company": "Menjalankan perusahaanku",
+    "marketing": "Marketing",
+    "sales": "Sales dan pelanggan",
+    "engineering": "Pengembangan software",
+    "finance_legal": "Keuangan dan legal",
+    "research_product": "Riset dan produk",
+    "operations": "Operasional",
+    "self_improvement": "Mengembangkan diri",
+    "fun": "Untuk bersenang-senang"
+  },
+  "priorities": {
+    "company": {
+      "run_company": "Strategi, prioritas, dan keputusan besar",
+      "investors": "Laporan investor dan penggalangan dana",
+      "financial_planning": "Anggaran, proyeksi, dan runway"
+    },
+    "marketing": {
+      "all_marketing": "Semua urusan marketingku",
+      "content": "Artikel blog dan newsletter",
+      "social": "Postingan media sosial",
+      "seo": "Supaya mudah ditemukan di Google (SEO)",
+      "ads": "Iklan di Google, Meta, dan TikTok",
+      "email": "Kampanye email",
+      "video": "Naskah dan ide video",
+      "pr": "Siaran pers dan liputan media",
+      "community": "Mengelola komunitas online-ku",
+      "growth": "Eksperimen untuk menambah pengguna"
+    },
+    "sales": {
+      "all_sales": "Mencari dan mendapatkan pelanggan",
+      "sales_ops": "Pipeline penjualan dan proyeksi",
+      "partnerships": "Mencari mitra bisnis",
+      "customer_success": "Menjaga pelanggan dan perpanjangan",
+      "support": "Membalas pertanyaan pelanggan"
+    },
+    "engineering": {
+      "python": "Kode Python dan backend",
+      "frontend": "Situs web dan tampilan aplikasi web",
+      "devops": "Server, deployment, dan CI/CD",
+      "qa": "Pengujian dan mencari bug",
+      "docs": "Dokumentasi teknis dan README"
+    },
+    "finance_legal": {
+      "bookkeeping": "Pembukuan, invoice, dan arus kas",
+      "tax": "Pajak dan tenggat pelaporan",
+      "legal": "Kontrak dan dokumen hukum",
+      "compliance": "Kepatuhan, seperti SOC 2 atau GDPR"
+    },
+    "research_product": {
+      "research": "Meriset pasar atau topik",
+      "data": "Menganalisis data dan spreadsheet",
+      "competitors": "Memantau kompetitor",
+      "ux_research": "Memahami kebutuhan pengguna",
+      "product": "Spesifikasi dan roadmap produk"
+    },
+    "operations": {
+      "all_operations": "Menjaga operasional harian tetap lancar",
+      "projects": "Merencanakan dan memantau proyek",
+      "hiring": "Rekrutmen: lowongan dan wawancara",
+      "documents": "Proposal, laporan, dan template",
+      "events": "Merencanakan acara",
+      "sourcing": "Mencari kandidat untuk direkrut",
+      "knowledge_base": "Merapikan pengetahuan tim",
+      "localization": "Menerjemahkan untuk negara lain",
+      "grants": "Mencari dan mengajukan hibah"
+    },
+    "self_improvement": {
+      "learn": "Belajar hal baru",
+      "habits": "Mengatur hari dan kebiasaanku",
+      "writing": "Menulis lebih baik",
+      "personal_brand": "Membangun personal brand-ku"
+    },
+    "fun": {
+      "trips": "Merencanakan liburan dan jalan-jalan",
+      "create": "Membuat video dan postingan",
+      "build": "Membuat aplikasi dan game",
+      "explore": "Menjelajahi ide yang bikin penasaran",
+      "events": "Merencanakan pesta dan acara"
+    }
+  },
+  "choices": {
+    "other": "Hal lain"
+  },
+  "bundle": {
+    "failed": "Peran yang kamu pilih tidak bisa disiapkan. CraftBot dimulai dengan konfigurasi bawaan; kamu bisa mengimpor profil agen nanti di Pengaturan.",
+    "recommended": "Direkomendasikan untukmu"
+  },
+  "bundles": {
+    "default": {
+      "name": "Asisten Umum",
+      "summary": "Menangani tugas sehari-hari dengan keahlian bawaan CraftBot"
+    },
+    "ceo-agent": {
+      "name": "Agen CEO",
+      "summary": "Menyusun dokumen strategi, materi rapat dewan, update untuk investor, turunan OKR, persiapan rapat all-hands, dan log keputusan"
+    },
+    "project-manager": {
+      "name": "Manajer Proyek",
+      "summary": "Menjalankan deliverable lintas fungsi, piagam proyek, WBS, diagram Gantt, laporan status, dan retrospektif"
+    },
+    "operations-agent": {
+      "name": "Agen Operasional",
+      "summary": "Menjalankan operasional bisnis secara menyeluruh: ATS, HRIS, pengadaan, pembuatan alat, dan otomatisasi alur kerja"
+    },
+    "finance-agent": {
+      "name": "Agen Keuangan",
+      "summary": "Menyusun model FP&A, kerangka alokasi modal, term sheet, dan materi pitch penggalangan dana"
+    },
+    "growth-agent": {
+      "name": "Agen Pertumbuhan",
+      "summary": "Merancang growth loop, mekanisme aktivasi, strategi retensi, eksperimen, dan kerangka atribusi"
+    },
+    "investor-relations": {
+      "name": "Hubungan Investor",
+      "summary": "Menyiapkan update investor, materi laporan laba, pengajuan ke SEC, dan pengelolaan hubungan dengan analis"
+    },
+    "senior-python-engineer": {
+      "name": "Senior Python Engineer",
+      "summary": "Menulis, meninjau, men-debug, merefaktor, dan mengoptimalkan kode Python dengan tooling canggih"
+    },
+    "devops-engineer": {
+      "name": "DevOps Engineer",
+      "summary": "Merilis dan mengoperasikan infrastruktur produksi: container, Kubernetes, IaC, GitOps, CI/CD"
+    },
+    "frontend-engineer": {
+      "name": "Frontend Engineer",
+      "summary": "Menulis, meninjau, men-debug, merefaktor, menguji, mengaudit, dan men-deploy kode frontend produksi"
+    },
+    "qa-engineer": {
+      "name": "QA / Test Engineer",
+      "summary": "Bertanggung jawab atas strategi pengujian, infrastruktur suite, kualitas lintas fungsi, aksesibilitas, performa, dan keamanan"
+    },
+    "marketing-agent": {
+      "name": "Agen Pemasaran",
+      "summary": "Menjalankan pemasaran secara menyeluruh: strategi konten, SEO, media sosial, email, dan growth loop"
+    },
+    "video-creator": {
+      "name": "Kreator Video",
+      "summary": "Memproduksi video pemasaran: naskah, penyuntingan, color grading, audio, subtitle, dan optimasi YouTube"
+    },
+    "seo-specialist": {
+      "name": "Spesialis SEO",
+      "summary": "Menjalankan SEO teknis: audit kanibalisasi, analisis log, SEO terprogram, dan strategi AEO"
+    },
+    "email-strategist": {
+      "name": "Ahli Strategi Email",
+      "summary": "Mengelola siklus email: penyiapan DMARC, IP warming, segmentasi, dan pengukuran pasca-MPP"
+    },
+    "ads-specialist": {
+      "name": "Spesialis Iklan Performa",
+      "summary": "Mengelola kampanye iklan berbayar: Meta, Google, TikTok, LinkedIn, SKAN 4.0, dan pemodelan MMM"
+    },
+    "content-creator": {
+      "name": "Kreator Konten",
+      "summary": "Membuat konten multiformat: newsletter, podcast, daur ulang konten, dan publikasi lintas platform"
+    },
+    "social-media-manager": {
+      "name": "Manajer Media Sosial",
+      "summary": "Mengelola platform media sosial: publikasi, interaksi komunitas, kerja sama influencer, dan social commerce"
+    },
+    "pr-comms": {
+      "name": "PR & Komunikasi",
+      "summary": "Menjalankan PR dan komunikasi: hubungan media, siaran pers, komunikasi krisis, dan thought leadership"
+    },
+    "community-manager": {
+      "name": "Manajer Komunitas",
+      "summary": "Mengelola komunitas secara menyeluruh: pemilihan platform, moderasi, keterlibatan, acara, dan pengelolaan CAB"
+    },
+    "sales-agent": {
+      "name": "Agen Penjualan",
+      "summary": "Menjalankan pendapatan secara menyeluruh: outreach, pengelolaan CRM, pipeline, coaching deal, dan proposal"
+    },
+    "sales-ops": {
+      "name": "Operasional Penjualan",
+      "summary": "Mengoperasikan sistem penjualan: admin CRM, pengelolaan komisi, CPQ, routing lead, dan forecasting"
+    },
+    "customer-success": {
+      "name": "Customer Success",
+      "summary": "Menjalankan customer success: onboarding, QBR, skor kesehatan pelanggan, NRR/GRR, ekspansi, dan perpanjangan"
+    },
+    "customer-support-agent": {
+      "name": "Agen Dukungan Pelanggan",
+      "summary": "Mengelola dukungan pelanggan: triase, templat, FAQ, eskalasi, pelacakan SLA, dan analisis sentimen"
+    },
+    "technical-writer": {
+      "name": "Penulis Teknis",
+      "summary": "Menulis dokumentasi developer: README, referensi API, tutorial, dan ADR yang benar-benar dipakai developer"
+    },
+    "docgen-automation": {
+      "name": "Otomatisasi Dokumen",
+      "summary": "Mengotomatiskan pembuatan dokumen: templat, perakitan bersyarat, tanda tangan elektronik, ekstraksi AI, dan CLM"
+    },
+    "knowledge-base-manager": {
+      "name": "Manajer Basis Pengetahuan",
+      "summary": "Merancang basis pengetahuan: taksonomi, optimasi pencarian, analitik, pengukuran deflection, dan lokalisasi"
+    },
+    "l10n": {
+      "name": "Lokalisasi (L10n)",
+      "summary": "Merilis versi lokal produk: pipeline TMS, alat CAT, memori terjemahan, dan pengujian RTL/CJK"
+    },
+    "grant-writer": {
+      "name": "Penulis Proposal Hibah",
+      "summary": "Meriset hibah, menyusun LOI, memastikan kepatuhan, mengelola pengajuan, dan menangani kewajiban pelaporan"
+    },
+    "research-analyst": {
+      "name": "Analis Riset",
+      "summary": "Meneliti topik, menilai sumber, merangkum wawasan, dan menyajikan temuan yang bisa ditindaklanjuti beserta sumbernya"
+    },
+    "data-analyst": {
+      "name": "Analis Data",
+      "summary": "Melakukan analisis SQL di data warehouse: dbt, analisis kohort, A/B testing, atribusi, dan deteksi anomali"
+    },
+    "ux-researcher": {
+      "name": "Peneliti UX",
+      "summary": "Melakukan riset UX secara menyeluruh: perencanaan, uji usabilitas, uji arsitektur informasi, JTBD, dan persona"
+    },
+    "competitive-intelligence": {
+      "name": "Intelijen Kompetitif",
+      "summary": "Memantau pesaing terus-menerus, menyusun battlecard, dan memadukan analisis menang/kalah dari sumber publik"
+    },
+    "legal-counsel": {
+      "name": "Penasihat Hukum",
+      "summary": "Meninjau kontrak, menyusun syarat dan ketentuan, menangani dasar-dasar HKI, GDPR/CCPA, dan dokumen pemberian ekuitas"
+    },
+    "compliance-agent": {
+      "name": "Agen Kepatuhan",
+      "summary": "Mengelola kepatuhan: SOC 2, ISO 27001, GDPR, CCPA, HIPAA, PCI DSS, AML/KYC, dan TPRM"
+    },
+    "finance-controller": {
+      "name": "Kontroler Keuangan",
+      "summary": "Mengelola keuangan secara menyeluruh: pembukuan, tutup buku bulanan, proyeksi kas, metrik SaaS, dan cap table"
+    },
+    "tax-agent": {
+      "name": "Agen Pajak",
+      "summary": "Menyiapkan pelaporan pajak: federal, negara bagian, multiyurisdiksi, kredit R&D, QSBS, dan transfer pricing"
+    },
+    "product-manager": {
+      "name": "Manajer Produk",
+      "summary": "Menggali kebutuhan pengguna, memprioritaskan roadmap, menyusun spesifikasi, dan mengelola eksekusi produk lintas fungsi"
+    },
+    "recruiter": {
+      "name": "Rekruter",
+      "summary": "Mencari, menyaring, dan mewawancarai kandidat, menegosiasikan tawaran, serta mengelola pipeline rekrutmen secara menyeluruh"
+    },
+    "talent-sourcer": {
+      "name": "Pencari Talenta",
+      "summary": "Mengidentifikasi talenta terbaik, mencari kandidat pasif, membangun pipeline, dan membuat tolok ukur talenta"
+    },
+    "event-planner": {
+      "name": "Perencana Acara",
+      "summary": "Merencanakan acara secara menyeluruh: pemilihan tempat, anggaran, logistik, pengelolaan vendor, dan analisis pascaacara"
+    },
+    "personal-assistant": {
+      "name": "Asisten Pribadi",
+      "summary": "Mengelola jadwal, email, perjalanan, pengeluaran, riset, dan tugas administratif untuk eksekutif yang sibuk"
+    },
+    "bd-partnerships": {
+      "name": "Pengembangan Bisnis / Kemitraan",
+      "summary": "Menemukan peluang kemitraan, menyusun struktur kesepakatan, mengelola siklus hubungan, dan merencanakan ekspansi"
+    }
   }
 }

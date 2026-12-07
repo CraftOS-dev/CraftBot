@@ -15,8 +15,9 @@ interface OnboardingState {
   needsHardOnboarding: boolean
   // Set when hard onboarding finishes: the wizard plays its outro animation
   // (message -> fade -> mascot to centre -> launch) and only then swaps to the
-  // main app. Holds the agent's name for the farewell line.
-  finishing: { agentName: string } | null
+  // main app. Holds the agent's name for the farewell line, and whether the
+  // agent bundle the optional setup chose could not be installed.
+  finishing: { agentName: string; bundleFailed?: boolean } | null
 }
 
 const initialState: OnboardingState = {
@@ -48,7 +49,7 @@ const onboardingSlice = createSlice({
     },
     // Begin the finishing outro. Keeps needsHardOnboarding true so the wizard
     // stays mounted (and its mascot on screen) until markComplete runs.
-    startFinishing(state, action: PayloadAction<{ agentName: string }>) {
+    startFinishing(state, action: PayloadAction<{ agentName: string; bundleFailed?: boolean }>) {
       state.finishing = action.payload
       state.loading = false
       state.error = null
@@ -125,5 +126,10 @@ register('onboarding_complete', (data, dispatch) => {
   const r = data as OnboardingCompleteResponse
   // Don't swap to the main app yet - hand off to the wizard's outro animation,
   // which calls markComplete when it finishes.
-  if (r.success) dispatch(startFinishing({ agentName: r.agentName || 'CraftBot' }))
+  if (r.success) {
+    dispatch(startFinishing({
+      agentName: r.agentName || 'CraftBot',
+      bundleFailed: !!r.agentBundle && !r.agentBundle.installed,
+    }))
+  }
 })

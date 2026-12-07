@@ -36,6 +36,10 @@ HARD_ONBOARDING_STEPS = [
     {"id": "api_key", "required": True, "title": "API Key"},
     {"id": "user_profile", "required": False, "title": "Your Name"},
     {"id": "agent_name", "required": False, "title": "Agent Name"},
+    # Optional setup, reached only through "Personalize" on the agent name.
+    {"id": "goal", "required": False, "title": "Goal"},
+    {"id": "priority", "required": False, "title": "Priority"},
+    {"id": "bundle", "required": False, "title": "Agent Role"},
 ]
 
 # Soft onboarding interview questions template

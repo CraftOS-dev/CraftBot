@@ -80,7 +80,10 @@
   "stepPrompt": {
     "provider": "¿Qué IA debería impulsarme?",
     "userProfile": "¿Cómo debería llamarte?",
-    "agentName": "¿Y cómo te gustaría llamarme?"
+    "agentName": "¿Y cómo te gustaría llamarme?",
+    "goal": "¡Hola, soy {{name}}! ¿En qué puedo ayudarte?",
+    "priority": "¿Qué es lo más importante ahora mismo?",
+    "bundle": "Este es el rol que asumiré para ti."
   },
   "intro": {
     "greeting": "<1>Encantado de conocerte, ¡soy CraftBot!</1><2/>Estoy aquí para ayudarte con el trabajo o la vida.",
@@ -92,6 +95,270 @@
   "nav": {
     "testingApiKey": "Probando la clave de API…",
     "getStarted": "Empezar",
-    "finish": "Finalizar"
+    "finish": "Finalizar",
+    "personalize": "Personalizar",
+    "settingUp": "Configurando…"
+  },
+  "goals": {
+    "company": "Dirigir mi empresa",
+    "marketing": "Marketing",
+    "sales": "Ventas y clientes",
+    "engineering": "Ingeniería",
+    "finance_legal": "Finanzas y legal",
+    "research_product": "Investigación y producto",
+    "operations": "Operaciones",
+    "self_improvement": "Superación personal",
+    "fun": "Por diversión"
+  },
+  "priorities": {
+    "company": {
+      "run_company": "Estrategia, prioridades y grandes decisiones",
+      "investors": "Informes a inversores y captación de fondos",
+      "financial_planning": "Presupuestos, previsiones y caja disponible"
+    },
+    "marketing": {
+      "all_marketing": "Todo mi marketing",
+      "content": "Artículos de blog y newsletters",
+      "social": "Publicaciones en redes sociales",
+      "seo": "Aparecer en Google (SEO)",
+      "ads": "Anuncios en Google, Meta y TikTok",
+      "email": "Campañas de email",
+      "video": "Guiones e ideas para videos",
+      "pr": "Notas de prensa y presencia en medios",
+      "community": "Gestionar mi comunidad online",
+      "growth": "Experimentos para conseguir más usuarios"
+    },
+    "sales": {
+      "all_sales": "Encontrar y ganar clientes",
+      "sales_ops": "Embudo de ventas y previsiones",
+      "partnerships": "Encontrar socios comerciales",
+      "customer_success": "Retener clientes y renovaciones",
+      "support": "Responder preguntas de clientes"
+    },
+    "engineering": {
+      "python": "Código Python y backend",
+      "frontend": "Sitios web y pantallas de apps web",
+      "devops": "Servidores, despliegues y CI/CD",
+      "qa": "Pruebas y búsqueda de errores",
+      "docs": "Documentación técnica y READMEs"
+    },
+    "finance_legal": {
+      "bookkeeping": "Contabilidad, facturas y flujo de caja",
+      "tax": "Impuestos y plazos de presentación",
+      "legal": "Contratos y documentos legales",
+      "compliance": "Cumplimiento normativo, como SOC 2 o RGPD"
+    },
+    "research_product": {
+      "research": "Investigar un mercado o un tema",
+      "data": "Analizar datos y hojas de cálculo",
+      "competitors": "Vigilar a la competencia",
+      "ux_research": "Entender lo que necesitan los usuarios",
+      "product": "Especificaciones y hojas de ruta de producto"
+    },
+    "operations": {
+      "all_operations": "Que el día a día funcione bien",
+      "projects": "Planificar y seguir proyectos",
+      "hiring": "Contratación: ofertas y entrevistas",
+      "documents": "Propuestas, informes y plantillas",
+      "events": "Organizar eventos",
+      "sourcing": "Encontrar candidatos",
+      "knowledge_base": "Organizar el conocimiento del equipo",
+      "localization": "Traducir para otros países",
+      "grants": "Encontrar y solicitar subvenciones"
+    },
+    "self_improvement": {
+      "learn": "Aprender algo nuevo",
+      "habits": "Organizar mis días y hábitos",
+      "writing": "Escribir mejor",
+      "personal_brand": "Hacer crecer mi marca personal"
+    },
+    "fun": {
+      "trips": "Planear viajes y salidas",
+      "create": "Hacer videos y publicaciones",
+      "build": "Crear apps y juegos",
+      "explore": "Explorar ideas que me interesan",
+      "events": "Organizar fiestas y eventos"
+    }
+  },
+  "choices": {
+    "other": "Otra cosa"
+  },
+  "bundle": {
+    "failed": "No se pudo configurar el rol que elegiste. CraftBot se inició con su configuración predeterminada; puedes importar un perfil de agente más tarde en Ajustes.",
+    "recommended": "Recomendado para ti"
+  },
+  "bundles": {
+    "default": {
+      "name": "Asistente general",
+      "summary": "Se encarga de las tareas del día a día con las habilidades integradas de CraftBot"
+    },
+    "ceo-agent": {
+      "name": "Agente CEO",
+      "summary": "Redacta documentos de estrategia, materiales para el consejo, actualizaciones para inversores, cascadas de OKR, preparación de reuniones generales y registros de decisiones"
+    },
+    "project-manager": {
+      "name": "Gestor de proyectos",
+      "summary": "Ejecuta entregables multifuncionales, actas de constitución, WBS, diagramas de Gantt, informes de estado y retrospectivas"
+    },
+    "operations-agent": {
+      "name": "Agente de operaciones",
+      "summary": "Gestiona las operaciones del negocio de principio a fin: ATS, HRIS, compras, creación de herramientas y automatización de flujos de trabajo"
+    },
+    "finance-agent": {
+      "name": "Agente de finanzas",
+      "summary": "Elabora modelos de FP&A, marcos de asignación de capital, term sheets y materiales para rondas de inversión"
+    },
+    "growth-agent": {
+      "name": "Agente de crecimiento",
+      "summary": "Diseña bucles de crecimiento, mecánicas de activación, estrategias de retención, experimentos y marcos de atribución"
+    },
+    "investor-relations": {
+      "name": "Relaciones con inversores",
+      "summary": "Prepara actualizaciones para inversores, materiales de resultados, presentaciones ante la SEC y la relación con analistas"
+    },
+    "senior-python-engineer": {
+      "name": "Ingeniero sénior de Python",
+      "summary": "Escribe, revisa, depura, refactoriza y optimiza código Python con herramientas avanzadas"
+    },
+    "devops-engineer": {
+      "name": "Ingeniero DevOps",
+      "summary": "Despliega y opera infraestructura de producción: contenedores, Kubernetes, IaC, GitOps y CI/CD"
+    },
+    "frontend-engineer": {
+      "name": "Ingeniero frontend",
+      "summary": "Escribe, revisa, depura, refactoriza, prueba, audita y despliega código frontend de producción"
+    },
+    "qa-engineer": {
+      "name": "Ingeniero de QA y pruebas",
+      "summary": "Se encarga de la estrategia de pruebas, la infraestructura de suites, la calidad transversal, la accesibilidad, el rendimiento y la seguridad"
+    },
+    "marketing-agent": {
+      "name": "Agente de marketing",
+      "summary": "Gestiona el marketing de principio a fin: estrategia de contenidos, SEO, redes sociales, email y bucles de crecimiento"
+    },
+    "video-creator": {
+      "name": "Creador de vídeo",
+      "summary": "Produce vídeos de marketing: guiones, edición, corrección de color, audio, subtítulos y optimización para YouTube"
+    },
+    "seo-specialist": {
+      "name": "Especialista en SEO",
+      "summary": "Ejecuta SEO técnico: auditorías de canibalización, análisis de logs, SEO programático y estrategias de AEO"
+    },
+    "email-strategist": {
+      "name": "Estratega de email",
+      "summary": "Gestiona el ciclo de vida del email: configuración de DMARC, calentamiento de IP, segmentación y medición tras MPP"
+    },
+    "ads-specialist": {
+      "name": "Especialista en anuncios de rendimiento",
+      "summary": "Opera campañas de anuncios de pago: Meta, Google, TikTok, LinkedIn, SKAN 4.0 y modelos MMM"
+    },
+    "content-creator": {
+      "name": "Creador de contenido",
+      "summary": "Crea contenido en varios formatos: newsletters, pódcasts, reutilización de contenido y publicación multiplataforma"
+    },
+    "social-media-manager": {
+      "name": "Responsable de redes sociales",
+      "summary": "Gestiona las redes sociales: publicación, interacción con la comunidad, contacto con influencers y social commerce"
+    },
+    "pr-comms": {
+      "name": "Relaciones públicas y comunicación",
+      "summary": "Ejecuta relaciones públicas y comunicación: relación con medios, notas de prensa, comunicación de crisis y liderazgo de opinión"
+    },
+    "community-manager": {
+      "name": "Community manager",
+      "summary": "Gestiona comunidades de principio a fin: elección de plataforma, moderación, participación, eventos y gestión del CAB"
+    },
+    "sales-agent": {
+      "name": "Agente de ventas",
+      "summary": "Gestiona los ingresos de principio a fin: prospección, gestión del CRM, pipeline, coaching de oportunidades y propuestas"
+    },
+    "sales-ops": {
+      "name": "Operaciones de ventas",
+      "summary": "Opera los sistemas de ventas: administración del CRM, gestión de comisiones, CPQ, asignación de leads y previsiones"
+    },
+    "customer-success": {
+      "name": "Éxito del cliente",
+      "summary": "Ejecuta el éxito del cliente: onboarding, QBR, puntuación de salud, NRR/GRR, expansión y renovaciones"
+    },
+    "customer-support-agent": {
+      "name": "Agente de atención al cliente",
+      "summary": "Gestiona la atención al cliente: triaje, plantillas, preguntas frecuentes, escalado, seguimiento de SLA y análisis de sentimiento"
+    },
+    "technical-writer": {
+      "name": "Redactor técnico",
+      "summary": "Escribe documentación para desarrolladores: README, referencias de API, tutoriales y ADR que los desarrolladores sí usan"
+    },
+    "docgen-automation": {
+      "name": "Automatización de documentos",
+      "summary": "Automatiza la creación de documentos: plantillas, ensamblaje condicional, firmas electrónicas, extracción con IA y CLM"
+    },
+    "knowledge-base-manager": {
+      "name": "Responsable de base de conocimiento",
+      "summary": "Diseña bases de conocimiento: taxonomía, optimización de búsqueda, analítica, medición de deflexión y localización"
+    },
+    "l10n": {
+      "name": "Localización (L10n)",
+      "summary": "Lanza las versiones localizadas del producto: flujos de TMS, herramientas CAT, memorias de traducción y pruebas RTL/CJK"
+    },
+    "grant-writer": {
+      "name": "Redactor de subvenciones",
+      "summary": "Investiga subvenciones, redacta cartas de intención, asegura el cumplimiento, gestiona las solicitudes y atiende los requisitos de informes"
+    },
+    "research-analyst": {
+      "name": "Analista de investigación",
+      "summary": "Investiga temas, evalúa fuentes, sintetiza conclusiones y entrega hallazgos accionables con sus fuentes citadas"
+    },
+    "data-analyst": {
+      "name": "Analista de datos",
+      "summary": "Realiza análisis SQL sobre el data warehouse: dbt, análisis de cohortes, pruebas A/B, atribución y detección de anomalías"
+    },
+    "ux-researcher": {
+      "name": "Investigador de UX",
+      "summary": "Realiza investigación de UX de principio a fin: planificación, pruebas de usabilidad, pruebas de arquitectura de información, JTBD y personas"
+    },
+    "competitive-intelligence": {
+      "name": "Inteligencia competitiva",
+      "summary": "Vigila a la competencia de forma continua, redacta battlecards e integra análisis de ganadas y perdidas a partir de fuentes públicas"
+    },
+    "legal-counsel": {
+      "name": "Asesor jurídico",
+      "summary": "Revisa contratos, redacta términos y condiciones, cubre lo básico de propiedad intelectual, GDPR/CCPA y documentación de concesión de acciones"
+    },
+    "compliance-agent": {
+      "name": "Agente de cumplimiento",
+      "summary": "Gestiona el cumplimiento normativo: SOC 2, ISO 27001, GDPR, CCPA, HIPAA, PCI DSS, AML/KYC y TPRM"
+    },
+    "finance-controller": {
+      "name": "Controller financiero",
+      "summary": "Gestiona las finanzas de principio a fin: contabilidad, cierre mensual, previsión de caja, métricas SaaS y cap table"
+    },
+    "tax-agent": {
+      "name": "Agente fiscal",
+      "summary": "Prepara declaraciones de impuestos: federales, estatales, multijurisdicción, créditos de I+D, QSBS y precios de transferencia"
+    },
+    "product-manager": {
+      "name": "Product manager",
+      "summary": "Descubre las necesidades de los usuarios, prioriza la hoja de ruta, define especificaciones y coordina la ejecución del producto entre equipos"
+    },
+    "recruiter": {
+      "name": "Reclutador",
+      "summary": "Busca, filtra y entrevista candidatos, negocia ofertas y gestiona el proceso de contratación de principio a fin"
+    },
+    "talent-sourcer": {
+      "name": "Sourcer de talento",
+      "summary": "Identifica el mejor talento, busca candidatos pasivos, construye la cartera de candidatos y crea referencias de talento"
+    },
+    "event-planner": {
+      "name": "Organizador de eventos",
+      "summary": "Planifica eventos de principio a fin: elección del lugar, presupuesto, logística, gestión de proveedores y análisis posterior"
+    },
+    "personal-assistant": {
+      "name": "Asistente personal",
+      "summary": "Gestiona agendas, correo, viajes, gastos, investigación y tareas administrativas para ejecutivos ocupados"
+    },
+    "bd-partnerships": {
+      "name": "Desarrollo de negocio y alianzas",
+      "summary": "Identifica oportunidades de alianza, estructura acuerdos, gestiona el ciclo de vida de las relaciones y planifica la expansión"
+    }
   }
 }

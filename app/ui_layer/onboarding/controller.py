@@ -11,10 +11,13 @@ from app.onboarding.interfaces.steps import (
     ApiKeyStep,
     AgentNameStep,
     UserProfileStep,
+    GoalStep,
+    PriorityStep,
+    BundleStep,
     HardOnboardingStep,
     StepOption,
 )
-from app.onboarding import onboarding_manager
+from app.onboarding import agent_bundles, onboarding_manager
 from app.ui_layer.settings.provider_settings import save_settings_to_json
 from agent_core.utils.logger import logger
 
@@ -63,14 +66,34 @@ class OnboardingFlowController:
                     pass
     """
 
-    # Steps in order of execution
+    # Steps in order of execution. The setup ends after AgentNameStep unless
+    # the user picks "Personalize" there; GoalStep and PriorityStep then
+    # recommend an agent bundle, and BundleStep shows it preselected among
+    # every role before launch (PriorityStep is skipped for a goal with a
+    # single priority).
     STEP_CLASSES: List[Type] = [
         IntroStep,
         ProviderStep,
         ApiKeyStep,
         UserProfileStep,
         AgentNameStep,
+        GoalStep,
+        PriorityStep,
+        BundleStep,
     ]
+
+    # Steps every setup goes through: up to and including the agent name.
+    BASE_STEP_COUNT = STEP_CLASSES.index(AgentNameStep) + 1
+
+    # Key in the agent-name step's value: the user chose "Personalize".
+    SETUP_MORE_KEY = "setup_more"
+
+    # Answers that depend on an earlier one: changing the goal or priority
+    # drops them, so the role step recommends afresh.
+    DEPENDENT_ANSWERS = {
+        GoalStep.name: (PriorityStep.name, BundleStep.name),
+        PriorityStep.name: (BundleStep.name,),
+    }
 
     def __init__(self, controller: Optional["UIController"] = None) -> None:
         """
@@ -94,13 +117,41 @@ class OnboardingFlowController:
 
     @property
     def current_step_index(self) -> int:
-        """Get the current step index (0-based)."""
-        return self._state.current_step
+        """The current step's position among this user's steps (0-based).
+
+        A skipped priority step is not counted, so the index stays in step
+        with ``total_steps``.
+        """
+        return self._progress_index()
 
     @property
     def total_steps(self) -> int:
-        """Get the total number of steps."""
-        return len(self.STEP_CLASSES)
+        """Steps in this user's setup, for the progress dots.
+
+        The optional steps count only once the user is in them. Until a goal
+        is chosen the priority step is counted, as most goals ask it.
+        """
+        if self._state.current_step < self.BASE_STEP_COUNT:
+            return self.BASE_STEP_COUNT
+        optional = len(self.STEP_CLASSES) - self.BASE_STEP_COUNT
+        if self._skips_priority():
+            optional -= 1
+        return self.BASE_STEP_COUNT + optional
+
+    def _skips_priority(self) -> bool:
+        """True when the chosen goal has a single priority, so it is not asked."""
+        goal = agent_bundles.find_goal(self._state.collected_data.get(GoalStep.name))
+        return goal is not None and not agent_bundles.needs_priority(goal)
+
+    def _is_skipped(self, index: int) -> bool:
+        return self.STEP_CLASSES[index] == PriorityStep and self._skips_priority()
+
+    def _progress_index(self) -> int:
+        """The current step's position among the steps this user sees."""
+        index = self._state.current_step
+        if index > self.STEP_CLASSES.index(PriorityStep) and self._skips_priority():
+            return index - 1
+        return index
 
     @property
     def is_complete(self) -> bool:
@@ -120,11 +171,28 @@ class OnboardingFlowController:
             The current step instance
         """
         step_class = self.STEP_CLASSES[self._state.current_step]
+        data = self._state.collected_data
 
         # ApiKeyStep needs the provider
         if step_class == ApiKeyStep:
-            provider = self._state.collected_data.get("provider", "openai")
+            provider = data.get("provider", "openai")
             return step_class(provider)
+
+        # The choice steps preselect an earlier answer; priorities depend on
+        # the chosen goal, and the role step preselects what both recommend.
+        if step_class == GoalStep:
+            return step_class(current=data.get(GoalStep.name))
+        if step_class == PriorityStep:
+            return step_class(
+                goal=data.get(GoalStep.name), current=data.get(PriorityStep.name)
+            )
+        if step_class == BundleStep:
+            return step_class(
+                recommended=agent_bundles.bundle_for(
+                    data.get(GoalStep.name), data.get(PriorityStep.name)
+                ),
+                current=data.get(BundleStep.name),
+            )
 
         return step_class()
 
@@ -174,8 +242,12 @@ class OnboardingFlowController:
         if not is_valid:
             return False
 
-        # Store the value
-        self._state.collected_data[step.name] = value
+        # A changed answer drops the answers built on the old one.
+        data = self._state.collected_data
+        if step.name in data and data[step.name] != value:
+            for dependent in self.DEPENDENT_ANSWERS.get(step.name, ()):
+                data.pop(dependent, None)
+        data[step.name] = value
         return True
 
     def next_step(self) -> bool:
@@ -185,13 +257,42 @@ class OnboardingFlowController:
         Returns:
             True if there are more steps, False if onboarding is complete
         """
-        self._state.current_step += 1
-
-        if self._state.current_step >= len(self.STEP_CLASSES):
+        if self.completes_after_current():
+            self._state.current_step += 1
             self._complete()
             return False
 
+        self._state.current_step += 1
+        while self._is_skipped(self._state.current_step):
+            self._state.current_step += 1
         return True
+
+    def completes_after_current(self) -> bool:
+        """True when leaving the current step finishes the setup.
+
+        After the agent name, the setup goes on only when the user chose
+        "Personalize"; the role step is the last.
+        """
+        index = self._state.current_step
+        if index + 1 >= len(self.STEP_CLASSES):
+            return True
+        if self.STEP_CLASSES[index] == AgentNameStep:
+            value = self._state.collected_data.get(AgentNameStep.name)
+            return not (isinstance(value, dict) and value.get(self.SETUP_MORE_KEY))
+        return False
+
+    def chosen_bundle(self) -> Optional[str]:
+        """Slug of the agent bundle picked on the role step, if any.
+
+        None when the user launched from the agent-name step, or picked the
+        General Assistant.
+        """
+        data = self._state.collected_data
+        name_value = data.get(AgentNameStep.name)
+        if not (isinstance(name_value, dict) and name_value.get(self.SETUP_MORE_KEY)):
+            return None
+        slug = data.get(BundleStep.name)
+        return slug if slug in agent_bundles.bundles() else None
 
     def previous_step(self) -> bool:
         """
@@ -204,6 +305,14 @@ class OnboardingFlowController:
             return False
 
         self._state.current_step -= 1
+        while self._is_skipped(self._state.current_step):
+            self._state.current_step -= 1
+        # Back on the agent name, "Personalize" is decided again: Skip from
+        # here must finish, not carry on into the optional setup.
+        if self.STEP_CLASSES[self._state.current_step] == AgentNameStep:
+            value = self._state.collected_data.get(AgentNameStep.name)
+            if isinstance(value, dict):
+                value.pop(self.SETUP_MORE_KEY, None)
         return True
 
     def skip_step(self) -> bool:
@@ -463,7 +572,7 @@ class OnboardingFlowController:
         Returns:
             Progress string like "Step 2 of 5"
         """
-        return f"Step {self._state.current_step + 1} of {len(self.STEP_CLASSES)}"
+        return f"Step {self.current_step_index + 1} of {self.total_steps}"
 
     def get_step_info(self) -> Dict[str, Any]:
         """
@@ -480,8 +589,8 @@ class OnboardingFlowController:
             "required": step.required,
             "options": self.get_step_options(),
             "default": self.get_step_default(),
-            "current_index": self._state.current_step,
-            "total_steps": len(self.STEP_CLASSES),
+            "current_index": self.current_step_index,
+            "total_steps": self.total_steps,
             "progress": self.get_progress_text(),
         }
 

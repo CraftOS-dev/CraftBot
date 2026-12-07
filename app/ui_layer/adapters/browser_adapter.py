@@ -2437,38 +2437,13 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 )
                 return
 
-            step = controller.get_current_step()
-            options = controller.get_step_options()
-
             await self._broadcast(
                 {
                     "type": "onboarding_step",
                     "data": {
                         "success": True,
                         "completed": False,
-                        "step": {
-                            "name": step.name,
-                            "title": step.title,
-                            "description": step.description,
-                            "required": step.required,
-                            "index": controller.current_step_index,
-                            "total": controller.total_steps,
-                            "options": [
-                                {
-                                    "value": opt.value,
-                                    "label": opt.label,
-                                    "description": opt.description,
-                                    "default": opt.default,
-                                    "icon": opt.icon,
-                                    "requires_setup": opt.requires_setup,
-                                }
-                                for opt in options
-                            ],
-                            "default": controller.get_step_default(),
-                            "provider": getattr(step, "provider", None),
-                            **self._step_subscription_meta(step),
-                            "form_fields": self._get_step_form_fields(step),
-                        },
+                        "step": self._onboarding_step_payload(controller),
                     },
                 }
             )
@@ -2482,6 +2457,103 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                         "error": str(e),
                     },
                 }
+            )
+
+    def _onboarding_step_payload(self, controller: "OnboardingFlowController") -> Dict[str, Any]:
+        """The current onboarding step as the wizard renders it."""
+        step = controller.get_current_step()
+        return {
+            "name": step.name,
+            "title": step.title,
+            "description": step.description,
+            "required": step.required,
+            "index": controller.current_step_index,
+            "total": controller.total_steps,
+            "options": [
+                {
+                    "value": opt.value,
+                    "label": opt.label,
+                    "description": opt.description,
+                    "default": opt.default,
+                    "icon": opt.icon,
+                    "requires_setup": opt.requires_setup,
+                    "recommended": opt.recommended,
+                }
+                for opt in controller.get_step_options()
+            ],
+            "default": controller.get_step_default(),
+            "provider": getattr(step, "provider", None),
+            # The priority step's goal: its options are that goal's priorities.
+            "goal": getattr(step, "goal", None),
+            **self._step_subscription_meta(step),
+            "form_fields": self._get_step_form_fields(step),
+        }
+
+    async def _broadcast_onboarding_complete(
+        self, agent_bundle: Optional[Dict[str, Any]] = None
+    ) -> None:
+        """Tell the wizard the setup is done, then forget its controller.
+
+        ``agent_bundle`` reports the bundle the optional setup chose
+        (``{"slug", "installed"}``), so the wizard can say when it could not
+        be installed.
+        """
+        from app.onboarding import onboarding_manager
+        from app.ui_layer.settings.general_settings import (
+            get_agent_profile_picture_info,
+        )
+
+        picture_info = get_agent_profile_picture_info()
+        await self._broadcast(
+            {
+                "type": "onboarding_complete",
+                "data": {
+                    "success": True,
+                    "agentName": onboarding_manager.state.agent_name or "Agent",
+                    "agentProfilePictureUrl": picture_info["url"],
+                    "agentProfilePictureHasCustom": picture_info["has_custom"],
+                    "agentBundle": agent_bundle,
+                },
+            }
+        )
+        if hasattr(self, "_onboarding_controller"):
+            delattr(self, "_onboarding_controller")
+
+    async def _install_onboarding_bundle(self, slug: str) -> Dict[str, Any]:
+        """Install the agent bundle the optional setup chose, before launch.
+
+        Runs before the setup is marked complete, so the agent's first run
+        already has the bundle's persona and skills. A failure never blocks
+        the launch: the agent starts with its default setup.
+        """
+        from app.onboarding import agent_bundles
+
+        result = await asyncio.to_thread(agent_bundles.install_bundle, slug)
+        if result.get("success"):
+            await self._install_profile_packages(result)
+        return {"slug": slug, "installed": bool(result.get("success"))}
+
+    async def _install_profile_packages(self, result: Dict[str, Any]) -> None:
+        """Install the Agent Apps an imported profile carries, in the background.
+
+        Packages install alongside existing apps through upstream. Importing a
+        profile never restores task grants or data.
+        """
+        jobs = []
+        package_errors = []
+        for package in result.pop("framework_packages", []):
+            try:
+                job = await self._framework_host.start_install(
+                    package, uuid.uuid4().hex
+                )
+                jobs.append(job["id"])
+            except Exception as error:
+                package_errors.append({"package": package, "error": str(error)})
+        result["framework_install_jobs"] = jobs
+        result["framework_install_errors"] = package_errors
+        if jobs or package_errors:
+            result["framework_install_message"] = (
+                "Profile imported. App installations run in the background. Successfully installed apps appear under Agent App."
             )
 
     @staticmethod
@@ -2663,65 +2735,27 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # Submit the value
             controller.submit_step_value(value)
 
+            # The optional setup chose an agent bundle: install it before the
+            # setup completes, so the agent's first run already has it.
+            agent_bundle = None
+            if controller.completes_after_current():
+                slug = controller.chosen_bundle()
+                if slug:
+                    agent_bundle = await self._install_onboarding_bundle(slug)
+
             # Move to next step
             has_more = controller.next_step()
 
             if not has_more:
                 # Onboarding complete - controller._complete() already called
-                from app.onboarding import onboarding_manager
-
-                from app.ui_layer.settings.general_settings import (
-                    get_agent_profile_picture_info,
-                )
-
-                picture_info = get_agent_profile_picture_info()
-                await self._broadcast(
-                    {
-                        "type": "onboarding_complete",
-                        "data": {
-                            "success": True,
-                            "agentName": onboarding_manager.state.agent_name or "Agent",
-                            "agentProfilePictureUrl": picture_info["url"],
-                            "agentProfilePictureHasCustom": picture_info["has_custom"],
-                        },
-                    }
-                )
-                # Clear cached controller for fresh state
-                if hasattr(self, "_onboarding_controller"):
-                    delattr(self, "_onboarding_controller")
+                await self._broadcast_onboarding_complete(agent_bundle)
             else:
-                # Send next step info
-                step = controller.get_current_step()
-                options = controller.get_step_options()
-
                 await self._broadcast(
                     {
                         "type": "onboarding_submit",
                         "data": {
                             "success": True,
-                            "nextStep": {
-                                "name": step.name,
-                                "title": step.title,
-                                "description": step.description,
-                                "required": step.required,
-                                "index": controller.current_step_index,
-                                "total": controller.total_steps,
-                                "options": [
-                                    {
-                                        "value": opt.value,
-                                        "label": opt.label,
-                                        "description": opt.description,
-                                        "default": opt.default,
-                                        "icon": opt.icon,
-                                        "requires_setup": opt.requires_setup,
-                                    }
-                                    for opt in options
-                                ],
-                                "default": controller.get_step_default(),
-                                "provider": getattr(step, "provider", None),
-                                **self._step_subscription_meta(step),
-                                "form_fields": self._get_step_form_fields(step),
-                            },
+                            "nextStep": self._onboarding_step_payload(controller),
                         },
                     }
                 )
@@ -2761,58 +2795,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
             # Check if onboarding is complete after skip
             if controller.is_complete:
-                from app.onboarding import onboarding_manager
-
-                from app.ui_layer.settings.general_settings import (
-                    get_agent_profile_picture_info,
-                )
-
-                picture_info = get_agent_profile_picture_info()
-                await self._broadcast(
-                    {
-                        "type": "onboarding_complete",
-                        "data": {
-                            "success": True,
-                            "agentName": onboarding_manager.state.agent_name or "Agent",
-                            "agentProfilePictureUrl": picture_info["url"],
-                            "agentProfilePictureHasCustom": picture_info["has_custom"],
-                        },
-                    }
-                )
-                if hasattr(self, "_onboarding_controller"):
-                    delattr(self, "_onboarding_controller")
+                await self._broadcast_onboarding_complete()
             else:
-                # Send next step info
-                step = controller.get_current_step()
-                options = controller.get_step_options()
-
                 await self._broadcast(
                     {
                         "type": "onboarding_skip",
                         "data": {
                             "success": True,
-                            "nextStep": {
-                                "name": step.name,
-                                "title": step.title,
-                                "description": step.description,
-                                "required": step.required,
-                                "index": controller.current_step_index,
-                                "total": controller.total_steps,
-                                "options": [
-                                    {
-                                        "value": opt.value,
-                                        "label": opt.label,
-                                        "description": opt.description,
-                                        "default": opt.default,
-                                        "icon": opt.icon,
-                                        "requires_setup": opt.requires_setup,
-                                    }
-                                    for opt in options
-                                ],
-                                "default": controller.get_step_default(),
-                                "provider": getattr(step, "provider", None),
-                                **self._step_subscription_meta(step),
-                            },
+                            "nextStep": self._onboarding_step_payload(controller),
                         },
                     }
                 )
@@ -2846,37 +2836,12 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 return
 
             # Send previous step info
-            step = controller.get_current_step()
-            options = controller.get_step_options()
-
             await self._broadcast(
                 {
                     "type": "onboarding_back",
                     "data": {
                         "success": True,
-                        "step": {
-                            "name": step.name,
-                            "title": step.title,
-                            "description": step.description,
-                            "required": step.required,
-                            "index": controller.current_step_index,
-                            "total": controller.total_steps,
-                            "options": [
-                                {
-                                    "value": opt.value,
-                                    "label": opt.label,
-                                    "description": opt.description,
-                                    "default": opt.default,
-                                    "icon": opt.icon,
-                                    "requires_setup": opt.requires_setup,
-                                }
-                                for opt in options
-                            ],
-                            "default": controller.get_step_default(),
-                            "provider": getattr(step, "provider", None),
-                            **self._step_subscription_meta(step),
-                            "form_fields": self._get_step_form_fields(step),
-                        },
+                        "step": self._onboarding_step_payload(controller),
                     },
                 }
             )
@@ -3586,24 +3551,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 mode=mode,
             )
             if result.get("success"):
-                # Packages install alongside existing apps through upstream.
-                # Importing a shared profile never restores task grants or data.
-                jobs = []
-                package_errors = []
-                for package in result.pop("framework_packages", []):
-                    try:
-                        job = await self._framework_host.start_install(
-                            package, uuid.uuid4().hex
-                        )
-                        jobs.append(job["id"])
-                    except Exception as error:
-                        package_errors.append({"package": package, "error": str(error)})
-                result["framework_install_jobs"] = jobs
-                result["framework_install_errors"] = package_errors
-                if jobs or package_errors:
-                    result["framework_install_message"] = (
-                        "Profile imported. App installations run in the background. Successfully installed apps appear under Agent App."
-                    )
+                await self._install_profile_packages(result)
         except Exception as exc:
             logger.error(f"[PROFILE_BUNDLE] Import failed: {exc}", exc_info=True)
             return web.json_response({"error": str(exc)}, status=500)
