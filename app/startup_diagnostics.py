@@ -2,17 +2,12 @@
 """
 app.startup_diagnostics
 
-Small, dependency-free helpers for startup and lifecycle diagnostics
-(issue #224, Phase 0): the runtime summary logged once at startup, and the
-traceback text used when a component or a session loop fails.
+The runtime summary logged once at startup (issue #224, Phase 0): the facts
+needed to diagnose an environment mismatch, such as the effective Python
+version and which asyncio shims are in place.
 
-Secret hygiene: the app's loguru sinks use ``diagnose=True``, which prints
-the values of local variables in a logged traceback. Passing an exception to
-loguru (``logger.exception`` / ``opt(exception=...)``) from a frame that
-holds an API key would therefore write the key into the log. These helpers
-render tracebacks with the standard library instead, which shows code lines
-only, never variable values. The runtime summary reads no environment
-variables, paths, user names or host names.
+It reads no environment variables, paths, user names or host names, and it
+imports nothing: the shim state is read from modules already loaded.
 """
 
 from __future__ import annotations
@@ -20,8 +15,15 @@ from __future__ import annotations
 import asyncio
 import platform
 import sys
-import traceback
-from typing import Dict
+from typing import Any, Dict
+
+# Installs the two asyncio shims (wait_for, current_task) and records each
+# in a flag. Read from sys.modules only, never imported here.
+_SHIM_MODULE = "agent_core.core.impl.action.manager"
+
+
+def _shim_state(manager: Any, flag: str) -> str:
+    return "installed" if getattr(manager, flag, False) else "not installed"
 
 
 def describe_runtime() -> Dict[str, str]:
@@ -30,8 +32,18 @@ def describe_runtime() -> Dict[str, str]:
     Read-only: it inspects state that is already set and never imports,
     installs or applies anything.
     """
-    # Installed by agent_core/core/impl/action/manager.py on 3.11+.
-    shim_active = getattr(asyncio.wait_for, "__name__", "") == "_compat_wait_for"
+    manager = sys.modules.get(_SHIM_MODULE)
+    if manager is None:
+        wait_for_shim = current_task_shim = "not loaded"
+    else:
+        wait_for_shim = _shim_state(manager, "WAIT_FOR_SHIM_INSTALLED")
+        current_task_shim = _shim_state(manager, "CURRENT_TASK_SHIM_INSTALLED")
+        # The flag says it was installed; this says it is still in place.
+        routed = asyncio.current_task is getattr(
+            asyncio.tasks, "_py_current_task", None
+        )
+        if current_task_shim == "installed" and not routed:
+            current_task_shim = "installed, since replaced"
     # Set on the asyncio module by nest_asyncio.apply().
     nest_applied = bool(getattr(asyncio, "_nest_patched", False))
     return {
@@ -40,26 +52,14 @@ def describe_runtime() -> Dict[str, str]:
         "os": f"{platform.system()} {platform.release()}".strip(),
         "arch": platform.machine() or "unknown",
         "frozen": "yes" if getattr(sys, "frozen", False) else "no",
-        "wait_for_shim": "active" if shim_active else "inactive",
+        "wait_for_shim": wait_for_shim,
+        "current_task_shim": current_task_shim,
         "nest_asyncio": "applied" if nest_applied else "not applied",
     }
 
 
-def format_runtime_summary(info: Dict[str, str]) -> str:
-    """Render ``describe_runtime()`` as one log line."""
-    return "[STARTUP] Runtime: " + ", ".join(f"{k}={v}" for k, v in info.items())
-
-
-def log_runtime_info(log=None) -> Dict[str, str]:
-    """Log the runtime summary once and return it."""
-    if log is None:
-        from app.logger import logger as log
+def log_runtime_info(log: Any) -> Dict[str, str]:
+    """Log the runtime summary as one line and return it."""
     info = describe_runtime()
-    log.info(format_runtime_summary(info))
+    log.info("[STARTUP] Runtime: " + ", ".join(f"{k}={v}" for k, v in info.items()))
     return info
-
-
-def format_exception_details(exc: BaseException) -> str:
-    """Full traceback text for ``exc``, without local variable values."""
-    lines = traceback.format_exception(type(exc), exc, exc.__traceback__)
-    return "".join(lines).rstrip()

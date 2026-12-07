@@ -144,6 +144,7 @@ _seed_runtime_files(_paths.CODE_ROOT, _paths.STATE_ROOT)
 
 import argparse
 import asyncio
+import traceback
 
 from app.runtime_preflight import ensure_current_runtime_dependencies
 
@@ -172,7 +173,7 @@ from app.config import (
 )
 from app.agent_base import AgentBase
 from app.logger import logger
-from app.startup_diagnostics import format_exception_details, log_runtime_info
+from app.startup_diagnostics import log_runtime_info
 
 
 def _parse_cli_args() -> dict:
@@ -239,8 +240,9 @@ def _initial_settings() -> tuple:
 
 
 async def main_async() -> None:
-    # Once per process, before anything can fail: the Python version and
-    # asyncio shim state are what an environment mismatch needs (#224).
+    # Once per process, as soon as the shim state is known (after
+    # action/manager.py is imported): the Python version and asyncio shim
+    # state are what an environment mismatch needs (#224).
     log_runtime_info(logger)
 
     # Parse command-line arguments
@@ -293,7 +295,7 @@ async def main_async() -> None:
         # loguru sinks' diagnose=True would print it.
         logger.error(
             f"[STARTUP] Agent construction failed: {type(e).__name__}: {e}\n"
-            f"{format_exception_details(e)}"
+            f"{traceback.format_exc().rstrip()}"
         )
         raise
 

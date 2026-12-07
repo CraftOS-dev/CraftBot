@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import logging
+import traceback
 from contextlib import nullcontext
 from typing import Awaitable, Callable, Dict, Optional, TYPE_CHECKING
 
@@ -28,7 +29,6 @@ from agent_core.core.impl.trigger.session_queue import (
 )
 from agent_core.core.session import MAIN_SESSION_ID
 from agent_core.core.state.session import StateSession
-from app.startup_diagnostics import format_exception_details
 from app.triggers.sources import TriggerSource
 
 if TYPE_CHECKING:
@@ -491,15 +491,23 @@ class SessionRuntimeManager:
         they await the task). The task outcome is only read here, so this
         changes no behaviour.
         """
+        # This runs in the context of whoever started the loop, not the
+        # loop's own: bind the session (bind() overrides contextualize()) so
+        # the record lands in this session's log, not the caller's.
+        log = logger.bind(session=session_id) if hasattr(logger, "bind") else logger
         if task.cancelled():
-            logger.info(f"[SessionRuntime] Loop cancelled for session {session_id}")
+            log.info(f"[SessionRuntime] Loop cancelled for session {session_id}")
             return
         exc = task.exception()
         if exc is not None:
-            logger.error(
+            # Rendered by the standard library: code lines only, never the
+            # local variable values loguru's diagnose=True would print.
+            details = "".join(
+                traceback.format_exception(type(exc), exc, exc.__traceback__)
+            ).rstrip()
+            log.error(
                 f"[SessionRuntime] Loop for session {session_id} exited "
-                f"unexpectedly: {type(exc).__name__}: {exc}\n"
-                f"{format_exception_details(exc)}"
+                f"unexpectedly: {type(exc).__name__}: {exc}\n{details}"
             )
 
     async def _run_turn(self, session_id: str, trig: Trigger) -> None:
@@ -631,7 +639,7 @@ class SessionRuntimeManager:
                             # message and raise on braces in the error text.
                             logger.error(
                                 f"[SessionRuntime] Stop finalize failed for "
-                                f"{session_id}: {e}\n{format_exception_details(e)}"
+                                f"{session_id}: {e}\n{traceback.format_exc().rstrip()}"
                             )
                         finally:
                             self._stops.pop(session_id, None)
@@ -647,7 +655,7 @@ class SessionRuntimeManager:
                     # loop before the rows were nacked.
                     logger.error(
                         f"[SessionRuntime] Turn failed for {session_id}: {e}\n"
-                        f"{format_exception_details(e)}"
+                        f"{traceback.format_exc().rstrip()}"
                     )
                     if self._service:
                         for t in group:

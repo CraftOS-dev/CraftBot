@@ -85,7 +85,6 @@ from app.image_gen_interface import ImageGenInterface
 from app.video_gen_interface import VideoGenInterface
 from app.database_interface import DatabaseInterface
 from app.logger import logger
-from app.startup_diagnostics import format_exception_details
 from agent_core import (
     MemoryManager,
     MemoryFileWatcher,
@@ -4323,27 +4322,27 @@ class AgentBase:
         # Each component logs its own result; this brackets the whole
         # sequence so a log shows whether boot finished, and names the phase
         # an escaping exception came from. The exception still propagates.
-        phase = {"name": "Initializing agent"}
+        self._boot_phase = "Initializing agent"
         started = time.monotonic()
         logger.info("[BOOT] Boot sequence started")
         try:
-            await self._boot_sequence(verbose=verbose, phase=phase)
+            await self._boot_sequence(verbose=verbose)
         except Exception as e:
             logger.error(
-                f"[BOOT] Boot failed during '{phase['name']}' after "
+                f"[BOOT] Boot failed during '{self._boot_phase}' after "
                 f"{time.monotonic() - started:.2f}s: {type(e).__name__}: {e}\n"
-                f"{format_exception_details(e)}"
+                f"{traceback.format_exc().rstrip()}"
             )
             raise
         logger.info(
             f"[BOOT] Boot sequence finished in {time.monotonic() - started:.2f}s"
         )
 
-    async def _boot_sequence(self, *, verbose: bool, phase: dict) -> None:
-        """The steps of ``boot()``; ``phase['name']`` tracks the current one."""
+    async def _boot_sequence(self, *, verbose: bool) -> None:
+        """The steps of ``boot()``; ``self._boot_phase`` names the current one."""
 
         def mark(name: str) -> None:
-            phase["name"] = name
+            self._boot_phase = name
 
         def step(step_num: int, total: int, message: str) -> None:
             mark(message)
