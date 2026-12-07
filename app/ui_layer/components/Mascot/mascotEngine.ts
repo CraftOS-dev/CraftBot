@@ -357,7 +357,7 @@ export type Phase =
 
 /** Which reaction visual to render while phase === 'reacting'.
  *  - `happy`: > < eyes + yellow ray burst (click + task success).
- *  - `frustrated`: flat eye dashes + sweat drop (task aborted/error). */
+ *  - `frustrated`: flat eye dashes (task aborted/error). */
 export type ReactionKind = 'happy' | 'frustrated'
 
 /** Cycles within the `resting` phase to keep idle behavior varied.

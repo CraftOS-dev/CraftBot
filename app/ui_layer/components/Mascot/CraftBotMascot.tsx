@@ -8,7 +8,8 @@ import styles from './Mascot.module.css'
 interface Props {
   state: MascotState
   size?: number
-  /** Incremented externally to trigger a celebratory wiggle. */
+  /** Incremented externally to trigger a celebratory wiggle (at most one
+   *  per WIGGLE_COOLDOWN_MS). */
   completedCount?: number
   /** Visual orientation. 'right' is the default (matches the original art);
    *  'left' mirrors the head bump (with its antenna) over to the right side
@@ -17,7 +18,7 @@ interface Props {
   facing?: 'left' | 'right'
   /** When non-null, renders one of the reaction visuals (body still stays
    *  pinned by the FSM). 'happy' = > < eyes + yellow ray burst; 'frustrated'
-   *  = flat eye dashes + sweat drop. null = normal eye paths. */
+   *  = flat eye dashes. null = normal eye paths. */
   reaction?: ReactionKind | null
   /** External handle to the <g> that wraps the eyes. useCursorEyeTracking
    *  writes its `transform` attribute directly for the idle eye-following
@@ -198,28 +199,6 @@ function HappyRays() {
   )
 }
 
-/** Frustrated-reaction sweat drop — blue teardrop anchored next to the
- *  head. Lives OUTSIDE the mirror group so it stays on the same side of
- *  the panel regardless of facing direction (a side-swap would read as a
- *  glitch). The CSS animation handles the drip + fade. */
-function SweatDrop() {
-  return (
-    <g className={styles.sweatDrop}>
-      <path
-        d="M 0 0 Q -6 7 -6 12 A 6 6 0 1 0 6 12 Q 6 7 0 0 Z"
-        fill="#6BB7F0"
-        transform="translate(135 55)"
-      />
-      <path
-        d="M 0 0 Q -3 3 -3 6 A 3 3 0 1 0 3 6 Q 3 3 0 0 Z"
-        fill="#FFFFFF"
-        opacity="0.55"
-        transform="translate(133 58)"
-      />
-    </g>
-  )
-}
-
 /** Sleep Z's. Live OUTSIDE the mirror group so the 'z' letters don't
  *  render backwards when the mascot faces left — they're a stylistic
  *  cue, not anatomy. */
@@ -245,23 +224,38 @@ function SleepZs() {
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Wiggle trigger — fires the celebrate wiggle when the completed-count
-// counter rises. Local-state hook factored out so the component body
-// stays focused on render logic.
+// Wiggle trigger: fires the celebrate wiggle when the completed-count
+// counter rises, at most once per WIGGLE_COOLDOWN_MS. Local-state hook
+// factored out so the component body stays focused on render logic.
 // ─────────────────────────────────────────────────────────────────────
+
+// Shortest gap between two wiggles. Completed actions can land every few
+// seconds while the agent works; a rise inside the gap is skipped (not
+// queued), so the wiggle stays an occasional cue.
+const WIGGLE_COOLDOWN_MS = 30_000
+// Matches the .wiggle animation length in Mascot.module.css.
+const WIGGLE_DURATION_MS = 600
+
 function useWiggleOnIncrease(counter: number): boolean {
   const [wiggling, setWiggling] = useState(false)
   const prev = useRef(counter)
+  const lastWiggleAt = useRef(-Infinity)
+  const timer = useRef<ReturnType<typeof setTimeout>>()
 
   useEffect(() => {
-    if (counter > prev.current) {
-      setWiggling(true)
-      const t = setTimeout(() => setWiggling(false), 600)
-      prev.current = counter
-      return () => clearTimeout(t)
-    }
+    const rose = counter > prev.current
     prev.current = counter
+    if (!rose) return
+    const now = Date.now()
+    if (now - lastWiggleAt.current < WIGGLE_COOLDOWN_MS) return
+    lastWiggleAt.current = now
+    setWiggling(true)
+    // Not cleared on the next counter change: a skipped rise must not cut
+    // the running wiggle short or leave the class stuck on.
+    timer.current = setTimeout(() => setWiggling(false), WIGGLE_DURATION_MS)
   }, [counter])
+
+  useEffect(() => () => clearTimeout(timer.current), [])
 
   return wiggling
 }
@@ -346,7 +340,6 @@ export function CraftBotMascot({
           {/* Overlays outside the mirror group — see each sub-component
              for why their position must stay screen-stable. */}
           {reaction === 'happy' && <HappyRays />}
-          {reaction === 'frustrated' && <SweatDrop />}
           {pose.sleeping && state !== 'error' && <SleepZs />}
         </svg>
       </div>

@@ -15,7 +15,7 @@ interface Props {
 
 // A stationary companion for the onboarding wizard. Unlike the dashboard
 // mascot it never wanders, jumps, or floats (no useMascotBehavior) - it stays
-// pinned, breathes/blinks, celebrates each step, and its eyes follow the
+// pinned, breathes/blinks, celebrates step changes, and its eyes follow the
 // user's cursor. During the finishing outro it slides to centre and launches.
 export function OnboardingMascot({ stepIndex, outroPhase = 'idle' }: Props) {
   const mascotRef = useRef<HTMLDivElement>(null)
@@ -28,7 +28,8 @@ export function OnboardingMascot({ stepIndex, outroPhase = 'idle' }: Props) {
     facing: 'right',
   })
 
-  // Celebrate (wiggle) whenever the user advances a step - but not on mount.
+  // Celebrate (wiggle) when the user advances a step, but not on mount.
+  // CraftBotMascot spaces wiggles at least 30s apart, so a quick step skips it.
   const [completedCount, setCompletedCount] = useState(0)
   const mounted = useRef(false)
   useEffect(() => {

@@ -35,9 +35,8 @@
 .breathe {
   transform-origin: 50% 60%;
   animation: mascotBreathe 4s ease-in-out infinite;
-  /* Let happy-reaction rays + frustrated sweat drop extend past the
-     160×200 viewBox bounds — rays sit at radius 82–98 from the body
-     center, sweat drop sits near the top corner. */
+  /* Let the happy-reaction rays extend past the 160×200 viewBox bounds:
+     they sit at radius 82 to 98 from the body center. */
   overflow: visible;
 }
 
@@ -156,22 +155,6 @@
 @keyframes mascotHappyEyesFadeIn {
   from { opacity: 0; }
   to   { opacity: 1; }
-}
-
-/* Frustrated sweat drop: small blue teardrop next to the head. Pops
-   in, drips down a few pixels and fades, once, over the 700ms the
-   frustrated reaction is held. Lives outside the mirror group so its
-   position stays anchored regardless of facing direction. */
-.sweatDrop {
-  animation: mascotSweatDrop 700ms ease-in-out;
-  pointer-events: none;
-}
-
-@keyframes mascotSweatDrop {
-  0%   { opacity: 0; transform: translateY(-4px); }
-  20%  { opacity: 1; transform: translateY(0); }
-  80%  { opacity: 1; transform: translateY(6px); }
-  100% { opacity: 0; transform: translateY(10px); }
 }
 
 .sleepZ {
