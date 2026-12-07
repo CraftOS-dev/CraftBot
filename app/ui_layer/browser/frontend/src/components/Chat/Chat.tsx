@@ -89,6 +89,9 @@ interface ChatProps {
   /** The panel offers installed Agent Apps. Off in an Agent App's own chat:
    *  its panel holds only outputs and the browser. */
   showAgentApps?: boolean
+  /** Shown centered in the timeline while the session has no messages, once
+   *  its history has loaded (so it never flashes before them). */
+  emptyState?: React.ReactNode
 }
 
 // One RENDERED row. Activity entries are grouped into chunks (consecutive
@@ -181,7 +184,7 @@ const formatDateDivider = (tsMs: number): string => {
   return formatDate(date, { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
-export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisible = true, showAgentApps = true }: ChatProps) {
+export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisible = true, showAgentApps = true, emptyState }: ChatProps) {
   const { t } = useTranslation(['chat', 'common'])
   const navigate = useNavigate()
   const {
@@ -1529,7 +1532,9 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
               <Loader2 size={14} style={{ display: 'inline', animation: 'spin 1s linear infinite' }} /> {t('chat:history.loadingOlder')}
             </div>
           )}
-          {rowCount === 0 ? null : (
+          {rowCount === 0 ? (
+            emptyState && historyReady ? <div className={styles.emptyState}>{emptyState}</div> : null
+          ) : (
             <div
               className={styles.timelineColumn}
               style={{ height: `${virtualizer.getTotalSize()}px` }}

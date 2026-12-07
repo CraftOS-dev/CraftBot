@@ -67,6 +67,16 @@
   flex-shrink: 0;
 }
 
+/* A host's empty-session message (the `emptyState` prop), centered in the
+   timeline area while the session has no messages. */
+.emptyState {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
 /* Draft-hero mascot dock: pinned to the bottom of the messages area so
    the mascot hops around directly above the centered input. Same width
    cap as the input column so its wander range matches. The negative

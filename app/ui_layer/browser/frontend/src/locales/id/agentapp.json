@@ -17,6 +17,8 @@
     "deleteProject": "Hapus Proyek",
     "stoppedTitle": "Agent App tidak berjalan",
     "chatPlaceholder": "Tanya tentang Agent App ini…",
+    "chatEmptyTitle": "Berikan tugas ke Agent App ini",
+    "chatEmptyBody": "Minta CraftBot menggunakan Agent App ini, menjalankan operasinya, atau mengubah cara kerja aplikasinya.",
     "deleteModalTitle": "Hapus Agent App",
     "deleteModalMessage": "Apakah Anda yakin ingin menghapus \"{{name}}\"? Tindakan ini tidak dapat dibatalkan.",
     "status": {

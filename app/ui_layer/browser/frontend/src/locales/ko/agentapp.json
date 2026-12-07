@@ -17,6 +17,8 @@
     "deleteProject": "프로젝트 삭제",
     "stoppedTitle": "Agent App가 실행 중이 아닙니다",
     "chatPlaceholder": "이 Agent App에 대해 물어보세요…",
+    "chatEmptyTitle": "이 Agent App에 작업을 맡겨 보세요",
+    "chatEmptyBody": "CraftBot에게 이 Agent App 사용, 기능 실행, 앱 동작 변경을 요청할 수 있습니다.",
     "deleteModalTitle": "Agent App 삭제",
     "deleteModalMessage": "\"{{name}}\"을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
     "status": {

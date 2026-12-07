@@ -103,6 +103,8 @@
     "deleteProject": "Delete Project",
     "stoppedTitle": "Agent App is not running",
     "chatPlaceholder": "Ask about this Agent App…",
+    "chatEmptyTitle": "Assign a task to this Agent App",
+    "chatEmptyBody": "Ask CraftBot to use this agent app, run its operations, or change how the app works.",
     "deleteModalTitle": "Delete Agent App",
     "deleteModalMessage": "Are you sure you want to delete \"{{name}}\"? This action cannot be undone.",
     "status": {
