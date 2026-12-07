@@ -307,6 +307,13 @@
   transition: opacity var(--transition-fast), transform var(--transition-fast);
 }
 
+/* The paper plane's ink leans toward its nose (top right) inside its square
+   box; at 16px its ink center sits 1.25px right of and above the box center.
+   Shifting it back puts the ink center on the button's center. */
+.sendIcon {
+  transform: translate(-1.25px, 1.25px);
+}
+
 .sendBtn:hover:not(:disabled) {
   opacity: 0.88;
 }

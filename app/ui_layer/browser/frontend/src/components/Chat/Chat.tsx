@@ -1938,7 +1938,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                   title={t('chat:composer.send')}
                   aria-label={t('chat:composer.sendMessage')}
                 >
-                  <Send size={16} />
+                  <Send size={16} className={styles.sendIcon} />
                 </button>
               )}
             </div>
