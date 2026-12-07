@@ -830,3 +830,12 @@ SUPABASE_SHARED_CLIENT_SECRET: str = get_credential(
 DROPBOX_SHARED_APP_KEY: str = get_credential(
     "dropbox", "app_key", "DROPBOX_SHARED_APP_KEY"
 )
+
+# monday.com (OAuth 2.1 confidential app: one-click sign-in once both are
+# set; until then users connect with their personal API token)
+MONDAY_SHARED_CLIENT_ID: str = get_credential(
+    "monday", "client_id", "MONDAY_SHARED_CLIENT_ID"
+)
+MONDAY_SHARED_CLIENT_SECRET: str = get_credential(
+    "monday", "client_secret", "MONDAY_SHARED_CLIENT_SECRET"
+)
