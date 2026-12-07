@@ -119,7 +119,7 @@ def list_available_integrations(input_data: dict) -> dict:
             "description": (
                 "The integration to connect, using its exact id. Valid values: slack, "
                 "discord, telegram, whatsapp, whatsapp_business, wechat, notion, "
-                "linkedin, posthog, supabase, dropbox, and "
+                "linkedin, posthog, supabase, dropbox, evernote, and "
                 "the Google Workspace apps as SEPARATE ids — gmail, google_drive, "
                 "google_docs, google_calendar, google_youtube (there is no single "
                 "'google' integration). Call list_available_integrations if unsure."
