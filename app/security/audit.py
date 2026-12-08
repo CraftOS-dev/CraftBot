@@ -21,7 +21,6 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Iterator, Optional, Tuple
 
-from agent_core.utils.logger import logger
 from app.security.files import OWNER_FILE, ensure_private_dir
 
 GENESIS = "0" * 64
@@ -118,6 +117,8 @@ class AuditLog:
                     self._append(lines)
                 except OSError as exc:
                     if self._write_error is None:
+                        from agent_core.utils.logger import logger
+
                         logger.error(f"[SECURITY] The audit log could not be written: {exc}")
                     self._unwritten = lines
                     self._write_error = str(exc)
