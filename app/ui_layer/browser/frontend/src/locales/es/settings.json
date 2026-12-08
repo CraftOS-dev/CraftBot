@@ -890,7 +890,7 @@
       },
       "check_commands": {
         "label": "Revisar comandos peligrosos antes de ejecutarlos",
-        "tip": "Los comandos que pueden causar daños, como borrados recursivos, pasar una descarga a una shell o caracteres ocultos, necesitan tu aprobación. Con el modo automático activado, otro modelo de IA los aprueba o rechaza."
+        "tip": "Los comandos que pueden causar daños, como borrados recursivos, pasar una descarga a una shell o caracteres ocultos, necesitan tu aprobación. Con el modo automático activado, otro modelo de IA revisa cada comando que hace algo más que leer archivos, lo aprueba o lo rechaza, y nunca deja que uno cambie la seguridad de CraftBot."
       },
       "check_mcp_packages": {
         "label": "Bloquear paquetes MCP marcados como malware",

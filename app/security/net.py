@@ -15,6 +15,8 @@ On at Enhanced and Strict. For ``http_request`` and ``web_fetch``:
   Credentials (Authorization, Cookie) are not carried to another host.
 - With an allowlist set, only those domains and their subdomains are
   reachable.
+- CraftBot's own window and backend (loopback, on their ports) are refused
+  even when the user allows local addresses.
 
 The connection goes to the address that was checked (DNS pinning, as in
 OpenClaw's pinned lookup): the request is sent to that IP while TLS still
@@ -29,8 +31,9 @@ browser, not commands the agent runs in a shell.
 from __future__ import annotations
 
 import ipaddress
+import os
 import socket
-from typing import Any, Dict, Iterable, Optional, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, Optional, Tuple
 from urllib.parse import urljoin, urlsplit
 
 from app.security.policy import SecurityPolicy, get_policy
@@ -107,6 +110,8 @@ def _assess(url: str, policy: SecurityPolicy) -> Tuple[Optional[Tuple[str, str]]
         port = parts.port or (443 if parts.scheme == "https" else 80)
     except ValueError:
         return ("port", ""), ()
+    if own_interface(host, port):
+        return ("own", str(port)), ()
     try:
         addresses = _resolve(host, port)
     except (socket.gaierror, UnicodeError, OSError) as exc:
@@ -116,6 +121,8 @@ def _assess(url: str, policy: SecurityPolicy) -> Tuple[Optional[Tuple[str, str]]
         return ("unresolved", str(exc)), ()
     if not addresses:
         return ("empty", ""), ()
+    if own_interface(host, port, addresses):
+        return ("own", str(port)), ()
     if local_allowed(host, addresses, policy):
         return None, addresses
     for address in addresses:
@@ -130,6 +137,54 @@ def _is_address(host: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+def _own_ports() -> FrozenSet[int]:
+    """The ports of CraftBot's own window and backend in this run (run.py
+    passes them to this process)."""
+    from app.instance import DEFAULT_BACKEND_PORT, DEFAULT_FRONTEND_PORT
+
+    ports = set()
+    for name, default in (
+        ("VITE_PORT", DEFAULT_FRONTEND_PORT),
+        ("BROWSER_PORT", DEFAULT_BACKEND_PORT),
+    ):
+        try:
+            ports.add(int(os.environ.get(name) or default))
+        except ValueError:
+            ports.add(default)
+    return frozenset(ports)
+
+
+def own_interface(host: str, port: int, addresses: Tuple[str, ...] = ()) -> bool:
+    """Whether ``host:port`` is CraftBot's own window or backend on this
+    computer: a loopback host, or one that resolves to loopback, on one of
+    its ports. The allowed local addresses never open it, because a page
+    there hands out the session token that changes the security settings
+    and answers approvals. The Mini Browser refuses the same origins on its
+    own (app/mini_browser/urls.py is_ui_origin)."""
+    if port not in _own_ports():
+        return False
+    from app.mini_browser.urls import canonical_host, is_loopback_host
+
+    if is_loopback_host(canonical_host(host)):
+        return True
+    return any(is_loopback_host(address) for address in addresses)
+
+
+def own_interface_refusal(host: str, port: int, addresses: Tuple[str, ...] = ()) -> Optional[str]:
+    """What the agent is told when a web tool is pointed at CraftBot's own
+    window or backend, or None."""
+    return _own_interface_text(host, port) if own_interface(host, port, addresses) else None
+
+
+def _own_interface_text(host: str, port: int) -> str:
+    shown = f"[{host}]" if ":" in host else host
+    return (
+        f"Not run: {shown}:{port} is CraftBot's own interface on this computer. "
+        f"The agent's web tools do not open it, even when the user allows "
+        f"local addresses. {_DO_NOT_WORK_AROUND}"
+    )
 
 
 def local_allowed(host: str, addresses: Tuple[str, ...], policy: SecurityPolicy) -> bool:
@@ -160,6 +215,8 @@ def _check_url(url: str, policy: SecurityPolicy) -> Tuple[Optional[str], Tuple[s
         ), ()
     if kind == "port":
         return "The URL has an invalid port.", ()
+    if kind == "own":
+        return _own_interface_text(host, int(detail)), ()
     if kind == "unresolved":
         return f"{host} could not be resolved ({detail}); not fetched.", ()
     if kind == "empty":
@@ -208,6 +265,10 @@ def navigation_refusal(url: str, policy: Optional[SecurityPolicy] = None) -> Opt
         return "the address has no host"
     if kind == "port":
         return "the address has an invalid port"
+    if kind == "own":
+        from app.mini_browser.urls import UI_ORIGIN_REASON
+
+        return UI_ORIGIN_REASON
     if kind == "domain":
         return f"{host} is not one of the sites the user allows (Settings > Security > Network)"
     if kind in ("unresolved", "empty"):

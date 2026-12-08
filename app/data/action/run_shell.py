@@ -88,7 +88,7 @@ def shell_exec(input_data: dict) -> dict:
     from app.security.command_review import env_refusal as _env_refusal
     from app.security.commands import refusal as _command_refusal
 
-    _refused = _command_refusal(command) or _env_refusal(env_input)
+    _refused = _command_refusal(command, cwd=cwd) or _env_refusal(env_input)
     if _refused:
         return {
             "status": "error",
@@ -624,7 +624,7 @@ def shell_exec_darwin(input_data: dict) -> dict:
     from app.security.command_review import env_refusal as _env_refusal
     from app.security.commands import refusal as _command_refusal
 
-    _refused = _command_refusal(command) or _env_refusal(env_input)
+    _refused = _command_refusal(command, cwd=cwd) or _env_refusal(env_input)
     if _refused:
         return {
             "status": "error",

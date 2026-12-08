@@ -890,7 +890,7 @@
       },
       "check_commands": {
         "label": "Check dangerous commands before they run",
-        "tip": "Commands that could do damage, such as recursive deletes, piping a download into a shell or hidden characters, need your approval. With Auto mode on, a second AI model approves or refuses them."
+        "tip": "Commands that could do damage, such as recursive deletes, piping a download into a shell or hidden characters, need your approval. With Auto mode on, a second AI model checks every command that does more than read files, approves or refuses it, and never lets one change CraftBot's own security."
       },
       "check_mcp_packages": {
         "label": "Block MCP packages flagged as malware",

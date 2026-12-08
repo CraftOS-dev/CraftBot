@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Iterator, Optional, Tuple
 
+from agent_core.utils.logger import logger
 from app.security.files import OWNER_FILE, ensure_private_dir
 
 GENESIS = "0" * 64
@@ -39,6 +40,15 @@ class AuditLog:
         self._thread: Optional[threading.Thread] = None
         self._start_lock = threading.Lock()
         self._last = GENESIS
+        # Chained lines a failed write could not save, written ahead of the
+        # next ones so the chain stays whole; and that write's error.
+        self._unwritten: list = []
+        self._write_error: Optional[str] = None
+
+    @property
+    def write_error(self) -> Optional[str]:
+        """Why records are not reaching the disk right now, else None."""
+        return self._write_error
 
     # ── writing ──
 
@@ -98,11 +108,23 @@ class AuditLog:
                 if entry is _STOP:
                     continue
                 entry["prev"] = self._last
-                line = json.dumps(entry, sort_keys=True, ensure_ascii=False)
+                line = json.dumps(entry, sort_keys=True, ensure_ascii=False, default=str)
                 self._last = _digest(line)
                 lines.append(line)
+            lines = self._unwritten + lines
             if lines:
-                self._append(lines)
+                # A failed write keeps the thread and the lines: they are
+                # written ahead of the next records once the disk takes them.
+                try:
+                    self._append(lines)
+                except OSError as exc:
+                    if self._write_error is None:
+                        logger.error(f"[SECURITY] The audit log could not be written: {exc}")
+                    self._unwritten = lines
+                    self._write_error = str(exc)
+                else:
+                    self._unwritten = []
+                    self._write_error = None
             for waiter in waiters:
                 waiter.set()
 

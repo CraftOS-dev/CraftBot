@@ -289,8 +289,11 @@ class _Stored:
 class SecurityStore:
     """``security.json``: the chosen level plus the user's overrides.
 
-    The file is written owner-only. The agent's file tools refuse it from the
-    Enhanced level up, so the agent cannot lower its own security.
+    The file is written owner-only. From the Enhanced level up the agent's
+    file tools refuse it, and its shell commands are approved by the user
+    (Auto mode off) or by the command reviewer, which refuses any command
+    that changes it (Auto mode on), so the agent cannot lower its own
+    security.
     """
 
     def __init__(self, path: Path) -> None:
@@ -311,22 +314,45 @@ class SecurityStore:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return _Stored()
-        except (OSError, ValueError):
-            # An unreadable file must not silently lower security below what
-            # it held; Standard is today's behaviour, never weaker than it.
+        except (OSError, ValueError) as exc:
+            # An unreadable file loads as Standard, the default level, which
+            # can be lower than the level it held. That is recorded, so the
+            # change is never silent.
+            self._record_fallback(
+                f"it could not be read ({type(exc).__name__}); loaded the Standard level"
+            )
+            return _Stored()
+        if not isinstance(raw, dict):
+            self._record_fallback("it does not hold settings; loaded the Standard level")
             return _Stored()
         try:
             level = SecurityLevel(raw.get("level", SecurityLevel.STANDARD.value))
         except ValueError:
+            self._record_fallback(
+                f"its level {raw.get('level')!r} is unknown; loaded the Standard level"
+            )
             level = SecurityLevel.STANDARD
         overrides = {
             k: v for k, v in (raw.get("overrides") or {}).items() if k in _SETTABLE
         }
         try:
             resolve(level, overrides)
-        except SecurityConfigError:
+        except SecurityConfigError as exc:
+            self._record_fallback(f"its settings are invalid ({exc}); they were dropped")
             overrides = {}
         return _Stored(level=level, overrides=overrides)
+
+    def _record_fallback(self, why: str) -> None:
+        """Log and audit that security.json did not load as saved."""
+        try:
+            from agent_core.utils.logger import logger
+
+            logger.warning(f"[SECURITY] {self.path.name} did not load as saved: {why}.")
+            from app.security import audit
+
+            audit.record("security_settings_fallback", file=self.path.name, reason=why)
+        except Exception:
+            pass  # recording never stops settings from loading
 
     # ── writing ──
 

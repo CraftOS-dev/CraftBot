@@ -1187,7 +1187,8 @@ class BrowserAdapter(InterfaceAdapter):
         approval_broker.attach_ui(self._broadcast, lambda: bool(self._channels))
         # Local programs of the same user (the terminal client) read the
         # session token from an owner-only file; /api/session-token answers
-        # browsers only (ws_auth.py).
+        # the CraftBot window and any local program that sends no other
+        # site's Origin (ws_auth.py).
         try:
             from app import paths
             from app.ui_layer.adapters.ws_auth import publish_token

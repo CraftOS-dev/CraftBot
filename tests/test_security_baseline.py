@@ -237,3 +237,47 @@ def test_a_failed_command_names_the_variables_kept_out(tmp_path, monkeypatch):
         assert env_module.withheld_note(base, supplied={"OPENAI_API_KEY": "x"}) == ""
     finally:
         set_store_for_tests(None)
+
+
+@pytest.mark.parametrize(
+    "content, reason",
+    [
+        ("", "could not be read"),  # truncated
+        ("[]", "does not hold settings"),
+        ('{"level": "paranoid"}', "is unknown"),
+    ],
+)
+def test_a_security_file_that_does_not_load_as_saved_is_recorded(tmp_path, content, reason):
+    from app.security import audit
+    from app.security.policy import SecurityLevel, SecurityStore
+
+    audit.set_log_for_tests(audit.AuditLog(tmp_path / "audit.jsonl"))
+    try:
+        path = tmp_path / "security.json"
+        SecurityStore(path).set_level(SecurityLevel.STRICT)
+        assert SecurityStore(path).policy.level is SecurityLevel.STRICT  # loads as saved
+        assert audit.get_log().entries() == []
+
+        path.write_text(content, encoding="utf-8")
+        assert SecurityStore(path).policy.level is SecurityLevel.STANDARD
+        entries = audit.get_log().entries()
+        assert [e["event"] for e in entries] == ["security_settings_fallback"]
+        assert reason in entries[0]["reason"] and "Standard" in entries[0]["reason"]
+    finally:
+        audit.set_log_for_tests(None)
+
+
+def test_invalid_overrides_are_dropped_and_recorded(tmp_path):
+    from app.security import audit
+    from app.security.policy import SecurityLevel, SecurityStore
+
+    audit.set_log_for_tests(audit.AuditLog(tmp_path / "audit.jsonl"))
+    try:
+        path = tmp_path / "security.json"
+        path.write_text(json.dumps({"level": "strict", "overrides": {"retention_days": "never"}}))
+        store = SecurityStore(path)
+        assert store.policy.level is SecurityLevel.STRICT  # the level is kept
+        (entry,) = audit.get_log().entries()
+        assert entry["event"] == "security_settings_fallback" and "dropped" in entry["reason"]
+    finally:
+        audit.set_log_for_tests(None)

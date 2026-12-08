@@ -1,9 +1,14 @@
 """Settings > Security: what the page and the approval card call.
 
-Security settings change only through these handlers, which only the
-CraftBot window and terminal reach. The agent has no action that calls
-them, and from the Enhanced level up its file tools refuse
-``security.json``, so it cannot lower its own security.
+Security settings change only through these handlers, which a client
+reaches with the session token (the CraftBot window and terminal hold it).
+The agent has no action that calls them. From the Enhanced level up its
+file tools refuse ``security.json``, its web tools and Mini Browser do not
+open CraftBot's own interface, and a shell command that would change the
+file or reach these handlers with the session token is refused by the
+command reviewer (Auto mode on) or needs the user's approval (Auto mode
+off). A ``security.json`` that does not load as saved loads the Standard
+level, and the audit log records it.
 """
 
 from __future__ import annotations

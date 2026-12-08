@@ -846,7 +846,13 @@ def mask_written_back(before: str, after: str) -> str:
     """The refusal for a file write that would add a mask the agent was
     shown (``[REDACTED...]``) to a file holding a value CraftBot hides, or
     "". A new file, or one without such a value, may hold the word itself
-    (a redacted report, a test of a log scrubber)."""
+    (a redacted report, a test of a log scrubber). Only while results are
+    masked (``redact_tool_output``): otherwise the agent saw every value, so
+    a [REDACTED] it writes is its own choice."""
+    from app.security.policy import get_policy
+
+    if not get_policy().redact_tool_output:
+        return ""
     if after.count("[REDACTED") <= before.count("[REDACTED"):
         return ""
     from app.security.redact import redactor

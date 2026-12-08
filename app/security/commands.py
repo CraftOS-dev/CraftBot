@@ -8,13 +8,19 @@ not on its text: the line is tokenized the way a POSIX shell reads it
 and here-document bodies), wrappers such as ``sudo`` and leading
 ``VAR=value`` assignments are set aside, and each command is judged by its
 program and arguments. Where it matters, the target is looked up on disk (a
-disk device is recognized by its file type).
+disk device is recognized by its file type). Relative paths are judged from
+the folder the command runs in (the action's ``cwd``, following any ``cd``
+in the command); where that folder cannot be known, they are not judged.
 
 Refused:
 
-- deleting, or recursively changing the owner or permissions of, a
-  top-level location: ``/``, a folder directly under it, or the home folder
-  (``rm -rf ~``, ``chmod -R 777 /``), and any ``--no-preserve-root``;
+- deleting the root folder, a system folder directly under it (``/usr``,
+  ``/etc``, ``/home``, ``/System``...) or the home folder (``rm -rf ~``,
+  ``rm -rf /*``), and any ``--no-preserve-root``; other folders under ``/``
+  (``/tmp``, ``/opt``, ``/app``...) hold files the agent may manage;
+- recursively changing the owner or permissions of the root folder or a
+  system folder (``chmod -R 777 /``), or making the home folder writable by
+  everyone (``chmod -R 777 ~``);
 - writing to a disk device (``dd of=/dev/sda``, ``> /dev/nvme0n1``) or
   formatting one (``mkfs``, ``wipefs``);
 - a fork bomb (a shell function that starts itself twice in the background);
@@ -216,20 +222,91 @@ def _unwrap(argv: List[str]) -> List[str]:
 
 
 def _home() -> Path:
-    return Path(os.path.expanduser("~")).resolve()
+    return Path(os.path.normpath(os.path.expanduser("~")))
 
 
-def _resolve(target: str) -> Path:
+def _resolve(target: str, cwd: Optional[str]) -> Optional[Path]:
+    """Where ``target`` points, for a command running in ``cwd`` (``*`` and
+    ``dir/*`` stand for the folder whose contents they name). None for a
+    relative target when the folder it runs in is unknown."""
     target = target.replace("${HOME}", "~").replace("$HOME", "~")
-    if target.endswith("/*"):
+    if target == "*":
+        target = "."
+    elif target.endswith("/*"):
         target = target[:-2] or "/"
-    return Path(os.path.abspath(os.path.expanduser(target)))
+    expanded = os.path.expanduser(target)
+    if expanded.startswith(("/", "\\")) or os.path.isabs(expanded):
+        return Path(os.path.normpath(expanded))
+    if cwd is None:
+        return None
+    return Path(os.path.normpath(os.path.join(cwd, expanded)))
 
 
-def _top_level(target: str) -> bool:
-    path = _resolve(target)
-    root = Path(path.anchor or "/")
-    return path == root or path.parent == root or path == _home()
+def _cwd_after(argv: Sequence[str], cwd: Optional[str]) -> Optional[str]:
+    """The folder the next command runs in after ``argv`` (a ``cd`` moves it;
+    None once it cannot be known: ``cd -``, ``cd $VAR``, ``popd``)."""
+    if not argv:
+        return cwd
+    program = os.path.basename(argv[0])
+    if program not in ("cd", "pushd", "popd"):
+        return cwd
+    targets = [a for a in argv[1:] if a == "-" or not a.startswith("-")]
+    if program == "popd" or (program == "pushd" and not targets):
+        return None
+    if not targets:
+        return str(_home())
+    target = targets[0]
+    if target == "-" or "$" in target.replace("${HOME}", "").replace("$HOME", ""):
+        return None
+    resolved = _resolve(target, cwd)
+    return str(resolved) if resolved is not None else None
+
+
+# Folders directly under the root whose loss, or a recursive change of their
+# owner or permissions, breaks the system (Linux and macOS). Other folders
+# under the root (/tmp, /opt, /srv, /app, /workspace, /data...) hold the
+# user's or a container's own files.
+_SYSTEM_FOLDERS = frozenset(
+    {
+        "bin", "boot", "dev", "etc", "home", "lib", "lib32", "lib64", "libx32",
+        "proc", "root", "run", "sbin", "snap", "sys", "usr", "var",
+        "Applications", "Library", "System", "Users", "Volumes", "cores", "private",
+    }
+)
+
+_CHANGED = {"chmod": "permissions", "chown": "owner", "chgrp": "group"}
+
+
+def _root_or_system(target: str, cwd: Optional[str]) -> bool:
+    """The root folder itself, or a system folder directly under it."""
+    path = _resolve(target, cwd)
+    if path is None:
+        return False
+    parts = path.parts[1:]  # below the root (or drive)
+    return not parts or (len(parts) == 1 and parts[0] in _SYSTEM_FOLDERS)
+
+
+def _is_home(target: str, cwd: Optional[str]) -> bool:
+    path = _resolve(target, cwd)
+    return path is not None and path == _home()
+
+
+def _world_writable(mode: str) -> bool:
+    """Whether a chmod mode gives everyone write access (``777``, ``o+w``,
+    ``a=rwx``)."""
+    if mode.isdigit():
+        return all(c in "01234567" for c in mode) and bool(int(mode[-1], 8) & 2)
+    for clause in mode.split(","):
+        who = clause[: len(clause) - len(clause.lstrip("ugoa"))]
+        if not {"o", "a"} & set(who):
+            continue
+        rest = clause[len(who):]
+        for i, op in enumerate(rest):
+            if op in ("+", "="):
+                perms = rest[i + 1 :].split("+")[0].split("-")[0].split("=")[0]
+                if "w" in perms:
+                    return True
+    return False
 
 
 def _is_block_device(target: str) -> bool:
@@ -251,7 +328,42 @@ def _flags(args: Sequence[str]) -> Tuple[set, List[str]]:
     return short, operands
 
 
-def _posix_refusal(argv: List[str], written: List[str]) -> Optional[str]:
+# Options that only print (help, version, a dry run, a listing), per tool.
+# A flag is only listed where that tool reads it so: mkfs.vfat's -n is a
+# label and the mkfs wrapper's -V is verbose, both of which still format.
+_EXT_FORMATTERS = {"mke2fs", "mkfs.ext2", "mkfs.ext3", "mkfs.ext4"}
+_SFDISK_READS = {
+    "l", "--list", "d", "--dump", "s", "--show-size", "J", "--json",
+    "V", "--verify", "g", "--show-geometry", "F", "--list-free", "T", "--list-types",
+}
+
+
+def _formatter_refusal(program: str, flags: set, operands: List[str]) -> Optional[str]:
+    """Why a disk tool may not run: only a mode that writes to a disk device."""
+    if {"--help", "--version"} & flags:
+        return None
+    if not any(_is_block_device(t) for t in operands):
+        return None
+    if program == "wipefs":
+        if {"a", "--all", "o", "--offset"} & flags and not {"n", "--no-act"} & flags:
+            return "it wipes a disk"
+        return None  # without -a or -o it only lists signatures
+    if program == "sgdisk":
+        if {"Z", "z", "o", "--zap-all", "--zap", "--clear"} & flags:
+            return "it wipes a disk's partition table"
+        return None
+    if program == "sfdisk":
+        if _SFDISK_READS & flags:
+            return None
+        return "it rewrites a disk's partition table"
+    if program in _EXT_FORMATTERS and {"n", "V"} & flags:
+        return None  # a dry run, or the version
+    if program == "mkswap" and "V" in flags:
+        return None
+    return "it formats a disk"
+
+
+def _posix_refusal(argv: List[str], written: List[str], cwd: Optional[str]) -> Optional[str]:
     if any(_is_block_device(target) for target in written):
         return "it writes directly to a disk device"
     if not argv:
@@ -263,16 +375,29 @@ def _posix_refusal(argv: List[str], written: List[str]) -> Optional[str]:
         recursive = bool({"r", "R", "--recursive"} & flags)
         if "--no-preserve-root" in flags:
             return "it deletes with --no-preserve-root"
-        if recursive and any(_top_level(t) for t in operands):
-            return "it deletes a top-level folder or the user's home folder"
-    if program in ("chmod", "chown", "chgrp"):
-        if {"R", "--recursive"} & flags and any(_top_level(t) for t in operands[1:] or operands):
-            return f"it recursively changes {program[2:]} of a top-level folder"
+        if recursive and any(_root_or_system(t, cwd) or _is_home(t, cwd) for t in operands):
+            return "it deletes the root folder, a system folder or the user's home folder"
+    if program in _CHANGED:
+        targets = operands[1:] or operands
+        if {"R", "--recursive"} & flags:
+            if any(_root_or_system(t, cwd) for t in targets):
+                return (
+                    f"it recursively changes the {_CHANGED[program]} of the root "
+                    f"folder or a system folder"
+                )
+            if (
+                program == "chmod"
+                and operands
+                and _world_writable(operands[0])
+                and any(_is_home(t, cwd) for t in targets)
+            ):
+                return "it makes the user's home folder writable by everyone"
         if "--no-preserve-root" in flags:
             return f"it runs {program} with --no-preserve-root"
     if program.startswith(_FORMATTERS_PREFIX) or program in _FORMATTERS:
-        if any(_is_block_device(t) for t in operands) or not operands:
-            return "it formats or wipes a disk"
+        why = _formatter_refusal(program, flags, operands)
+        if why:
+            return why
     if program == "dd":
         for arg in args:
             if arg.startswith("of=") and _is_block_device(arg[3:]):
@@ -299,15 +424,28 @@ def _fork_bomb(tokens: Sequence[str]) -> bool:
     return False
 
 
-def posix_refusal(command: str) -> Optional[str]:
+def posix_refusal(command: str, cwd: Optional[str] = None) -> Optional[str]:
+    """Why a POSIX command line may not run, judging relative paths from
+    ``cwd`` (the folder it runs in; None: unknown) and following its ``cd``s."""
     tokens = _tokens(command)
     if _fork_bomb(tokens):
         return "it is a fork bomb"
-    for argv in _split(tokens):
-        words, written = _without_redirections(argv)
-        why = _posix_refusal(_unwrap(words), written)
-        if why:
-            return why
+    here = cwd
+    current: List[str] = []
+    for token in [*tokens, "\n"]:
+        if token not in _SEPARATORS:
+            current.append(token)
+            continue
+        if current:
+            words, written = _without_redirections(current)
+            argv = _unwrap(words)
+            why = _posix_refusal(argv, written, here)
+            if why:
+                return why
+            here = _cwd_after(argv, here)
+        current = []
+        if token in ("(", ")"):
+            here = None  # a subshell's cd stays inside it
     return None
 
 
@@ -355,12 +493,17 @@ def windows_refusal(command: str) -> Optional[str]:
     return None
 
 
-def refusal(command: str, *, windows: bool = False) -> Optional[str]:
-    """None when the command may run; otherwise the reason, for the agent."""
+def refusal(
+    command: str, *, windows: bool = False, cwd: Optional[str] = None
+) -> Optional[str]:
+    """None when the command may run; otherwise the reason, for the agent.
+    ``cwd``: the folder the action runs the command in; without one the
+    command runs in CraftBot's own folder, so relative paths start there."""
     if not command.strip():
         return None
+    folder = os.path.normpath(os.path.join(os.getcwd(), os.path.expanduser(cwd or ".")))
     try:
-        why = windows_refusal(command) if windows else posix_refusal(command)
+        why = windows_refusal(command) if windows else posix_refusal(command, folder)
     except _Unparseable:
         return None  # the shell itself refuses a command whose quotes don't balance
     if not why:

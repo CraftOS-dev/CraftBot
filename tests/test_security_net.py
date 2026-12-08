@@ -175,3 +175,46 @@ def test_a_name_only_the_proxy_can_resolve_is_left_to_the_proxy(guarded, monkeyp
     assert net.url_refusal("https://public.example/") is None
     monkeypatch.setattr(net, "_uses_proxy", lambda url: False)
     assert "could not be resolved" in net.url_refusal("https://public.example/")
+
+
+@pytest.fixture
+def own_ports(monkeypatch):
+    # Ports nothing listens on, so a check that failed could not reach a
+    # running CraftBot.
+    monkeypatch.setenv("VITE_PORT", "1")
+    monkeypatch.setenv("BROWSER_PORT", "2")
+
+
+def test_allowed_local_addresses_never_open_craftbots_own_interface(guarded, own_ports, monkeypatch):
+    dns = {"localhost": ("127.0.0.1", "::1"), "alias.example": ("127.0.0.1",)}
+    monkeypatch.setattr(net, "_resolve", lambda host, port: dns[host])
+    guarded.update({"allowed_local_hosts": ["localhost", "127.0.0.1", "::1", "alias.example"]})
+    # The user's own local servers stay reachable.
+    assert net.url_refusal("http://localhost:3000/") is None
+    assert net.url_refusal("http://alias.example:8080/") is None
+    for url in (
+        "http://localhost:1/",
+        "http://127.0.0.1:2/api/session-token",
+        "http://[::1]:2/ws",
+        "http://foo.localhost:1/",
+        "http://alias.example:2/",
+    ):
+        refusal = net.url_refusal(url)
+        assert refusal and "CraftBot's own interface" in refusal, url
+    from app.mini_browser.urls import UI_ORIGIN_REASON
+
+    assert net.navigation_refusal("http://localhost:2/") == UI_ORIGIN_REASON
+
+
+def test_http_request_never_opens_craftbots_own_interface(tmp_path, own_ports):
+    from app.data.action.http_request import send_http_requests
+
+    store = SecurityStore(tmp_path / "security.json")
+    store.update({"allowed_local_hosts": ["localhost"]})  # Standard: guard off
+    set_store_for_tests(store)
+    try:
+        result = send_http_requests({"url": "http://localhost:2/api/session-token"})
+    finally:
+        set_store_for_tests(None)
+    assert result["status"] == "error"
+    assert "CraftBot's own interface" in result["message"]

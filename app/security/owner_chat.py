@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
@@ -131,12 +132,24 @@ def _fill(template: str, **values: Any) -> str:
     return template
 
 
-def _value(value: Any) -> str:
+def _value(value: Any, see_window: str) -> str:
+    """An input as the chat shows it. The message goes through the chat
+    app's servers, so secret-shaped text and CraftBot's own key values are
+    masked first (before cutting, so a cut never leaves part of a key), and
+    a long value is cut with a pointer to the window that shows all of it.
+    If masking fails, the value is left out."""
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-    return text if len(text) <= _VALUE_CHARS else text[:_VALUE_CHARS] + "…"
+    try:
+        from app.security.output_redact import redact_secrets
+        from app.security.redact import redactor
+
+        text = redactor(redact_secrets(text))
+    except Exception:
+        return see_window
+    return text if len(text) <= _VALUE_CHARS else f"{text[:_VALUE_CHARS]}… {see_window}"
 
 
-def approval_text(request: Any) -> str:
+def approval_text(request: Any, now: Optional[float] = None) -> str:
     """The approval as a chat message, in the interface language."""
     s = _catalog()[_language()]
     lines = [_fill(s["title"], action=request.action_display_name or request.action_name)]
@@ -156,8 +169,12 @@ def approval_text(request: Any) -> str:
     # request was made (approvals._preview), as on the card.
     if request.inputs:
         lines.append("")
-        lines.extend(f"{key}: {_value(value)}" for key, value in request.inputs.items())
-    seconds = max(1, round(request.expires_at - request.created_at))
+        lines.extend(
+            f"{key}: {_value(value, s['seeWindow'])}" for key, value in request.inputs.items()
+        )
+    # The time left: a request that waited its turn in the chat has less.
+    now = time.time() if now is None else now
+    seconds = max(1, round(request.expires_at - now))
     duration = (
         _fill(s["minutes"], count=round(seconds / 60))
         if seconds >= 60

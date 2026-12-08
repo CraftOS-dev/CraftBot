@@ -890,7 +890,7 @@
       },
       "check_commands": {
         "label": "Periksa perintah berbahaya sebelum dijalankan",
-        "tip": "Perintah yang bisa merusak, seperti hapus rekursif, mengalirkan unduhan ke shell, atau karakter tersembunyi, perlu persetujuan Anda. Jika Mode otomatis aktif, model AI kedua yang menyetujui atau menolaknya."
+        "tip": "Perintah yang bisa merusak, seperti hapus rekursif, mengalirkan unduhan ke shell, atau karakter tersembunyi, perlu persetujuan Anda. Jika Mode otomatis aktif, model AI kedua memeriksa setiap perintah yang melakukan lebih dari membaca file, menyetujui atau menolaknya, dan tidak pernah membiarkan perintah mengubah keamanan CraftBot."
       },
       "check_mcp_packages": {
         "label": "Blokir paket MCP yang ditandai malware",

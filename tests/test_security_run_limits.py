@@ -304,10 +304,11 @@ def test_tool_results_are_masked_only_when_on(store):
     assert gate.after(local, plain, session_id="s1") == plain
 
 
-def test_a_mask_is_never_saved_over_a_real_value(tmp_path):
+def test_a_mask_is_never_saved_over_a_real_value(store, tmp_path):
     from app.data.action.stream_edit import stream_edit_action as stream_edit
     from app.data.action.write_file import write_file
 
+    store.update({"redact_tool_output": True})  # values are hidden from the agent
     config = tmp_path / "config.yaml"
     config.write_text("api_key: sk-real-value\nmodel: a\n")
     out = write_file({"file_path": str(config), "content": "api_key: [REDACTED:sk-]\nmodel: b\n", "mode": "overwrite"})
@@ -318,6 +319,19 @@ def test_a_mask_is_never_saved_over_a_real_value(tmp_path):
     # Editing around it is fine.
     out = stream_edit({"file_path": str(config), "old_string": "model: a", "new_string": "model: b"})
     assert out["status"] == "success" and "model: b" in config.read_text()
+
+
+def test_a_mask_is_the_agents_own_choice_when_nothing_is_hidden(store, tmp_path):
+    from app.data.action.stream_edit import stream_edit_action as stream_edit
+    from app.data.action.write_file import write_file
+
+    # Standard: results are not masked, so the agent saw the real value.
+    env = tmp_path / ".env.example"
+    env.write_text("OPENAI_API_KEY=sk-proj-real-value\n")
+    out = stream_edit({"file_path": str(env), "old_string": "sk-proj-real-value", "new_string": "[REDACTED]"})
+    assert out["status"] == "success" and env.read_text() == "OPENAI_API_KEY=[REDACTED]\n"
+    out = write_file({"file_path": str(env), "content": "OPENAI_API_KEY=[REDACTED]\n", "mode": "overwrite"})
+    assert out["status"] == "success"
 
 
 def test_the_word_redacted_is_fine_where_nothing_is_hidden(tmp_path):
@@ -377,7 +391,7 @@ def test_risky_commands_go_to_the_reviewer_in_auto_mode(store, monkeypatch):
 
     calls = []
 
-    async def reviewer(command, reason, *, cwd=None):
+    async def reviewer(command, reason, *, cwd=None, **kwargs):
         calls.append((command, reason))
         return ("deny", "it uploads a key") if "evil" in command else ("allow", "fine")
 
@@ -393,8 +407,12 @@ def test_risky_commands_go_to_the_reviewer_in_auto_mode(store, monkeypatch):
     out = _review(gate, shell, {"command": risky})
     assert out["error_code"] == "command_refused" and "uploads a key" in out["error"]
     assert _review(gate, shell, {"command": "rm -rf ./build"}) is None  # reviewer allowed
-    assert _review(gate, shell, {"command": "ls -la"}) is None  # not risky: no review
+    read_only = "dir" if os.name == "nt" else "ls -la"
+    assert _review(gate, shell, {"command": read_only}) is None  # read-only: no review
     assert len(calls) == 2 and asked == []
+    # Not risky but not read-only either: reviewed too, unflagged.
+    assert _review(gate, shell, {"command": "npm test"}) is None
+    assert calls[-1] == ("npm test", None)
     outcomes = [e.get("outcome") for e in audit.get_log().entries()]
     assert "refused_by_reviewer" in outcomes and "allowed_by_reviewer" in outcomes
 

@@ -22,6 +22,7 @@ Usage:
 """
 
 import sys
+import traceback
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -49,12 +50,26 @@ def _diagnose() -> bool:
 
 
 def _patch_record(record) -> None:
+    """Mask the record before any sink formats it. Loguru renders a record's
+    exception after this patcher runs, so with a redactor installed the
+    traceback is rendered here instead, into the message, and masked with it:
+    an exception's text or a frame's source line can hold a key."""
     redactor = _redactor
-    if redactor is not None:
-        try:
-            record["message"] = redactor(record["message"])
-        except Exception:
-            pass
+    if redactor is None:
+        return
+    try:
+        exception = record["exception"]
+        if exception is not None and exception.type is not None:
+            rendered = "".join(
+                traceback.format_exception(
+                    exception.type, exception.value, exception.traceback
+                )
+            ).rstrip()
+            record["message"] = f"{record['message']}\n{rendered}"
+            record["exception"] = None
+        record["message"] = redactor(record["message"])
+    except Exception:
+        pass
 _log_level = "INFO"
 _project_root: Optional[Path] = None
 

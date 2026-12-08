@@ -5,6 +5,8 @@ Decisions use what an action declares (its ``effects`` and
 
 - With Auto mode on (the default) the gate only records where results came
   from, so behaviour and speed are what they were before security levels.
+  When "Review risky commands" is also on (Enhanced), a reviewer model
+  checks every command that is risky or not read-only before it runs.
 - With Auto mode off, an action whose effects the policy lists, or any
   action with an effect once the run has read untrusted content, waits for
   the user's approval on a card in the CraftBot window or terminal.
@@ -89,6 +91,18 @@ def _command_input(input_data: Dict[str, Any]):
 
 def command_of(input_data: Dict[str, Any]) -> Optional[str]:
     return _command_input(input_data)[1]
+
+
+def _read_only(key: str, command: str, input_data: Dict[str, Any], windows: bool) -> bool:
+    """Whether the command only reads (read_only.py), for the shell that
+    runs it: PowerShell for a script, cmd.exe on Windows, else a POSIX shell."""
+    from app.security.read_only import is_read_only
+
+    if key in _WINDOWS_ONLY_KEYS:
+        shell = "powershell"
+    else:
+        shell = "cmd" if windows else "posix"
+    return is_read_only(command, shell=shell, env=input_data.get("env"))
 
 
 # What "allow for this session" covers, as the card describes it.
@@ -283,7 +297,7 @@ class SecurityGate:
                 "run_limited",
             )
 
-        command, risk = None, None
+        key, command, risk, windows = None, None, None, False
         if policy.check_commands and Effect.EXECUTE in effects:
             key, command = _command_input(input_data)
             if command:
@@ -293,9 +307,14 @@ class SecurityGate:
                 risk = find_risk(command, windows=windows)
 
         if not policy.gate_active:
-            if risk:
+            # The reviewer model stands in for the user on a flagged command
+            # and on every command that is not read-only (Claude Code's auto
+            # mode), so the shell cannot change CraftBot's own security
+            # unreviewed.
+            if command and (risk or not _read_only(key, command, input_data, windows)):
                 return await self._review_by_model(
-                    policy, action, effects, input_data, run, session, command, risk
+                    policy, action, effects, input_data, run, session, command, risk,
+                    windows=windows, stream_id=session_id,
                 )
             return None
 
@@ -390,26 +409,34 @@ class SecurityGate:
         return ""
 
     async def _review_by_model(
-        self, policy, action, effects, input_data, run, session: str, command: str, risk: str
+        self, policy, action, effects, input_data, run, session: str, command: str,
+        risk: Optional[str], *, windows: bool, stream_id: Optional[str],
     ) -> Optional[Dict[str, Any]]:
-        """Auto mode on: a reviewer model decides on a risky command
-        (OpenClaw's exec auto reviewer, Hermes' smart approvals). When it
-        wants the user's decision or could not decide, the user is asked."""
+        """Auto mode on: a reviewer model decides on a command that is risky
+        or not read-only (OpenClaw's exec auto reviewer, Hermes' smart
+        approvals, Claude Code's auto mode). When it wants the user's
+        decision or could not decide, the user is asked. ``stream_id``: the
+        acting session, whose recent activity the reviewer sees."""
         from app.security.command_review import review_with_model
 
         verdict, why = await review_with_model(
-            command, risk, cwd=input_data.get("cwd") or input_data.get("working_directory")
+            command,
+            risk,
+            cwd=input_data.get("cwd") or input_data.get("working_directory"),
+            session_id=stream_id,
+            windows=windows,
         )
         if verdict == "allow":
             self._audit(policy, action, effects, "allowed_by_reviewer", session)
             return None
+        undecided = f"the command reviewer could not decide ({why})"
         if verdict == "ask":
             self._audit(policy, action, effects, "reviewer_asked_user", session)
             return await self._ask_user(
                 policy, action, effects, input_data, run, session,
                 reason="risky_command",
-                detail=f"{risk}; the command reviewer could not decide ({why})",
-                because=f"it looks risky ({risk}) and the command reviewer could not decide ({why})",
+                detail=f"{risk}; {undecided}" if risk else undecided,
+                because=f"it looks risky ({risk}) and {undecided}" if risk else undecided,
                 tell=(
                     "This is not a judgement on the command. Nothing is waiting "
                     "for an answer. Tell the user it was not run and why; they "
@@ -417,8 +444,9 @@ class SecurityGate:
                 ),
             )
         self._audit(policy, action, effects, "refused_by_reviewer", session)
+        refused = f"{risk}, and the command reviewer refused it" if risk else "the command reviewer refused it"
         return _blocked(
-            f"Not run: {risk}, and the command reviewer refused it ({why}). "
+            f"Not run: {refused} ({why}). "
             f"Do not try another way; ask the user to run it themselves if it "
             f"is really needed.",
             "command_refused",

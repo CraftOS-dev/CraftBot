@@ -259,12 +259,29 @@ def send_http_requests(input_data: dict) -> dict:
 
         # Resolve hostname and check for private IPs, unless the user allows
         # this local address (Settings > Security > Network).
-        from app.security.net import local_allowed
+        from app.security.net import local_allowed, own_interface_refusal
         from app.security.policy import get_policy
 
         try:
             _resolved = _socket.getaddrinfo(_hostname, None)
             _addresses = tuple(info[4][0] for info in _resolved)
+            # CraftBot's own window and backend stay closed even when the
+            # user allows this local address.
+            _own = own_interface_refusal(
+                _hostname,
+                _port or (443 if _parsed.scheme == "https" else 80),
+                _addresses,
+            )
+            if _own:
+                return {
+                    "status": "error",
+                    "status_code": 0,
+                    "response_headers": {},
+                    "body": "",
+                    "final_url": "",
+                    "elapsed_ms": 0,
+                    "message": _own,
+                }
             if local_allowed(_hostname, _addresses, get_policy()):
                 _resolved = []
             for _family, _type, _proto, _canonname, _sockaddr in _resolved:

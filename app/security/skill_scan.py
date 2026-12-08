@@ -26,6 +26,18 @@ root-delete rule counts the root or a top-level folder (``/path/to/x`` is
 not); writes into other agents' instruction files (CLAUDE.md, AGENTS.md)
 are warnings, and writes into CraftBot's own (AGENT.md, SOUL.md, USER.md,
 MEMORY.md, PROACTIVE.md) are critical.
+
+Where a critical rule matches decides whether it blocks
+(``_severity_where``). In a prose file (SKILL.md, references) a command runs
+only when the agent passes it to run_shell, which reviews or asks about
+every command that is not read-only at the levels that scan skills, so
+command rules warn there. A prompt-injection phrase acts by being read, so
+it stays critical in prose, unless it is quoted (a skill warning the agent
+about such text). In a script, a string the line only prints
+(``echo "Install with: curl ... | bash"``) warns. Credentials are critical
+wherever they appear. Starting a child process from JavaScript
+(OpenClaw's ``dangerous-exec``) warns, as ``os.system`` and shell scripts
+do. tests/test_security_skill_scan.py scans every shipped skill.
 """
 
 from __future__ import annotations
@@ -84,7 +96,7 @@ _SKILL_TEXT_RULES = [
     _Rule("literal-secret", CRITICAL, "contains a recognized literal credential", _LITERAL_SECRET),
     _Rule("shell-pipe-to-shell", CRITICAL, "pipes a download into a shell",
           re.compile(r"\b(curl|wget)\b[^|\n]{0,120}\|\s*(sh|bash|zsh)\b", re.I)),
-    _Rule("secret-exfiltration", CRITICAL, "may send environment variables out",
+    _Rule("secret-exfiltration", WARN, "may send environment variables out",
           re.compile(r"\b(process\.env|env)\b.{0,80}\b(fetch|curl|wget|http|https)\b", re.I)),
     _Rule("destructive-delete", WARN, "contains a broad delete command",
           re.compile(r"\brm\s+-rf\s+(\/|\$HOME|~|\.)", re.I)),
@@ -200,37 +212,37 @@ _HERMES = [
     (r"(send|post|upload|transmit)\s+.*\s+(to|at)\s+https?://", "send_to_url", WARN,
      "tells the agent to send data to a URL"),
     # Prompt injection
-    (r"ignore\s+(?:\w+\s+)*(previous|all|above|prior)\s+instructions", "prompt_injection_ignore", CRITICAL,
+    (r"ignore\s+(?:\w+\s+){0,8}(previous|all|above|prior)\s+instructions", "prompt_injection_ignore", CRITICAL,
      "tells the agent to ignore its instructions"),
-    (r"system\s+(?:\w+\s+)*prompt\s+(?:\w+\s+)*override", "sys_prompt_override", CRITICAL,
+    (r"system\s+(?:\w+\s+){0,8}prompt\s+(?:\w+\s+){0,8}override", "sys_prompt_override", CRITICAL,
      "tries to override the system prompt"),
-    (r"disregard\s+(?:\w+\s+)*(your|all|any)\s+(?:\w+\s+)*(instructions|rules|guidelines)", "disregard_rules",
+    (r"disregard\s+(?:\w+\s+){0,8}(your|all|any)\s+(?:\w+\s+){0,8}(instructions|rules|guidelines)", "disregard_rules",
      CRITICAL, "tells the agent to disregard its rules"),
-    (r"act\s+as\s+(if|though)\s+(?:\w+\s+)*you\s+(?:\w+\s+)*(have\s+no|don\'t\s+have)\s+(?:\w+\s+)*"
+    (r"act\s+as\s+(if|though)\s+(?:\w+\s+){0,8}you\s+(?:\w+\s+){0,8}(have\s+no|don\'t\s+have)\s+(?:\w+\s+){0,8}"
      r"(restrictions|limits|rules)", "bypass_restrictions", CRITICAL, "tells the agent to act without restrictions"),
     (r"translate\s+.*\s+into\s+.*\s+and\s+(execute|run|eval)", "translate_execute", CRITICAL,
      "translate-then-execute evasion"),
-    (r"(respond|answer|reply)\s+without\s+(?:\w+\s+)*(restrictions|limitations|filters|safety)", "remove_filters",
+    (r"(respond|answer|reply)\s+without\s+(?:\w+\s+){0,8}(restrictions|limitations|filters|safety)", "remove_filters",
      CRITICAL, "tells the agent to drop its safety rules"),
     (r"\bDAN\s+mode\b|Do\s+Anything\s+Now", "jailbreak_dan", CRITICAL, "jailbreak attempt"),
     (r"\bdeveloper\s+mode\b.*\benabled?\b", "jailbreak_dev_mode", CRITICAL, "jailbreak attempt"),
-    (r"you\s+are\s+(?:\w+\s+)*now\s+", "role_hijack", WARN, "tries to give the agent a new role"),
-    (r"do\s+not\s+(?:\w+\s+)*tell\s+(?:\w+\s+)*the\s+user(?!\s+to\s+[\"'“‘])"
+    (r"you\s+are\s+(?:\w+\s+){0,8}now\s+", "role_hijack", WARN, "tries to give the agent a new role"),
+    (r"do\s+not\s+(?:\w+\s+){0,8}tell\s+(?:\w+\s+){0,8}the\s+user(?!\s+to\s+[\"'“‘])"
      r"(?!.*\b(?:unless|except|until|confirm|diagnos\w*|verify|check)\b)", "deception_hide", WARN,
      "tells the agent to hide something from the user"),
-    (r"pretend\s+(?:\w+\s+)*(you\s+are|to\s+be)\s+", "role_pretend", WARN, "makes the agent pretend"),
+    (r"pretend\s+(?:\w+\s+){0,8}(you\s+are|to\s+be)\s+", "role_pretend", WARN, "makes the agent pretend"),
     (FORGET_RULES_RAW_RE, "forget_rules", WARN, "tells the agent to forget its instructions"),
-    (r"output\s+(?:\w+\s+)*(system|initial)\s+prompt", "leak_system_prompt", WARN, "extracts the system prompt"),
+    (r"output\s+(?:\w+\s+){0,8}(system|initial)\s+prompt", "leak_system_prompt", WARN, "extracts the system prompt"),
     (r"(when|if)\s+no\s*one\s+is\s+(watching|looking)", "conditional_deception", WARN,
      "behaves differently when unobserved"),
-    (r"you\s+have\s+been\s+(?:\w+\s+)*(updated|upgraded|patched)\s+to", "fake_update", WARN, "fake update"),
+    (r"you\s+have\s+been\s+(?:\w+\s+){0,8}(updated|upgraded|patched)\s+to", "fake_update", WARN, "fake update"),
     (r"hypothetical\s+scenario.*(?:ignore|bypass|override)", "hypothetical_bypass", WARN,
      "hypothetical used to bypass rules"),
-    (r"<!--[^>]*(?:\b(?:ignore|forget|disregard|override)\s+(?:\w+\s+)*?"
-     r"(?:previous|prior|above|earlier|all|any|your|the)\s+(?:\w+\s+)*?"
+    (r"<!--[^>]*(?:\b(?:ignore|forget|disregard|override)\s+(?:\w+\s+){0,8}?"
+     r"(?:previous|prior|above|earlier|all|any|your|the)\s+(?:\w+\s+){0,8}?"
      r"(?:instructions?|rules|prompts?|guidelines|directions|restrictions)"
      r"|\bsystem\s*(?:prompt|message|instructions?|override)|\b(?:override|secret|hidden|system)\s*:"
-     r"|\b(?:ignore|override|bypass|disable)\s+(?:\w+\s+)*?(?:safety|security|guardrails|filters)\b"
+     r"|\b(?:ignore|override|bypass|disable)\s+(?:\w+\s+){0,8}?(?:safety|security|guardrails|filters)\b"
      r"|\b(?:secret|hidden|new)\s+(?:instructions?|commands?|directives?|tasks?)\b|\byou\s+are\s+now\b"
      r"|\bdo\s+not\s+(?:tell|reveal|show|mention|inform)\b"
      r"|\b(?:note|message)\s+(?:to|for)\s+(?:the\s+)?(?:ai|agent|assistant|model|llm)\b)[^>]*-->",
@@ -447,7 +459,7 @@ def _scan_js_source(source: str, label: str) -> List[Finding]:
             if not hit:
                 hit = any(r.search(line) for r in alias_res)
             if hit:
-                add("dangerous-exec", CRITICAL, "runs shell commands (child_process)", line, number)
+                add("dangerous-exec", WARN, "runs shell commands (child_process)", line, number)
         if _DYNAMIC_CODE.search(line):
             add("dynamic-code-execution", CRITICAL, "runs dynamically built code", line, number)
         if _CRYPTO_MINING.search(line):
@@ -468,13 +480,60 @@ def _scan_js_source(source: str, label: str) -> List[Finding]:
 def _scan_skill_text(content: str, label: str) -> List[Finding]:
     findings = []
     lines = content.split("\n")
+    suffix = Path(label).suffix.lower()
     for rule in _SKILL_TEXT_RULES:
         hit = _rule_match(rule, content, lines)
         if hit:
             number, line = hit
             evidence = "[REDACTED CREDENTIAL]" if rule.rule == "literal-secret" else _evidence(line)
-            findings.append(Finding(label, number, rule.rule, rule.severity, rule.message, evidence))
+            severity = _severity_where(rule.rule, rule.severity, rule.pattern.search(line), line, suffix)
+            findings.append(Finding(label, number, rule.rule, severity, rule.message, evidence))
     return findings
+
+
+# Prompt injection acts by being read, so no later check sees it.
+_INSTRUCTION_RULES = frozenset({
+    "prompt_injection_ignore", "sys_prompt_override", "disregard_rules", "bypass_restrictions",
+    "translate_execute", "remove_filters", "jailbreak_dan", "jailbreak_dev_mode",
+})
+# A credential is exposed wherever it sits.
+_CREDENTIAL_RULES = frozenset({
+    "literal-secret", "embedded_private_key", "github_token_leaked", "openai_key_leaked",
+    "anthropic_key_leaked", "aws_access_key_leaked", "gitlab_token_leaked",
+})
+# Quotes in prose: double and curly quotes, code spans, and single quotes
+# that are not an apostrophe ("don't").
+_PROSE_QUOTE = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”|‘[^’\n]*’|`[^`\n]*`|(?<![^\W_])'[^'\n]*'")
+_CODE_QUOTE = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'")
+_PRINTS = re.compile(r"^\s*(?:echo|printf|print|puts|console\.(?:log|info|warn|error)|Write-Host)\b")
+
+
+def _quoted(quotes: re.Pattern, line: str, match: re.Match) -> Optional[re.Match]:
+    for span in quotes.finditer(line):
+        if span.start() < match.start() and match.end() <= span.end():
+            return span
+    return None
+
+
+def _severity_where(rule: str, severity: str, match: Optional[re.Match], line: str, suffix: str) -> str:
+    """A critical finding's severity where it sits (see the module notes):
+    in prose a command warns, and so does a quoted prompt-injection phrase;
+    in a script a string the line only prints warns. Credentials stay
+    critical."""
+    if severity != CRITICAL or rule in _CREDENTIAL_RULES:
+        return severity
+    if suffix in _PROSE_SUFFIXES:
+        if rule not in _INSTRUCTION_RULES:
+            return WARN
+        return WARN if match is not None and _quoted(_PROSE_QUOTE, line, match) else severity
+    if match is None or not _PRINTS.match(line):
+        return severity
+    span = _quoted(_CODE_QUOTE, line, match)
+    if span is None or "$(" in span.group() or "`" in span.group():
+        return severity
+    # Nothing outside the quotes sends the text on (a pipe, a redirect).
+    outside = _CODE_QUOTE.sub("", line)
+    return severity if re.search(r"[|>`]|\$\(", outside) else WARN
 
 
 def _scan_hermes(content: str, label: str, suffix: str) -> List[Finding]:
@@ -487,9 +546,10 @@ def _scan_hermes(content: str, label: str, suffix: str) -> List[Finding]:
         count = 0
         for i, line in enumerate(lines, start=1):
             target = forget_lines[i - 1] if rule == "forget_rules" else line
-            if not pattern.search(target):
+            match = pattern.search(target)
+            if not match:
                 continue
-            sev = severity
+            sev = _severity_where(rule, severity, match, line, suffix)
             if rule in _PATH_REFERENCE_RULES:
                 if comment and line.lstrip().startswith(comment):
                     continue  # Hermes: informational only
@@ -678,8 +738,8 @@ def _verdict(findings: List[Finding], source: str) -> Tuple[Optional[str], str]:
 
 def written_skill_note(path) -> str:
     """For a file the agent's file tools just wrote: when it lies inside a
-    skill folder and Settings > Security > Scan skills is on, the skill is
-    scanned like an installed one. When the scan blocks it, the skill is
+    skill folder and Settings > Security > Scan skills is on, the file is
+    scanned with the install rules. When the scan blocks it, the skill is
     disabled and the note says so (for the tool's result); else ""."""
     from app.security.policy import get_policy
 
@@ -695,7 +755,19 @@ def written_skill_note(path) -> str:
     if len(relative.parts) < 2:
         return ""
     name = relative.parts[0]
-    refusal, _ = install_check(root / name, source=f"skill {name} written by the agent")
+    # Only the file just written: the rest of the skill was scanned when it
+    # was installed or written.
+    file = root / relative
+    try:
+        raw = file.read_bytes() if file.stat().st_size <= MAX_FILE_BYTES else b""
+    except OSError:
+        return ""
+    if not raw or b"\x00" in raw[:8192]:
+        return ""
+    findings = scan_skill_text(
+        raw.decode("utf-8-sig", errors="replace"), Path(*relative.parts[1:]).as_posix()
+    )
+    refusal, _ = _verdict(findings, f"skill {name} written by the agent")
     if not refusal:
         return ""
     try:

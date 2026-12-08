@@ -239,12 +239,20 @@ class ApprovalBroker:
                 # Another request is open in that chat: this one is asked
                 # when it ends.
                 self._queued.setdefault(key, []).append(request.id)
-            elif await self._ask_in_chat(chat, request):
+            else:
+                # The chat is claimed before any await, so a request opened
+                # meanwhile in it waits its turn instead of being asked too
+                # (the owner's answer would then reach the wrong request).
                 self._asked[key] = request.id
-            elif not self.ui_available():
-                self._finish(request, Decision.UNDELIVERED)
-                await self._send_resolved(request.id, Decision.UNDELIVERED)
-                return Decision.UNDELIVERED
+                if not await self._ask_in_chat(chat, request):
+                    if self._asked.get(key) == request.id:
+                        del self._asked[key]
+                    if key not in self._asked:
+                        await self._ask_claimed(key, self._claim_next(key))
+                    if not self.ui_available():
+                        self._finish(request, Decision.UNDELIVERED)
+                        await self._send_resolved(request.id, Decision.UNDELIVERED)
+                        return Decision.UNDELIVERED
         try:
             decision = await asyncio.wait_for(asyncio.shield(future), timeout_s)
         except asyncio.TimeoutError:
@@ -331,18 +339,38 @@ class ApprovalBroker:
             return
         del self._asked[key]
         self._ended[key] = (chat, time.monotonic())
+        # The next request takes the chat before the outcome is sent (an
+        # await), so one opened meanwhile queues behind it.
+        waiting = self._claim_next(key)
         if decision != Decision.UNDELIVERED:
             await self._tell(chat, decision.value)
+        await self._ask_claimed(key, waiting)
+
+    def _claim_next(self, key: Tuple[str, str]) -> Optional[ApprovalRequest]:
+        """The next request still waiting for this chat, now holding it."""
+        queue = self._queued.get(key, [])
         while queue:
             entry = self._pending.get(queue.pop(0))
-            if entry is None:
-                continue
-            waiting = entry[0]
-            if await self._ask_in_chat(chat, waiting):
-                self._asked[key] = waiting.id
+            if entry is not None:
+                self._asked[key] = entry[0].id
+                return entry[0]
+        return None
+
+    async def _ask_claimed(
+        self, key: Tuple[str, str], request: Optional[ApprovalRequest]
+    ) -> None:
+        """Ask a request that holds its chat; when the prompt cannot be sent,
+        free the chat and ask the next one waiting."""
+        while request is not None:
+            if await self._ask_in_chat(request.chat, request):
                 return
+            if self._asked.get(key) == request.id:
+                del self._asked[key]
             if not self.ui_available():
-                self.resolve(waiting.id, Decision.UNDELIVERED)
+                self.resolve(request.id, Decision.UNDELIVERED)
+            if key in self._asked:
+                return  # another request took the chat meanwhile
+            request = self._claim_next(key)
 
     async def _tell(self, chat: Any, outcome: str) -> None:
         if self._tell_chat is None:

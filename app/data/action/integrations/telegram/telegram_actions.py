@@ -174,6 +174,7 @@ async def send_telegram_text_message(input_data: dict) -> dict:
 
 @action(
     name="edit_telegram_message_text",
+    parallelizable=False,
     description="Edit the text of a message sent by the bot.",
     action_sets=["telegram_messages", "telegram"],
     input_schema={
@@ -232,6 +233,7 @@ async def edit_telegram_message_text(input_data: dict) -> dict:
 
 @action(
     name="edit_telegram_message_caption",
+    parallelizable=False,
     description="Edit the caption of a media message.",
     action_sets=["telegram_messages"],
     input_schema={
@@ -290,6 +292,7 @@ async def edit_telegram_message_caption(input_data: dict) -> dict:
 
 @action(
     name="edit_telegram_message_reply_markup",
+    parallelizable=False,
     description="Edit only the reply markup of a message.",
     action_sets=["telegram_messages"],
     input_schema={
@@ -334,6 +337,7 @@ async def edit_telegram_message_reply_markup(input_data: dict) -> dict:
 
 @action(
     name="delete_telegram_message",
+    parallelizable=False,
     description="Delete a single message sent by or visible to the bot.",
     action_sets=["telegram_messages", "telegram"],
     input_schema={
@@ -367,6 +371,7 @@ async def delete_telegram_message(input_data: dict) -> dict:
 
 @action(
     name="delete_telegram_messages",
+    parallelizable=False,
     description="Delete multiple messages in a chat in one call.",
     action_sets=["telegram_messages"],
     input_schema={
@@ -400,6 +405,7 @@ async def delete_telegram_messages(input_data: dict) -> dict:
 
 @action(
     name="copy_telegram_message",
+    irreversible=True,
     description="Copy a message to another chat (does not include the 'forwarded from' header).",
     action_sets=["telegram_messages"],
     input_schema={
@@ -548,6 +554,7 @@ async def forward_telegram_messages(input_data: dict) -> dict:
 
 @action(
     name="pin_telegram_message",
+    parallelizable=False,
     description="Pin a message in a chat.",
     action_sets=["telegram_messages"],
     input_schema={
@@ -588,6 +595,7 @@ async def pin_telegram_message(input_data: dict) -> dict:
 
 @action(
     name="unpin_telegram_message",
+    parallelizable=False,
     description="Unpin a specific message (or the most recent if omitted).",
     action_sets=["telegram_messages"],
     input_schema={
@@ -621,6 +629,7 @@ async def unpin_telegram_message(input_data: dict) -> dict:
 
 @action(
     name="unpin_all_telegram_messages",
+    parallelizable=False,
     description="Clear the list of pinned messages in a chat.",
     action_sets=["telegram_messages"],
     input_schema={
@@ -647,6 +656,7 @@ async def unpin_all_telegram_messages(input_data: dict) -> dict:
 
 @action(
     name="set_telegram_message_reaction",
+    parallelizable=False,
     description="Set or remove emoji reactions on a message.",
     action_sets=["telegram_messages"],
     input_schema={
@@ -1402,6 +1412,7 @@ async def send_telegram_poll(input_data: dict) -> dict:
 
 @action(
     name="stop_telegram_poll",
+    parallelizable=False,
     description="Stop an active poll.",
     action_sets=["telegram_media"],
     input_schema={
@@ -1626,6 +1637,7 @@ async def get_telegram_chat_administrators(input_data: dict) -> dict:
 
 @action(
     name="ban_telegram_chat_member",
+    parallelizable=False,
     description="Ban a user from a group/supergroup/channel.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -1673,6 +1685,7 @@ async def ban_telegram_chat_member(input_data: dict) -> dict:
 
 @action(
     name="unban_telegram_chat_member",
+    parallelizable=False,
     description="Unban a previously banned user.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -1713,6 +1726,7 @@ async def unban_telegram_chat_member(input_data: dict) -> dict:
 
 @action(
     name="restrict_telegram_chat_member",
+    parallelizable=False,
     description="Restrict a user in a supergroup with specific ChatPermissions.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -1760,6 +1774,7 @@ async def restrict_telegram_chat_member(input_data: dict) -> dict:
 
 @action(
     name="promote_telegram_chat_member",
+    parallelizable=False,
     description="Promote or demote a user. Pass False to remove a privilege.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -1877,6 +1892,7 @@ async def promote_telegram_chat_member(input_data: dict) -> dict:
 
 @action(
     name="set_telegram_chat_administrator_custom_title",
+    parallelizable=False,
     description="Set a custom title for an administrator.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -1917,6 +1933,7 @@ async def set_telegram_chat_administrator_custom_title(input_data: dict) -> dict
 
 @action(
     name="set_telegram_chat_permissions",
+    parallelizable=False,
     description="Set default chat permissions for all non-admin members.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -1950,6 +1967,7 @@ async def set_telegram_chat_permissions(input_data: dict) -> dict:
 
 @action(
     name="set_telegram_chat_title",
+    parallelizable=False,
     description="Change the title of a chat.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -1983,6 +2001,7 @@ async def set_telegram_chat_title(input_data: dict) -> dict:
 
 @action(
     name="set_telegram_chat_description",
+    parallelizable=False,
     description="Change the description of a group/supergroup/channel.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -2016,6 +2035,7 @@ async def set_telegram_chat_description(input_data: dict) -> dict:
 
 @action(
     name="delete_telegram_chat_photo",
+    parallelizable=False,
     description="Delete the photo of a group/supergroup/channel.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -2042,6 +2062,7 @@ async def delete_telegram_chat_photo(input_data: dict) -> dict:
 
 @action(
     name="leave_telegram_chat",
+    parallelizable=False,
     description="Make the bot leave a chat.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -2101,6 +2122,7 @@ async def get_telegram_chat_member(input_data: dict) -> dict:
 
 @action(
     name="export_telegram_chat_invite_link",
+    parallelizable=False,
     description="Generate a new primary invite link, revoking previous primary.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -2127,6 +2149,7 @@ async def export_telegram_chat_invite_link(input_data: dict) -> dict:
 
 @action(
     name="create_telegram_chat_invite_link",
+    parallelizable=False,
     description="Create an additional invite link (does not revoke the primary).",
     action_sets=["telegram_chats"],
     input_schema={
@@ -2181,6 +2204,7 @@ async def create_telegram_chat_invite_link(input_data: dict) -> dict:
 
 @action(
     name="edit_telegram_chat_invite_link",
+    parallelizable=False,
     description="Edit an existing non-primary invite link.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -2242,6 +2266,7 @@ async def edit_telegram_chat_invite_link(input_data: dict) -> dict:
 
 @action(
     name="revoke_telegram_chat_invite_link",
+    parallelizable=False,
     description="Revoke an invite link.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -2275,6 +2300,7 @@ async def revoke_telegram_chat_invite_link(input_data: dict) -> dict:
 
 @action(
     name="approve_telegram_chat_join_request",
+    parallelizable=False,
     description="Approve a pending chat join request.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -2308,6 +2334,7 @@ async def approve_telegram_chat_join_request(input_data: dict) -> dict:
 
 @action(
     name="decline_telegram_chat_join_request",
+    parallelizable=False,
     description="Decline a pending chat join request.",
     action_sets=["telegram_chats"],
     input_schema={
@@ -2347,6 +2374,7 @@ async def decline_telegram_chat_join_request(input_data: dict) -> dict:
 
 @action(
     name="set_telegram_my_commands",
+    parallelizable=False,
     description="Set the list of bot commands shown in the Telegram UI.",
     action_sets=["telegram_bot_config"],
     input_schema={
@@ -2420,6 +2448,7 @@ async def get_telegram_my_commands(input_data: dict) -> dict:
 
 @action(
     name="delete_telegram_my_commands",
+    parallelizable=False,
     description="Delete the bot commands list for a given scope.",
     action_sets=["telegram_bot_config"],
     input_schema={
@@ -2453,6 +2482,7 @@ async def delete_telegram_my_commands(input_data: dict) -> dict:
 
 @action(
     name="set_telegram_my_description",
+    parallelizable=False,
     description="Set the bot's long description (shown on empty-chat screen).",
     action_sets=["telegram_bot_config"],
     input_schema={
@@ -2512,6 +2542,7 @@ async def get_telegram_my_description(input_data: dict) -> dict:
 
 @action(
     name="set_telegram_my_short_description",
+    parallelizable=False,
     description="Set the bot's short description (shown on profile page and link previews).",
     action_sets=["telegram_bot_config"],
     input_schema={
@@ -2545,6 +2576,7 @@ async def set_telegram_my_short_description(input_data: dict) -> dict:
 
 @action(
     name="set_telegram_my_name",
+    parallelizable=False,
     description="Set the bot's display name.",
     action_sets=["telegram_bot_config"],
     input_schema={
@@ -2578,6 +2610,7 @@ async def set_telegram_my_name(input_data: dict) -> dict:
 
 @action(
     name="set_telegram_chat_menu_button",
+    parallelizable=False,
     description="Set the menu button shown in a specific chat (or default).",
     action_sets=["telegram_bot_config"],
     input_schema={
@@ -2637,6 +2670,7 @@ async def get_telegram_chat_menu_button(input_data: dict) -> dict:
 
 @action(
     name="set_telegram_my_default_administrator_rights",
+    parallelizable=False,
     description="Set default admin rights requested when bot is added to a group/channel.",
     action_sets=["telegram_bot_config"],
     input_schema={
@@ -2717,6 +2751,7 @@ async def get_telegram_bot_info(input_data: dict) -> dict:
 
 @action(
     name="answer_telegram_callback_query",
+    irreversible=True,
     description="Answer an inline-keyboard callback query (optional notification text or alert).",
     action_sets=["telegram_callbacks"],
     input_schema={
@@ -2777,6 +2812,7 @@ async def answer_telegram_callback_query(input_data: dict) -> dict:
 
 @action(
     name="set_telegram_webhook",
+    parallelizable=False,
     description="Register a webhook URL to receive updates via HTTPS POST.",
     action_sets=["telegram_webhooks"],
     input_schema={
@@ -2831,6 +2867,7 @@ async def set_telegram_webhook(input_data: dict) -> dict:
 
 @action(
     name="delete_telegram_webhook",
+    parallelizable=False,
     description="Remove the registered webhook (returns to long polling).",
     action_sets=["telegram_webhooks"],
     input_schema={

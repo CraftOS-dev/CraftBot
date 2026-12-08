@@ -98,6 +98,14 @@ def _check_audit_chain() -> CheckResult:
     from app.security import audit
 
     log = audit.get_log()
+    log.flush()
+    if log.write_error:
+        return CheckResult(
+            "audit_log_intact",
+            "fail",
+            "Audit log is not being written",
+            f"New records are kept in memory until the file can be written: {log.write_error}",
+        )
     if not log.path.exists():
         return CheckResult("audit_log_intact", "ok", "Audit log is intact", "")
     intact, count, broken = log.verify()

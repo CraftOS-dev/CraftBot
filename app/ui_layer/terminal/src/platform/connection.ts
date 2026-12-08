@@ -17,8 +17,8 @@ export function getWsUrl(): string {
  * Subprotocols carrying the backend's per-process session token, read on
  * every connect (a restarted backend has a new token). The backend writes it
  * to an owner-only file in the state directory (ws_auth.py token_file);
- * /api/session-token answers browsers only. A backend from before that file
- * existed still answers the endpoint, so it stays as the fallback.
+ * /api/session-token answers local programs too, so it stays as the
+ * fallback for a backend from before that file existed.
  */
 export async function getWsProtocols(): Promise<string[]> {
   const token = (await readTokenFile()) ?? (await fetchToken())

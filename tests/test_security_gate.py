@@ -319,19 +319,24 @@ def test_a_third_partys_run_has_no_owner_chat():
     assert runs.get("s1").owner_chat is None
 
 
-def _chat_gate(delivered=True, told=None):
+def _chat_gate(delivered=True, told=None, yielding=False):
     """A gate that asks in the owner's chat and records what it asked (and,
-    with ``told``, what it said afterwards)."""
+    with ``told``, what it said afterwards). ``yielding``: sending a prompt
+    or an outcome gives up control, as a real chat app does on the network."""
     approvals = ApprovalBroker()
     asked = []
 
     async def ask(chat, request):
         asked.append((chat, request))
+        if yielding:
+            await asyncio.sleep(0)
         return delivered
 
     async def tell(chat, outcome):
         if told is not None:
             told.append(outcome)
+        if yielding:
+            await asyncio.sleep(0)
 
     approvals.attach_chat(ask, tell)
     return SecurityGate(approvals, RunRegistry()), approvals, asked
@@ -424,6 +429,44 @@ def test_one_approval_at_a_time_in_a_chat_and_late_answers_are_told(store):
 
     asyncio.run(run())
     assert told == ["allow_once", "deny", "ended"]
+
+
+def test_requests_opened_at_once_in_a_chat_are_asked_one_at_a_time(store):
+    """Two requests opened together (two cron runs at 09:00, a parent and its
+    sub-agent) must not both be asked: the owner's answer to the first would
+    settle the second, and the first would time out."""
+    store.set_level(SecurityLevel.STRICT)
+    told = []
+    gate, approvals, asked = _chat_gate(told=told, yielding=True)
+    _phone_run(gate.runs)
+
+    def review(command):
+        return asyncio.create_task(
+            gate.review(_action("run_shell", effects=["execute"]), {"command": command}, session_id="s1")
+        )
+
+    async def settle():
+        for _ in range(10):
+            await asyncio.sleep(0)
+
+    async def run():
+        first, second = review("ls"), review("pwd")
+        await settle()
+        assert [r.inputs for _, r in asked] == [{"command": "ls"}]
+        assert await approvals.answer_from_chat("telegram_bot", "bot1", "555", "1")
+        assert await first is None
+        third = review("whoami")  # opens while the first's outcome is sent
+        await settle()
+        assert [r.inputs for _, r in asked] == [{"command": "ls"}, {"command": "pwd"}]
+        assert await approvals.answer_from_chat("telegram_bot", "bot1", "555", "3")
+        assert (await second)["error_code"] == "approval_denied"
+        await settle()
+        assert asked[2][1].inputs == {"command": "whoami"}
+        assert await approvals.answer_from_chat("telegram_bot", "bot1", "555", "1")
+        assert await third is None
+
+    asyncio.run(run())
+    assert told == ["allow_once", "deny", "allow_once"]
 
 
 def test_an_approval_that_cannot_be_sent_is_refused_at_once(store):
