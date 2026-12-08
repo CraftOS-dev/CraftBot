@@ -1124,6 +1124,7 @@ def delete_line_rich_menu(input_data: dict) -> dict:
     parallelizable=False,
     display_param="file_path",
     integration="line",
+    file_params=["file_path"],
 )
 def upload_line_rich_menu_image(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client_sync

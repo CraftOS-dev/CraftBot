@@ -75,6 +75,7 @@ _OUTPUT_SCHEMA = {
 
 @action(
     name="grep_files",
+    effects=[],
     description=(
         "Search file contents with a ripgrep regex. Returns matching lines as "
         "'path:line: text', with paths relative to the searched folder. "
@@ -150,7 +151,15 @@ def grep_files(input_data: dict) -> dict:
     root = os.path.abspath(os.path.expanduser(input_data.get("path") or os.getcwd()))
     if not os.path.exists(root):
         return make_result("error", f"Path does not exist: {root}")
+    from app.security.paths import check_file_access, is_protected
+
+    refused = check_file_access(root, write=False)
+    if refused:
+        return make_result("error", refused)
     root_is_dir = os.path.isdir(root)
+    # Matches inside protected files (Settings > Security > Files) are left
+    # out of a search over a folder that contains them; decided once per file.
+    protected_files = {}
 
     glob = input_data.get("glob") or None
     ignore_case = bool(input_data.get("ignore_case", False))
@@ -252,6 +261,10 @@ def grep_files(input_data: dict) -> dict:
             if not nul or not digits:
                 continue
             path = path_bytes.decode("utf-8", "replace")
+            if path not in protected_files:
+                protected_files[path] = is_protected(path)
+            if protected_files[path]:
+                continue
             line_no = int(rest[:digits])
             is_match = rest[digits : digits + 1] == b":"
             if limit_line is not None:
@@ -309,6 +322,16 @@ def grep_files(input_data: dict) -> dict:
             f"Search failed: {stderr_text or f'ripgrep exited with code {returncode}'}",
         )
 
+    # Files whose matches were left out (Settings > Security > Files): said,
+    # so "no matches" is never read as "nothing there".
+    held = sum(1 for protected in protected_files.values() if protected)
+    held_note = (
+        f"Matches in {held} protected file{'' if held == 1 else 's'} were left "
+        f"out (Settings > Security > Files)."
+        if held
+        else ""
+    )
+
     if not lines:
         if root_is_dir:
             message = (
@@ -317,6 +340,8 @@ def grep_files(input_data: dict) -> dict:
             )
         else:
             message = f"No matches in {root}."
+        if held_note:
+            message = f"{message} {held_note}"
         return make_result("success", message)
 
     where = f"under {root}; paths are relative to it" if root_is_dir else f"in {root}"
@@ -341,6 +366,8 @@ def grep_files(input_data: dict) -> dict:
         )
     if returncode == 2 and not limit_hit:
         notes.append("Some files could not be read.")
+    if held_note:
+        notes.append(held_note)
 
     return make_result(
         "success",

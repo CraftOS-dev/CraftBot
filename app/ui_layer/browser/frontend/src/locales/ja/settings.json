@@ -102,6 +102,7 @@
     "mcps": "MCP",
     "skills": "スキル",
     "integrations": "連携",
+    "security": "セキュリティ",
     "agent_app": "Agent App"
   },
   "model": {
@@ -150,6 +151,10 @@
       "startingShort": "起動中..."
     },
     "subscription": {
+      "recoveryHint": "この保存済みのサブスクリプションはまだ選択されています。API キーを使用するには切断するか、もう一度サインインしてください。",
+      "claudeProfileNote": "CraftBot 用に別途サインインしてください。切断するとこのプロファイルからサインアウトしますが、単体の Claude Code のログインには影響しません。",
+      "disconnectFailed": "サブスクリプションを切断できませんでした。もう一度お試しください。",
+      "connectFailed": "サブスクリプションにサインインできませんでした。もう一度お試しください。",
       "label": "サブスクリプション",
       "awaitingCode": "コードを待機中",
       "pastePlaceholder": "サインインページのコードを貼り付け",
@@ -490,7 +495,8 @@
       "desc": "ローカルディレクトリのパスまたは Git リポジトリの URL からスキルをインストールします。",
       "label": "パスまたは Git URL",
       "placeholder": "./my-skill または https://github.com/user/skill-repo",
-      "hint": "ローカルパスと GitHub/GitLab の URL に対応しています"
+      "hint": "ローカルパスと GitHub/GitLab の URL に対応しています",
+      "anyway": "このままインストール"
     },
     "create": {
       "title": "新しいスキルを作成",
@@ -524,6 +530,7 @@
     "noMatch": "検索に一致するサーバーがありません。",
     "noneConfigured": "MCP サーバーが設定されていません。カスタムサーバーを追加して始めましょう。",
     "needsConfig": "設定が必要",
+    "heldBack": "未起動",
     "configure": "設定",
     "remove": "削除",
     "addServer": "サーバーを追加",
@@ -609,6 +616,26 @@
       "connectUserQr": "ユーザーアカウントを接続 (QR コード)",
       "waitingQrScan": "QR スキャンを待機中...",
       "connectNamed": "{{name}} に接続"
+    },
+    "figma": {
+      "canvasTitle": "Figma でデザイン",
+      "canvasIntro": "ブラウザで Talk to Figma を使用します。接続は CraftBot が実行するため、デスクトップアプリや追加のサーバーをインストールする必要はありません。",
+      "canvasAccount": "CraftBot アカウント",
+      "canvasStepStart": "下のボタンで接続を開始します。",
+      "canvasPluginLink": "Talk to Figma MCP プラグインを開く",
+      "canvasStepPlugin": "（対象の Figma デザインで開き、ポート 3055 の Connect をクリックします。）",
+      "canvasStepChannel": "プラグインに表示されたチャネルを貼り付けて、CraftBot に接続します。",
+      "canvasConnected": "{{page}} に接続済み · チャネル {{channel}}",
+      "canvasWaiting": "接続を実行中 · プラグインのチャネルを待機しています",
+      "canvasStopped": "キャンバス接続を停止しました",
+      "canvasStart": "キャンバス接続を開始",
+      "canvasChannel": "プラグインのチャネル",
+      "canvasConnect": "チャネルに接続",
+      "canvasStop": "接続を停止",
+      "canvasRefresh": "状態を更新",
+      "canvasTimeout": "接続の確認がタイムアウトしました。状態を更新してからもう一度お試しください。",
+      "canvasTarget": "編集はプラグインで開いているファイルとページに適用されます。CraftBot の作業中は開いたままにし、ページを切り替えたり再起動したりした後は再接続してください。デフォルトの REST ファイルはキャンバスの選択には使われません。",
+      "canvasPrivacy": "このコミュニティプラグインは開いているデザインを読み取り・編集でき、利用状況の分析を行うと表明しています。CraftBot は Figma トークンをローカルに保存します。CraftBot と Figma の両方をこのコンピューターで実行する必要があります。"
     },
     "whatsapp": {
       "starting": "WhatsApp Web セッションを開始中...",
@@ -773,5 +800,171 @@
     "createLanLink": "LANリンクを作成",
     "starting": "起動中...",
     "createTunnel": "トンネルを作成"
+  },
+  "security": {
+    "title": "セキュリティ",
+    "subtitle": "コンピューター、キー、データを保護します",
+    "loading": "セキュリティ設定を読み込み中...",
+    "about": "{{name}} について",
+    "autoMode": {
+      "label": "自動モード",
+      "desc": "確認せずにアクションを実行",
+      "askTitle": "実行前に確認",
+      "askAfterUntrusted": "外部コンテンツを読んだ後のすべての操作",
+      "askAfterUntrustedTip": "タスクがメール、Web ページ、他人のメッセージを読むと、チェックした項目に限らず、何かを行う操作はすべて事前に確認します。新しいタスクを始めるまで続きます。",
+      "timeout": "未回答で自動拒否するまで",
+      "seconds_one": "{{count}} 秒",
+      "seconds_other": "{{count}} 秒",
+      "minutes_one": "{{count}} 分",
+      "minutes_other": "{{count}} 分",
+      "hours_one": "{{count}} 時間",
+      "hours_other": "{{count}} 時間"
+    },
+    "effects": {
+      "execute": "コマンドの実行",
+      "write_files": "ファイルの変更",
+      "send_external": "メッセージの送信",
+      "change_agent": "CraftBot の設定変更",
+      "use_credentials": "保存済み認証情報の使用"
+    },
+    "level": {
+      "title": "セキュリティレベル",
+      "custom": "カスタム",
+      "reset": "リセット",
+      "lowerTitle": "セキュリティを {{level}} に下げますか？",
+      "lowerMessage": "{{from}} で有効な保護がオフになります。",
+      "lowerConfirm": "{{level}} に切り替え",
+      "standard": {
+        "name": "標準",
+        "desc": "追加の制限なし"
+      },
+      "enhanced": {
+        "name": "強化",
+        "desc": "キー、Web、コマンドを保護"
+      },
+      "strict": {
+        "name": "厳格",
+        "desc": "実行前に確認し、ファイルの書き込みをワークスペース内に限定"
+      }
+    },
+    "groups": {
+      "files": "ファイル",
+      "content": "コンテンツ",
+      "network": "ネットワーク",
+      "messages": "メッセージ",
+      "tools": "ツール",
+      "logs": "ログ"
+    },
+    "fields": {
+      "verify_mcp_servers": {
+        "label": "設定以外で変更された MCP サーバーをブロック",
+        "tip": "CraftBot は「設定」で保存された各 MCP サーバーの内容を記録します。シェルコマンドなど別の方法でコマンドやアドレスが変わると、セキュリティチェックで確認するまで起動しません。"
+      },
+      "protect_secret_files": {
+        "label": "CraftBot のキーと設定へのアクセスをブロック",
+        "tip": "エージェントのファイルツールは、CraftBot の設定、API キー、保存済みログイン、MCP 設定、セキュリティファイルを開いたり編集したりできません。シェルコマンドからはアクセスできます。"
+      },
+      "extra_protected_paths": {
+        "label": "追加でブロック",
+        "placeholder": "/path/to/file-or-folder"
+      },
+      "confine_writes": {
+        "label": "ファイルの書き込みをワークスペース内に限定",
+        "tip": "ファイルツールがファイルを作成・編集できるのは、エージェントのワークスペースと追加したフォルダの中だけです。シェルコマンドはどこにでも書き込めます。"
+      },
+      "workspace_paths": {
+        "label": "書き込みも許可するフォルダ",
+        "placeholder": "/path/to/folder"
+      },
+      "network_guard": {
+        "label": "Web ツールからローカルネットワークをブロック",
+        "tip": "Web リクエストとミニブラウザは、リダイレクト経由でも、このコンピューター、ローカルネットワーク、クラウドのメタデータアドレスにアクセスできません。シェルコマンドは対象外です。"
+      },
+      "allowed_domains": {
+        "label": "これらのサイトのみ許可",
+        "placeholder": "example.com",
+        "empty": "すべての公開サイト"
+      },
+      "allowed_local_hosts": {
+        "label": "許可するローカルアドレス",
+        "placeholder": "localhost",
+        "tip": "Web ツールと Mini Browser は、開発サーバーや Ollama など、このコンピューターやネットワーク上のこれらのアドレスにアクセスできます。名前または IP アドレスで指定します。"
+      },
+      "scrub_child_env": {
+        "label": "コマンドと MCP サーバーに API キーを渡さない",
+        "tip": "シェルコマンドの環境には CraftBot の API キーが含まれません。MCP サーバーには、基本的なシステム変数と、そのサーバー自身の設定にある変数だけが渡ります。"
+      },
+      "log_prompts": {
+        "label": "プロンプトと応答の全文を保存",
+        "tip": "AI モデルに送ったすべてのプロンプトと応答を、デバッグ用にこのコンピューターに保存します。オフのときは、モデル、トークン数、所要時間だけを保存します。"
+      },
+      "retention_days": {
+        "label": "ログと保存済みプロンプトを削除するまでの期間",
+        "forever": "削除しない",
+        "days_one": "{{count}} 日",
+        "days_other": "{{count}} 日",
+        "tip": "これより古いログファイルと保存済みプロンプトは削除されます。チャット、メモリ、監査ログは削除されません。"
+      },
+      "email_allowed_senders": {
+        "label": "新着メールに対応する送信元",
+        "placeholder": "name@example.com",
+        "empty": "すべての送信者",
+        "tip": "これらのアドレスからの新着メールだけがエージェントに届きます (名前の後の +タグは無視)。空欄ならすべて届きます。頼めば、エージェントは受信トレイを引き続き読めます。送信元アドレスは偽装できるため、メールを絞り込むだけで、送信者の証明にはなりません。"
+      },
+      "protect_os_credentials": {
+        "label": "SSH とクラウドの認証情報の編集をブロック",
+        "tip": "ファイルツールは SSH キー、クラウドやパッケージのログイン (AWS、gcloud、Docker、npm)、システムのアカウントファイルを編集できません。タスクが外部コンテンツを読んだ後は、シェルの起動ファイルの編集や .env ファイルの読み取りもできません。シェルコマンドからはアクセスできます。"
+      },
+      "guard_memory": {
+        "label": "外部コンテンツによるメモリの変更を保留",
+        "tip": "外部コンテンツを読んだタスクが USER.md、SOUL.md、MEMORY.md を変更すると、セキュリティチェックで承認するまでその変更はエージェントのプロンプトに読み込まれません。最後に承認したバージョンが引き続き使われます。"
+      },
+      "check_commands": {
+        "label": "危険なコマンドを実行前に確認",
+        "tip": "再帰的な削除、ダウンロードをシェルに流す、隠し文字など、被害を与えうるコマンドには承認が必要です。自動モードがオンのときは、ファイルを読む以外のことをするコマンドをすべて別の AI モデルがチェックして承認または拒否し、CraftBot 自体のセキュリティを変えるコマンドは通しません。"
+      },
+      "check_mcp_packages": {
+        "label": "マルウェアと判定された MCP パッケージをブロック",
+        "tip": "MCP サーバーが npx、uvx、pipx で起動する前に、そのパッケージを Google の OSV マルウェアデータベースで調べます。ブロックするのは確認済みのマルウェアだけで、照会に失敗した場合はサーバーが起動します。"
+      },
+      "scan_skills": {
+        "label": "有害なコードを含むスキルをブロック",
+        "tip": "スキルはインストール前にスキャンされます。秘密の送信やリモートシェルの起動など重大な問題はインストールを止め、軽いものは警告として表示します。"
+      },
+      "verify_downloads": {
+        "label": "CraftBot がダウンロードするプログラムを検証",
+        "tip": "CraftBot がダウンロードする Node.js、Python、cloudflared、Ollama インストーラーは、配布元のチェックサムと一致しなければ削除されます。エージェントがあなたのためにダウンロードするファイルは対象外です。"
+      },
+      "redact_tool_output": {
+        "label": "エージェントが読むパスワードとキーを伏せる",
+        "tip": "コマンドの出力、ファイル、その他のツール結果に含まれる API キー、トークン、パスワード、秘密鍵は、AI モデルに渡る前に伏せられます。"
+      },
+      "strip_chat_tokens": {
+        "label": "外部コンテンツからチャットの区切り記号を除去",
+        "tip": "メール、Web ページ、メッセージには <|im_start|> のようなトークンが含まれることがあり、ローカルモデル (Ollama、LM Studio) がテキストを新しい指示として扱う原因になります。これらは [REMOVED_SPECIAL_TOKEN] に置き換えられます。 CraftBot がこのコンピューターまたはネットワーク上のモデルを使っている間だけ適用されます。"
+      },
+      "limit_third_party_runs": {
+        "label": "他人のメッセージは読んで知らせるだけ",
+        "tip": "他人が連携アプリからエージェントにメッセージを送った場合、そのタスクは読んであなたに知らせることしかできません。コマンドの実行、ファイルの変更、送信はできません。ただし自動返信を許可した場所では返信できます。"
+      }
+    },
+    "list": {
+      "add": "追加",
+      "remove": "{{item}} を削除",
+      "duplicate": "追加済みです"
+    },
+    "check": {
+      "title": "セキュリティチェック",
+      "runAgain": "再実行",
+      "running": "確認中...",
+      "fix": "修正",
+      "empty": "まだ結果はありません。",
+      "status": {
+        "ok": "OK",
+        "info": "情報",
+        "warn": "警告",
+        "fail": "問題"
+      }
+    }
   }
 }

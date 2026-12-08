@@ -42,11 +42,15 @@ def configured_cli() -> AgentAppCLI:
     package_dir = (
         Path(package).expanduser() if package else agent_app_package.ensure_package()
     )
+    return AgentAppCLI(package_dir, home=agent_app_home())
+
+
+def agent_app_home() -> Path:
+    """Where the Agent App framework keeps its apps."""
     override = os.environ.get("A2APP_HOME", "")
     # Match the CLI: a nonblank override is resolved as supplied. Do not trim
     # meaningful spaces or expand a literal '~' in the framework's home path.
-    home = Path(override) if override.strip() else Path.home() / ".a2app"
-    return AgentAppCLI(package_dir, home=home)
+    return Path(override) if override.strip() else Path.home() / ".a2app"
 
 
 async def list_apps() -> dict:

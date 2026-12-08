@@ -102,6 +102,7 @@
     "mcps": "MCP",
     "skills": "Keahlian",
     "integrations": "Integrasi",
+    "security": "Keamanan",
     "agent_app": "Agent App"
   },
   "model": {
@@ -150,6 +151,10 @@
       "startingShort": "Memulai..."
     },
     "subscription": {
+      "recoveryHint": "Langganan tersimpan ini masih dipilih. Putuskan untuk menggunakan kunci API, atau masuk lagi.",
+      "claudeProfileNote": "Masuk secara terpisah untuk CraftBot. Memutuskan akan mengeluarkan Anda dari profil ini tanpa memengaruhi login Claude Code mandiri Anda.",
+      "disconnectFailed": "Tidak dapat memutuskan langganan. Silakan coba lagi.",
+      "connectFailed": "Tidak dapat masuk ke langganan. Silakan coba lagi.",
       "label": "Langganan",
       "awaitingCode": "Menunggu kode",
       "pastePlaceholder": "Tempel kode dari halaman masuk",
@@ -490,7 +495,8 @@
       "desc": "Instal keahlian dari path direktori lokal atau URL repositori Git.",
       "label": "Path atau URL Git",
       "placeholder": "./keahlian-saya atau https://github.com/user/skill-repo",
-      "hint": "Mendukung path lokal dan URL GitHub/GitLab"
+      "hint": "Mendukung path lokal dan URL GitHub/GitLab",
+      "anyway": "Tetap pasang"
     },
     "create": {
       "title": "Buat Keahlian Baru",
@@ -524,6 +530,7 @@
     "noMatch": "Tidak ada server yang cocok dengan pencarian Anda.",
     "noneConfigured": "Tidak ada server MCP yang dikonfigurasi. Tambahkan server kustom untuk memulai.",
     "needsConfig": "Perlu Konfigurasi",
+    "heldBack": "Tidak dijalankan",
     "configure": "Konfigurasikan",
     "remove": "Hapus",
     "addServer": "Tambah Server",
@@ -609,6 +616,26 @@
       "connectUserQr": "Sambungkan Akun Pengguna (Kode QR)",
       "waitingQrScan": "Menunggu pemindaian QR...",
       "connectNamed": "Sambungkan {{name}}"
+    },
+    "figma": {
+      "canvasTitle": "Desain di Figma",
+      "canvasIntro": "Gunakan Talk to Figma di peramban Anda. CraftBot menjalankan koneksinya untuk Anda, tanpa perlu menginstal aplikasi Desktop atau server tambahan.",
+      "canvasAccount": "Akun CraftBot",
+      "canvasStepStart": "Mulai koneksi di bawah ini.",
+      "canvasPluginLink": "Buka Plugin Talk to Figma MCP",
+      "canvasStepPlugin": "di desain Figma tujuan Anda, lalu klik Connect pada port 3055.",
+      "canvasStepChannel": "Tempel kanal yang ditampilkan plugin dan sambungkan ke CraftBot.",
+      "canvasConnected": "Tersambung ke {{page}} · kanal {{channel}}",
+      "canvasWaiting": "Koneksi berjalan · menunggu kanal plugin",
+      "canvasStopped": "Koneksi kanvas dihentikan",
+      "canvasStart": "Mulai koneksi kanvas",
+      "canvasChannel": "Kanal plugin",
+      "canvasConnect": "Sambungkan kanal",
+      "canvasStop": "Hentikan koneksi",
+      "canvasRefresh": "Segarkan status",
+      "canvasTimeout": "Pemeriksaan koneksi melewati batas waktu. Segarkan status sebelum mencoba lagi.",
+      "canvasTarget": "Suntingan berlaku pada berkas dan halaman yang terbuka di plugin. Biarkan plugin tetap terbuka selama CraftBot bekerja; sambungkan ulang setelah berganti halaman atau memulai ulang. Berkas REST default Anda tidak menentukan kanvas.",
+      "canvasPrivacy": "Plugin komunitas ini dapat membaca dan menyunting desain yang terbuka serta menyatakan memakai analitik penggunaan. CraftBot menyimpan token Figma Anda secara lokal. CraftBot dan Figma harus berjalan di komputer ini."
     },
     "whatsapp": {
       "starting": "Memulai sesi WhatsApp Web...",
@@ -773,5 +800,171 @@
     "createLanLink": "Buat Tautan LAN",
     "starting": "Memulai...",
     "createTunnel": "Buat Tunnel"
+  },
+  "security": {
+    "title": "Keamanan",
+    "subtitle": "Lindungi komputer, kunci, dan data Anda",
+    "loading": "Memuat pengaturan keamanan...",
+    "about": "Tentang {{name}}",
+    "autoMode": {
+      "label": "Mode otomatis",
+      "desc": "Jalankan tindakan tanpa bertanya",
+      "askTitle": "Tanya sebelum",
+      "askAfterUntrusted": "Apa pun setelah membaca konten luar",
+      "askAfterUntrustedTip": "Setelah tugas membaca email, halaman web, atau pesan orang lain, setiap tindakan yang melakukan sesuatu akan bertanya dulu, bukan hanya yang dicentang. Ini berlaku sampai Anda memulai tugas baru.",
+      "timeout": "Tolak jika tidak dijawab dalam",
+      "seconds_one": "{{count}} detik",
+      "seconds_other": "{{count}} detik",
+      "minutes_one": "{{count}} menit",
+      "minutes_other": "{{count}} menit",
+      "hours_one": "{{count}} jam",
+      "hours_other": "{{count}} jam"
+    },
+    "effects": {
+      "execute": "Menjalankan perintah",
+      "write_files": "Mengubah file",
+      "send_external": "Mengirim pesan",
+      "change_agent": "Mengubah pengaturan CraftBot",
+      "use_credentials": "Menggunakan kredensial tersimpan"
+    },
+    "level": {
+      "title": "Tingkat keamanan",
+      "custom": "Kustom",
+      "reset": "Atur ulang",
+      "lowerTitle": "Turunkan keamanan ke {{level}}?",
+      "lowerMessage": "Perlindungan yang tetap aktif di {{from}} akan dimatikan.",
+      "lowerConfirm": "Beralih ke {{level}}",
+      "standard": {
+        "name": "Standar",
+        "desc": "Tanpa batasan tambahan"
+      },
+      "enhanced": {
+        "name": "Ditingkatkan",
+        "desc": "Menjaga kunci, web, dan perintah"
+      },
+      "strict": {
+        "name": "Ketat",
+        "desc": "Meminta persetujuan dan membatasi penulisan file ke ruang kerja"
+      }
+    },
+    "groups": {
+      "files": "Berkas",
+      "content": "Konten",
+      "network": "Jaringan",
+      "messages": "Pesan",
+      "tools": "Alat",
+      "logs": "Log"
+    },
+    "fields": {
+      "verify_mcp_servers": {
+        "label": "Blokir server MCP yang diubah di luar Pengaturan",
+        "tip": "CraftBot mengingat setiap server MCP seperti yang disimpan di Pengaturan. Jika perintah atau alamatnya berubah dengan cara lain, misalnya lewat perintah shell, server tidak dimulai sampai Anda mengonfirmasinya di Pemeriksaan keamanan."
+      },
+      "protect_secret_files": {
+        "label": "Blokir akses ke kunci dan pengaturan CraftBot",
+        "tip": "Alat file agen tidak bisa membuka atau mengedit pengaturan, kunci API, login tersimpan, konfigurasi MCP, atau file keamanan CraftBot. Perintah shell masih bisa menjangkaunya."
+      },
+      "extra_protected_paths": {
+        "label": "Blokir juga",
+        "placeholder": "/path/ke/berkas-atau-folder"
+      },
+      "confine_writes": {
+        "label": "Hanya izinkan menulis file di ruang kerja",
+        "tip": "Alat file hanya bisa membuat atau mengedit file di ruang kerja agen dan folder yang Anda tambahkan. Perintah shell tetap bisa menulis di mana saja."
+      },
+      "workspace_paths": {
+        "label": "Izinkan menulis juga di",
+        "placeholder": "/path/ke/folder"
+      },
+      "network_guard": {
+        "label": "Blokir jaringan lokal Anda dari alat web",
+        "tip": "Permintaan web dan Peramban Mini tidak bisa menjangkau komputer ini, jaringan lokal Anda, atau alamat metadata cloud, bahkan lewat pengalihan. Perintah shell tidak tercakup."
+      },
+      "allowed_domains": {
+        "label": "Hanya izinkan situs ini",
+        "placeholder": "example.com",
+        "empty": "Semua situs publik"
+      },
+      "allowed_local_hosts": {
+        "label": "Izinkan alamat lokal ini",
+        "placeholder": "localhost",
+        "tip": "Alat web dan Mini Browser boleh menjangkau alamat ini di komputer atau jaringan Anda, seperti server pengembangan atau Ollama. Gunakan nama atau alamat IP."
+      },
+      "scrub_child_env": {
+        "label": "Jauhkan kunci API dari perintah dan server MCP",
+        "tip": "Perintah shell tidak menerima kunci API CraftBot di lingkungannya. Server MCP hanya menerima variabel sistem dasar dan yang ada di konfigurasinya sendiri."
+      },
+      "log_prompts": {
+        "label": "Simpan prompt dan balasan lengkap",
+        "tip": "Setiap prompt dan balasan yang dikirim ke model AI disimpan di komputer ini untuk debugging. Jika mati, hanya model, jumlah token, dan waktu yang disimpan."
+      },
+      "retention_days": {
+        "label": "Hapus log dan prompt tersimpan setelah",
+        "forever": "Tidak pernah",
+        "days_one": "{{count}} hari",
+        "days_other": "{{count}} hari",
+        "tip": "File log dan prompt tersimpan yang lebih lama dari ini dihapus. Chat, memori, dan log audit tidak pernah dihapus."
+      },
+      "email_allowed_senders": {
+        "label": "Hanya tanggapi email baru dari",
+        "placeholder": "nama@contoh.com",
+        "empty": "Semua pengirim",
+        "tip": "Hanya email baru dari alamat ini yang sampai ke agen (+tag setelah nama diabaikan); kosongkan untuk semua. Agen tetap bisa membaca kotak masuk Anda saat diminta. Alamat pengirim bisa dipalsukan, jadi ini menyaring email tetapi tidak membuktikan siapa pengirimnya."
+      },
+      "protect_os_credentials": {
+        "label": "Blokir perubahan kredensial SSH dan cloud",
+        "tip": "Alat file tidak bisa mengedit kunci SSH, login cloud dan paket (AWS, gcloud, Docker, npm), atau file akun sistem. Setelah tugas membaca konten luar, alat itu juga tidak bisa mengedit file startup shell atau membaca file .env. Perintah shell masih bisa menjangkaunya."
+      },
+      "guard_memory": {
+        "label": "Tahan perubahan memori dari konten luar",
+        "tip": "Saat tugas yang membaca konten luar mengubah USER.md, SOUL.md, atau MEMORY.md, perubahan itu tidak dimuat ke prompt agen sampai Anda menyetujuinya di Pemeriksaan keamanan. Versi terakhir yang disetujui tetap dipakai."
+      },
+      "check_commands": {
+        "label": "Periksa perintah berbahaya sebelum dijalankan",
+        "tip": "Perintah yang bisa merusak, seperti hapus rekursif, mengalirkan unduhan ke shell, atau karakter tersembunyi, perlu persetujuan Anda. Jika Mode otomatis aktif, model AI kedua memeriksa setiap perintah yang melakukan lebih dari membaca file, menyetujui atau menolaknya, dan tidak pernah membiarkan perintah mengubah keamanan CraftBot."
+      },
+      "check_mcp_packages": {
+        "label": "Blokir paket MCP yang ditandai malware",
+        "tip": "Sebelum server MCP dimulai dengan npx, uvx, atau pipx, paketnya dicari di basis data malware OSV milik Google. Hanya malware yang terkonfirmasi yang diblokir; jika pencarian gagal, server tetap dimulai."
+      },
+      "scan_skills": {
+        "label": "Blokir skill dengan kode berbahaya",
+        "tip": "Skill dipindai sebelum dipasang. Temuan serius, seperti mengirim rahasia atau membuka shell jarak jauh, menghentikan pemasangan; temuan kecil ditampilkan sebagai peringatan."
+      },
+      "verify_downloads": {
+        "label": "Verifikasi program yang diunduh CraftBot",
+        "tip": "Node.js, Python, cloudflared, dan installer Ollama harus cocok dengan checksum penerbitnya saat diunduh CraftBot, atau file dihapus. File yang diunduh agen untuk Anda tidak diperiksa."
+      },
+      "redact_tool_output": {
+        "label": "Samarkan kata sandi dan kunci yang dibaca agen",
+        "tip": "Kunci API, token, kata sandi, dan kunci privat dalam output perintah, file, dan hasil alat lainnya disamarkan sebelum model AI melihatnya."
+      },
+      "strip_chat_tokens": {
+        "label": "Hapus penanda giliran chat dari konten luar",
+        "tip": "Email, halaman web, dan pesan bisa membawa token seperti <|im_start|> yang membuat model lokal (Ollama, LM Studio) menganggap teks sebagai instruksi baru. Token itu diganti dengan [REMOVED_SPECIAL_TOKEN]. Hanya berlaku saat CraftBot memakai model di komputer atau jaringan Anda."
+      },
+      "limit_third_party_runs": {
+        "label": "Hanya baca dan laporkan pesan orang lain",
+        "tip": "Jika orang lain mengirim pesan ke agen lewat aplikasi terhubung, tugas itu hanya bisa membaca dan memberi tahu Anda. Tugas itu tidak bisa menjalankan perintah, mengubah file, atau mengirim apa pun, kecuali balasan jika Anda mengizinkan balasan otomatis."
+      }
+    },
+    "list": {
+      "add": "Tambah",
+      "remove": "Hapus {{item}}",
+      "duplicate": "Sudah ditambahkan"
+    },
+    "check": {
+      "title": "Pemeriksaan keamanan",
+      "runAgain": "Jalankan lagi",
+      "running": "Memeriksa...",
+      "fix": "Perbaiki",
+      "empty": "Belum ada hasil.",
+      "status": {
+        "ok": "OK",
+        "info": "Info",
+        "warn": "Peringatan",
+        "fail": "Masalah"
+      }
+    }
   }
 }

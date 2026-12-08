@@ -59,6 +59,8 @@ export function SkillsSettings() {
   const [installSource, setInstallSource] = useState('')
   const [isInstalling, setIsInstalling] = useState(false)
   const [installError, setInstallError] = useState('')
+  // The security scan blocked the last install: offer "Install anyway".
+  const [installBlocked, setInstallBlocked] = useState(false)
 
   // Create modal state
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -103,15 +105,17 @@ export function SkillsSettings() {
         }
       }),
       onMessage('skill_install', (data: unknown) => {
-        const d = data as { success: boolean; message?: string; error?: string }
+        const d = data as { success: boolean; message?: string; error?: string; blocked_by_scan?: boolean }
         setIsInstalling(false)
         if (d.success) {
           showToast('success', d.message || t('settings:skills.toast.installed'))
           setShowInstallModal(false)
           setInstallSource('')
           setInstallError('')
+          setInstallBlocked(false)
         } else {
-          setInstallError(d.error || t('settings:skills.toast.installFailed'))
+          setInstallError(d.error || d.message || t('settings:skills.toast.installFailed'))
+          setInstallBlocked(Boolean(d.blocked_by_scan))
         }
       }),
       onMessage('skill_create', (data: unknown) => {
@@ -125,7 +129,7 @@ export function SkillsSettings() {
           setNewSkillContent('')
           setCreateError('')
         } else {
-          setCreateError(d.error || t('settings:skills.toast.createFailed'))
+          setCreateError(d.error || d.message || t('settings:skills.toast.createFailed'))
         }
       }),
       onMessage('skill_template', (data: unknown) => {
@@ -206,15 +210,16 @@ export function SkillsSettings() {
     navigate('/chat')
   }
 
-  const handleInstallSkill = () => {
+  const handleInstallSkill = (overrideScan = false) => {
     const source = installSource.trim()
     if (!source) {
       setInstallError(t('settings:skills.installValidation'))
       return
     }
     setInstallError('')
+    setInstallBlocked(false)
     setIsInstalling(true)
-    send('skill_install', { source })
+    send('skill_install', overrideScan ? { source, override_scan: true } : { source })
   }
 
   const handleCreateSkill = () => {
@@ -408,7 +413,7 @@ export function SkillsSettings() {
                 <input
                   type="text"
                   value={installSource}
-                  onChange={(e) => setInstallSource(e.target.value)}
+                  onChange={(e) => { setInstallSource(e.target.value); setInstallBlocked(false) }}
                   placeholder={t('settings:skills.install.placeholder')}
                 />
                 <span className={styles.hint}>
@@ -423,9 +428,14 @@ export function SkillsSettings() {
               <Button variant="secondary" onClick={() => { setShowInstallModal(false); setInstallError('') }}>
                 {t('common:actions.cancel')}
               </Button>
+              {installBlocked && (
+                <Button variant="secondary" onClick={() => handleInstallSkill(true)} disabled={isInstalling}>
+                  {t('settings:skills.install.anyway')}
+                </Button>
+              )}
               <Button
                 variant="primary"
-                onClick={handleInstallSkill}
+                onClick={() => handleInstallSkill()}
                 disabled={isInstalling || !installSource.trim()}
               >
                 {isInstalling ? t('common:status.installing') : t('common:actions.install')}

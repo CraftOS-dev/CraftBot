@@ -8,6 +8,7 @@ Standard logger for the agent framework. Should be moved to utils
 import re
 from datetime import datetime
 from loguru import logger as _logger
+from agent_core.utils.logger import _patch_record
 from app.config import PROJECT_ROOT
 
 _print_level = "INFO"
@@ -81,7 +82,14 @@ def define_log_level(print_level="ERROR", logfile_level="DEBUG", name: str = Non
     # logs — is tagged with the session that produced it. A sub-agent's run
     # additionally runs in ``logger.contextualize(agent="sub:...")``
     # (SubAgentManager.run).
-    _logger.configure(extra={"agent": "main", "session": _MAIN_SESSION_ID})
+    # The patcher masks CraftBot's known secret values in every record,
+    # tracebacks included, once app/security/redact.py installs its redactor
+    # at startup. Sinks never print local variables (diagnose=False): a
+    # traceback's variables can hold keys.
+    _logger.configure(
+        extra={"agent": "main", "session": _MAIN_SESSION_ID},
+        patcher=_patch_record,
+    )
 
     # all.log — the full interleaved timeline across every session and every
     # sub-agent, so cross-session / cross-agent ordering isn't lost.
@@ -90,7 +98,7 @@ def define_log_level(print_level="ERROR", logfile_level="DEBUG", name: str = Non
         level=_print_level,
         format=_LOG_FORMAT,
         backtrace=True,
-        diagnose=True,
+        diagnose=False,
         enqueue=True,
         rotation="50 MB",
         retention="14 days",
@@ -128,7 +136,7 @@ def ensure_session_log_sink(session_id: str):
                 and record["extra"].get("agent") == "main"
             ),
             backtrace=True,
-            diagnose=True,
+            diagnose=False,
             enqueue=True,
             rotation="50 MB",
             retention="14 days",
@@ -168,7 +176,7 @@ def add_subagent_log_sink(agent_tag: str, session_id: str | None = None):
             format=_SUBAGENT_FORMAT,
             filter=lambda record, tag=agent_tag: record["extra"].get("agent") == tag,
             backtrace=True,
-            diagnose=True,
+            diagnose=False,
             enqueue=True,
         )
     except Exception:

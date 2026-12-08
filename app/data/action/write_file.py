@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="write_file",
+    effects=["write_files"],
     description="Write or overwrite a text file with the provided content. Creates parent directories if they don't exist.",
     mode="CLI",
     action_sets=["core"],
@@ -89,6 +90,17 @@ def write_file(input_data: dict) -> dict:
             "message": "mode must be 'overwrite' or 'append'.",
         }
 
+    from app.security.paths import check_file_access
+
+    refused = check_file_access(file_path, write=True)
+    if refused:
+        return {
+            "status": "error",
+            "file_path": file_path,
+            "bytes_written": 0,
+            "message": refused,
+        }
+
     lock = get_file_lock(file_path)
 
     try:
@@ -98,15 +110,37 @@ def write_file(input_data: dict) -> dict:
             if parent_dir:
                 os.makedirs(parent_dir, exist_ok=True)
 
-            file_mode = "w" if write_mode == "overwrite" else "a"
-            with open(file_path, file_mode, encoding=encoding) as f:
-                bytes_written = f.write(content)
+            if "[REDACTED" in content:
+                from app.security.output_redact import mask_written_back
 
-            return {
+                try:
+                    with open(file_path, encoding=encoding, errors="replace") as f:
+                        before = f.read()
+                except OSError:
+                    before = ""
+                after = content if write_mode == "overwrite" else before + content
+                refused = mask_written_back(before, after)
+                if refused:
+                    return {"status": "error", "file_path": file_path, "bytes_written": 0, "message": refused}
+
+            from app.security import memory_guard
+
+            file_mode = "w" if write_mode == "overwrite" else "a"
+            with memory_guard.tracking(file_path) as guarded:
+                with open(file_path, file_mode, encoding=encoding) as f:
+                    bytes_written = f.write(content)
+
+            result = {
                 "status": "success",
                 "file_path": file_path,
                 "bytes_written": bytes_written,
             }
+            from app.security.skill_scan import written_skill_note
+
+            notes = [n for n in (guarded.note(), written_skill_note(file_path)) if n]
+            if notes:
+                result["message"] = " ".join(notes)
+            return result
     except Exception as e:
         return {
             "status": "error",
