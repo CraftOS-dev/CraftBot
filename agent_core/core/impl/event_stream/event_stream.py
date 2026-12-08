@@ -177,6 +177,11 @@ class EventStream:
         # size, the chat input's context readout subtracts it.
         self.last_fold: Optional[FoldRecord] = None
 
+        # Called with a description of every fold (the time range it folded
+        # and the summary that replaced it) so the session's EVENT.md records
+        # it. None: folds are not reported.
+        self.on_fold: Optional[Callable[[str], None]] = None
+
     # ───────────────────────────── datetime tag ──────────────────────────
     def _append_datetime_event(self) -> None:
         """Append a current date/time marker (minute precision) to the tail. Uses
@@ -205,7 +210,12 @@ class EventStream:
         self._last_datetime_ts = now
 
     def _append_summarization_notice(
-        self, *, folded_events: int, folded_tokens: int, summary: str | None
+        self,
+        *,
+        folded_events: int,
+        folded_tokens: int,
+        summary: str | None,
+        chunk: List[EventRecord],
     ) -> None:
         """Append a SYSTEM event announcing that summarization ran, so the UI
         surfaces it as a system message in the session's chat. Both the
@@ -242,6 +252,31 @@ class EventStream:
         rec = EventRecord(event=ev)
         self.tail_events.append(rec)
         self._total_tokens += get_cached_token_count(rec)
+        self._report_fold(chunk, folded_tokens, summary)
+
+    def _report_fold(
+        self, chunk: List[EventRecord], folded_tokens: int, summary: str | None
+    ) -> None:
+        """Hand on_fold the time range a fold removed from context and the
+        summary that replaced it. Caller holds the lock."""
+        if self.on_fold is None or not chunk:
+            return
+        fmt = "%Y-%m-%d %H:%M:%S"
+        span = (
+            f"{len(chunk)} events from {chunk[0].ts.astimezone().strftime(fmt)} "
+            f"to {chunk[-1].ts.astimezone().strftime(fmt)} (~{folded_tokens} tokens)"
+        )
+        if summary is None:
+            text = f"Folded {span} without a summary; the agent no longer sees them."
+        else:
+            text = (
+                f"Folded {span}; from here the agent sees this summary "
+                f"instead:\n{summary}"
+            )
+        try:
+            self.on_fold(text)
+        except Exception:
+            logger.exception("[EventStream] Failed to report a fold")
 
     def _drop_schemas(self, dropped: List[EventRecord]) -> None:
         """Account for action-schema events a fold removed and tell the agent
@@ -328,6 +363,7 @@ class EventStream:
         ui_artifact: Optional[dict] = None,
         schema_actions: Optional[List[str]] = None,
         skill_name: Optional[str] = None,
+        on_logged: Optional[Callable[[EventRecord], None]] = None,
     ) -> int:
         """
         Append a new event to the stream and trigger summarization if needed.
@@ -365,6 +401,8 @@ class EventStream:
                 message is a question the UI should pin above the composer.
             schema_actions: For ACTION_SCHEMAS events: the action names whose
                 schemas ``message`` carries (drives the fold rule).
+            on_logged: Called with the stored record (its message is a pointer
+                when ``message`` was externalized).
 
         Returns:
             The zero-based index of the event within ``tail_events``.
@@ -406,6 +444,8 @@ class EventStream:
                 self._maybe_push_datetime()
             self.tail_events.append(rec)
             self._total_tokens += get_cached_token_count(rec)
+            if on_logged is not None:
+                on_logged(rec)
             # Summarization runs inside the lock - blocks other log() calls
             # until summarization completes
             return len(self.tail_events) - 1
@@ -754,6 +794,7 @@ class EventStream:
                 folded_events=len(chunk),
                 folded_tokens=chunk_tokens,
                 summary=None,
+                chunk=chunk,
             )
             self._drop_schemas(dropped_schemas)
             self._drop_skills(dropped_skills)
@@ -836,6 +877,7 @@ class EventStream:
                 folded_events=len(chunk),
                 folded_tokens=removed_tokens,
                 summary=new_summary,
+                chunk=chunk,
             )
             self._drop_schemas(dropped_schemas)
             self._drop_skills(dropped_skills)
@@ -865,6 +907,7 @@ class EventStream:
                 folded_events=len(chunk),
                 folded_tokens=removed_tokens,
                 summary=None,
+                chunk=chunk,
             )
             self._drop_schemas(dropped_schemas)
             self._drop_skills(dropped_skills)

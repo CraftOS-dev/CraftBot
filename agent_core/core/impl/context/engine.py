@@ -555,8 +555,12 @@ class ContextEngine(EventStreamContext):
                 lines.append(f"Session Workspace: {workspace_dir}")
                 lines.append(
                     f"  - EVENT.md ({workspace_dir}/EVENT.md): this session's full "
-                    f"event log; use it for full traceability (grep/read it to "
-                    f"recover detail summarized out of context). Read-only."
+                    f"event log, never trimmed: its first line is the session's "
+                    f"first event, each fold is marked by a [summarization] entry "
+                    f"with the summary you were given, and large outputs are "
+                    f"referenced by file path. Use it for full traceability "
+                    f"(grep/read it to recover detail summarized out of context). "
+                    f"Read-only."
                 )
                 lines.append(
                     f"  - NOTE.md ({workspace_dir}/NOTE.md): the notes you wrote; "

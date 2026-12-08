@@ -941,7 +941,7 @@ to you each turn in the `<session>` state block — do not guess it).
 **EVENT.md** — this session's complete chronological event log. Append-only.
 - Write access: EventStreamManager. Hard rule: DO NOT edit.
 - Read pattern: `read_file` / `grep_files` on THIS session's copy for full traceability and self-troubleshooting. Your live context only carries a summarized slice, so grep here to recover full detail. See `## Errors`.
-- Format: `[YYYY-MM-DD HH:MM:SS] [event_type]: payload`. Multi-line payloads continue on subsequent lines. Auto-rotated when the size threshold is exceeded.
+- Format: `[YYYY-MM-DD HH:MM:SS] [event_type]: payload`. Multi-line payloads continue on subsequent lines. Never trimmed: the first line is the session's first event. Each fold adds a `[summarization]` entry with the time range it folded and the summary you were given. Large outputs appear as a pointer to their saved `event_*.txt` file.
 
 **EVENT_UNPROCESSED.md** — this session's staging buffer for events awaiting memory distillation.
 - Write access: EventStreamManager (the user and agent messages from EVENT.md). Hard rule: DO NOT edit.

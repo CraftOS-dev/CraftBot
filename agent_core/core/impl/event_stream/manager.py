@@ -96,7 +96,15 @@ class EventStreamManager:
         # add_removal_listener.
         self._removal_listeners: List[Callable[[str, "EventStream"], None]] = []
 
+        self._report_folds_to_file(self._streams[MAIN_SESSION_ID])
+
     # ───────────────────────────── lifecycle ─────────────────────────────
+
+    def _report_folds_to_file(self, stream: EventStream) -> None:
+        """Record the stream's folds in its session's EVENT.md."""
+        stream.on_fold = lambda text: self._log_to_files(
+            "summarization", text, EventType.SYSTEM, stream.temp_dir, to_memory=False
+        )
 
     @property
     def event_stream(self) -> EventStream:
@@ -128,6 +136,7 @@ class EventStreamManager:
                 existing.temp_dir = temp_dir
             return existing
         stream = EventStream(llm=self.llm, temp_dir=temp_dir)
+        self._report_folds_to_file(stream)
         self._streams[session_id] = stream
         logger.debug(f"[EventStreamManager] Created stream for session {session_id}")
         return stream
@@ -293,10 +302,12 @@ class EventStreamManager:
         event_type: Optional[EventType],
         temp_dir: Optional[Path],
         to_memory: bool = True,
+        event_md_message: Optional[str] = None,
     ) -> None:
         """
         Append an event to the writing session's EVENT.md and (optionally)
-        EVENT_UNPROCESSED.md.
+        EVENT_UNPROCESSED.md. EVENT.md is never trimmed: it is the session's
+        full history.
 
         Both files live in the session's own workspace directory (``temp_dir``
         = ``agent_file_system/workspace/sessions/<id>/``), so each session keeps
@@ -314,6 +325,8 @@ class EventStreamManager:
                 event stays in memory and no file is written.
             to_memory: False skips EVENT_UNPROCESSED.md for this event
                 regardless of its type (see log()).
+            event_md_message: Written to EVENT.md in place of ``message``
+                (the pointer to an output the stream saved to a file).
         """
         if temp_dir is None:
             return
@@ -322,14 +335,18 @@ class EventStreamManager:
         # canonical stamp format shared with MEMORY.md items.
         timestamp = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
         event_line = f"[{timestamp}] [{kind}]: {message}\n"
+        event_md_line = (
+            event_line
+            if event_md_message is None
+            else f"[{timestamp}] [{kind}]: {event_md_message}\n"
+        )
 
         with self._file_lock:
             # Always write to EVENT.md (create if doesn't exist)
             try:
                 event_file = temp_dir / "EVENT.md"
-                rotate_md_file_if_needed(event_file)
                 with open(event_file, "a", encoding="utf-8") as f:
-                    f.write(event_line)
+                    f.write(event_md_line)
             except Exception as e:
                 logger.warning(f"[EventStreamManager] Failed to write to EVENT.md: {e}")
 
@@ -421,6 +438,7 @@ class EventStreamManager:
             stream = self._streams[MAIN_SESSION_ID]
         else:
             stream = self.get_stream()
+        logged: List = []
         idx = stream.log(
             kind,
             message,
@@ -438,12 +456,23 @@ class EventStreamManager:
             ui_artifact=ui_artifact,
             schema_actions=schema_actions,
             skill_name=skill_name,
+            on_logged=logged.append,
         )
 
         # Also log to the writing session's markdown files for persistence.
         # `stream` is the resolved per-session stream, so stream.temp_dir points
         # at that session's workspace dir (its own EVENT.md / EVENT_UNPROCESSED.md).
-        self._log_to_files(kind, message, event_type, stream.temp_dir, to_memory)
+        # An output the stream saved to a file goes to EVENT.md as the same
+        # pointer; EVENT_UNPROCESSED.md keeps the full text.
+        stored = logged[0].event.message if logged else None
+        self._log_to_files(
+            kind,
+            message,
+            event_type,
+            stream.temp_dir,
+            to_memory,
+            event_md_message=stored if stored not in (None, message.strip()) else None,
+        )
 
         return idx
 
