@@ -895,3 +895,53 @@ def set_slow_mode(enabled: bool, tpm_limit: Optional[int] = None) -> Dict[str, A
             "tpm_limit": settings["model"].get("slow_mode_tpm_limit", 30000),
         }
     return {"success": False, "error": "Failed to save settings"}
+
+
+# ─────────────────────────────────────────────────────────────────────
+# Step Reasoning Settings
+# ─────────────────────────────────────────────────────────────────────
+
+
+def get_decision_reasoning_settings() -> Dict[str, Any]:
+    """Whether decisions ask for a reasoning line, for every provider the
+    Model page lists (its own setting; without one: on, except Anthropic)."""
+    from app.config import decision_reasoning_enabled
+
+    model = _load_settings().get("model", {})
+    return {
+        "success": True,
+        "providers": {
+            provider_id: decision_reasoning_enabled(model, provider_id)
+            for provider_id in PROVIDER_INFO
+        },
+    }
+
+
+@settings_transaction
+def set_decision_reasoning(provider: str, enabled: bool) -> Dict[str, Any]:
+    """Turn the decision's reasoning line on or off for ``provider`` only (the
+    provider chosen on the Model page); every other provider keeps its own
+    setting. Conversations already under way keep the reply format they
+    started with."""
+    if provider not in PROVIDER_INFO:
+        return {"success": False, "error": f"Unknown provider: {provider}"}
+    settings = _load_settings()
+    if "model" not in settings:
+        settings["model"] = {}
+    model = settings["model"]
+    per_provider = model.get("decision_reasoning")
+    if not isinstance(per_provider, dict):
+        per_provider = {}
+    per_provider[provider] = bool(enabled)
+    model["decision_reasoning"] = per_provider
+
+    if _save_settings(settings):
+        from app.config import reload_settings
+
+        reload_settings()
+        return {
+            **get_decision_reasoning_settings(),
+            "provider": provider,
+            "enabled": bool(enabled),
+        }
+    return {"success": False, "error": "Failed to save settings"}

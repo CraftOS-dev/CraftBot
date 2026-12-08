@@ -61,9 +61,18 @@ class SubAgentRunner:
             instructions=SUBAGENT_DECISION_INSTRUCTIONS,
             user_prompt=SUBAGENT_DECISION_PROMPT,
             prompt_name=f"SUBAGENT_{sub.agent_type.upper()}",
+            decision_reasoning=self._decision_reasoning_enabled,
         )
         self.step = AgentStep(
             self.router, manager.action_library, manager.event_stream_manager
+        )
+
+    def _decision_reasoning_enabled(self) -> bool:
+        """Settings > Model > Step reasoning, for the provider in use."""
+        from app.config import get_decision_reasoning
+
+        return get_decision_reasoning(
+            getattr(self.manager.llm_interface, "provider", None)
         )
 
     async def run(self) -> None:

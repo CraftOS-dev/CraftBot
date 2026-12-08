@@ -125,6 +125,9 @@
       "slowModeEnabled": "スローモードを有効にしました",
       "slowModeDisabled": "スローモードを無効にしました",
       "slowModeFailed": "スローモードの更新に失敗しました",
+      "decisionReasoningEnabled": "ステップの理由を有効にしました",
+      "decisionReasoningDisabled": "ステップの理由を無効にしました",
+      "decisionReasoningFailed": "ステップの理由の更新に失敗しました",
       "installFailed": "インストールに失敗しました",
       "openingBrowser": "{{provider}} でサインインするためブラウザを開いています…",
       "apiKeyRemoved": "API キーを削除しました",
@@ -207,6 +210,10 @@
     "slowMode": {
       "label": "スローモード",
       "desc": "API のレート制限内に収まるようトークン使用量を制限します。プロバイダーからレート制限エラーが発生する場合は有効にしてください。"
+    },
+    "decisionReasoning": {
+      "label": "ステップの理由",
+      "desc": "エージェントが各ステップを選んだ理由を短く書きます。Anthropic ではこのメモを求めるリクエストを安全機能が拒否することがあるため、初期設定でオフです。"
     },
     "testResult": {
       "successConfig": "接続と設定に成功しました",

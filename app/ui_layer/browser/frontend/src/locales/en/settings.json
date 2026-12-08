@@ -125,6 +125,9 @@
       "slowModeEnabled": "Slow mode enabled",
       "slowModeDisabled": "Slow mode disabled",
       "slowModeFailed": "Failed to update slow mode",
+      "decisionReasoningEnabled": "Step reasoning enabled",
+      "decisionReasoningDisabled": "Step reasoning disabled",
+      "decisionReasoningFailed": "Failed to update step reasoning",
       "installFailed": "Installation failed",
       "openingBrowser": "Opening browser to sign in with {{provider}}…",
       "apiKeyRemoved": "API key removed",
@@ -211,6 +214,10 @@
     "slowMode": {
       "label": "Slow Mode",
       "desc": "Limits token usage to stay within API rate limits. Enable this if you experience rate limiting errors from your provider."
+    },
+    "decisionReasoning": {
+      "label": "Step Reasoning",
+      "desc": "The agent writes a short note on why it takes each step. Off by default for Anthropic, whose safeguards can refuse requests that ask for this note."
     },
     "testResult": {
       "successConfig": "Connection and Configuration Successful",

@@ -82,6 +82,9 @@ interface ModelSettingsState {
   currentImageGenModel: string
   currentVideoGenModel: string
   slowModeEnabled: boolean
+  /** Settings > Model > Step reasoning, per provider id (each provider has
+   *  its own setting; off by default for Anthropic). */
+  decisionReasoning: Record<string, boolean>
   ollamaModels: string[]
   ollamaAvailable: boolean | null
   awsCredentials: AwsCredentialsStatus | null
@@ -91,6 +94,7 @@ interface ModelSettingsState {
   hasLoadedProviders: boolean
   hasLoadedSettings: boolean
   hasLoadedSlowMode: boolean
+  hasLoadedDecisionReasoning: boolean
 }
 
 const initialState: ModelSettingsState = {
@@ -105,6 +109,7 @@ const initialState: ModelSettingsState = {
   currentImageGenModel: '',
   currentVideoGenModel: '',
   slowModeEnabled: false,
+  decisionReasoning: {},
   ollamaModels: [],
   ollamaAvailable: null,
   awsCredentials: null,
@@ -114,6 +119,7 @@ const initialState: ModelSettingsState = {
   hasLoadedProviders: false,
   hasLoadedSettings: false,
   hasLoadedSlowMode: false,
+  hasLoadedDecisionReasoning: false,
 }
 
 const modelSettingsSlice = createSlice({
@@ -184,6 +190,13 @@ const modelSettingsSlice = createSlice({
       state.slowModeEnabled = action.payload
       state.hasLoadedSlowMode = true
     },
+    setDecisionReasoning(state, action: PayloadAction<Record<string, boolean>>) {
+      state.decisionReasoning = action.payload
+      state.hasLoadedDecisionReasoning = true
+    },
+    setDecisionReasoningFor(state, action: PayloadAction<{ provider: string; enabled: boolean }>) {
+      state.decisionReasoning[action.payload.provider] = action.payload.enabled
+    },
     setOllamaModels(state, action: PayloadAction<{ models: string[]; available: boolean }>) {
       state.ollamaModels = action.payload.models
       state.ollamaAvailable = action.payload.available
@@ -219,6 +232,8 @@ export const {
   setApiKeys,
   setBaseUrls,
   setSlowModeEnabled,
+  setDecisionReasoning,
+  setDecisionReasoningFor,
   setOllamaModels,
   setAwsCredentials,
   setSubscriptionOauth,
@@ -312,6 +327,16 @@ register('slow_mode_get', (data, dispatch) => {
 register('slow_mode_set', (data, dispatch) => {
   const d = data as { success: boolean; enabled: boolean }
   if (d.success) dispatch(setSlowModeEnabled(d.enabled))
+})
+
+register('decision_reasoning_get', (data, dispatch) => {
+  const d = data as { success: boolean; providers?: Record<string, boolean> }
+  if (d.success && d.providers) dispatch(setDecisionReasoning(d.providers))
+})
+
+register('decision_reasoning_set', (data, dispatch) => {
+  const d = data as { success: boolean; providers?: Record<string, boolean> }
+  if (d.success && d.providers) dispatch(setDecisionReasoning(d.providers))
 })
 
 register('ollama_models_get', (data, dispatch) => {

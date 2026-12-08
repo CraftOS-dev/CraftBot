@@ -326,6 +326,13 @@
       "enabled": "Modo lento activado",
       "disabled": "Modo lento desactivado",
       "failed": "No se pudo cambiar el modo lento"
+    },
+    "reasoning": {
+      "label": "Razonamiento por paso",
+      "desc": "escribe una nota breve sobre por qué da cada paso; desactivado por defecto con Anthropic, cuyas salvaguardas pueden rechazarla",
+      "enabled": "Razonamiento por paso activado",
+      "disabled": "Razonamiento por paso desactivado",
+      "failed": "No se pudo cambiar el razonamiento por paso"
     }
   },
   "proactive": {

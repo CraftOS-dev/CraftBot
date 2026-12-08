@@ -417,6 +417,7 @@ class AgentBase:
             self.llm,
             self.context_engine,
             prompt_filter=self._filter_action_prompt,
+            decision_reasoning=self._decision_reasoning_enabled,
         )
         # Decide and prepare a turn's actions: the same step every sub-agent
         # runs (app.subagent.runner).
@@ -3182,6 +3183,12 @@ class AgentBase:
         if MINI_BROWSER_RULE not in prompt or self._mini_browser_usable():
             return prompt
         return prompt.replace(MINI_BROWSER_RULE, "", 1)
+
+    def _decision_reasoning_enabled(self) -> bool:
+        """Settings > Model > Step reasoning, for the provider in use."""
+        from app.config import get_decision_reasoning
+
+        return get_decision_reasoning(getattr(self.llm, "provider", None))
 
     def _generate_role_info_prompt(self) -> str:
         """

@@ -125,6 +125,9 @@
       "slowModeEnabled": "已启用慢速模式",
       "slowModeDisabled": "已禁用慢速模式",
       "slowModeFailed": "更新慢速模式失败",
+      "decisionReasoningEnabled": "已启用步骤理由",
+      "decisionReasoningDisabled": "已禁用步骤理由",
+      "decisionReasoningFailed": "更新步骤理由失败",
       "installFailed": "安装失败",
       "openingBrowser": "正在打开浏览器以使用 {{provider}} 登录…",
       "apiKeyRemoved": "已移除 API 密钥",
@@ -207,6 +210,10 @@
     "slowMode": {
       "label": "慢速模式",
       "desc": "限制 token 使用量以保持在 API 速率限制之内。如果你的供应商频繁返回速率限制错误，请启用此项。"
+    },
+    "decisionReasoning": {
+      "label": "步骤理由",
+      "desc": "代理会简短写下每一步的理由。使用 Anthropic 时默认关闭，因为其安全机制可能拒绝要求写出这段说明的请求。"
     },
     "testResult": {
       "successConfig": "连接与配置成功",

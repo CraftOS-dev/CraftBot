@@ -2051,6 +2051,12 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "slow_mode_set":
             await self._handle_slow_mode_set(data)
 
+        elif msg_type == "decision_reasoning_get":
+            await self._handle_decision_reasoning_get()
+
+        elif msg_type == "decision_reasoning_set":
+            await self._handle_decision_reasoning_set(data)
+
         # Subscription OAuth (ChatGPT Plus/Pro, SuperGrok)
         elif msg_type == "model_subscription_connect":
             await self._handle_model_subscription_connect(data.get("provider", ""))
@@ -6151,6 +6157,40 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             await self._broadcast(
                 {
                     "type": "slow_mode_set",
+                    "data": {"success": False, "error": str(e)},
+                }
+            )
+
+    async def _handle_decision_reasoning_get(self) -> None:
+        """Get every provider's step reasoning setting."""
+        try:
+            from app.ui_layer.settings.model_settings import (
+                get_decision_reasoning_settings,
+            )
+
+            result = get_decision_reasoning_settings()
+            await self._broadcast({"type": "decision_reasoning_get", "data": result})
+        except Exception as e:
+            await self._broadcast(
+                {
+                    "type": "decision_reasoning_get",
+                    "data": {"success": False, "error": str(e)},
+                }
+            )
+
+    async def _handle_decision_reasoning_set(self, data: Dict[str, Any]) -> None:
+        """Turn step reasoning on or off for the provider chosen on the page."""
+        try:
+            from app.ui_layer.settings.model_settings import set_decision_reasoning
+
+            result = set_decision_reasoning(
+                str(data.get("provider") or ""), bool(data.get("enabled", False))
+            )
+            await self._broadcast({"type": "decision_reasoning_set", "data": result})
+        except Exception as e:
+            await self._broadcast(
+                {
+                    "type": "decision_reasoning_set",
                     "data": {"success": False, "error": str(e)},
                 }
             )

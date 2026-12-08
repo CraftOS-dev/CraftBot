@@ -18,6 +18,7 @@ import {
   setCurrentLlmModel,
   setCurrentVlmModel,
   setSlowModeEnabled,
+  setDecisionReasoningFor,
   setOllamaModels,
   setSubscriptionPending,
   clearSubscriptionPasteback,
@@ -30,12 +31,14 @@ import {
   selectCurrentLlmModel as selectCurrentLlmModelSel,
   selectCurrentVlmModel as selectCurrentVlmModelSel,
   selectSlowModeEnabled,
+  selectDecisionReasoning,
   selectOllamaModels,
   selectOllamaAvailable,
   selectAwsCredentials,
   selectModelHasLoadedProviders,
   selectModelHasLoadedSettings,
   selectModelHasLoadedSlowMode,
+  selectModelHasLoadedDecisionReasoning,
   selectImageGenProvider,
   selectCurrentImageGenModel,
   selectVideoGenProvider,
@@ -79,6 +82,7 @@ export function ModelSettings() {
   const currentLlmModel = useAppSelector(selectCurrentLlmModelSel)
   const currentVlmModel = useAppSelector(selectCurrentVlmModelSel)
   const slowModeEnabled = useAppSelector(selectSlowModeEnabled)
+  const decisionReasoning = useAppSelector(selectDecisionReasoning)
   const ollamaModels = useAppSelector(selectOllamaModels)
   const ollamaAvailable = useAppSelector(selectOllamaAvailable)
   const awsCredentialsStatus = useAppSelector(selectAwsCredentials)
@@ -88,6 +92,7 @@ export function ModelSettings() {
   const currentVideoGenModel = useAppSelector(selectCurrentVideoGenModel)
   const hasLoadedProviders = useAppSelector(selectModelHasLoadedProviders)
   const hasLoadedSlowMode = useAppSelector(selectModelHasLoadedSlowMode)
+  const hasLoadedDecisionReasoning = useAppSelector(selectModelHasLoadedDecisionReasoning)
   const subscriptionOauth = useAppSelector(selectSubscriptionOauth)
   const subscriptionPending = useAppSelector(selectSubscriptionPending)
   const subscriptionPasteback = useAppSelector(selectSubscriptionPasteback)
@@ -374,6 +379,14 @@ export function ModelSettings() {
           showToast('error', d.error || t('settings:model.toast.slowModeFailed'))
         }
       }),
+      onMessage('decision_reasoning_set', (data: unknown) => {
+        const d = data as { success: boolean; enabled: boolean; error?: string }
+        if (d.success) {
+          showToast('success', d.enabled ? t('settings:model.toast.decisionReasoningEnabled') : t('settings:model.toast.decisionReasoningDisabled'))
+        } else {
+          showToast('error', d.error || t('settings:model.toast.decisionReasoningFailed'))
+        }
+      }),
       onMessage('local_llm_install_progress', (data: unknown) => {
         const d = data as { message: string }
         if (d.message) setOllamaInstallLog(prev => [...prev, d.message])
@@ -403,6 +416,7 @@ export function ModelSettings() {
   useResource(RESOURCES.modelProviders)
   useResource(RESOURCES.modelSettings)
   useResource(RESOURCES.slowMode)
+  useResource(RESOURCES.decisionReasoning)
 
   // Fetch Ollama models whenever the active provider is 'remote'
   useEffect(() => {
@@ -1501,8 +1515,29 @@ export function ModelSettings() {
             )
           })()}
 
-          {/* Slow Mode */}
           <hr style={{ border: 'none', borderTop: '1px solid var(--border-primary)', margin: 'var(--space-4) 0' }} />
+
+          {/* Step Reasoning: the setting of the provider chosen above */}
+          <div className={styles.toggleGroup}>
+            <div className={styles.toggleInfo}>
+              <span className={styles.toggleLabel}>{t('settings:model.decisionReasoning.label')}</span>
+              <span className={styles.toggleDesc}>
+                {t('settings:model.decisionReasoning.desc')}
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              className={styles.toggle}
+              checked={decisionReasoning[provider] ?? false}
+              onChange={(e) => {
+                dispatch(setDecisionReasoningFor({ provider, enabled: e.target.checked }))
+                send('decision_reasoning_set', { provider, enabled: e.target.checked })
+              }}
+              disabled={!hasLoadedDecisionReasoning || !(provider in decisionReasoning)}
+            />
+          </div>
+
+          {/* Slow Mode */}
           <div className={styles.toggleGroup}>
             <div className={styles.toggleInfo}>
               <span className={styles.toggleLabel}>{t('settings:model.slowMode.label')}</span>

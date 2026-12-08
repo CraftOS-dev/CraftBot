@@ -20,6 +20,7 @@ import {
   clearSubscriptionPasteback,
   setCurrentLlmModel,
   setCurrentVlmModel,
+  setDecisionReasoningFor,
   setOllamaModels,
   setSlowModeEnabled,
   setSubscriptionPending,
@@ -32,7 +33,9 @@ import {
   selectCurrentLlmModel,
   selectCurrentVideoGenModel,
   selectCurrentVlmModel,
+  selectDecisionReasoning,
   selectImageGenProvider,
+  selectModelHasLoadedDecisionReasoning,
   selectModelHasLoadedProviders,
   selectModelHasLoadedSettings,
   selectModelHasLoadedSlowMode,
@@ -107,6 +110,7 @@ export function ModelTab() {
   useResource(RESOURCES.modelProviders)
   useResource(RESOURCES.modelSettings)
   useResource(RESOURCES.slowMode)
+  useResource(RESOURCES.decisionReasoning)
   const connected = useAppSelector(s => s.connection.connected)
   const providers = useAppSelector(selectModelProviders)
   const savedProvider = useAppSelector(selectModelProvider)
@@ -115,6 +119,7 @@ export function ModelTab() {
   const currentLlmModel = useAppSelector(selectCurrentLlmModel)
   const currentVlmModel = useAppSelector(selectCurrentVlmModel)
   const slowMode = useAppSelector(selectSlowModeEnabled)
+  const decisionReasoning = useAppSelector(selectDecisionReasoning)
   const ollamaModels = useAppSelector(selectOllamaModels)
   const ollamaAvailable = useAppSelector(selectOllamaAvailable)
   const awsStatus = useAppSelector(selectAwsCredentials)
@@ -125,6 +130,7 @@ export function ModelTab() {
   const hasLoadedProviders = useAppSelector(selectModelHasLoadedProviders)
   const hasLoadedSettings = useAppSelector(selectModelHasLoadedSettings)
   const hasLoadedSlowMode = useAppSelector(selectModelHasLoadedSlowMode)
+  const hasLoadedDecisionReasoning = useAppSelector(selectModelHasLoadedDecisionReasoning)
   const subscriptionOauth = useAppSelector(selectSubscriptionOauth)
   const subscriptionPending = useAppSelector(selectSubscriptionPending)
   const subscriptionPasteback = useAppSelector(selectSubscriptionPasteback)
@@ -341,6 +347,12 @@ export function ModelTab() {
     const d = data as { success: boolean; enabled: boolean; error?: string }
     if (d.success) say(d.enabled ? t('model.slow.enabled') : t('model.slow.disabled'), 'success')
     else say(d.error || t('model.slow.failed'), 'error')
+  })
+
+  useInbound('decision_reasoning_set', data => {
+    const d = data as { success: boolean; enabled: boolean; error?: string }
+    if (d.success) say(d.enabled ? t('model.reasoning.enabled') : t('model.reasoning.disabled'), 'success')
+    else say(d.error || t('model.reasoning.failed'), 'error')
   })
 
   useInbound('openrouter_models_get', data => {
@@ -706,6 +718,19 @@ export function ModelTab() {
     rows.push({ kind: 'heading', text: t('model.video.title') }, ...genRows('video'))
     rows.push(
       { kind: 'heading', text: t('model.other') },
+      {
+        kind: 'toggle',
+        id: 'decisionReasoning',
+        label: t('model.reasoning.label'),
+        // The setting of the provider chosen on this tab.
+        value: decisionReasoning[provider] ?? false,
+        disabled: !hasLoadedDecisionReasoning || !(provider in decisionReasoning),
+        detail: t('model.reasoning.desc'),
+        onChange: enabled => {
+          dispatch(setDecisionReasoningFor({ provider, enabled }))
+          send('decision_reasoning_set', { provider, enabled })
+        },
+      },
       {
         kind: 'toggle',
         id: 'slowMode',

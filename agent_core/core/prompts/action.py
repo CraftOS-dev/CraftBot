@@ -206,6 +206,30 @@ input parameters so they can be executed immediately.
 """
 
 
+# How a reply format (and its examples) asks for the decision's "reasoning"
+# field: a line of its own starting with this key. A host that turns the
+# field off (ActionRouter ``decision_reasoning``) drops those lines, so the
+# format and the examples ask only for the rest of the reply.
+_REASONING_KEY = '"reasoning":'
+
+
+def asks_for_reasoning(instructions: str) -> bool:
+    """Whether rendered decision instructions ask for a "reasoning" field."""
+    return any(
+        line.lstrip().startswith(_REASONING_KEY) for line in instructions.splitlines()
+    )
+
+
+def without_reasoning(instructions: str) -> str:
+    """Rendered decision instructions whose reply format and examples have no
+    "reasoning" field."""
+    return "".join(
+        line
+        for line in instructions.splitlines(keepends=True)
+        if not line.lstrip().startswith(_REASONING_KEY)
+    )
+
+
 def decision_system_prompt(base: str, instructions: str) -> str:
     """The system prompt of an action-selection call: the agent's system
     prompt (ContextEngine.make_prompt) followed by the rendered
@@ -233,5 +257,7 @@ __all__ = [
     "MINI_BROWSER_RULE",
     "SELECT_ACTION_INSTRUCTIONS",
     "SELECT_ACTION_PROMPT",
+    "asks_for_reasoning",
     "decision_system_prompt",
+    "without_reasoning",
 ]

@@ -156,6 +156,13 @@ export const RESOURCES = {
     resource: 'model_settings',
     request: (send) => send({ type: 'slow_mode_get' }),
   },
+  /** Step reasoning. Its default follows the LLM provider, so a provider
+   *  change (a model_settings change) refetches it. */
+  decisionReasoning: {
+    key: 'decisionReasoning',
+    resource: 'model_settings',
+    request: (send) => send({ type: 'decision_reasoning_get' }),
+  },
   /** Chat input reasoning picker: what the model in use offers. A model or
    *  sign-in change is a model_settings change, so it refetches with it. */
   reasoningOptions: {

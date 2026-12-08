@@ -125,6 +125,9 @@
       "slowModeEnabled": "Modo lento activado",
       "slowModeDisabled": "Modo lento desactivado",
       "slowModeFailed": "Error al actualizar el modo lento",
+      "decisionReasoningEnabled": "Razonamiento por paso activado",
+      "decisionReasoningDisabled": "Razonamiento por paso desactivado",
+      "decisionReasoningFailed": "Error al actualizar el razonamiento por paso",
       "installFailed": "Error de instalación",
       "openingBrowser": "Abriendo el navegador para iniciar sesión con {{provider}}…",
       "apiKeyRemoved": "Clave de API quitada",
@@ -207,6 +210,10 @@
     "slowMode": {
       "label": "Modo lento",
       "desc": "Limita el uso de tokens para mantenerse dentro de los límites de solicitudes de la API. Actívalo si experimentas errores por límite de solicitudes de tu proveedor."
+    },
+    "decisionReasoning": {
+      "label": "Razonamiento por paso",
+      "desc": "El agente escribe una nota breve sobre por qué da cada paso. Desactivado por defecto con Anthropic, cuyas salvaguardas pueden rechazar las solicitudes que piden esta nota."
     },
     "testResult": {
       "successConfig": "Conexión y configuración correctas",

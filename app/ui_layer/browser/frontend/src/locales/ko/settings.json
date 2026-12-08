@@ -125,6 +125,9 @@
       "slowModeEnabled": "느린 모드가 활성화되었습니다",
       "slowModeDisabled": "느린 모드가 비활성화되었습니다",
       "slowModeFailed": "느린 모드를 업데이트하지 못했습니다",
+      "decisionReasoningEnabled": "단계별 이유가 활성화되었습니다",
+      "decisionReasoningDisabled": "단계별 이유가 비활성화되었습니다",
+      "decisionReasoningFailed": "단계별 이유를 업데이트하지 못했습니다",
       "installFailed": "설치 실패",
       "openingBrowser": "{{provider}}(으)로 로그인하기 위해 브라우저를 여는 중…",
       "apiKeyRemoved": "API 키를 제거했습니다",
@@ -207,6 +210,10 @@
     "slowMode": {
       "label": "느린 모드",
       "desc": "API 요청 제한 내에 머물도록 토큰 사용량을 제한합니다. 공급자로부터 요청 제한 오류가 발생하면 활성화하세요."
+    },
+    "decisionReasoning": {
+      "label": "단계별 이유",
+      "desc": "에이전트가 각 단계를 고른 이유를 짧게 적습니다. Anthropic의 안전 장치가 이 메모를 요구하는 요청을 거부할 수 있어 Anthropic에서는 기본적으로 꺼져 있습니다."
     },
     "testResult": {
       "successConfig": "연결 및 구성 성공",

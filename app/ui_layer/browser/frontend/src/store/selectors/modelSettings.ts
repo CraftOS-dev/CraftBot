@@ -11,12 +11,14 @@ export const selectCurrentImageGenModel = (state: RootState) => state.modelSetti
 export const selectVideoGenProvider = (state: RootState) => state.modelSettings.videoGenProvider
 export const selectCurrentVideoGenModel = (state: RootState) => state.modelSettings.currentVideoGenModel
 export const selectSlowModeEnabled = (state: RootState) => state.modelSettings.slowModeEnabled
+export const selectDecisionReasoning = (state: RootState) => state.modelSettings.decisionReasoning
 export const selectOllamaModels = (state: RootState) => state.modelSettings.ollamaModels
 export const selectOllamaAvailable = (state: RootState) => state.modelSettings.ollamaAvailable
 export const selectAwsCredentials = (state: RootState) => state.modelSettings.awsCredentials
 export const selectModelHasLoadedProviders = (state: RootState) => state.modelSettings.hasLoadedProviders
 export const selectModelHasLoadedSettings = (state: RootState) => state.modelSettings.hasLoadedSettings
 export const selectModelHasLoadedSlowMode = (state: RootState) => state.modelSettings.hasLoadedSlowMode
+export const selectModelHasLoadedDecisionReasoning = (state: RootState) => state.modelSettings.hasLoadedDecisionReasoning
 export const selectSubscriptionOauth = (state: RootState) => state.modelSettings.subscriptionOauth
 export const selectSubscriptionPending = (state: RootState) => state.modelSettings.subscriptionPending
 export const selectSubscriptionPasteback = (state: RootState) => state.modelSettings.subscriptionPasteback

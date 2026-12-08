@@ -125,6 +125,9 @@
       "slowModeEnabled": "Mode lambat diaktifkan",
       "slowModeDisabled": "Mode lambat dinonaktifkan",
       "slowModeFailed": "Gagal memperbarui mode lambat",
+      "decisionReasoningEnabled": "Alasan per langkah diaktifkan",
+      "decisionReasoningDisabled": "Alasan per langkah dinonaktifkan",
+      "decisionReasoningFailed": "Gagal memperbarui alasan per langkah",
       "installFailed": "Instalasi gagal",
       "openingBrowser": "Membuka peramban untuk masuk dengan {{provider}}…",
       "apiKeyRemoved": "Kunci API dihapus",
@@ -207,6 +210,10 @@
     "slowMode": {
       "label": "Mode Lambat",
       "desc": "Membatasi penggunaan token agar tetap dalam batas kecepatan API. Aktifkan ini jika Anda mengalami kesalahan pembatasan kecepatan dari penyedia Anda."
+    },
+    "decisionReasoning": {
+      "label": "Alasan per Langkah",
+      "desc": "Agen menulis catatan singkat tentang alasan setiap langkahnya. Nonaktif secara default untuk Anthropic, karena pengamannya dapat menolak permintaan yang meminta catatan ini."
     },
     "testResult": {
       "successConfig": "Koneksi dan Konfigurasi Berhasil",
