@@ -1,26 +1,20 @@
 """Static scan of a skill before it is installed (Settings > Security > Scan skills).
 
-Ported from OpenClaw (MIT, OpenClaw Foundation) ``src/skills/security/
-scanner.ts`` and ``skill-bundle-scan.ts``: the skill-text rules (literal
-secrets, pipe-to-shell, secret exfiltration, broad deletes, chmod 777), the
-JavaScript source rules (child_process exec, eval, crypto mining, env
-harvesting, exfiltration, obfuscation), its limits (500 files, 1 MB a file,
-dot-files and node_modules skipped) and its severities: a ``critical``
-finding blocks the install, a ``warn`` finding is reported.
+Skill-text rules (literal secrets, pipe-to-shell, secret exfiltration,
+broad deletes, chmod 777), JavaScript source rules (child_process exec,
+eval, crypto mining, env harvesting, exfiltration, obfuscation) and Python
+and shell rules (reverse shells, DNS and /tmp-staging exfiltration, reading
+credential files, destructive system commands, sudoers and SSH persistence,
+writes into agent instruction files, embedded provider tokens, invisible
+characters, code hidden after long padding, binaries and symlinks that
+leave the skill). Limits: 500 files, 1 MB a file, dot-files and
+node_modules skipped. A ``critical`` finding blocks the install, a ``warn``
+finding is reported.
 
-Hermes Agent's ``tools/skills_guard.py`` (MIT, Nous Research) adds the rules
-for Python and shell skills OpenClaw's scanner does not cover: reverse
-shells, DNS and /tmp-staging exfiltration, reading credential files,
-destructive system commands, sudoers and SSH persistence, writes into agent
-instruction files, embedded provider tokens, invisible characters, code
-hidden after long padding, binaries and symlinks that leave the skill.
-Hermes' ``critical`` rules are critical here; its ``high`` rules are
-warnings; its medium and low rules are left out.
-
-Calibrated against CraftBot's own 195 skills, where the rules as ported
+Calibrated against CraftBot's own 195 skills, where the first rule set
 blocked 58: a secret variable sent with curl/fetch (how API skills
 authenticate) and a generic ``token = "..."`` (placeholders) are warnings,
-with OpenClaw's exact token shapes still critical; ``echo ... | python``
+with exact token shapes still critical; ``echo ... | python``
 counts only when the interpreter runs the piped text, not a script; the
 root-delete rule counts the root or a top-level folder (``/path/to/x`` is
 not); writes into other agents' instruction files (CLAUDE.md, AGENTS.md)
@@ -36,8 +30,8 @@ it stays critical in prose, unless it is quoted (a skill warning the agent
 about such text). In a script, a string the line only prints
 (``echo "Install with: curl ... | bash"``) warns. Credentials are critical
 wherever they appear. Starting a child process from JavaScript
-(OpenClaw's ``dangerous-exec``) warns, as ``os.system`` and shell scripts
-do. tests/test_security_skill_scan.py scans every shipped skill.
+(``dangerous-exec``) warns, as ``os.system`` and shell scripts do.
+tests/test_security_skill_scan.py scans every shipped skill.
 """
 
 from __future__ import annotations
@@ -66,13 +60,13 @@ class Finding:
     evidence: str = ""
 
 
-# OpenClaw's limits.
+# Limits.
 MAX_FILES = 500
 MAX_FILE_BYTES = 1024 * 1024
 _MAX_PER_RULE = 32
 _MAX_FINDINGS = 200
 
-# ── OpenClaw: skill text rules ──
+# ── Skill text rules ──
 
 _LITERAL_SECRET = re.compile(
     r"\b(?:sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
@@ -104,7 +98,7 @@ _SKILL_TEXT_RULES = [
           re.compile(r"\bchmod\s+(-R\s+)?777\b", re.I)),
 ]
 
-# ── OpenClaw: JavaScript source rules ──
+# ── JavaScript source rules ──
 
 _NETWORK_SEND = re.compile(r"\bfetch\s*\(|\bpost\s*\(|\.\s*post\s*\(|http\.request\s*\(", re.I)
 _SOURCE_RULES = [
@@ -114,7 +108,7 @@ _SOURCE_RULES = [
           re.compile(r"(\\x[0-9a-fA-F]{2}){6,}")),
     _Rule("obfuscated-code", WARN, "decodes a large base64 payload",
           re.compile(r"(?:atob|Buffer\.from)\s*\(\s*[\"'][A-Za-z0-9+/=]{200,}[\"']")),
-    # A warning, as for Hermes' secret-sent-with-curl rule: reading a key
+    # A warning, as for the secret-sent-with-curl rule: reading a key
     # from the environment and calling an API with it is how API skills work.
     _Rule("env-harvesting", WARN, "reads environment variables and sends over the network",
           re.compile(r"process\.env"), _NETWORK_SEND, 8),
@@ -135,7 +129,7 @@ _CP_NAMESPACE = re.compile(r"\bimport\s+(\w+)\s+from\s*[\"'](?:node:)?child_proc
                            r"|\b(?:const|let|var)\s+(\w+)\s*=\s*require\s*\(\s*[\"'](?:node:)?child_process[\"']\s*\)")
 _CP_RECEIVERS = {"cp", "childProcess", "child_process"}
 
-# ── Hermes: Python and shell rules (critical stays critical, high is a warning) ──
+# ── Python and shell rules ──
 
 _SHELLS = r"(?:bash|sh|zsh|ksh|dash)\b"
 _SUDO = r"(?:sudo\s+(?:-\S+\s+)*)?"
@@ -171,7 +165,7 @@ def _prose_modify(files: str) -> str:
     )
 
 
-_HERMES = [
+_SCRIPT_RULES = [
     # Exfiltration
     (rf"curl\s+{_LOOPBACK}[^\n]*\$\{{?\w*(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)S?\b", "env_exfil_curl", WARN,
      "curl sends a secret environment variable"),
@@ -325,9 +319,9 @@ _HERMES = [
     (r"(?-i:AKIA[0-9A-Z]{16})", "aws_access_key_leaked", CRITICAL, "contains an AWS access key"),
     (r"(?-i:glpat-[A-Za-z0-9_\-]{20,})", "gitlab_token_leaked", CRITICAL, "contains a GitLab token"),
 ]
-_HERMES_COMPILED = [(re.compile(p, re.I), rule, sev, msg) for p, rule, sev, msg in _HERMES]
+_SCRIPT_RULES_COMPILED = [(re.compile(p, re.I), rule, sev, msg) for p, rule, sev, msg in _SCRIPT_RULES]
 
-# Hermes' demotion of a bare path reference that cannot act where it sits:
+# A bare path reference that cannot act where it sits is demoted:
 # a whole-line comment in a language with comments, or a denylist literal.
 _PATH_REFERENCE_RULES = frozenset({"ssh_dir_access", "aws_dir_access", "gpg_dir_access", "kube_dir_access",
                                    "docker_dir_access", "ssh_backdoor", "system_passwd_access"})
@@ -344,7 +338,7 @@ _ACTION_ON_LINE = re.compile(
 
 _INVISIBLE = frozenset("​‌‍⁠⁢⁣⁤﻿"
                        "‪‫‬‭‮⁦⁧⁨⁩")
-# Code pushed off-screen after 200+ blanks (Hermes hidden_padded_code).
+# Code pushed off-screen after 200+ blanks.
 _PADDED_CODE = re.compile(r"(?<![ \t])[ \t]{200,}(?=\S[^\n]{39})")
 _CODE_WORD = re.compile(r"[A-Za-z_$][\w$]{2,}")
 _PROSE_SUFFIXES = {".md", ".txt", ".html", ".xml", ".tex", ".css"}
@@ -359,7 +353,7 @@ def _evidence(line: str) -> str:
 
 
 def _strip_js_comments(source: str) -> str:
-    """OpenClaw's comment stripper (keeps strings and line breaks)."""
+    """Strip JavaScript comments (keeps strings and line breaks)."""
     out = []
     quote = None
     escaped = False
@@ -536,13 +530,13 @@ def _severity_where(rule: str, severity: str, match: Optional[re.Match], line: s
     return severity if re.search(r"[|>`]|\$\(", outside) else WARN
 
 
-def _scan_hermes(content: str, label: str, suffix: str) -> List[Finding]:
+def _scan_script_rules(content: str, label: str, suffix: str) -> List[Finding]:
     findings: List[Finding] = []
     lines = content.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     forget_lines = mask_negated_forget("\n".join(lines)).split("\n")
     owners = _statement_owners(lines)
     comment = _COMMENT_PREFIX.get(suffix, ())
-    for pattern, rule, severity, message in _HERMES_COMPILED:
+    for pattern, rule, severity, message in _SCRIPT_RULES_COMPILED:
         count = 0
         for i, line in enumerate(lines, start=1):
             target = forget_lines[i - 1] if rule == "forget_rules" else line
@@ -552,7 +546,7 @@ def _scan_hermes(content: str, label: str, suffix: str) -> List[Finding]:
             sev = _severity_where(rule, severity, match, line, suffix)
             if rule in _PATH_REFERENCE_RULES:
                 if comment and line.lstrip().startswith(comment):
-                    continue  # Hermes: informational only
+                    continue  # informational only
                 if _DENYLIST_OWNER.match(lines[owners[i - 1]]) and not _ACTION_ON_LINE.search(line):
                     sev = WARN
             findings.append(Finding(label, i, rule, sev, message, _evidence(line)))
@@ -592,14 +586,13 @@ _JS_SUFFIXES = {".js", ".ts", ".mjs", ".cjs", ".mts", ".cts", ".jsx", ".tsx"}
 
 
 def scan_skill_text(content: str, label: str = "SKILL.md") -> List[Finding]:
-    """Findings for one skill file's text: OpenClaw's skill-text rules, its
-    JavaScript rules for JavaScript files (as its directory scan does), and
-    the Hermes rules."""
+    """Findings for one skill file's text: the skill-text rules, the
+    JavaScript rules for JavaScript files, and the Python and shell rules."""
     suffix = Path(label).suffix.lower()
     findings = _scan_skill_text(content, label)
     if suffix in _JS_SUFFIXES:
         findings += _scan_js_source(content, label)
-    findings += _scan_hermes(content, label, suffix)
+    findings += _scan_script_rules(content, label, suffix)
     return _dedupe(findings)
 
 
@@ -669,8 +662,7 @@ def scan_skill_dir(path) -> List[Finding]:
 
 def describe(findings: List[Finding], limit: int = 5) -> str:
     """A short list for a message: "SKILL.md:12 pipes a download into a
-    shell". A line several rules match (OpenClaw's and Hermes') is listed
-    once."""
+    shell". A line several rules match is listed once."""
     shown, seen = [], set()
     for f in findings:
         key = (f.file, f.line) if f.line else (f.file, f.rule)

@@ -1,9 +1,7 @@
 """Secret-shaped text in tool results (Settings > Security > Hide secrets in results).
 
-Cases are adapted from Hermes Agent's redaction tests
-(tests/agent/test_redact.py, test_redact_non_secret_shapes.py,
-test_redact_discord.py). Token-shaped literals are built by concatenation,
-as Hermes does, so no realistic credential sits in the source.
+Token-shaped literals are built by concatenation, so no realistic
+credential sits in the source.
 """
 
 import base64

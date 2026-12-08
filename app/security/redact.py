@@ -1,6 +1,6 @@
 """Redact CraftBot's own secrets from log lines. Always on.
 
-OpenClaw's approach: redact the exact values CraftBot knows are secret,
+Redact the exact values CraftBot knows are secret,
 rather than guessing from what a string looks like. The values come from
 CraftBot's secret stores: LLM API keys and cloud credentials in
 settings.json, MCP servers' env values, and the integration credential

@@ -9,13 +9,13 @@ comparing locations, never file names:
   tools neither read nor write inside them.
 - Confined writes (Strict): file tools write only inside the agent's file
   system, its workspace, and folders the user allows.
-- System credentials (Hermes' agent/file_safety.py inventory): no writes to
+- System credentials: no writes to
   SSH, cloud and package-registry credentials or system account files, no
   writes to files that run commands at login or SSH connect, and no reads
   of project ``.env`` files or process files that leak a program's
   environment or memory.
 
-Like Hermes' protected paths, this guards the file tools, not the shell: a
+This guards the file tools, not the shell: a
 command the agent runs can still reach these files. Auto mode off (approval
 for running commands) or a sandbox is what covers the shell.
 """
@@ -42,9 +42,8 @@ def _inside(path: Path, root: Path) -> bool:
     return p == r or p.startswith(r if r.endswith(os.sep) else r + os.sep)
 
 
-# Hermes agent/file_safety.py: HOME_CREDENTIAL_FILES, HOME_CREDENTIAL_DIRS,
-# build_write_denied_paths / _prefixes, SHELL_RC_FILES, the project env
-# basenames and the /proc suffixes.
+# Credential files and folders, write-denied paths and prefixes, shell
+# startup files, project env basenames and /proc suffixes.
 _HOME_CREDENTIAL_FILES = (".netrc", "_netrc", ".pgpass", ".npmrc", ".pypirc", ".git-credentials")
 _HOME_CREDENTIAL_DIRS = (
     ".ssh", ".aws", ".gnupg", ".kube", ".docker", ".azure", ".config/gh", ".config/gcloud",

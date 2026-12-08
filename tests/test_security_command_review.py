@@ -1,5 +1,5 @@
-"""Risky-command review (check_commands): Hermes' detection, OpenClaw's env
-policy and the reviewer model."""
+"""Risky-command review (check_commands): detection, the environment policy
+and the reviewer model."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ RC = os.path.join(os.path.expanduser("~"), ".bashrc")
 @pytest.mark.parametrize(
     "command",
     [
-        # Hermes' package-manager cases
+        # Package-manager cases
         "npm uninstall -g left-pad",
         "npm r left-pad",
         "pnpm un -g left-pad",
@@ -205,7 +205,7 @@ def test_ordinary_env_is_allowed():
     assert unsafe_env_keys({"MY_VAR": "1", "NODE_ENV": "production", "LANG": "C"}) == []
 
 
-def test_unsafe_env_keys_follow_openclaw():
+def test_unsafe_env_keys():
     assert unsafe_env_keys({"PATH": "/tmp"}) == ["PATH"]
     assert unsafe_env_keys({"ld_preload": "x", "NODE_OPTIONS": "--require x"}) == ["LD_PRELOAD", "NODE_OPTIONS"]
     assert unsafe_env_keys({"DYLD_INSERT_LIBRARIES": "x"}) == ["DYLD_INSERT_LIBRARIES"]

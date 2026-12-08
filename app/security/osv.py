@@ -1,12 +1,10 @@
 """Look up an MCP server's package in the OSV malware database before it starts.
 
-Ported from Hermes Agent's ``tools/osv_check.py`` (MIT, Nous Research),
-itself inspired by Block/goose's extension malware check. Before an MCP
-server launched through ``npx``, ``uvx`` or ``pipx`` starts, the package it
+Before an MCP server launched through ``npx``, ``uvx`` or ``pipx`` starts, the package it
 runs is looked up in Google's public OSV database. Only confirmed malware
 (``MAL-*`` advisories) stops the start; ordinary CVEs do not.
 
-Like Hermes, a lookup that fails (no network, OSV down, a slow handshake)
+A lookup that fails (no network, OSV down, a slow handshake)
 lets the server start: the check is fail-open and a failure is never
 cached, while clean and blocked verdicts are reused for an hour so a server
 that keeps reconnecting does not become a stream of OSV queries.
@@ -31,7 +29,7 @@ from app.security.policy import get_policy
 _OSV_ENDPOINT = os.getenv("OSV_ENDPOINT", "https://api.osv.dev/v1/query")
 _TIMEOUT = 10  # seconds, per request
 # Just above _TIMEOUT, so it only bites when a stalled TLS handshake
-# defeats the socket timeout (Hermes' _OSV_MALWARE_CHECK_TIMEOUT_S).
+# defeats the socket timeout.
 _PREFLIGHT_TIMEOUT_S = 12.0
 
 _CACHE_TTL_S = 3600.0
@@ -162,7 +160,7 @@ def check_package_for_malware(command: str, args: List[Any]) -> Optional[str]:
     """Why the package this command runs must not start, or None.
 
     None also when the command is not a known launcher or the lookup fails
-    (fail-open, as in Hermes)."""
+    (fail-open)."""
     ecosystem = _infer_ecosystem(command)
     if not ecosystem:
         return None

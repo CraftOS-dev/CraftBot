@@ -1,6 +1,6 @@
 """Security check: the state of this install, with stable check ids.
 
-Modelled on ``openclaw security audit``: every check has a fixed id the UI
+Every check has a fixed id the UI
 and docs can refer to, a status, and, where the fix is safe and local, a
 ``fix_id`` the page's Fix button sends back. Checks read real state (file
 modes, the bind address, the audit chain, the current settings); none of

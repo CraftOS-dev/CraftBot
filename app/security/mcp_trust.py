@@ -1,10 +1,8 @@
 """Only start MCP servers as they were saved through CraftBot's settings.
 
-Hermes Agent's June 2026 "hermes-0day" campaign planted an MCP entry that
-re-ran an attacker's command at every start: config that the agent (or a
-command it runs) can write, and that later starts a process, is a
-privileged sink. Hermes answers with text patterns and a blocklist; this
-records provenance instead.
+Config that the agent (or a command it runs) can write, and that later
+starts a process, is a privileged sink: a planted MCP entry re-runs an
+attacker's command at every start. This records provenance.
 
 Every time a server is saved through CraftBot's own paths (Settings > MCP,
 the /mcp command, a profile bundle import the user starts), a fingerprint

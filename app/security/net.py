@@ -5,8 +5,8 @@ On at Enhanced and Strict. For ``http_request`` and ``web_fetch``:
 - Every address a host name resolves to must be a public internet address.
   The ``ipaddress`` module classifies it (private, loopback, link-local,
   carrier-grade NAT, reserved, multicast, unspecified are refused), and an
-  IPv4-mapped IPv6 address is judged as the IPv4 address it carries
-  (OpenClaw CVE-2026-26324). Cloud metadata services sit on link-local
+  IPv4-mapped IPv6 address is judged as the IPv4 address it carries.
+  Cloud metadata services sit on link-local
   addresses, so no list of their names is needed.
 - A name that does not resolve is refused, not waved through (the old
   check failed open).
@@ -18,8 +18,7 @@ On at Enhanced and Strict. For ``http_request`` and ``web_fetch``:
 - CraftBot's own window and backend (loopback, on their ports) are refused
   even when the user allows local addresses.
 
-The connection goes to the address that was checked (DNS pinning, as in
-OpenClaw's pinned lookup): the request is sent to that IP while TLS still
+The connection goes to the address that was checked (DNS pinning): the request is sent to that IP while TLS still
 verifies the certificate for the host name, so a name that changes its
 address after the check (DNS rebinding) cannot redirect it. Through a
 configured proxy the proxy connects, so only the checks apply there.

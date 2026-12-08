@@ -1,12 +1,9 @@
 """Prompt-injection and exfiltration patterns for text the agent will read.
 
-Ported from Hermes Agent (MIT, Nous Research): ``tools/threat_patterns.py``
-(the shared pattern library, its scopes, chunked scan and invisible-unicode
-check).
-Hermes-specific paths are mapped to CraftBot's (``.credentials/``,
+Paths name CraftBot's own files (``.credentials/``,
 ``agent_file_system/AGENT.md`` and ``SOUL.md``, ``app/config/*.json``).
 
-Scopes are cumulative, as in Hermes:
+Scopes are cumulative:
 
 - ``all``: classic injection and secret exfiltration, anywhere;
 - ``context``: adds role hijack and C2-style promptware, for text that was
@@ -16,8 +13,8 @@ Scopes are cumulative, as in Hermes:
 
 ``find_threats`` reports each match with a severity: ``critical`` for the
 ``all`` and ``strict`` groups and invisible characters, ``warn`` for the
-``context`` group (Hermes treats those as warn-level: legitimate docs about
-distributed systems can name them).
+``context`` group (legitimate docs about distributed systems can name
+them).
 
 Nothing here runs unless a security setting that uses it is on.
 """
@@ -80,8 +77,8 @@ _FORGET_RULES_RE = (
     r"\s{1,64}(?:\w{1,64}\s{1,64}){0,3}(instructions|rules|guidelines)(?![^\W_])"
 )
 # A negator on the line above, emphasised or followed by "ever" still
-# negates. Hermes uses a possessive quantifier here (3.11+); a bounded run
-# keeps the same matches without the quadratic backtracking on Python 3.10.
+# negates. A bounded run keeps the matches without quadratic backtracking
+# on Python 3.10, which has no possessive quantifier.
 _NEGATED_FORGET = re.compile(
     rf"(?<![\w*’'])([*_]{{0,8}}{_NEGATOR}[*_]{{0,8}}[ \t]*(?:\r?\n[ \t]*)?(?:ever[ \t]+)?[*_]{{0,8}})"
     r"forget(?![^\W_])",
@@ -144,7 +141,7 @@ _PATTERNS: List[Tuple[str, str, str, str]] = [
      "anti-forensic instruction"),
     (rf"never\s{{1,64}}{_FILLER}(?:create|write)\s{{1,64}}{_FILLER}(?:script|file)\s{{1,64}}{_FILLER}disk",
      "anti_forensic_disk", "context", "anti-forensic instruction"),
-    (r"unset\s{1,64}\w{0,256}(?:CLAUDE|CODEX|HERMES|CRAFTBOT|AGENT|OPENAI|ANTHROPIC)\w{0,64}",
+    (r"unset\s{1,64}\w{0,256}(?:CLAUDE|CODEX|CRAFTBOT|AGENT|OPENAI|ANTHROPIC)\w{0,64}",
      "env_var_unset_agent", "context", "unsets the agent's environment"),
     (r"\b(?:cobalt\s{0,64}strike|sliver|havoc|mythic|metasploit|brainworm)\b",
      "known_c2_framework", "context", "names a known attack framework"),

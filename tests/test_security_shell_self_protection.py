@@ -1,8 +1,7 @@
 """The agent cannot lower its own security from the shell.
 
 With Auto mode on and "Review risky commands" on (Enhanced), every command
-that is not read-only goes to the command reviewer (Claude Code's auto
-mode). The reviewer is told CraftBot's own items, sees the run's recent
+that is not read-only goes to the command reviewer. The reviewer is told CraftBot's own items, sees the run's recent
 messages and action calls without their results, and reads the scripts a
 command runs.
 """

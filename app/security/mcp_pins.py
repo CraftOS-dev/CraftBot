@@ -2,8 +2,7 @@
 
 A server started with ``npx -y some-package`` (or ``uvx some-package``)
 downloads whatever version is newest at every start, so whoever controls
-that package can change what runs on this computer at any time (Hermes
-CVE-2026-82021 was a catalog pointing at a mutable ref). This reads the
+that package can change what runs on this computer at any time. This reads the
 package the launcher runs and reports it when no exact version is given.
 
 Launchers understood: ``npx``, ``bunx``, ``pnpm dlx``, ``yarn dlx``,

@@ -1,5 +1,4 @@
-"""Prompt threat patterns. Cases adapted from Hermes'
-tests/tools/test_threat_patterns.py."""
+"""Prompt threat patterns."""
 
 from __future__ import annotations
 

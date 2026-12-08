@@ -329,7 +329,7 @@ class LLMInterface:
         self._fallback_interfaces: Dict[str, "LLMInterface"] = {}
         # Set by reinitialize(): the first turn after an explicit provider
         # selection runs strict (no fallback) so misconfiguration surfaces
-        # instead of being silently masked (OpenClaw's rule).
+        # instead of being silently masked.
         self._suppress_fallback_once = False
         # (task_id, call_type) of the in-flight session call, stashed by the
         # session dispatcher so _finalize_session_response can retry the

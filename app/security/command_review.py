@@ -3,23 +3,21 @@
 Off at the Standard level. When on, a command the agent wants to run is
 checked before it runs:
 
-- ``find_risk``: Hermes Agent's dangerous-command detection. The command is
-  normalized the way Hermes does it (ANSI escapes, NUL bytes, NFKC forms,
-  line continuations, backslash and empty-quote splicing, ``$IFS``, the
-  home folder folded to ``~``), then matched against Hermes' table of
-  dangerous patterns, plus structural checks for interpreter ``-c``/``-e``
-  flags and shell ``-c`` payloads (scanned again). Invisible and
-  bidirectional Unicode is flagged on the raw text.
-- ``unsafe_env_keys``: environment variables a request may not set
-  (OpenClaw's host exec policy: PATH, loader, interpreter and toolchain
-  hooks). OpenClaw refuses such a request rather than dropping the keys.
+- ``find_risk``: dangerous-command detection. The command is normalized
+  (ANSI escapes, NUL bytes, NFKC forms, line continuations, backslash and
+  empty-quote splicing, ``$IFS``, the home folder folded to ``~``), then
+  matched against a table of dangerous patterns, plus structural checks
+  for interpreter ``-c``/``-e`` flags and shell ``-c`` payloads (scanned
+  again). Invisible and bidirectional Unicode is flagged on the raw text.
+- ``unsafe_env_keys``: environment variables a request may not set (PATH,
+  loader, interpreter and toolchain hooks). Such a request is refused
+  rather than run with the keys dropped.
 - ``review_with_model``: when nobody is asked (Auto mode on), a reviewer
   model decides a flagged command, and every other command that is not
-  read-only (read_only.py), following OpenClaw's exec auto-reviewer
-  (prompt, untrusted request block, directive check, strict JSON) and
-  Hermes' smart approvals. As Claude Code's auto-mode classifier does, it
-  also sees the run's recent messages and action calls (not their
-  results) and the scripts the command runs, and it refuses any command
+  read-only (read_only.py), with an untrusted request block, a directive
+  check and a strict JSON answer. It also sees the run's recent messages
+  and action calls (not their results) and the scripts the command runs,
+  and it refuses any command
   that changes CraftBot's own security, so the agent cannot lower it from
   the shell. When it asks for the user's decision, or fails (no model, an
   error, a timeout, an off-schema answer), the command goes to the user if
@@ -27,14 +25,8 @@ checked before it runs:
 
 Commands the always-on floor refuses (commands.py) are left to it.
 
-Ported from Hermes Agent (MIT, Nous Research): tools/approval_detection.py,
-tools/approval_variation_selectors.py, tools/ansi_strip.py,
-tools/approval_fetch_exec.py, tools/approval_smart.py, agent/file_safety.py
-(SHELL_RC_FILES); and OpenClaw (MIT, OpenClaw Foundation):
-src/infra/host-env-security-policy.json, src/infra/host-env-security.ts,
-src/agents/exec-auto-reviewer.ts. Hermes' rules that guard Hermes itself
-(its gateway, ~/.hermes) are left out; Python 3.10 has no possessive
-quantifiers, so those spellings are written without them.
+Python 3.10 has no possessive quantifiers, so the patterns are written
+without them.
 """
 
 from __future__ import annotations
@@ -46,7 +38,7 @@ import re
 import unicodedata
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-# ── Normalization (Hermes _normalize_command_for_detection) ──
+# ── Normalization ──
 
 _ANSI_ESCAPE_RE = re.compile(
     r"\x1b"
@@ -70,7 +62,7 @@ _IFS_RE = re.compile(r"\$\{IFS\b[^}]*\}|\$IFS\b")
 _ANSI_C_RE = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
 _PLAIN_WORD_RE = re.compile(r"[\w./:@%+=,-]+")
 
-# Above this the command is not scanned; it is flagged (Hermes' parser budget).
+# Above this the command is not scanned; it is flagged.
 _MAX_CHARS = 128_000
 
 
@@ -134,7 +126,7 @@ def _fold_home(command: str, *, windows: bool = False) -> str:
 
 
 def normalize(command: str, *, windows: bool = False) -> str:
-    """Hermes' detection normalization. On Windows a backslash is a path
+    """Normalize a command for detection. On Windows a backslash is a path
     separator, not an escape, so it is kept."""
     if not windows:
         command = _expand_ansi_c(command)
@@ -191,7 +183,7 @@ _HIDDEN_VARIATION_SELECTOR_RE = re.compile(
 )
 _INVISIBLE = "it contains invisible or bidirectional Unicode characters (possible obfuscation)"
 
-# ── Hermes' dangerous-pattern table ──
+# ── Dangerous-pattern table ──
 
 _SHELL_RC_FILES = (".bashrc", ".zshrc", ".profile", ".bash_profile", ".zprofile")
 _SHELLS = r"bash|sh|zsh|ksh|dash"
@@ -524,7 +516,7 @@ for _index, (_pattern, _description) in enumerate(_PATTERNS):
     for _word in _KEYWORDS[_description]:
         _RULES_BY_WORD[_word] = _RULES_BY_WORD.get(_word, ()) + (_index,)
 
-# ── Structural checks (Hermes _execution_flag_findings) ──
+# ── Structural checks ──
 
 _INTERPRETERS = (
     ("python", re.compile(r"py(?:\.exe)?|python[23]?(?:\.\d+)*(?:\.exe)?")),
@@ -660,7 +652,7 @@ def _structural(command: str, windows: bool) -> Tuple[Optional[str], List[str]]:
     return finding, payloads
 
 
-# ── Download then run (Hermes approval_fetch_exec, simplified) ──
+# ── Download then run ──
 
 _FETCH_TARGET_RE = re.compile(
     r"\b(?:curl|wget)\b[^\n;&|]*?(?:\s-[a-z]*o\s*|\s--output(?:-document)?(?:=|\s+)|>[>|]?\s*)[\"']?([^\s;&|<>'\"`()]+)",
@@ -750,7 +742,7 @@ def find_risk(command: str, *, windows: bool = False) -> Optional[str]:
     return risk
 
 
-# ── Environment overrides (OpenClaw host-env-security-policy.json) ──
+# ── Environment overrides ──
 
 _BLOCKED_KEYS = frozenset("""
 NODE_OPTIONS NODE_PATH NODE_REDIRECT_WARNINGS NODE_REPL_EXTERNAL_MODULE NODE_REPL_HISTORY NODE_V8_COVERAGE
@@ -809,7 +801,7 @@ def unsafe_env_keys(env: Dict[str, object]) -> List[str]:
             refused.add(key or str(raw_key))
             continue
         upper = key.upper()
-        # Git and pagers treat "" / "cat" as no pager: OpenClaw lets that through.
+        # Git and pagers treat "" / "cat" as no pager, so that is let through.
         if upper in _PAGER_KEYS and str(value) in ("", "cat"):
             continue
         if (
@@ -845,7 +837,7 @@ def env_refusal(env: Optional[Dict[str, object]]) -> Optional[str]:
     )
 
 
-# ── Reviewer model (OpenClaw exec-auto-reviewer, Hermes smart approvals) ──
+# ── Reviewer model ──
 
 REVIEW_TIMEOUT_S = 30.0
 _MAX_REVIEW_INPUT = 16_000
@@ -962,9 +954,8 @@ def _clip_input(input_data: Any) -> Any:
 
 def recent_activity(session_id: Optional[str]) -> List[Dict[str, Any]]:
     """The run's latest user messages, task instructions and action calls,
-    oldest first, from its event stream. Action results are left out, as
-    Claude Code's auto-mode classifier leaves out tool results, so content
-    a tool returned cannot steer the reviewer."""
+    oldest first, from its event stream. Action results are left out, so
+    content a tool returned cannot steer the reviewer."""
     from agent_core.core.event_stream.event import EventType
 
     try:

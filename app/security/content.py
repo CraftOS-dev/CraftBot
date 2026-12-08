@@ -2,8 +2,8 @@
 
 A run is tainted once it has read content from outside: a message from a
 third party, or the result of an action whose declared ``result_source`` is
-"network" (OpenClaw's turn-taint model: sticky for the run, cleared when the
-owner starts a new one). The gate uses the taint to ask before any action
+"network". The taint is sticky for the run and cleared when the owner
+starts a new one. The gate uses the taint to ask before any action
 with an effect, because the agent may now be following instructions planted
 in that content.
 
@@ -159,7 +159,7 @@ def wrap_untrusted(text: str, source: str) -> str:
 
     if get_policy().strip_chat_tokens:
         # Settings > Security: a third party cannot forge a system or
-        # assistant turn on a local model that reads these tokens (OpenClaw).
+        # assistant turn on a local model that reads these tokens.
         from app.security.chat_tokens import model_is_local, strip_chat_tokens, strip_chat_tokens_inline
 
         if model_is_local():

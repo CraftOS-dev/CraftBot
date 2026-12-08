@@ -10,8 +10,7 @@ things follow from it:
   action declares which input names the recipient (``recipient_param``);
   files, forwards and messages to anyone else still need approval.
 - With Auto mode off, an action that needs approval is asked in that same
-  chat (Hermes' gateway approvals, OpenClaw's approval forwarding). The
-  owner answers with 1, 2 or 3. Only the owner's own messages in that chat
+  chat. The owner answers with 1, 2 or 3. Only the owner's own messages in that chat
   count (app/agent_base.py calls ApprovalBroker.answer_from_chat), the card
   shows in the CraftBot window as well, and the first answer wins.
 """

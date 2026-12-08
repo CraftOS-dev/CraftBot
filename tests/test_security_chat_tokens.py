@@ -1,9 +1,4 @@
-"""Chat-template tokens in outside content (Settings > Security > Strip chat tokens).
-
-The main case is adapted from OpenClaw's
-src/security/external-content.test.ts ("sanitizes literal and numbered
-model tokens").
-"""
+"""Chat-template tokens in outside content (Settings > Security > Strip chat tokens)."""
 
 import re
 import time

@@ -3,15 +3,12 @@
 Settings > Security > "Hide secrets in results" (``redact_tool_output``).
 
 app/security/redact.py hides the exact secret values CraftBot itself holds,
-in log lines. This module is the other half, ported from Hermes Agent's
-``agent/redact.py`` (MIT, Nous Research): a command's output or a file the
-agent reads can carry anyone's credentials (a ``.env``, ``env`` output, a
-``curl -v`` dump, a kubeconfig), and Hermes masks them by shape before they
-reach the model (``security.redact_secrets``, on by default there; applied
-to terminal output in tools/terminal_tool_result.py and to file reads in
-tools/file_tools.py).
+in log lines. This module is the other half: a command's output or a file
+the agent reads can carry anyone's credentials (a ``.env``, ``env`` output,
+a ``curl -v`` dump, a kubeconfig), so they are masked by shape before they
+reach the model.
 
-The passes, in Hermes' order:
+The passes, in order:
 
 - whole private-key blocks (PEM, base64 PEM, PGP, PuTTY, age) and the body
   of a partial key print;
@@ -25,23 +22,21 @@ The passes, in Hermes' order:
   URL userinfo and incoming-webhook URLs;
 - JWTs;
 - whole ``NAME=value`` lines (``env`` output, ``.env`` files) whose name is
-  credential-like and whose value is not a reference or a literal
-  (Hermes' ``redact_code_output`` env-dump pass).
+  credential-like and whose value is not a reference or a literal.
 
-Like Hermes' terminal and file-read surfaces, source-code assignments such
-as ``MAX_TOKENS = 100`` or ``"apiKey": "test"`` fixtures are left alone,
-and URL query strings pass through (OAuth callbacks and magic links must
-still work). Hermes' phone-number masking is not ported: a phone number is
-personal data, not a credential.
+Source-code assignments such as ``MAX_TOKENS = 100`` or ``"apiKey": "test"``
+fixtures are left alone, and URL query strings pass through (OAuth
+callbacks and magic links must still work). Phone numbers are not masked:
+a phone number is personal data, not a credential.
 
 Each pass sits behind a substring gate its pattern requires, so ordinary
 output skips almost all of the regex work. Masks are non-reusable markers
 (``[REDACTED]``, ``[REDACTED:ghp_]``), never a head/tail fragment the agent
-could write back into a config file as a dead key (Hermes issue #35519).
+could write back into a config file as a dead key.
 
 Python 3.10 has no possessive quantifiers or atomic groups, so the patterns
-that use them in Hermes are rewritten with single-character alternations
-that stay linear on input that fails to match.
+are written with single-character alternations that stay linear on input
+that fails to match.
 """
 
 from __future__ import annotations
@@ -262,7 +257,7 @@ def _last_char_class(pattern: str):
 
 def _trailing_guard(pattern: str) -> str:
     """Reject a following alphanumeric, and ``_``/``-`` only when the body
-    class admits them (Hermes #142852)."""
+    class admits them."""
     body_class = _last_char_class(pattern)
     seps = "".join(c for c in "_-" if re.fullmatch(body_class, c)) if body_class else None
     return r"(?![A-Za-z0-9_-])" if seps is None else f"(?![A-Za-z0-9{seps}])"
@@ -481,7 +476,7 @@ def _looks_like_opaque_credential(value: str) -> bool:
 
 
 def _should_redact_assignment(key: str, value: str) -> bool:
-    """Hermes' gate for the assignment passes: a credential-like key, a value
+    """The gate for the assignment passes: a credential-like key, a value
     that is not an env lookup, a literal, a path or a variable reference, and
     either a credential-specific key or an opaque value."""
     if not value or _ENV_LOOKUP_VALUE_RE.match(value) or _is_marker(value):

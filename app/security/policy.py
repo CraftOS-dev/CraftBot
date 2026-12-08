@@ -53,7 +53,7 @@ class Effect(str, Enum):
 
 
 class ContentSource(str, Enum):
-    """Where an action's result comes from (OpenClaw's resultContentSource)."""
+    """Where an action's result comes from."""
 
     LOCAL = "local"
     NETWORK = "network"
@@ -87,11 +87,11 @@ class SecurityPolicy:
 
     # ── Messages ──
     # A run a third party's message started may only read and notify the
-    # user (OpenClaw's owner-only tools, applied by effect).
+    # user, judged by each action's effects.
     limit_third_party_runs: bool = False
 
     # ── Commands ──
-    # Commands matching Hermes' dangerous-command list, hidden characters or
+    # Commands matching the dangerous-command list, hidden characters or
     # risky environment overrides go to the user (Auto mode off) or a
     # reviewer model (Auto mode on).
     check_commands: bool = False
@@ -101,26 +101,26 @@ class SecurityPolicy:
     # (app/security/mcp_trust.py).
     verify_mcp_servers: bool = False
     # Look up an MCP server's package in the OSV malware database before
-    # starting it (Hermes osv_check).
+    # starting it.
     check_mcp_packages: bool = False
-    # Scan a skill before installing it (OpenClaw / Hermes skill scanners).
+    # Scan a skill before installing it.
     scan_skills: bool = False
     # Check downloaded programs against their publisher's checksum.
     verify_downloads: bool = False
     # Mask secret-shaped text (keys, tokens, private keys) in tool results
-    # before the model sees them (Hermes redact_secrets).
+    # before the model sees them.
     redact_tool_output: bool = False
-    # Remove chat-template control tokens from outside content (OpenClaw).
+    # Remove chat-template control tokens from outside content.
     strip_chat_tokens: bool = False
 
     # ── Files ──
     protect_secret_files: bool = False
     extra_protected_paths: Tuple[str, ...] = ()
     # The file tools refuse SSH/cloud credentials, .env files and system
-    # account files, and shell startup files (Hermes file_safety).
+    # account files, and shell startup files.
     protect_os_credentials: bool = False
     # Memory and profile files written from a run that read outside content
-    # are kept out of the prompt until the user trusts them (OpenClaw).
+    # are kept out of the prompt until the user trusts them.
     guard_memory: bool = False
     confine_writes: bool = False
     workspace_paths: Tuple[str, ...] = ()

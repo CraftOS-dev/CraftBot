@@ -1,24 +1,21 @@
 """Pending approvals: the gate asks, the user answers on an approval card.
 
-Modelled on OpenClaw's exec approvals and Hermes' gateway approvals:
-
 - Each request has an id; the card answers it with ``allow_once``,
   ``allow_session`` or ``deny``. ``allow_session`` covers the same action
-  for the rest of the session (Hermes' session grant); for a command it
-  covers that exact command in that folder only (OpenClaw's allow-always
-  binding), so one approval never lets every later command through.
+  for the rest of the session; for a command it covers that exact command
+  in that folder only, so one approval never lets every later command
+  through.
 - Hidden characters in inputs (invisible, bidi, odd spaces) are shown as
-  ``\\u{XXXX}`` on the card, so a command cannot look like another one
-  (OpenClaw's exec-approval-text-sanitize.ts).
+  ``\\u{XXXX}`` on the card, so a command cannot look like another one.
 - When the owner is writing from a chat app, the request is also asked in
   that chat and answered there with 1, 2 or 3 (app/security/owner_chat.py);
   whichever answer comes first wins. One request is open in a chat at a
   time, so an answer always means the prompt just above it; the chat is told
   how each one ended, and a late answer is told it already ended.
 - No answer within the timeout, or no window to show the card in, counts as
-  a denial (OpenClaw's ``askFallback: deny``).
+  a denial.
 - Consecutive denials in a session are counted, so the agent can be told to
-  stop and ask instead of trying again (Hermes' denial circuit breaker).
+  stop and ask instead of trying again.
 
 Only the waiting action blocks; other sessions and actions keep running.
 """
@@ -94,13 +91,13 @@ def _chat_key(chat: Any) -> Tuple[str, str]:
     return (chat.integration, chat.channel_id)
 
 # Inputs larger than this are shortened on the card; the action still gets
-# the full value. A command is shown up to OpenClaw's display cap, so what
-# runs is what the user reads.
+# the full value. A command is shown up to 16 KB, so what runs is what the
+# user reads.
 _PREVIEW_CHARS = 2000
 _COMMAND_PREVIEW_CHARS = 16 * 1024
 
-# Characters that can hide or disguise text (OpenClaw: Cc, Cf, Cs, Zl, Zp and
-# odd spaces); line breaks and tabs stay as they are.
+# Characters that can hide or disguise text (Cc, Cf, Cs, Zl, Zp and odd
+# spaces); line breaks and tabs stay as they are.
 _HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
 _ODD_SPACES = frozenset(
     "\u00a0\u1680\u202f\u205f\u3000\u115f\u1160\u3164\uffa0"

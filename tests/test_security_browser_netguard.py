@@ -1,9 +1,9 @@
 """Settings > Security > Network ("Block local network") in the Mini Browser.
 
-A port of OpenClaw's browser navigation guard: with the setting on, every
+With the setting on, every
 document the browser is about to load (typed or agent-opened addresses,
 redirect hops, links, form posts, scripted navigations, pop-ups, frames) is
-checked like the web tools' requests; subresources are not, as in OpenClaw.
+checked like the web tools' requests; subresources are not.
 With the setting off nothing is intercepted or looked up.
 
 The browser tests drive a real headless Chromium against a local server.
@@ -435,7 +435,7 @@ def test_frames_are_checked_but_subresources_are_not(guarded):
     site = guarded.site
     framed = guarded.op("navigate", url=site.url(f"/frame?to={site.url('/in-frame', '127.0.0.1')}"))
     assert framed["status"] == "success", framed
-    # As in OpenClaw, images, scripts and fetches are not documents.
+    # Images, scripts and fetches are not documents.
     pictured = guarded.op("navigate", url=site.url(f"/img?to={site.url('/pixel', '127.0.0.1')}"))
     assert pictured["status"] == "success", pictured
     guarded.wait_until(lambda: site.count("/pixel") >= 1, what="the image request")

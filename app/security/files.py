@@ -1,7 +1,7 @@
 """Owner-only file creation for anything that holds secrets.
 
 One helper creates such files, so permissions cannot regress through an
-ad-hoc ``open()`` (Hermes CVE-2026-53870, Pi CVE-2026-54327). Files are
+ad-hoc ``open()``. Files are
 created ``0600`` at open time, never chmod-ed afterwards, and replaced
 atomically. On Windows the mode bits are a no-op and the per-user profile
 directory's ACL is what protects them.

@@ -1,8 +1,6 @@
 """Block local network (Settings > Security > Network) in the Mini Browser.
 
-A port of OpenClaw's browser navigation guard
-(extensions/browser/src/browser/navigation-guard.ts and
-pw-session-navigation-fence.ts, MIT). With the setting on, every document
+With the setting on, every document
 the browser is about to load is checked before Chromium sends the request:
 an address typed in the URL bar or opened by the agent, each redirect hop,
 links, form posts, scripted navigations, pop-ups and frames. The rules are
@@ -11,10 +9,9 @@ internet addresses, and with allowed domains set it must be one of them.
 A refused document never leaves Chromium; the tab shows an error page and
 the agent is told why.
 
-As in OpenClaw, a page's subresources (images, scripts, fetch/XHR) are not
-checked, and Chromium resolves the host again itself, so a name that
-changes its address between the two lookups (DNS rebinding) is not
-covered (OpenClaw only closes that in its opt-in IP-literal mode).
+A page's subresources (images, scripts, fetch/XHR) are not checked, and
+Chromium resolves the host again itself, so a name that changes its
+address between the two lookups (DNS rebinding) is not covered.
 
 With the setting off nothing is intercepted and nothing is looked up.
 """
@@ -31,7 +28,7 @@ from urllib.parse import urlsplit
 from app.mini_browser.errors import MiniBrowserError
 
 # Chromium pauses only top-level and frame documents for this pattern (CDP
-# Fetch), the request kinds OpenClaw's fence checks.
+# Fetch), the request kinds checked here.
 DOCUMENT_PATTERN = {"urlPattern": "*", "resourceType": "Document", "requestStage": "Request"}
 
 # A page's frames and the tab's own refreshes ask about the same host many

@@ -119,7 +119,7 @@ def grant_scope(effects: FrozenSet[Effect], input_data: Dict[str, Any]) -> str:
 
 def grant_key(action: Any, input_data: Dict[str, Any], effects: FrozenSet[Effect] = frozenset()) -> str:
     """What "allow for this session" covers: for a command, that exact
-    command in that folder (OpenClaw's allow-always binding); for an action
+    command in that folder; for an action
     that only changes files, every file change; otherwise the action."""
     scope = grant_scope(effects, input_data)
     if scope == GRANT_FILES:
@@ -177,7 +177,7 @@ MASKED_NOTE = (
 
 def _redact_rendered(rendered: str) -> str:
     """Mask secret-shaped text in an action's result before the model sees
-    it (Hermes' redact_secrets). Each string in the JSON result is masked on
+    it. Each string in the JSON result is masked on
     its own, so line-based rules see real lines."""
     from app.security.output_redact import redact_secrets
 
@@ -308,9 +308,8 @@ class SecurityGate:
 
         if not policy.gate_active:
             # The reviewer model stands in for the user on a flagged command
-            # and on every command that is not read-only (Claude Code's auto
-            # mode), so the shell cannot change CraftBot's own security
-            # unreviewed.
+            # and on every command that is not read-only, so the shell
+            # cannot change CraftBot's own security unreviewed.
             if command and (risk or not _read_only(key, command, input_data, windows)):
                 return await self._review_by_model(
                     policy, action, effects, input_data, run, session, command, risk,
@@ -413,8 +412,7 @@ class SecurityGate:
         risk: Optional[str], *, windows: bool, stream_id: Optional[str],
     ) -> Optional[Dict[str, Any]]:
         """Auto mode on: a reviewer model decides on a command that is risky
-        or not read-only (OpenClaw's exec auto reviewer, Hermes' smart
-        approvals, Claude Code's auto mode). When it wants the user's
+        or not read-only. When it wants the user's
         decision or could not decide, the user is asked. ``stream_id``: the
         acting session, whose recent activity the reviewer sees."""
         from app.security.command_review import review_with_model

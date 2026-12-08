@@ -1,8 +1,7 @@
 """Security audit log: append-only JSON lines, each chained to the last.
 
 Every record carries the SHA-256 of the line before it, so deleting or
-editing a line breaks the chain from that point (``verify``). None of the
-agents benchmarked (OpenClaw, Hermes Agent, Pi) has a tamper-evident trail.
+editing a line breaks the chain from that point (``verify``).
 
 Records are metadata only (what happened, to which action or setting,
 with what outcome), never prompts, inputs, outputs or secret values.

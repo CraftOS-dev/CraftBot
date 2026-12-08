@@ -1,8 +1,6 @@
 """Check downloaded programs against their publisher's checksum.
 
-Hermes Agent pins a SHA-256 for every managed tool archive
-(``pm/lock.json``) and OpenClaw checks npm ``dist.integrity`` and ClawHub's
-sha256 before installing (both MIT). CraftBot fetches a few programs at run
+CraftBot fetches a few programs at run
 time from each publisher's newest release, so there is nothing to pin in
 the source; with "Verify downloads" on (Settings > Security > Tools), the
 expected digest is taken from the publisher when the file is fetched:

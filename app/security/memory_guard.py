@@ -1,9 +1,6 @@
 """Memory files written from outside content stay out of the prompt.
 
-Ported from OpenClaw's memory provenance (MIT): src/agents/memory-write-
-provenance.ts, src/memory/memory-artifact-provenance.ts, the bootstrap gate
-in src/agents/bootstrap-files.ts and the check in src/commands/doctor-memory-
-provenance.ts. CraftBot puts USER.md and SOUL.md in every system prompt and
+CraftBot puts USER.md and SOUL.md in every system prompt and
 MEMORY.md in its memory previews, so one injected email that gets written
 into them would steer every later run.
 
@@ -15,7 +12,7 @@ With "Guard memory files" on (Settings > Security > Files):
   outside content (``app.security.content.runs``), or when the file no
   longer matches the hash of the last recorded write: something outside the
   tracked tools (a shell command, an editor) changed it in between. Once
-  untrusted, later writes keep it untrusted (OpenClaw).
+  untrusted, later writes keep it untrusted.
 - While a file is untrusted, the system prompt keeps its last trusted
   version (a copy taken whenever the file was trusted), so one held-back
   change does not cost the whole profile; MEMORY.md's previews leave it out.
@@ -25,18 +22,16 @@ With "Guard memory files" on (Settings > Security > Files):
 - A change made outside the tracked tools (the user's editor, a command) is
   accepted when no run has read outside content or been started by a third
   party since the last recorded write; otherwise it is untrusted.
-- A file with no record yet is trusted, as in OpenClaw: turning the guard
-  on never drops a user's existing files.
+- A file with no record yet is trusted: turning the guard on never drops a
+  user's existing files.
 - Writes through CraftBot's own pages (the file editors, the memory panel,
-  restore, reset, profile import) are the owner's (OpenClaw's "owner"
-  class). A page that replaces the whole file clears the quarantine; an
+  restore, reset, profile import) are the owner's. A page that replaces
+  the whole file clears the quarantine; an
   item edit in the memory panel keeps it, since the user did not see the
   whole file.
 - Conversation lines from third parties, and the agent's replies in a run
   that read outside content, are kept out of the queue the memory
-  processor distills into MEMORY.md (OpenClaw's session ingestion promotes
-  only owner and agent lines: packages/memory-host-sdk/src/host/
-  session-provenance.ts).
+  processor distills into MEMORY.md.
 
 With the guard off nothing is recorded or checked.
 """
@@ -57,8 +52,7 @@ from agent_core.utils.logger import logger
 from app.security.files import ensure_private_dir, write_private_bytes, write_private_json
 from app.security.policy import get_policy
 
-# The files CraftBot puts into context on its own (OpenClaw guards its root
-# MEMORY.md and USER.md; CraftBot also injects SOUL.md into every prompt).
+# The files CraftBot puts into context on its own.
 GUARDED_FILES = ("USER.md", "SOUL.md", "MEMORY.md")
 
 AGENT = "agent"
@@ -222,8 +216,8 @@ def _run_concern(session_id: Optional[str]) -> str:
 
 
 def _scan(name: str) -> str:
-    """A threat found in a guarded file's text (app/security/threats.py,
-    Hermes' memory scan scope), or ""."""
+    """A threat found in a guarded file's text (app/security/threats.py),
+    or ""."""
     from app.security.threats import first_threat
 
     try:
@@ -268,8 +262,7 @@ def tracking(path) -> Iterator[WriteOutcome]:
     """Wrap one write by the agent's file tools.
 
     The record is reserved before the write and restored if the write
-    fails, so a reader never sees new content under the old trust
-    (OpenClaw's recordMemoryArtifactWriteProvenance + rollback).
+    fails, so a reader never sees new content under the old trust.
     """
     outcome = WriteOutcome()
     if not get_policy().guard_memory:
@@ -325,7 +318,7 @@ def tracking(path) -> Iterator[WriteOutcome]:
             _save(files)
         raise
     if origin != UNTRUSTED:
-        # Hermes' memory write scan: planted instructions keep the file out
+        # Planted instructions keep the file out
         # even when the run itself looked clean.
         threat = _scan(name)
         if threat:
@@ -408,7 +401,7 @@ def trust(path) -> bool:
 
 def is_excluded(name: str) -> bool:
     """Whether automatic context leaves this guarded file out (guard on and
-    its record untrusted). Logged once per file and process, as OpenClaw."""
+    its record untrusted). Logged once per file and process."""
     if not get_policy().guard_memory:
         return False
     with _lock:

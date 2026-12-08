@@ -1,8 +1,7 @@
 """Commands that only read, which the command review lets run unreviewed.
 
 With Auto mode on and "Review risky commands" on, every command the agent
-runs goes to the command reviewer except a read-only one (Claude Code's
-auto mode does the same: read-only actions skip its classifier). So a
+runs goes to the command reviewer except a read-only one. So a
 command the agent could use to change CraftBot's own security, such as
 rewriting security.json or calling the interface with the session token,
 is always reviewed.

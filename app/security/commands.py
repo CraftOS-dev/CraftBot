@@ -1,6 +1,6 @@
 """Commands the agent may never run. Always on.
 
-Hermes Agent's "hardline floor": a few commands do damage no approval can
+A few commands do damage no approval can
 undo, so they are refused outright, whatever the level or Auto mode says,
 and no setting turns this off. The floor is judged on the parsed command,
 not on its text: the line is tokenized the way a POSIX shell reads it
@@ -28,7 +28,7 @@ Refused:
   the user's profile folder.
 
 A command whose quotes do not balance is left to the shell, which refuses
-to run it. Like Hermes' floor, this is a backstop for the worst mistakes,
+to run it. This is a backstop for the worst mistakes,
 not a sandbox: approving commands (Auto mode off) is what reviews everything
 else.
 """

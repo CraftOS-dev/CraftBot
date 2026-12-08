@@ -11,15 +11,11 @@ its chat template. A web page, email or message carrying ``<|im_start|>
 system`` or ``[INST]`` can then open what the model reads as a new system or
 user turn, outside the envelope CraftBot puts around outside content.
 
-Ported from OpenClaw's ``sanitizeModelSpecialTokens``
-(src/security/external-content.ts, MIT, OpenClaw Foundation): every known
-special token is replaced with ``[REMOVED_SPECIAL_TOKEN]`` (replaced, not
-deleted, so the reader can see something was there), in the content and in
-the metadata OpenClaw prints with it (sender, subject), where line breaks
-are also flattened to spaces. OpenClaw applies it to everything it wraps as
-external: email, webhooks, browser pages, web search and fetch results, and
-channel metadata. The token spellings do not overlap, and the replacement
-cannot form another token, so one pass is enough.
+Every known special token is replaced with ``[REMOVED_SPECIAL_TOKEN]``
+(replaced, not deleted, so the reader can see something was there), in the
+content and in the metadata printed with it (sender, subject), where line
+breaks are also flattened to spaces. The token spellings do not overlap,
+and the replacement cannot form another token, so one pass is enough.
 """
 
 from __future__ import annotations
