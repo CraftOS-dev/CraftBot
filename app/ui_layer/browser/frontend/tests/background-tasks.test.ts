@@ -73,10 +73,13 @@ test('a run waiting for its background task says so, after its reply too', async
 test('the chat input lists the running task with its sub-agent\'s step, and stops it', async ({ page }) => {
   await startTask(page)
   await expect(tasksButton(page)).toHaveText('1 task')
-  // It sits right of the reasoning picker.
-  const picker = await page.getByRole('button', { name: 'Reasoning effort' }).boundingBox()
-  const button = await tasksButton(page).boundingBox()
-  expect(picker && button && button.x > picker.x).toBe(true)
+  // It sits right of the reasoning picker. Layout is read until it settles
+  // (a loaded machine lays out after the text is already there).
+  await expect.poll(async () => {
+    const picker = await page.getByRole('button', { name: 'Reasoning effort' }).boundingBox()
+    const button = await tasksButton(page).boundingBox()
+    return Boolean(picker && button && button.x > picker.x)
+  }).toBe(true)
   await tasksButton(page).click()
   await expect(page.getByRole('dialog', { name: '1 background task' })).toBeVisible()
   const list = page.getByRole('listitem').filter({ hasText: 'Spawn subagent' })
@@ -84,9 +87,8 @@ test('the chat input lists the running task with its sub-agent\'s step, and stop
   await expect(list).toContainText('Web search · espresso machine reviews')
   await expect(list).not.toContainText('compare espresso machines')
   await expect(list).toHaveAttribute('title', 'compare espresso machines')
-  const height = (await list.boundingBox())?.height ?? 0
   // One line is 30px (the Stop control); a wrapped row is about 46px.
-  expect(height).toBeLessThan(34)
+  await expect.poll(async () => (await list.boundingBox())?.height ?? 0).toBeLessThan(34)
 
   await list.getByRole('button', { name: 'Stop Spawn subagent' }).click()
   const frames = await sentFrames(page)

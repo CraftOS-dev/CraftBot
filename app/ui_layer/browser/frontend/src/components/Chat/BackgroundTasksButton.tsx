@@ -9,14 +9,14 @@ import {
   getActionPreview,
   useBackgroundDetail,
 } from '../activity/ActivityBlocks'
-
-/** Longest input a row's tooltip shows. */
-const TOOLTIP_MAX = 1000
 import { parseDict } from '../activity/parse'
 import { useAppSelector } from '../../store/hooks'
 import { sessionBackgroundTasks } from '../../store/selectors/activity'
 import type { ActionItem } from '../../types'
 import styles from './BackgroundTasksButton.module.css'
+
+/** Longest input a row's tooltip shows. */
+const TOOLTIP_MAX = 1000
 
 // The session's running background tasks (its sub-agents' included), in the
 // chat input right of the reasoning picker: a button with their count that

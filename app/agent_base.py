@@ -536,11 +536,13 @@ class AgentBase:
         # Mirrors the RUN_STATE_CHANGED events so the UI can seed its
         # per-session busy state on connect.
         self.busy_sessions: set[str] = set()
-        # Runs waiting for their background tasks: session id -> the task ids
-        # the run waits for. The run is still open (busy), with no turn in
-        # flight and no continuation queued: a task's notification continues
-        # it (_finalize_turn parks it, react resumes it).
-        self.waiting_runs: Dict[str, list] = {}
+        # Runs waiting for their background tasks: session id -> run key (an
+        # Agent App task's framework_task_key, None for the session's own
+        # run) -> the task ids the run waits for. The run is still open
+        # (busy), with no turn in flight and no continuation queued: a task's
+        # notification continues it (_finalize_turn parks it, react resumes
+        # it).
+        self.waiting_runs: Dict[str, Dict[Optional[str], list]] = {}
         self.action_manager.background.configure(
             notifier=self._notify_background_task,
             own_process=self._own_background_process,
@@ -777,7 +779,9 @@ class AgentBase:
             if (
                 trigger.source == TriggerSource.BACKGROUND_TASK.value
                 and not is_aggregated_batch
-                and not self._has_unread_events(session_id)
+                and not self._task_news_unread(
+                    session_id, _payload.get("background_task_ids") or []
+                )
             ):
                 # A turn before this one already read what the task logged
                 # (it ended while a turn was running): nothing is new, so no
@@ -865,7 +869,7 @@ class AgentBase:
                 self.session_manager.start_run(session_id)
                 self._emit_run_state(session_id, "running")
                 await self._apply_workflow_capabilities(session, trigger.payload)
-            elif self.waiting_runs.pop(session_id, None) is not None:
+            elif self._take_wait(session_id, self._run_key(trigger.payload)):
                 # A run waiting for its background tasks takes its next turn.
                 self._emit_run_state(session_id, "running")
 
@@ -1273,10 +1277,13 @@ class AgentBase:
         and the run being fully shut (processes killed, turn settled).
         ``waiting_on``: the background task ids a running run is waiting for
         between turns (the chat says "Waiting for N background tasks");
-        empty while it works.
+        empty while it works. A run that ends drops its own wait first: a
+        session another of its runs (an Agent App task's) still waits in
+        stays running.
         """
+        if state == "idle" and self.waiting_runs.get(session_id):
+            state, waiting_on = "running", self._waiting_on(session_id)
         if state == "idle":
-            self.waiting_runs.pop(session_id, None)
             self.busy_sessions.discard(session_id)
             # A run just settled: persist the session's event stream so the
             # actions/reasoning it produced survive a crash or hard kill
@@ -1783,15 +1790,23 @@ class AgentBase:
         # Completing a delegated task revokes its credential immediately. Finish
         # the host run here; a continuation cannot run with revoked authority.
         run_ends = task_finished or bool(action_output.get("run_ends", False))
+        awaiting_answer = bool(action_output.get("awaiting_answer"))
 
-        if run_ends and not task_finished:
-            waiting = self.action_manager.background.waiting_ids(session.id)
+        if run_ends and not task_finished and not awaiting_answer:
+            run_key = self._run_key(trigger.payload)
+            waiting = [
+                t.id
+                for t in self.action_manager.background.running(session.id)
+                if t.wait_for_result and self._run_key(t.carry) == run_key
+            ]
             if waiting:
                 # The agent ended its turn while background tasks this run
                 # waits for are still running: the run stays open, and their
                 # notifications continue it (ending a turn is how the agent
-                # waits).
-                self._wait_for_background_tasks(session.id, waiting)
+                # waits). A turn that asked the user a question ends the run
+                # instead: it waits for the answer, and a task's end starts
+                # a run of its own.
+                self._wait_for_background_tasks(session.id, waiting, run_key)
                 return
 
         if run_ends:
@@ -1799,8 +1814,7 @@ class AgentBase:
 
             if get_host():
                 await get_host().bridge.ended(
-                    session.id,
-                    awaiting_answer=bool(action_output.get("awaiting_answer")),
+                    session.id, awaiting_answer=awaiting_answer
                 )
             await self._on_run_end(session, trigger.payload or {})
             return
@@ -1845,6 +1859,7 @@ class AgentBase:
         """A run finished (no continuation): workflow cleanup + housekeeping."""
         run_source = run_payload.get("run_source", "")
 
+        self._take_wait(session.id, self._run_key(run_payload))
         self._emit_run_state(session.id, "idle")
 
         # Unload temporary workflow skills loaded at run start.
@@ -1969,9 +1984,7 @@ class AgentBase:
                 if t.wait_for_result
                 and t.carry.get("framework_task_key") == framework_task_key
             ]
-            if any(t.id in self.waiting_runs.get(session_id, []) for t in run_tasks):
-                self.waiting_runs.pop(session_id, None)
-                was_waiting = True
+            was_waiting = self._take_wait(session_id, framework_task_key)
 
             async def stop_run_tasks() -> list:
                 await asyncio.gather(
@@ -2065,14 +2078,59 @@ class AgentBase:
         payload = trigger.payload or {}
         return {k: payload[k] for k in RUN_CARRY_KEYS if payload.get(k) is not None}
 
-    def _has_unread_events(self, session_id: str) -> bool:
-        """Whether the session's stream holds events no request carried yet."""
+    def _task_news_unread(self, session_id: str, task_ids: list) -> bool:
+        """Whether what the notifying background tasks logged (their
+        action_end, their notes) holds a record no request carried yet. Only
+        theirs: the turn that just ran leaves its own action events unsent
+        until the next request."""
+        if not task_ids:
+            return True
         if not self.event_stream_manager.has_stream(session_id):
             return False
+        background = self.action_manager.background
+        run_ids = set()
+        for task_id in task_ids:
+            task = background.get(None, task_id)
+            run_ids.add(task.run_id if task is not None else task_id)
         stream = self.event_stream_manager.get_stream_by_id(session_id)
-        return any(not rec.delivered for rec in list(stream.tail_events))
+        return any(
+            not rec.delivered
+            and rec.event.event_type
+            in (EventType.ACTION_END, EventType.TASK_NOTIFICATION)
+            and (
+                rec.event.action_id in run_ids
+                or (rec.event.action_output or {}).get("task_id") in task_ids
+            )
+            for rec in list(stream.tail_events)
+        )
 
-    def _wait_for_background_tasks(self, session_id: str, task_ids: list) -> None:
+    @staticmethod
+    def _run_key(payload: Optional[dict]) -> Optional[str]:
+        """Which run of its session a trigger or task belongs to: an Agent App
+        task's framework_task_key, None for the session's own run."""
+        return (payload or {}).get("framework_task_key")
+
+    def _waiting_on(self, session_id: str) -> list:
+        """The task ids every waiting run of the session waits for."""
+        return [
+            task_id
+            for task_ids in self.waiting_runs.get(session_id, {}).values()
+            for task_id in task_ids
+        ]
+
+    def _take_wait(self, session_id: str, run_key: Optional[str]) -> bool:
+        """Drop a run's wait; whether it was waiting."""
+        runs = self.waiting_runs.get(session_id)
+        if not runs or run_key not in runs:
+            return False
+        del runs[run_key]
+        if not runs:
+            del self.waiting_runs[session_id]
+        return True
+
+    def _wait_for_background_tasks(
+        self, session_id: str, task_ids: list, run_key: Optional[str]
+    ) -> None:
         """Keep the run open, between turns, until its background tasks
         notify it. The stream says so (the next turn knows why it runs), the
         chat shows "Waiting for N background tasks"."""
@@ -2089,8 +2147,10 @@ class AgentBase:
             event_type=EventType.INTERNAL,
             task_id=session_id,
         )
-        self.waiting_runs[session_id] = list(task_ids)
-        self._emit_run_state(session_id, "running", waiting_on=task_ids)
+        self.waiting_runs.setdefault(session_id, {})[run_key] = list(task_ids)
+        self._emit_run_state(
+            session_id, "running", waiting_on=self._waiting_on(session_id)
+        )
         # A waiting run can last long: keep what it did so far.
         self._persist_session_stream(session_id)
         logger.info(f"[BACKGROUND] Run of {session_id} waits for {task_ids}")
@@ -2163,12 +2223,14 @@ class AgentBase:
         A task whose handle (ACTION_BACKGROUND) is in a restored stream with
         no action_end of its run died with that process: its action_end is
         written now, as interrupted. A session whose run waited for such a
-        task is notified, so the run continues (start it again, or report).
+        task is notified, with what that run carried (the handle keeps it),
+        so the run continues where it came from (start it again, or report).
         Clean shutdowns and crashes take this same path.
         """
         from agent_core.core.event_stream.event import ActionStatus
 
-        wake: Dict[str, list] = {}
+        # (session id, the run's carry) -> the interrupted task ids it waited for.
+        wake: Dict[tuple, list] = {}
         for session_id, stream in self.event_stream_manager.get_all_streams_with_ids():
             records = list(stream.tail_events)
             ended = {
@@ -2206,14 +2268,16 @@ class AgentBase:
                     task_id=session_id,
                 )
                 if handle.get("wait_for_result"):
-                    wake.setdefault(session_id, []).append(task_id)
+                    carry = handle.get("carry") or {}
+                    key = (session_id, json.dumps(carry, sort_keys=True))
+                    wake.setdefault(key, []).append(task_id)
             if unfinished:
                 self._persist_session_stream(session_id)
                 logger.info(
                     f"[RESTORE] {len(unfinished)} background task(s) of "
                     f"{session_id} were interrupted by the restart"
                 )
-        for session_id, task_ids in wake.items():
+        for (session_id, carry), task_ids in wake.items():
             await self.trigger_service.emit(
                 TriggerSpec(
                     source=TriggerSource.BACKGROUND_TASK,
@@ -2225,7 +2289,7 @@ class AgentBase:
                     ),
                     priority=5,
                     session_id=session_id,
-                    payload={"background_task_ids": task_ids},
+                    payload={**json.loads(carry), "background_task_ids": task_ids},
                 )
             )
 

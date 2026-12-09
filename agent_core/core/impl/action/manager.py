@@ -762,7 +762,10 @@ class ActionManager:
             action_name=action.name,
             action_display_name=action.display_name,
             action_id=run_id,
-            action_output=handle,
+            # What the run carries goes with the logged handle (never into a
+            # prompt: the model reads the message), so a restart that
+            # interrupts the task wakes the run with its origin.
+            action_output={**handle, "carry": task.carry},
             session_id=session_id,
         )
         task.asyncio_task = asyncio.ensure_future(

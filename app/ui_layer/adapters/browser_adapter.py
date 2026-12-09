@@ -9425,8 +9425,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             "busySessions": sorted(self._controller.agent.busy_sessions),
             # Runs waiting for their background tasks: session id -> task ids.
             "waitingSessions": {
-                sid: list(ids)
-                for sid, ids in self._controller.agent.waiting_runs.items()
+                sid: self._controller.agent._waiting_on(sid)
+                for sid in self._controller.agent.waiting_runs
             },
             # Recent messages only (D17 cap per session); each Chat view pages
             # older history through chat_history. ChatMessage.to_dict() always

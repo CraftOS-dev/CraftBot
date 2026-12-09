@@ -104,10 +104,11 @@ def test_ended_run_cleans_up_without_scheduling_a_continuation(
         state_manager=types.SimpleNamespace(bump_event_stream=Mock()),
         session_manager=types.SimpleNamespace(touch_session=Mock()),
         _on_run_end=AsyncMock(),
+        _run_key=AgentBase._run_key,
         trigger_service=types.SimpleNamespace(emit=AsyncMock()),
         # No background task the run waits for: the run ends.
         action_manager=types.SimpleNamespace(
-            background=types.SimpleNamespace(waiting_ids=lambda session_id: [])
+            background=types.SimpleNamespace(running=lambda session_id: [])
         ),
     )
     session = types.SimpleNamespace(id="app-chat")

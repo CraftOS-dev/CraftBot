@@ -225,7 +225,8 @@ def test_wait_for_result_comes_from_the_declaration_unless_the_call_says(harness
             manager, server, gate="g", run_in_background=True, wait_for_result=True
         )
         assert out["wait_for_result"] is True
-        assert manager.background.waiting_ids("s1") == [out["task_id"]]
+        waited = [t.id for t in manager.background.running("s1") if t.wait_for_result]
+        assert waited == [out["task_id"]]
         support.gates["g"].set()
         for task in manager.background.running("s1"):
             await _settle(task)
@@ -921,11 +922,15 @@ class _Background:
         self._running = list(running)
         self.stopped = []
 
-    def waiting_ids(self, session_id):
-        return list(self.waiting)
-
     def running(self, session_id=None):
-        return list(self._running)
+        # A task without its own flags: the run waits for it while listed in
+        # ``waiting``, and it carries nothing (the session's own run).
+        return [
+            t
+            if hasattr(t, "wait_for_result")
+            else SimpleNamespace(wait_for_result=t.id in self.waiting, carry={}, **vars(t))
+            for t in self._running
+        ]
 
     async def stop_session(self, session_id, reason, *, waiting_only=False):
         self.stopped.append((session_id, reason, waiting_only))
@@ -941,16 +946,19 @@ def _agent(background, **extra):
     agent.busy_sessions = set()
     agent.run_states = []
     agent.logged = []
-
-    def emit(session_id, state, waiting_on=None):
-        agent.run_states.append((session_id, state, list(waiting_on or [])))
-        if state == "idle":
-            agent.waiting_runs.pop(session_id, None)
-            agent.busy_sessions.discard(session_id)
-        else:
-            agent.busy_sessions.add(session_id)
-
-    agent._emit_run_state = emit
+    # The real run-state bookkeeping; the run states it sends are recorded.
+    agent.ui_controller = SimpleNamespace(
+        event_bus=SimpleNamespace(
+            emit=lambda event: agent.run_states.append(
+                (
+                    event.data["session_id"],
+                    event.data["state"],
+                    event.data["waiting_on"],
+                )
+            )
+        )
+    )
+    agent._notify_mini_browser = lambda *a, **k: None
     agent._persist_session_stream = lambda session_id: None
     agent.event_stream_manager = SimpleNamespace(
         log=lambda kind, message, **kw: agent.logged.append((kind, message, kw))
@@ -980,7 +988,7 @@ def test_a_run_that_ends_its_turn_with_tasks_running_waits_for_them():
     trigger = SimpleNamespace(payload={})
     asyncio.run(AgentBase._finalize_turn(agent, session, trigger, {"run_ends": True}))
     assert ended == []
-    assert agent.waiting_runs == {"s1": ["t1"]}
+    assert agent.waiting_runs == {"s1": {None: ["t1"]}}
     assert agent.run_states[-1] == ("s1", "running", ["t1"])
     assert "waiting for background task(s) t1 (spawn_subagent)" in agent.logged[-1][1]
 
@@ -1009,7 +1017,7 @@ def test_stopping_a_waiting_run_stops_its_tasks_and_settles_it():
         _on_run_stopped=on_run_stopped,
         _notify_mini_browser=lambda *a, **k: None,
     )
-    agent.waiting_runs["s1"] = ["t1"]
+    agent.waiting_runs["s1"] = {None: ["t1"]}
     assert asyncio.run(AgentBase.request_run_stop(agent, "s1")) is True
     assert background.stopped == [("s1", bg.StopReason.RUN_STOPPED, True)]
     assert stopped_runs == ["s1"]
@@ -1048,14 +1056,15 @@ def test_stopping_an_app_task_stops_only_the_tasks_its_run_waits_for():
         _on_run_stopped=on_run_stopped,
         _notify_mini_browser=lambda *a, **k: None,
     )
-    agent.waiting_runs["s1"] = ["t1"]
+    agent.waiting_runs["s1"] = {"k1": ["t1"], "k2": ["t2"]}
     assert (
         asyncio.run(AgentBase.request_run_stop(agent, "s1", framework_task_key="k1"))
         is True
     )
-    # Its waited task stops; another run's task and its server go on.
+    # Its waited task stops; another run's task and its server go on, and so
+    # does the other run's wait.
     assert stopped == [("t1", bg.StopReason.RUN_STOPPED)]
-    assert settled == ["s1"] and "s1" not in agent.waiting_runs
+    assert settled == ["s1"] and agent.waiting_runs == {"s1": {"k2": ["t2"]}}
 
 
 def test_a_session_without_a_stream_runs_the_call_in_its_turn(harness):
@@ -1117,18 +1126,101 @@ def test_a_stop_cancels_the_turn_without_waiting_for_its_tasks():
 def test_a_notification_already_read_takes_no_turn():
     from app.agent_base import AgentBase
 
-    read = SimpleNamespace(delivered=True)
-    unread = SimpleNamespace(delivered=False)
-    agent = _agent(_Background())
+    def record(event_type, action_id, delivered, task_id=None):
+        return SimpleNamespace(
+            delivered=delivered,
+            event=SimpleNamespace(
+                event_type=event_type,
+                action_id=action_id,
+                action_output={"task_id": task_id} if task_id else None,
+            ),
+        )
+
+    class Background(_Background):
+        def get(self, session_id, task_id):
+            return SimpleNamespace(run_id="run-t1") if task_id == "t1" else None
+
+    records = [
+        record(EventType.ACTION_END, "run-t1", True),
+        # The turn that just ran: its own events wait for the next request.
+        record(EventType.ACTION_START, "run-x", False),
+        record(EventType.ACTION_END, "run-x", False),
+    ]
+    agent = _agent(Background())
     agent.event_stream_manager = SimpleNamespace(
         has_stream=lambda sid: True,
-        get_stream_by_id=lambda sid: SimpleNamespace(tail_events=[read]),
+        get_stream_by_id=lambda sid: SimpleNamespace(tail_events=records),
     )
-    assert AgentBase._has_unread_events(agent, "s1") is False
-    agent.event_stream_manager.get_stream_by_id = lambda sid: SimpleNamespace(
-        tail_events=[read, unread]
+    assert AgentBase._task_news_unread(agent, "s1", ["t1"]) is False
+    # A note of the task no request carried yet.
+    records.append(record(EventType.TASK_NOTIFICATION, "run-t1", False))
+    assert AgentBase._task_news_unread(agent, "s1", ["t1"]) is True
+    # A task a restart interrupted (gone from the registry): its end names it.
+    records.append(record(EventType.ACTION_END, "run-z", False, task_id="zzzz"))
+    assert AgentBase._task_news_unread(agent, "s1", ["zzzz"]) is True
+
+
+def test_a_turn_that_asks_a_question_ends_the_run_while_its_task_runs():
+    from app.agent_base import AgentBase
+
+    task = SimpleNamespace(id="t1", action_name="spawn_subagent")
+    ended = []
+
+    async def on_run_end(session, payload):
+        ended.append(session.id)
+
+    agent = _agent(
+        _Background(waiting=["t1"], running=[task]),
+        state_manager=SimpleNamespace(bump_event_stream=lambda: None),
+        session_manager=SimpleNamespace(touch_session=lambda sid: None),
+        _on_run_end=on_run_end,
     )
-    assert AgentBase._has_unread_events(agent, "s1") is True
+    output = {"run_ends": True, "awaiting_answer": True}
+    session, trigger = SimpleNamespace(id="s1"), SimpleNamespace(payload={})
+    asyncio.run(AgentBase._finalize_turn(agent, session, trigger, output))
+    # It waits for the user's answer, not behind the task.
+    assert ended == ["s1"] and agent.waiting_runs == {}
+
+
+def test_app_task_runs_of_one_session_each_wait_for_their_own_tasks():
+    from app.agent_base import AgentBase
+
+    def waited(task_id, key):
+        return SimpleNamespace(
+            id=task_id,
+            action_name="run_shell",
+            wait_for_result=True,
+            carry={"framework_task_key": key},
+        )
+
+    agent = _agent(
+        _Background(running=[waited("t1", "k1"), waited("t2", "k2")]),
+        state_manager=SimpleNamespace(bump_event_stream=lambda: None),
+        session_manager=SimpleNamespace(touch_session=lambda sid: None),
+    )
+    session = SimpleNamespace(id="s1")
+
+    def end_turn(key):
+        trigger = SimpleNamespace(payload={"framework_task_key": key})
+        asyncio.run(
+            AgentBase._finalize_turn(agent, session, trigger, {"run_ends": True})
+        )
+
+    end_turn("k1")
+    end_turn("k2")
+    # Neither wait replaces the other, and each holds only its own task.
+    assert agent.waiting_runs == {"s1": {"k1": ["t1"], "k2": ["t2"]}}
+    # k1's task ends: its run takes its turn, then ends; k2 still waits, so
+    # the session stays open.
+    assert AgentBase._take_wait(agent, "s1", "k1") is True
+    AgentBase._emit_run_state(agent, "s1", "idle")
+    assert agent.run_states[-1] == ("s1", "running", ["t2"])
+    assert "s1" in agent.busy_sessions
+    # k2's run ends too: now the session is idle.
+    assert AgentBase._take_wait(agent, "s1", "k2") is True
+    AgentBase._emit_run_state(agent, "s1", "idle")
+    assert agent.run_states[-1] == ("s1", "idle", [])
+    assert "s1" not in agent.busy_sessions
 
 
 def test_tasks_a_restart_interrupted_are_recorded_and_their_run_woken():
@@ -1149,6 +1241,17 @@ def test_tasks_a_restart_interrupted_are_recorded_and_their_run_woken():
                 action_name="spawn_subagent",
                 action_id="run-a",
                 action_output={"task_id": "aaaa", "wait_for_result": True},
+            ),
+            # A run that came from Telegram: its handle keeps that.
+            record(
+                event_type=EventType.ACTION_BACKGROUND,
+                action_name="run_shell",
+                action_id="run-d",
+                action_output={
+                    "task_id": "dddd",
+                    "wait_for_result": True,
+                    "carry": {"platform": "telegram", "contact_id": "42"},
+                },
             ),
             record(
                 event_type=EventType.ACTION_BACKGROUND,
@@ -1177,15 +1280,21 @@ def test_tasks_a_restart_interrupted_are_recorded_and_their_run_woken():
     )
     asyncio.run(AgentBase._recover_interrupted_tasks(agent))
     ends = {kw["action_id"]: kw for _, _, kw in agent.logged}
-    # Only the two that never ended, as interrupted.
-    assert set(ends) == {"run-a", "run-b"}
+    # Only the three that never ended, as interrupted.
+    assert set(ends) == {"run-a", "run-b", "run-d"}
     assert all(
         kw["action_status"] == ActionStatus.INTERRUPTED.value for kw in ends.values()
     )
-    # Only the run that waited for one is woken.
-    assert len(emitted) == 1
-    assert emitted[0].source is TriggerSource.BACKGROUND_TASK
-    assert emitted[0].payload["background_task_ids"] == ["aaaa"]
+    # Only the runs that waited for one are woken, each with its origin.
+    assert all(spec.source is TriggerSource.BACKGROUND_TASK for spec in emitted)
+    assert sorted((spec.payload for spec in emitted), key=len) == [
+        {"background_task_ids": ["aaaa"]},
+        {
+            "platform": "telegram",
+            "contact_id": "42",
+            "background_task_ids": ["dddd"],
+        },
+    ]
 
 
 def test_a_start_after_a_crash_stops_processes_tasks_left_running(

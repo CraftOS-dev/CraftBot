@@ -28,7 +28,6 @@ the action function), from the event loop or a worker thread alike:
 - ``task.notify(text)``: tell the agent something now; it is notified.
 - ``task.messages()``: what the agent sent with task_message.
 - ``task.cancelled()``: whether the task is being stopped.
-- ``task.on_stop(callback)``: called once, on a worker thread, at a stop.
 - ``task.link_session(session_id)``: the session the task drives (a
   sub-agent's), so the chat can show its steps.
 - ``task.register_process(proc)``: a child process whose tree a stop kills.
@@ -207,7 +206,6 @@ class BackgroundTask:
         self._done: Optional[asyncio.Event] = None
         self._inbox: Deque[str] = deque()
         self._inbox_ready: Optional[asyncio.Event] = None
-        self._stop_callbacks: List[Callable[[], None]] = []
         self._read_offset = 0
         self._output: Optional[BinaryIO] = None
         self._notes: List[str] = []
@@ -282,15 +280,6 @@ class BackgroundTask:
     def cancelled(self) -> bool:
         """Whether the task is being stopped. Long loops check it."""
         return self._cancel.is_set()
-
-    def on_stop(self, callback: Callable[[], None]) -> None:
-        """Call ``callback`` once, on a worker thread, when the task is
-        stopped (it may block, e.g. to kill something)."""
-        with self._lock:
-            if not self._cancel.is_set():
-                self._stop_callbacks.append(callback)
-                return
-        _run_quietly(callback)
 
     def link_session(self, session_id: str) -> None:
         """The session this task drives (a sub-agent's): the chat shows its
@@ -375,12 +364,6 @@ class BackgroundTask:
             self._inbox_ready.clear()
             await self._inbox_ready.wait()
 
-    def _take_stop_callbacks(self) -> List[Callable[[], None]]:
-        with self._lock:
-            self._cancel.set()
-            callbacks, self._stop_callbacks = self._stop_callbacks, []
-        return callbacks
-
     def _append_output(self, text: str) -> None:
         """Append to the output file (under the task's lock). A file past
         its size cap is first moved to <id>.log.1, replacing the one there."""
@@ -411,18 +394,9 @@ class BackgroundTask:
             self._output = None
 
 
-def _run_quietly(callback: Callable[[], None]) -> None:
-    try:
-        callback()
-    except Exception as e:
-        logger.warning(f"[BACKGROUND] Stop callback failed: {e}")
-
-
-def _stop_work(kill_key: str, callbacks: List[Callable[[], None]]) -> None:
-    """A stop's blocking part (worker thread): the task's callbacks, then
-    its registered process trees."""
-    for callback in callbacks:
-        _run_quietly(callback)
+def _stop_work(kill_key: str) -> None:
+    """A stop's blocking part (worker thread): the task's registered process
+    trees."""
     try:
         from agent_core.core.impl.action.cancellation import kill_session_processes
 
@@ -609,10 +583,6 @@ class BackgroundTasks:
             if t.running and (session_id is None or t.session_id == session_id)
         ]
 
-    def waiting_ids(self, session_id: str) -> List[str]:
-        """Running tasks of the session its run waits for."""
-        return [t.id for t in self.running(session_id) if t.wait_for_result]
-
     # ── Ending ──
 
     def finish(
@@ -650,8 +620,8 @@ class BackgroundTasks:
         return task.wait_for_result and task.stop_reason in WAKING_STOPS
 
     async def stop(self, task: BackgroundTask, reason: StopReason) -> bool:
-        """Stop a running task: its stop callbacks and process trees, then
-        its run is cancelled. Waits up to stop_grace_seconds for the run to
+        """Stop a running task: its process trees, then its run is
+        cancelled. Waits up to stop_grace_seconds for the run to
         unwind; a body that cannot (a thread mid-call) is ended now and its
         later output dropped. False when it was not running."""
         if not task.running:
@@ -663,9 +633,9 @@ class BackgroundTasks:
                 f"{task.session_id}: {STOP_REASON_TEXT[reason]}"
             )
             task.stop_reason = reason
-            callbacks = task._take_stop_callbacks()
+            task._cancel.set()
             await asyncio.get_running_loop().run_in_executor(
-                None, _stop_work, task.kill_key, callbacks
+                None, _stop_work, task.kill_key
             )
             if task.asyncio_task is not None and not task.asyncio_task.done():
                 task.asyncio_task.cancel()
