@@ -1398,3 +1398,77 @@ def test_browser_agent_is_registered_with_existing_actions(registry):
     spawn = registry.find_action_by_name("spawn_subagent")
     assert "browser_agent" in spawn["input_schema"]["agent_type"]["enum"]
     assert "browser_agent:" in spawn["description"]
+
+
+# ── a wait in the browser ends when the user writes in the chat ─────────
+
+
+def test_the_session_runtime_says_when_the_user_wrote_in_the_chat():
+    from agent_core.core.trigger import Trigger
+    from app.triggers.runtime import SessionRuntimeManager
+    from app.triggers.sources import TriggerSource
+
+    async def scenario():
+        async def react(trigger):
+            pass
+
+        runtime = SessionRuntimeManager(react=react)
+        queue = runtime._ensure_queue("s1")
+
+        async def queue_trigger(source, payload=None):
+            await queue.put(
+                Trigger(
+                    fire_at=0,
+                    priority=5,
+                    next_action_description="x",
+                    source=source.value,
+                    payload=payload or {},
+                )
+            )
+
+        # Queued work that is not the user writing: no.
+        await queue_trigger(TriggerSource.RUN_CONTINUATION)
+        await queue_trigger(TriggerSource.BACKGROUND_TASK)
+        # A third party's message (someone else on WhatsApp): no.
+        await queue_trigger(TriggerSource.USER_MESSAGE, {"is_self_message": False})
+        assert runtime.has_user_message("s1") is False
+        # The user, in the chat: yes; only for their session.
+        await queue_trigger(TriggerSource.USER_MESSAGE, {"user_message": "skip it"})
+        assert runtime.has_user_message("s1") is True
+        assert runtime.has_user_message("other") is False
+
+    asyncio.run(scenario())
+
+
+def test_the_agent_hands_the_browser_its_user_message_check(monkeypatch):
+    from app.agent_base import AgentBase
+    from app.mini_browser import lifecycle
+
+    registered = []
+    monkeypatch.setattr(lifecycle, "set_user_message_probe", registered.append)
+    runtime = types.SimpleNamespace(has_user_message=lambda session_id: True)
+    # What AgentBase.__init__ does once its session runtime exists.
+    AgentBase._notify_mini_browser("set_user_message_probe", runtime.has_user_message)
+    assert registered == [runtime.has_user_message]
+
+
+def test_the_wait_action_ends_when_the_user_writes_in_the_chat(monkeypatch):
+    import time
+
+    from app.data.action.wait import wait
+    from app.internal_action_interface import InternalActionInterface
+
+    started = time.monotonic()
+    runtime = types.SimpleNamespace(
+        has_user_message=lambda sid: sid == "s1" and time.monotonic() - started > 0.3
+    )
+    monkeypatch.setattr(InternalActionInterface, "session_runtime", runtime)
+    result = wait({"seconds": 10, "_session_id": "s1"})
+    assert result["status"] == "success"
+    assert result["message"].startswith("The user sent a message in the chat")
+    assert time.monotonic() - started < 3
+    # A message to another session: it waits the full time.
+    started = time.monotonic()
+    result = wait({"seconds": 0.5, "_session_id": "s2"})
+    assert result == {"status": "success", "waited_seconds": 0.5}
+    assert time.monotonic() - started >= 0.5

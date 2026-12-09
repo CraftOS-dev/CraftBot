@@ -567,8 +567,9 @@ async def mini_browser_scroll(input_data: dict) -> dict:
         "after an action is refused because the user took control, or after "
         "telling the user (send_message, continue_work=true) to do a step "
         "only they can do in this chat's browser panel (a CAPTCHA, a sign-in). "
-        "It returns early if the tab or browser is closed. With no argument "
-        "it waits for the page to settle."
+        "It returns early if the tab or browser is closed, and when the user "
+        "sends a message in the chat (read it before going on). With no "
+        "argument it waits for the page to settle."
     ),
     mode="ALL",
     execution_mode="internal",

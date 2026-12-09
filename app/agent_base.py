@@ -389,6 +389,10 @@ class AgentBase:
         # Per-session runtime: one trigger queue + one serial loop per session.
         self.session_runtime = SessionRuntimeManager(react=self.react)
         self.session_runtime.set_stop_finalizer(self._on_run_stopped)
+        # A wait in the Mini Browser ends when the user writes in the chat.
+        self._notify_mini_browser(
+            "set_user_message_probe", self.session_runtime.has_user_message
+        )
         self.trigger_store = TriggerStore()
         self.trigger_service = TriggerService(self.trigger_store, self.session_runtime)
 
@@ -531,6 +535,7 @@ class AgentBase:
             memory_manager=self.memory_manager,
             context_engine=self.context_engine,
             subagent_manager=self.subagent_manager,
+            session_runtime=self.session_runtime,
         )
 
         # ── misc ──

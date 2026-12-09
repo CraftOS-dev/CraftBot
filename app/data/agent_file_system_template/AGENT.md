@@ -1432,7 +1432,8 @@ dialogs     confirm() / "leave this page?" are accepted automatically, prompt() 
             you cannot decline them, so ask the user BEFORE clicking anything destructive
 the user    CAPTCHA / a sign-in with no saved login: tell the user (continue_work=true), then
             mini_browser_wait for_user=true: returns once they took control of your tab and
-            handed it back (default 300 s, timeout_ms up to 900000); on timeout ask in chat
+            handed it back, or when they write in the chat (read it first); default 300 s,
+            timeout_ms up to 900000; on timeout ask in chat
 closed      MINI_BROWSER_CLOSED: the user, an idle shutdown, another chat's browser needing
             room, or a crash closed this chat's browser; it reopens its pages as the user's
             tabs when it starts again; navigate again only if the task still needs it

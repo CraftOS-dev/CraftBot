@@ -324,6 +324,19 @@ class SessionRuntimeManager:
         queue = self._queues.get(session_id)
         return queue.has_pending() if queue else False
 
+    def has_user_message(self, session_id: str) -> bool:
+        """Whether the user sent the session a chat message no turn has read
+        yet (a third party's message does not count). From any thread: a
+        wait for the user ends when they write in the chat instead."""
+        queue = self._queues.get(session_id)
+        if queue is None:
+            return False
+        return any(
+            trig.source == TriggerSource.USER_MESSAGE.value
+            and (trig.payload or {}).get("is_self_message", True) is not False
+            for trig in queue.pending_triggers()
+        )
+
     # ─────────────────────── User force-stop ─────────────────────────────────
 
     async def request_stop(self, session_id: str, *, framework_task_key=None) -> bool:
