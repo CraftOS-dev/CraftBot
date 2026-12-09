@@ -21,6 +21,8 @@ import {
   Eraser,
   Trash2,
   Sparkles,
+  Pin,
+  PinOff,
 } from 'lucide-react'
 import { useWebSocket } from '../../contexts/WebSocketContext'
 import { useTheme } from '../../contexts/ThemeContext'
@@ -131,14 +133,18 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
     renameSession,
     clearSession,
   } = useWebSocket()
-  // Apps retain their saved drag-and-drop order; chats follow latest activity.
+  // Apps, pinned chats and unpinned chats each keep their saved drag-and-drop
+  // order. Unpinned chats not in the saved order yet go first, by latest
+  // activity, so before any drag they simply follow activity.
   const [agentAppOrder, setAgentAppOrder] = usePersistedState(UI_STATE.nav.agentAppOrder)
+  const [pinnedChatIds, setPinnedChatIds] = usePersistedState(UI_STATE.nav.pinnedChats)
+  const [unpinnedChatOrder, setUnpinnedChatOrder] = usePersistedState(UI_STATE.nav.unpinnedChatOrder)
   const framework = useAppSelector(state => state.agentApp.framework)
   const frameworkSessionIds = useAppSelector(selectFrameworkAppSessionIds)
   const pendingFrameworkApps = useAppSelector(selectPendingFrameworkApps)
   const frameworkInstalls = useAppSelector(state => state.agentApp.frameworkInstalls)
   const installingApps = useMemo(() => Object.values(frameworkInstalls), [frameworkInstalls])
-  const frameworkEmpty = framework.status === 'success' && !framework.warning
+  const frameworkEmpty = framework.status === 'success'
     && framework.apps.length === 0 && pendingFrameworkApps.length === 0 && installingApps.length === 0
   // Running installs always go last and are never saved in the drag order:
   // their rows are replaced by the installed app.
@@ -159,6 +165,20 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
 
   const mainSession = useAppSelector(selectMainSession)
   const chatSessions = useAppSelector(selectChatSessions)
+  // Pinned chats sit right below Main in their saved order, then the unpinned
+  // chats in theirs. Ids of chats that no longer exist are skipped.
+  const pinnedChatSet = useMemo(() => new Set(pinnedChatIds), [pinnedChatIds])
+  const pinnedChats = useMemo(() => {
+    const byId = new Map(chatSessions.map(session => [session.id, session]))
+    return pinnedChatIds.flatMap(id => byId.get(id) ?? [])
+  }, [chatSessions, pinnedChatIds])
+  const unpinnedChats = useMemo(
+    () => applySavedOrder(
+      chatSessions.filter(session => !pinnedChatSet.has(session.id)),
+      unpinnedChatOrder, session => session.id, 'first',
+    ),
+    [chatSessions, pinnedChatSet, unpinnedChatOrder],
+  )
   const lastMessageIdBySession = useAppSelector(selectLastMessageIdBySession)
   const runStateBySession = useAppSelector(state => state.agent.runStateBySession)
   const backgroundTaskCounts = useAppSelector(selectBackgroundTaskCounts)
@@ -179,13 +199,14 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
     setAgentAppExpanded(true)
     if (sidebarApps.length > GROUP_PREVIEW_COUNT) setShowAllAgentApp(true)
   }, [installingApps])
-  // Chats scroll pagination: how many chat rows are currently mounted.
-  // Grows by CHAT_PAGE_SIZE whenever the sidebar scrolls near its bottom.
+  // Chats scroll pagination: how many unpinned chat rows are currently
+  // mounted (pinned rows always render). Grows by CHAT_PAGE_SIZE whenever
+  // the sidebar scrolls near its bottom.
   const [chatVisibleCount, setChatVisibleCount] = useState(CHAT_PAGE_SIZE)
   // Ref mirror so the scroll handler (bound once via ResizeObserver) sees
   // the current total without re-subscribing.
   const chatTotalRef = useRef(0)
-  chatTotalRef.current = chatSessions.length
+  chatTotalRef.current = unpinnedChats.length
 
   // Collapsed-sidebar flyout (ChatGPT-style): each group collapses to one
   // icon button whose click opens a popover listing the group's items.
@@ -254,11 +275,11 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   const [canScrollDown, setCanScrollDown] = useState(false)
 
   const visibleSidebarApps = showAllAgentApp ? sidebarApps : sidebarApps.slice(0, GROUP_PREVIEW_COUNT)
-  const visibleChatSessions = chatSessions.slice(0, chatVisibleCount)
+  const visibleUnpinnedChats = unpinnedChats.slice(0, chatVisibleCount)
 
-  // Drag-to-reorder apps. The rendered rows are always a prefix
-  // of the full list ("Show more"), so the reordered
-  // prefix followed by the untouched tail is the new full order.
+  // Drag-to-reorder apps and unpinned chats. The rendered rows are always a
+  // prefix of the full list ("Show more" / scroll pagination), so the
+  // reordered prefix followed by the untouched tail is the new full order.
   const withTail = (prefix: string[], all: string[]) => {
     const moved = new Set(prefix)
     return [...prefix, ...all.filter(id => !moved.has(id))]
@@ -266,6 +287,20 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   const agentAppSortable = useSortableList({
     ids: visibleSidebarApps.map(p => p.id),
     onReorder: ids => setAgentAppOrder(withTail(ids, sidebarApps.map(p => p.id)).filter(id => !id.startsWith('installing:'))),
+    scrollRef,
+  })
+  // Drag-to-reorder pinned chats. Only pinned rows join the list, so a lifted
+  // row stays between Main and the first unpinned chat. Every pinned row is
+  // rendered, so the dropped order is the whole pinned list.
+  const pinnedChatSortable = useSortableList({
+    ids: pinnedChats.map(session => session.id),
+    onReorder: setPinnedChatIds,
+    scrollRef,
+  })
+  // Unpinned chats drag among themselves, below the last pinned chat.
+  const unpinnedChatSortable = useSortableList({
+    ids: visibleUnpinnedChats.map(session => session.id),
+    onReorder: ids => setUnpinnedChatOrder(withTail(ids, unpinnedChats.map(session => session.id))),
     scrollRef,
   })
 
@@ -437,8 +472,18 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
     clearSession(sessionId)
   }
 
+  // Pinning adds the chat last among the pinned chats, right above the
+  // unpinned ones.
+  const handleTogglePin = (sessionId: string) => {
+    setMenu(null)
+    setPinnedChatIds(ids => ids.includes(sessionId)
+      ? ids.filter(id => id !== sessionId)
+      : [...ids, sessionId])
+  }
+
   const handleDeleteSession = (sessionId: string) => {
     setMenu(null)
+    if (pinnedChatSet.has(sessionId)) setPinnedChatIds(ids => ids.filter(id => id !== sessionId))
     deleteSession(sessionId)
     // Deleting the open session navigates back to Main.
     if (isSessionOpen(sessionId)) navigate('/')
@@ -464,7 +509,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
 
   useLayoutEffect(() => {
     updateOverflow()
-  }, [sidebarApps.length, chatSessions.length, chatsExpanded, agentAppExpanded, showAllAgentApp, chatVisibleCount])
+  }, [sidebarApps.length, chatSessions.length, pinnedChats.length, chatsExpanded, agentAppExpanded, showAllAgentApp, chatVisibleCount])
 
   useEffect(() => {
     const el = scrollRef.current
@@ -497,11 +542,19 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   }, [popoverOpen])
 
   // "…" context menu attached to a session row. `isMain` limits the menu
-  // to Clear conversation + Create skill for the pinned Main session.
+  // to Clear conversation + Create skill for the pinned Main session. Only
+  // plain chats can be pinned.
   const renderSessionMenu = (session: SessionInfo, isMain: boolean) => {
     if (menu?.sessionId !== session.id) return null
+    const pinned = pinnedChatSet.has(session.id)
     return (
       <SidebarPopover anchor={menu.anchor} className={styles.sessionMenu} role="menu">
+        {session.type === 'chat' && (
+          <button className={styles.sessionMenuItem} onClick={() => handleTogglePin(session.id)}>
+            {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+            {' '}{pinned ? t('nav:sessionMenu.unpin') : t('nav:sessionMenu.pin')}
+          </button>
+        )}
         {!isMain && (
           <button className={styles.sessionMenuItem} onClick={() => startRename(session)}>
             <Pencil size={13} /> {t('common:actions.rename')}
@@ -529,10 +582,17 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
     const path = sessionPath(session.id)
     const active = isActive(path)
     const renaming = renamingId === session.id
+    const pinned = session.type === 'chat' && pinnedChatSet.has(session.id)
+    // Pinned and unpinned chats each drag within their own group. Main stays
+    // first; a pending app row drags with the Agent App list.
+    const sortable = session.type !== 'chat' ? null : pinned ? pinnedChatSortable : unpinnedChatSortable
+    const dragging = sortable?.draggingId === session.id
     return (
       <div
         key={session.id}
-        className={`${styles.sessionRow} ${active ? styles.sessionRowActive : ''} ${opts.isMain ? styles.sessionRowMain : ''}`}
+        ref={sortable?.rowRef(session.id)}
+        style={sortable?.rowStyle(session.id)}
+        className={`${styles.sessionRow} ${active ? styles.sessionRowActive : ''} ${opts.isMain ? styles.sessionRowMain : ''} ${dragging ? styles.rowDragging : ''}`}
         title={opts.isMain ? t('nav:items.main') : session.title}
         {...(opts.isMain ? tourAnchorProps('nav-main-session') : {})}
       >
@@ -552,12 +612,14 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
           <>
             <button
               className={opts.flyout ? `${styles.flyoutItem} ${active ? styles.flyoutItemActive : ''}` : opts.isApp ? `${styles.agentAppTab} ${active ? styles.agentAppTabActive : ''}` : styles.sessionRowButton}
-              {...(opts.isApp ? agentAppSortable.handleProps(`pending:${session.id}`) : {})}
+              {...(opts.isApp ? agentAppSortable.handleProps(`pending:${session.id}`)
+                : sortable?.handleProps(session.id))}
               onClick={() => { navigate(path); if (opts.flyout) setFlyout(null) }}
               title={opts.isMain ? t('nav:items.main') : session.title}
             >
               <span className={opts.flyout ? styles.flyoutItemIcon : opts.isApp ? styles.agentAppTabIcon : styles.icon}>
-                {opts.isApp ? <Box size={13} /> : opts.isMain ? <MessageSquare size={16} /> : <MessageCircle size={14} />}
+                {opts.isApp ? <Box size={13} /> : opts.isMain ? <MessageSquare size={16} />
+                  : pinned ? <Pin size={14} /> : <MessageCircle size={14} />}
               </span>
               <span className={opts.flyout ? styles.flyoutItemLabel : opts.isApp ? styles.agentAppTabLabel : styles.label}>
                 {opts.isMain ? t('nav:items.main') : <AnimatedSessionTitle title={session.title} />}
@@ -775,7 +837,8 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
 
             <div className={styles.innerDivider} aria-hidden="true" />
 
-            {/* Chats group — Main always pinned first inside it */}
+            {/* Chats group: Main always first inside it, then the pinned
+                chats, then the rest */}
             <div className={styles.groupRow} {...tourAnchorProps('nav-chats')}>
               <button
                 className={styles.groupToggle}
@@ -801,7 +864,10 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
             {chatsExpanded && (
               <div className={styles.groupChildren}>
                 {renderSessionRow(mainSessionInfo, { isMain: true })}
-                {visibleChatSessions.map(session =>
+                {pinnedChats.map(session =>
+                  renderSessionRow(session, { isMain: false })
+                )}
+                {visibleUnpinnedChats.map(session =>
                   renderSessionRow(session, { isMain: false })
                 )}
               </div>
@@ -864,8 +930,9 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
                 )}
               </>
             ) : (
-              [mainSessionInfo, ...chatSessions].map(session => {
+              [mainSessionInfo, ...pinnedChats, ...unpinnedChats].map(session => {
                 const isMain = session.id === 'main'
+                const pinned = pinnedChatSet.has(session.id)
                 const path = sessionPath(session.id)
                 return (
                   <button
@@ -878,7 +945,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
                     title={isMain ? t('nav:items.main') : session.title}
                   >
                     <span className={styles.flyoutItemIcon}>
-                      {isMain ? <MessageSquare size={13} /> : <MessageCircle size={13} />}
+                      {isMain ? <MessageSquare size={13} /> : pinned ? <Pin size={13} /> : <MessageCircle size={13} />}
                     </span>
                     <span className={styles.flyoutItemLabel}>
                       {isMain ? t('nav:items.main') : <AnimatedSessionTitle title={session.title} />}

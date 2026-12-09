@@ -17,6 +17,8 @@
     "deleteProject": "刪除專案",
     "stoppedTitle": "Agent App 未在執行中",
     "chatPlaceholder": "詢問關於此 Agent App 的事…",
+    "chatEmptyTitle": "為此 Agent App 指派任務",
+    "chatEmptyBody": "請 CraftBot 使用此 Agent App、執行它的操作，或調整應用程式的運作方式。",
     "deleteModalTitle": "刪除 Agent App",
     "deleteModalMessage": "確定要刪除「{{name}}」嗎？此操作無法復原。",
     "status": {

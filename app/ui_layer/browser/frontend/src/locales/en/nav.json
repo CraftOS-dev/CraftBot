@@ -29,6 +29,8 @@
   "sessionMenu": {
     "options": "Options",
     "sessionOptions": "Session options",
+    "pin": "Pin",
+    "unpin": "Unpin",
     "clearConversation": "Clear conversation",
     "createSkill": "Create skill from this session"
   },

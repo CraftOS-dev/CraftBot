@@ -29,6 +29,8 @@
   "sessionMenu": {
     "options": "옵션",
     "sessionOptions": "세션 옵션",
+    "pin": "고정",
+    "unpin": "고정 해제",
     "clearConversation": "대화 지우기",
     "createSkill": "이 세션에서 스킬 만들기"
   },

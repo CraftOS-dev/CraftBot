@@ -326,6 +326,13 @@
       "enabled": "느린 모드 켜짐",
       "disabled": "느린 모드 꺼짐",
       "failed": "느린 모드를 변경할 수 없습니다"
+    },
+    "reasoning": {
+      "label": "단계별 이유",
+      "desc": "각 단계를 고른 이유를 짧게 적습니다. Anthropic의 안전 장치가 거부할 수 있어 Anthropic에서는 기본적으로 꺼져 있습니다",
+      "enabled": "단계별 이유 켜짐",
+      "disabled": "단계별 이유 꺼짐",
+      "failed": "단계별 이유를 변경할 수 없습니다"
     }
   },
   "proactive": {

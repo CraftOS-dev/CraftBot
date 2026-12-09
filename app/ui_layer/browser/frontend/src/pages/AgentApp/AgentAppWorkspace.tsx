@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { Box } from 'lucide-react'
 import { Chat } from '../../components/Chat'
 import { usePersistedState } from '../../hooks'
 import { UI_STATE } from '../../store/uiState'
@@ -8,10 +9,24 @@ import styles from './AgentAppPage.module.css'
 
 // Chat panel resize bounds (desktop = px width, mobile = height ratio). Dragging
 // the panel narrower than the COLLAPSE threshold snaps it shut instead of
-// clamping — a natural "drag it away to hide it" gesture.
-const PANEL_MIN_WIDTH = 220
-const PANEL_MAX_WIDTH = 600
-const PANEL_COLLAPSE_WIDTH = 180
+// clamping — a natural "drag it away to hide it" gesture. PANEL_MIN_WIDTH is
+// the narrowest the composer keeps its normal layout with every language's
+// placeholder on one line (below ~250px the send button leaves the panel).
+const PANEL_MIN_WIDTH = 280
+const PANEL_COLLAPSE_WIDTH = PANEL_MIN_WIDTH - 40
+// On desktop the panel can always widen to PANEL_BASE_MAX_WIDTH. Past that it
+// widens only while the app keeps APP_DESKTOP_WIDTH, the width below which
+// apps switch to their phone layout. In a narrow window the app still keeps
+// APP_MIN_WIDTH.
+const PANEL_BASE_MAX_WIDTH = 600
+const APP_DESKTOP_WIDTH = 768
+const APP_MIN_WIDTH = 320
+
+/** The widest the chat panel may be beside the app in a content area this wide. */
+const maxPanelWidth = (contentWidth: number) => Math.max(
+  PANEL_MIN_WIDTH,
+  Math.min(Math.max(PANEL_BASE_MAX_WIDTH, contentWidth - APP_DESKTOP_WIDTH), contentWidth - APP_MIN_WIDTH),
+)
 const MOBILE_MIN_RATIO = 0.15
 const MOBILE_MAX_RATIO = 0.85
 const MOBILE_COLLAPSE_RATIO = 0.07
@@ -46,6 +61,22 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
+
+  // A saved width outside today's limits (wider than a smaller window
+  // allows, or narrower than the minimum) shows within them, by the same
+  // limits as dragging; the saved preference itself is left unchanged.
+  const [contentWidth, setContentWidth] = useState(0)
+  useEffect(() => {
+    const el = contentRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => setContentWidth(entry.contentRect.width))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const shownPanelWidth = Math.max(
+    PANEL_MIN_WIDTH,
+    contentWidth ? Math.min(panelWidth, maxPanelWidth(contentWidth)) : panelWidth,
+  )
 
   // The seam handle does double duty: drag it to resize the panel, or click it
   // (no drag) to collapse/expand. Pointer events cover both mouse and touch.
@@ -103,7 +134,7 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
           collapseFromDrag()
           return
         }
-        setPanelWidth(Math.max(PANEL_MIN_WIDTH, Math.min(PANEL_MAX_WIDTH, newWidth)))
+        setPanelWidth(Math.max(PANEL_MIN_WIDTH, Math.min(maxPanelWidth(rect.width), newWidth)))
       }
     }
 
@@ -173,13 +204,13 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
             style={
               isMobile
                 ? { flexBasis: showChat ? `${mobileChatRatio * 100}%` : '0%' }
-                : { width: showChat ? panelWidth : 0 }
+                : { width: showChat ? shownPanelWidth : 0 }
             }
             aria-hidden={!showChat}
           >
             <div
               className={styles.chatPanelInner}
-              style={isMobile ? undefined : { width: panelWidth }}
+              style={isMobile ? undefined : { width: shownPanelWidth }}
             >
               {sessionId ? <Chat
                 sessionId={sessionId}
@@ -187,6 +218,13 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
                 panelLayout="stacked"
                 panelVisible={showChat}
                 showAgentApps={false}
+                emptyState={
+                  <div className={styles.chatEmpty}>
+                    <Box size={20} className={styles.chatEmptyIcon} aria-hidden="true" />
+                    <p className={styles.chatEmptyTitle}>{t('page.chatEmptyTitle')}</p>
+                    <p className={styles.chatEmptyBody}>{t('page.chatEmptyBody')}</p>
+                  </div>
+                }
               /> : chatFallback}
             </div>
           </div>

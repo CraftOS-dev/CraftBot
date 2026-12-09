@@ -125,6 +125,9 @@
       "slowModeEnabled": "Slow mode enabled",
       "slowModeDisabled": "Slow mode disabled",
       "slowModeFailed": "Failed to update slow mode",
+      "decisionReasoningEnabled": "Step reasoning enabled",
+      "decisionReasoningDisabled": "Step reasoning disabled",
+      "decisionReasoningFailed": "Failed to update step reasoning",
       "installFailed": "Installation failed",
       "openingBrowser": "Opening browser to sign in with {{provider}}…",
       "apiKeyRemoved": "API key removed",
@@ -211,6 +214,10 @@
     "slowMode": {
       "label": "Slow Mode",
       "desc": "Limits token usage to stay within API rate limits. Enable this if you experience rate limiting errors from your provider."
+    },
+    "decisionReasoning": {
+      "label": "Step Reasoning",
+      "desc": "The agent writes a short note on why it takes each step. Off by default for Anthropic, whose safeguards can refuse requests that ask for this note."
     },
     "testResult": {
       "successConfig": "Connection and Configuration Successful",
@@ -589,6 +596,7 @@
       "settingsFailed": "Failed to save settings",
       "qrFailed": "Failed to get QR code",
       "whatsappConnected": "WhatsApp connected successfully",
+      "wechatConnected": "WeChat connected successfully",
       "qrExpired": "QR code expired — try again.",
       "sessionFailed": "Session failed"
     },
@@ -641,6 +649,29 @@
       "tryAgain": "Try Again",
       "idleDesc": "Click the button below to generate a QR code for WhatsApp Web.",
       "generateQr": "Generate QR Code"
+    },
+    "wechat": {
+      "starting": "Getting a WeChat QR code...",
+      "scanDesc": "Scan this QR code with WeChat on your phone to connect.",
+      "qrAlt": "WeChat QR Code",
+      "linkHint": "Open WeChat → tap + → Scan",
+      "accountNote": "Requires a WeChat account registered with a mainland China (+86) phone number. Other accounts see \"This account does not support using this feature\" after scanning.",
+      "refreshIn": "Code refreshes in {{time}}",
+      "refreshing": "Refreshing code…",
+      "scanned": "QR scanned. Confirm the connection in WeChat on your phone.",
+      "promoting": "Almost done, finishing the connection…",
+      "expired": "The QR code expired before it was scanned.",
+      "startAgain": "Start Again",
+      "connectFailed": "Failed to connect to WeChat",
+      "tryAgain": "Try Again",
+      "idleDesc": "Click the button below to generate a QR code for WeChat.",
+      "generateQr": "Generate QR Code"
+    },
+    "qrCode": {
+      "label": "Number",
+      "desc": "{{name}} shows a number on your phone. Enter it here to continue.",
+      "rejected": "That number did not match. Enter the number shown on your phone again.",
+      "submit": "Continue"
     },
     "manage": {
       "state": {

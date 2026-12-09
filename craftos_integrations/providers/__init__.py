@@ -18,6 +18,8 @@ from ..contracts import Provider
 
 def default_providers() -> List[Provider]:
     from .discord import DiscordProvider
+    from .dropbox import DropboxProvider
+    from .evernote import EvernoteProvider
     from .figma import FigmaProvider
     from .github import GitHubProvider
     from .gmail import GmailProvider
@@ -32,6 +34,7 @@ def default_providers() -> List[Provider]:
     from .lark_drive import LarkDriveProvider
     from .line import LineProvider
     from .linkedin import LinkedInProvider
+    from .monday import MondayProvider
     from .notion import NotionProvider
     from .outlook import OutlookProvider
     from .posthog import PostHogProvider
@@ -41,11 +44,14 @@ def default_providers() -> List[Provider]:
     from .telegram_bot import TelegramBotProvider
     from .telegram_user import TelegramUserProvider
     from .twitter import TwitterProvider
+    from .wechat import WeChatProvider
     from .whatsapp_business import WhatsAppBusinessProvider
     from .whatsapp_web import WhatsAppWebProvider
 
     return [
         # Full ports — operations generated from the provider.
+        DropboxProvider(),
+        EvernoteProvider(),
         FigmaProvider(),
         GmailProvider(),
         GoogleCalendarProvider(),
@@ -54,11 +60,13 @@ def default_providers() -> List[Provider]:
         GoogleYoutubeProvider(),
         HubSpotProvider(),
         LinkedInProvider(),
+        MondayProvider(),
         NotionProvider(),
         OutlookProvider(),
         PostHogProvider(),
         SlackProvider(),
         SupabaseProvider(),
+        WeChatProvider(),
         # Auth-layer bridges — multi-account storage/UI/listeners; the
         # action surface stays, made account-aware centrally
         # (see app/data/action/integrations/account_bridge.py).

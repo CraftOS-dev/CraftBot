@@ -1,32 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useAppSelector } from '../../browser/frontend/src/store/hooks'
-import { selectActivityOverview } from '../../browser/frontend/src/store/selectors/activity'
-import { selectConnected } from '../../browser/frontend/src/store/selectors/connection'
-import { selectLatestMessage } from '../../browser/frontend/src/store/selectors/messages'
-import { useDerivedAgentStatus } from '../../browser/frontend/src/hooks/useDerivedAgentStatus'
-import type { ActionItem } from '../../browser/frontend/src/types'
-import type { MascotState } from './types'
-
-export interface MascotStateSnapshot {
-  state: MascotState
-  /** The latest in-progress action, if any. Used later by the action slot. */
-  currentAction: ActionItem | null
-  /** Total completed actions. CraftBotMascot wiggles when this rises. */
-  completedCount: number
-  /** Count of finished work runs (the agent going busy → quiet without
-   *  errors). Used by useMascotBehavior to fire the happy reaction when a
-   *  run wraps up successfully. Monotonic — the rising edge triggers it. */
-  successTaskCount: number
-  /** Count of activity items in an aborted status ('cancelled' or 'error').
-   *  Rises trigger the frustrated reaction. */
-  abortedTaskCount: number
-  /** Human-readable label suitable for the display panel's status line. */
-  label: string
-  /** Manually restart the idle-to-sleep countdown. Used by the click
-   *  handler to wake the mascot when it's been idle long enough to
-   *  enter the sleeping pose — clicking should rouse it. */
-  resetIdleTimer: () => void
-}
+import type { MascotState, MascotStateSnapshot } from '@mascot'
+import { useAppSelector } from '../../store/hooks'
+import { selectActivityOverview } from '../../store/selectors/activity'
+import { selectConnected } from '../../store/selectors/connection'
+import { selectLatestMessage } from '../../store/selectors/messages'
+import { useDerivedAgentStatus } from '../../hooks/useDerivedAgentStatus'
 
 // How long the agent must stay continuously idle before the mascot transitions
 // from the "resting" pose (awake but quiet) into the full sleeping pose.
@@ -37,11 +15,11 @@ const IDLE_TO_SLEEP_MS = 30 * 60 * 1000
 // frame-accurate timing, and we don't want to wake React up every second.
 const IDLE_TICK_MS = 60_000
 
-// Bridges the browser-app's agent status signals into the mascot's
-// vocabulary. Lives in the shared mascot folder so the React display panel
-// is self-contained, but the imports above are intentionally one-way (mascot
-// reads from the browser frontend, never the other direction) — when a CLI
-// mascot lands it'll get its own equivalent hook reading from its own state.
+// Bridges the browser app's agent status signals into the mascot's
+// vocabulary. It lives in the frontend (the shared mascot module never reads
+// this store); MascotAgentProvider runs it once and hands the snapshot to
+// every mascot on screen. Another host (a CLI mascot) would build the same
+// MascotStateSnapshot from its own state.
 export function useMascotState(): MascotStateSnapshot {
   // Cheap cross-session summary: in-progress items + counts, no global sort.
   const activity = useAppSelector(selectActivityOverview)
@@ -55,10 +33,8 @@ export function useMascotState(): MascotStateSnapshot {
   // or 'resting' (awake-but-quiet).
   const raw = useMemo(() => {
     // Running and paused items are always in `live`.
-    const running = activity.live
-      .filter(a => a.itemType === 'action' && a.status === 'running')
-      .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
-    const currentAction = running[0] ?? null
+    const hasRunningAction = activity.live
+      .some(a => a.itemType === 'action' && a.status === 'running')
 
     const completedCount = activity.completedActions
 
@@ -75,14 +51,14 @@ export function useMascotState(): MascotStateSnapshot {
     } else if (hasPaused) {
       rawState = 'paused'
     } else if (status.state === 'working') {
-      rawState = currentAction ? 'working' : 'thinking'
+      rawState = hasRunningAction ? 'working' : 'thinking'
     } else if (status.state === 'thinking') {
       rawState = 'thinking'
     } else {
       rawState = 'idle'
     }
 
-    return { rawState, currentAction, completedCount, abortedTaskCount }
+    return { rawState, completedCount, abortedTaskCount }
   }, [activity, status])
 
   // With per-task lifecycle events gone, a "successful run" is the agent
@@ -152,13 +128,13 @@ export function useMascotState(): MascotStateSnapshot {
     setTick(t => t + 1)
   }, [])
 
-  return {
+  // Memoized: the snapshot is a context value, and a fresh object on every
+  // render would re-render every mascot even when nothing changed.
+  return useMemo(() => ({
     state,
-    currentAction: raw.currentAction,
     completedCount: raw.completedCount,
     successTaskCount,
     abortedTaskCount: raw.abortedTaskCount,
-    label: status.message,
     resetIdleTimer,
-  }
+  }), [state, raw.completedCount, successTaskCount, raw.abortedTaskCount, resetIdleTimer])
 }

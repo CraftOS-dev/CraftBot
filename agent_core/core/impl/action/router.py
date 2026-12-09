@@ -30,6 +30,7 @@ from agent_core.core.prompts import (
     SELECT_ACTION_PROMPT,
     decision_system_prompt,
 )
+from agent_core.core.prompts.action import asks_for_reasoning, without_reasoning
 from agent_core.core.impl.llm.interface import LLMContextOverflowError, LLMReply
 from agent_core.core.impl.llm.streaming import streaming_to
 from agent_core.core.event_stream.event import EventType
@@ -140,6 +141,7 @@ class ActionRouter:
         instructions: str = SELECT_ACTION_INSTRUCTIONS,
         user_prompt: str = SELECT_ACTION_PROMPT,
         prompt_name: str = "SELECT_ACTION",
+        decision_reasoning: Optional[Callable[[], bool]] = None,
     ):
         """
         Initialize the router responsible for selecting or creating actions.
@@ -156,11 +158,16 @@ class ActionRouter:
             user_prompt: Template of a decision's user message
                 ({session_state}, {event_stream}, {query}).
             prompt_name: Name the decision calls are captured under.
+            decision_reasoning: Optional host hook: whether a reply carries
+                a "reasoning" field. When it returns False, the rendered
+                instructions' reply format and examples leave the field out.
+                Without the hook (or when it fails) the field stays.
         """
         self.action_library = action_library
         self.llm_interface = llm_interface
         self.context_engine = context_engine
         self.prompt_filter = prompt_filter
+        self.decision_reasoning = decision_reasoning
         self.instructions = instructions
         self.user_prompt = user_prompt
         self.prompt_name = prompt_name
@@ -185,6 +192,17 @@ class ActionRouter:
             logger.debug(f"[ACTION] prompt filter failed: {e}")
             return prompt
         return filtered if isinstance(filtered, str) else prompt
+
+    def _reasoning_requested(self) -> bool:
+        """Whether replies carry a "reasoning" field (the host's
+        decision_reasoning hook; True without it or when it fails)."""
+        if self.decision_reasoning is None:
+            return True
+        try:
+            return bool(self.decision_reasoning())
+        except Exception as e:
+            logger.debug(f"[ACTION] decision_reasoning hook failed: {e}")
+            return True
 
     @profile("action_router_select_action", OperationCategory.ACTION_ROUTING)
     async def select_action_in_session(
@@ -287,11 +305,12 @@ class ActionRouter:
         logger.info(
             f"ActionRouter using compiled action list: {len(action_candidates)} actions"
         )
-        return self._filter_prompt(
-            self.instructions.format(
-                action_candidates=self._format_candidates(action_candidates)
-            )
+        rendered = self.instructions.format(
+            action_candidates=self._format_candidates(action_candidates)
         )
+        if not self._reasoning_requested():
+            rendered = without_reasoning(rendered)
+        return self._filter_prompt(rendered)
 
     def _decision_inputs(self, session_id: Optional[str]) -> Tuple[str, str]:
         """The session state block and the decision instructions of a
@@ -379,8 +398,16 @@ class ActionRouter:
                 if attempt < max_format_retries - 1:
                     # A session history holding the reply gets the feedback as
                     # its next turn; anything else resends the prompt with it.
+                    # The correct format shown is the one this history's
+                    # instructions ask for (with or without "reasoning").
+                    history_instructions = self._history_instructions.get(
+                        f"{session_id}:{LLMCallType.ACTION_SELECTION}", instructions
+                    )
                     correction = self._format_error_feedback(
-                        attempt + 1, decision, format_error
+                        attempt + 1,
+                        decision,
+                        format_error,
+                        with_reasoning=asks_for_reasoning(history_instructions),
                     )
                     continue
                 else:
@@ -1084,6 +1111,8 @@ class ActionRouter:
         attempt: int,
         decision: Dict[str, Any],
         format_error: str,
+        *,
+        with_reasoning: bool = True,
     ) -> str:
         """
         Format error feedback to help the LLM correct its output; a full
@@ -1093,6 +1122,8 @@ class ActionRouter:
             attempt: Current attempt number.
             decision: The parsed decision that had format issues.
             format_error: Detailed error message explaining what was wrong.
+            with_reasoning: Whether the correct format shown includes the
+                "reasoning" field (as the history's instructions ask).
 
         Returns:
             The feedback block.
@@ -1102,6 +1133,7 @@ class ActionRouter:
         except Exception:
             raw_response = str(decision)
 
+        reasoning_line = '  "reasoning": "<your reasoning here>",\n' if with_reasoning else ""
         return (
             f"\n\n{'=' * 60}\n"
             f"⚠️ OUTPUT FORMAT ERROR (Attempt {attempt}/3)\n"
@@ -1112,7 +1144,7 @@ class ActionRouter:
             f"CORRECT FORMAT REQUIRED:\n"
             f"```json\n"
             f"{{\n"
-            f'  "reasoning": "<your reasoning here>",\n'
+            f"{reasoning_line}"
             f'  "status": "<what this step does, for the user>",\n'
             f'  "actions": [\n'
             f"    {{\n"
@@ -1216,12 +1248,14 @@ class ActionRouter:
         Returns:
             Error message if format is wrong, None if format looks correct.
         """
+        # The examples below show only the "actions" shape; the full format
+        # (with or without "reasoning") follows in _format_error_feedback.
         # Check for "response" key - LLM trying to respond conversationally
         if "response" in decision and "actions" not in decision:
             return (
                 "WRONG FORMAT: You returned a 'response' key instead of the required format. "
-                "Do NOT respond conversationally. You MUST return a JSON with 'reasoning' and 'actions' fields. "
-                'Example: {"reasoning": "...", "actions": [{"action_name": "send_message", "parameters": {"message": "..."}}]}'
+                "Do NOT respond conversationally. You MUST return a JSON object with an 'actions' array. "
+                'Example: {"actions": [{"action_name": "send_message", "parameters": {"message": "..."}}]}'
             )
 
         # Check for "action" key instead of "actions" array
@@ -1231,14 +1265,14 @@ class ActionRouter:
             return (
                 f"WRONG FORMAT: You used 'action' key instead of 'actions' array. "
                 f"The correct format uses 'actions' (plural) as an array. "
-                f'Correct your response to: {{"reasoning": "...", "actions": [{{"action_name": "{action_value}", "parameters": {args_value}}}]}}'
+                f'Correct your response to: {{"actions": [{{"action_name": "{action_value}", "parameters": {args_value}}}]}}'
             )
 
         # Check for "args" at top level (wrong structure)
         if "args" in decision and "actions" not in decision:
             return (
                 "WRONG FORMAT: You used 'args' at the top level. "
-                'The correct format is: {"reasoning": "...", "actions": [{"action_name": "...", "parameters": {...}}]}. '
+                'The correct format is: {"actions": [{"action_name": "...", "parameters": {...}}]}. '
                 "'parameters' should be inside each action item, not at the top level."
             )
 
@@ -1247,14 +1281,14 @@ class ActionRouter:
             msg = decision.get("message", "")
             return (
                 f"WRONG FORMAT: You tried to send a message directly. "
-                f'Use the proper action format: {{"reasoning": "...", "actions": [{{"action_name": "send_message", "parameters": {{"message": "{msg[:50]}..."}}}}]}}'
+                f'Use the proper action format: {{"actions": [{{"action_name": "send_message", "parameters": {{"message": "{msg[:50]}..."}}}}]}}'
             )
 
         # Check if actions exists but is not a list
         if "actions" in decision and not isinstance(decision["actions"], list):
             return (
                 "WRONG FORMAT: 'actions' must be an array/list, not a single object. "
-                'Even for a single action, wrap it in an array: {"reasoning": "...", "actions": [{...}]}'
+                'Even for a single action, wrap it in an array: {"actions": [{...}]}'
             )
 
         return None

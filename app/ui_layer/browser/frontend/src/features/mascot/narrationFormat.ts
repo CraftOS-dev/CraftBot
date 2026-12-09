@@ -1,10 +1,8 @@
 // Shared formatting helpers for the speech bubble's narration content.
-// Most action-specific formatting now lives in mascotFormatters.ts (in
-// the Tasks/actionRenderers folder, colocated with the per-action card
-// renderers). This file keeps only the formatters that aren't tied to a
-// specific action — currently just the send_message text extractor.
-
-import type { ActionItem } from '../../browser/frontend/src/types'
+// Action-specific formatting lives in components/activity/mascotFormatters.ts
+// (one formatter per action name). This file keeps only the formatters that
+// aren't tied to a specific action: currently just the send_message text
+// extractor.
 
 /** Truncate `s` to at most `max` chars, appending an ellipsis on truncation. */
 function trim(s: string, max: number): string {
@@ -27,7 +25,3 @@ export function formatMessage(input: Record<string, unknown> | null): string {
   if (typeof msg === 'string') return trim(msg, 220)
   return stringifyValue(input, 220)
 }
-
-// `ActionItem` re-export keeps consumers from needing to reach into the
-// browser types directly; it's used by the narration hook for typing.
-export type { ActionItem }

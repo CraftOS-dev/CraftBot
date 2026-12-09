@@ -53,6 +53,9 @@ from app.config import (
     HUBSPOT_SHARED_CLIENT_SECRET,
     SUPABASE_SHARED_CLIENT_ID,
     SUPABASE_SHARED_CLIENT_SECRET,
+    DROPBOX_SHARED_APP_KEY,
+    MONDAY_SHARED_CLIENT_ID,
+    MONDAY_SHARED_CLIENT_SECRET,
     SLACK_SHARED_CLIENT_ID,
     SLACK_SHARED_CLIENT_SECRET,
     TELEGRAM_SHARED_BOT_TOKEN,
@@ -415,6 +418,7 @@ class AgentBase:
             self.llm,
             self.context_engine,
             prompt_filter=self._filter_action_prompt,
+            decision_reasoning=self._decision_reasoning_enabled,
         )
         # Decide and prepare a turn's actions: the same step every sub-agent
         # runs (app.subagent.runner).
@@ -3061,6 +3065,7 @@ class AgentBase:
                 "telegram_mtproto": "telegram_user",
                 "slack": "slack",
                 "discord": "discord",
+                "wechat": "wechat",
                 "linkedin": "linkedin",
                 "notion": "notion",
                 "outlook": "outlook",
@@ -3331,6 +3336,12 @@ class AgentBase:
         if MINI_BROWSER_RULE not in prompt or self._mini_browser_usable():
             return prompt
         return prompt.replace(MINI_BROWSER_RULE, "", 1)
+
+    def _decision_reasoning_enabled(self) -> bool:
+        """Settings > Model > Step reasoning, for the provider in use."""
+        from app.config import get_decision_reasoning
+
+        return get_decision_reasoning(getattr(self.llm, "provider", None))
 
     def _generate_role_info_prompt(self) -> str:
         """
@@ -4360,6 +4371,11 @@ class AgentBase:
                 # Supabase (only used by the OAuth path; personal-access-token login needs nothing)
                 "SUPABASE_SHARED_CLIENT_ID": SUPABASE_SHARED_CLIENT_ID,
                 "SUPABASE_SHARED_CLIENT_SECRET": SUPABASE_SHARED_CLIENT_SECRET,
+                # Dropbox (one-click sign-in; users' own app keys need nothing)
+                "DROPBOX_SHARED_APP_KEY": DROPBOX_SHARED_APP_KEY,
+                # monday.com (one-click sign-in; API tokens need nothing)
+                "MONDAY_SHARED_CLIENT_ID": MONDAY_SHARED_CLIENT_ID,
+                "MONDAY_SHARED_CLIENT_SECRET": MONDAY_SHARED_CLIENT_SECRET,
                 # Slack (only used by the `invite` OAuth path)
                 "SLACK_SHARED_CLIENT_ID": SLACK_SHARED_CLIENT_ID,
                 "SLACK_SHARED_CLIENT_SECRET": SLACK_SHARED_CLIENT_SECRET,

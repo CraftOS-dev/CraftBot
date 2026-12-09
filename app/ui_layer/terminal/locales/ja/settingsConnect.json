@@ -198,7 +198,15 @@
     "qrFailed": "WhatsApp を起動できませんでした",
     "qrExpired": "コードの有効期限が切れました。n を押すと新しいコードを表示します。",
     "qrSessionFailed": "リンクに失敗しました。n を押してもう一度お試しください。",
-    "whatsappConnected": "WhatsApp に接続しました"
+    "whatsappConnected": "WhatsApp に接続しました",
+    "wechatQrStarting": "WeChat のコードを取得中...",
+    "wechatQrScanHelp": "スマートフォンで: WeChat > + > スキャン を開き、スキャンします。",
+    "wechatQrAccountNote": "中国本土（+86）の電話番号で登録された WeChat アカウントが必要です。それ以外のアカウントでは、スキャン後にこの機能は利用できないと表示されます。",
+    "wechatQrFailed": "WeChat を開始できませんでした",
+    "wechatConnected": "WeChat に接続しました",
+    "qrCodePrompt": "{{name}} がスマートフォンに番号を表示しています。ここに入力してください。",
+    "qrCodeRejected": "番号が一致しません。スマートフォンに表示された番号を入力してください。",
+    "qrCodeLabel": "番号"
   },
   "credentials": {
     "count_one": "{{count}} 件保存済み",

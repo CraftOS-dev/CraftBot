@@ -35,9 +35,8 @@
 .breathe {
   transform-origin: 50% 60%;
   animation: mascotBreathe 4s ease-in-out infinite;
-  /* Let happy-reaction rays + frustrated sweat drop extend past the
-     160×200 viewBox bounds — rays sit at radius 82–98 from the body
-     center, sweat drop sits near the top corner. */
+  /* Let the happy-reaction rays extend past the 160×200 viewBox bounds:
+     they sit at radius 82 to 98 from the body center. */
   overflow: visible;
 }
 
@@ -89,6 +88,15 @@
   transition: transform 220ms ease-out;
 }
 
+/* Antenna parts (stem, and tip with its beacon wave). While the eyes follow
+   the cursor, useCursorEyeTracking sets --mascot-antenna-x on the <svg>,
+   and the antenna slides sideways by it, horizontally only and opposite
+   the eyes, so the head reads as turning. Same 220ms ease as the eyes. */
+.antennaPart {
+  transform: translateX(var(--mascot-antenna-x, 0px));
+  transition: transform 220ms ease-out;
+}
+
 .eyeLeft  { animation-delay: 0ms; }
 .eyeRight { animation-delay: 120ms; }
 
@@ -99,21 +107,21 @@
   transition: transform 220ms ease;
 }
 
-.blushPulse {
-  animation: mascotBlushPulse 2.2s ease-in-out infinite;
-}
-
 .wiggle {
   animation: mascotWiggle 600ms ease-in-out;
 }
 
-/* Body silhouette is near-white — in light mode it blends into the bg,
-   so we stroke a thin outline. Dark mode needs no outline. */
-.body {
+/* Body silhouette is near-white, so in light mode it blends into the bg
+   and gets a thin outline. It traces the white square only (CHEST_D) and
+   is painted in front of the orange antenna stem, so the line crosses the
+   stem's base. The fill (the body white) is painted over the stroke, so
+   only its outer half shows. Dark mode needs no outline. */
+.bodyOutline {
   stroke: none;
 }
 
-[data-theme="light"] .body {
+[data-theme="light"] .bodyOutline {
+  fill: #fffefe;
   stroke: var(--text-muted, var(--border-secondary));
   stroke-width: 3;
   paint-order: stroke fill;
@@ -149,22 +157,6 @@
   to   { opacity: 1; }
 }
 
-/* Frustrated sweat drop — small blue teardrop next to the head. Pops
-   in, drips down a few pixels, then loops while the frustrated
-   reaction is held. Lives outside the mirror group so its position
-   stays anchored regardless of facing direction. */
-.sweatDrop {
-  animation: mascotSweatDrop 700ms ease-in-out;
-  pointer-events: none;
-}
-
-@keyframes mascotSweatDrop {
-  0%   { opacity: 0; transform: translateY(-4px); }
-  20%  { opacity: 1; transform: translateY(0); }
-  80%  { opacity: 1; transform: translateY(6px); }
-  100% { opacity: 0; transform: translateY(10px); }
-}
-
 .sleepZ {
   transform-origin: center;
   transform-box: fill-box;
@@ -184,11 +176,6 @@
 @keyframes mascotBlink {
   0%, 92%, 100% { transform: scaleY(1); }
   95%, 97%      { transform: scaleY(0.05); }
-}
-
-@keyframes mascotBlushPulse {
-  0%, 100% { opacity: 0.45; }
-  50%      { opacity: 0.9; }
 }
 
 @keyframes mascotWiggle {
@@ -238,7 +225,7 @@
    Background scene (MascotBackground.tsx)
    ─────────────────────────────────────────────────────────────────────
 
-   Two cover-fit images stacked at the same position. The currently-
+   Two height-sized images stacked at the same position. The currently-
    active theme reveals one and hides the other via opacity, so the
    theme switch crossfades smoothly. Both stay loaded in the DOM, so
    the swap has no flash-of-loading.
@@ -303,11 +290,11 @@
   /* Vertical alignment math (all % of stage height):
        grass_in_image_offset = bg-image-grass-y × bg-zoom
        image_top = bg-ground-line-y − grass_in_image_offset
-     With defaults (75%, 4, 78%):
+     With defaults (75%, 4, 81%):
        grass_in_image_offset = 75% × 4 = 300%
-       image_top = 78% − 300% = −222%
-     i.e., the image extends ~222% of stage height ABOVE the stage
-     so its 75%-into-image grass line lands at 78% of stage. */
+       image_top = 81% − 300% = −219%
+     i.e., the image extends ~219% of stage height ABOVE the stage
+     so its 75%-into-image grass line lands at 81% of stage. */
   top: calc(var(--bg-ground-line-y) - var(--bg-image-grass-y) * var(--bg-zoom));
   bottom: auto;
   left: 50%;
@@ -338,7 +325,7 @@
 
 /* Wrapper around the mascot SVG. Always centered horizontally now —
    the speech-bubble approach removes the old left-pin / right-card
-   layout. Top:62% lifts the mascot slightly above stage mid-bottom —
+   layout. Top:65% lifts the mascot slightly above stage mid-bottom,
    still close enough to the floor that the hop's squash-and-stretch
    reads as "landing on a surface", but with more headroom above for
    the speech bubble. */
@@ -406,36 +393,33 @@
    Speech bubble (SpeechBubble.tsx)
    ─────────────────────────────────────────────────────────────────────
 
-   Anchored to the right of the mascot — sits beside the body rather
-   than above it, so the stage doesn't need extra vertical headroom
-   for the bubble. Living inside .wander means the bubble inherits the
-   hop's translateX (follows the mascot across the stage) and the
-   small Y-bob on each landing.
+   Anchored beside the mascot (right by default, left when the mascot
+   drifts right of center) rather than above it, so the stage doesn't
+   need extra vertical headroom for the bubble. Living inside .wander
+   means the bubble inherits the hop's translateX (follows the mascot
+   across the stage) and the small Y-bob on each landing.
 
-   max-height clamps long results/messages so the bubble never grows
-   taller than the mascot itself; the body uses webkit-line-clamp to
-   add an ellipsis ("…") on the truncation line.
+   Long results/messages are capped by the body's 7-line clamp
+   (-webkit-line-clamp), which adds an ellipsis ("…") on the
+   truncation line.
 
    pointer-events:none keeps the bubble click-through so it never
    blocks clicks on the mascot underneath. */
 
 .speechBubble {
   position: absolute;
-  /* BOTTOM-anchored — the bubble grows UPWARD as its content gets
+  /* BOTTOM-anchored: the bubble grows UPWARD as its content gets
      bigger (more lines, larger font, longer label). The tail is also
-     bottom-anchored (see ::before/::after rules below at `bottom: 14px`),
-     and the tail's CENTER sits ≈25 px above the bubble's bottom edge
-     (14 px bottom inset + 11 px half-triangle-height). So the bubble's
-     bottom edge has to sit 25 px BELOW the desired tail Y to put the
-     tail at the mascot's face. `bottom: 28%` lands the bubble's bottom
-     edge near the mascot's mid-body and the tail at ~33% of zoomLayer
-     height (mascot's forehead/eye region) — which is where the tail
-     used to point before the bottom-anchor change. Decrease this value
-     to move the bubble + tail DOWN; increase to move them UP. NOTE:
-     this value is paired with the tail pseudo-elements' `bottom`
-     values below — if you shift the bubble up by N% of zoomLayer
-     here, decrease the tail's `bottom: 14px / 15px` by the same N% of
-     zoomLayer (in px) to keep the tail's screen Y unchanged. */
+     bottom-anchored (see ::before/::after rules below at `bottom: 6px`),
+     and the tail's CENTER sits ≈17 px above the bubble's bottom edge
+     (6 px bottom inset + 11 px half-triangle-height). `bottom: 25%`
+     puts the bubble's bottom edge at a quarter of the zoomLayer's
+     height, with the tail centre about 17 px above that. Decrease this
+     value to move the bubble + tail DOWN; increase to move them UP.
+     NOTE: this value is paired with the tail pseudo-elements' `bottom`
+     values below. If you shift the bubble up by N% of zoomLayer here,
+     decrease the tails' `bottom: 6px` by the same N% of zoomLayer (in
+     px) to keep the tail's screen Y unchanged. */
   bottom: 25%;
   top: auto;
   /* Background + border match the agent chat bubble in ChatPage.module.css
@@ -505,10 +489,10 @@
    left. Sized at 11/10 so the 1px border outline shows around the fill,
    making the tail read as a clear pointer rather than a faint notch.
 
-   Bottom offsets are 1px apart (outer at 14, inner at 15) so the two
-   triangles' VERTICAL CENTERS align — without that offset they'd share
-   a bottom edge and the outer border would only peek out on one side
-   (top), giving the tail an asymmetric outline. */
+   Both triangles sit at `bottom: 6px`, so they share a bottom edge and
+   the outer border peeks out along the tail's top edge only. Raising
+   the inner one by 1px (outer 6, inner 7) would center it and show the
+   outline on both edges. */
 .bubbleSideRight::before {
   left: -11px;
   bottom: 6px;
@@ -593,9 +577,6 @@
   max-height: 10.2em;
 }
 
-/* Thinking and waiting use the primary color directly (no label/body
-   split) and a slightly italic body so they read as a status cue
-   rather than a quoted action invocation. */
 /* Per-action override: switch the body to monospace when the formatter
    sets `bodyMono: true` — used for paths, shell commands, regex
    patterns, anything that reads as code. */
@@ -626,7 +607,7 @@
   color: var(--color-primary, #FF4F18);
 }
 
-/* Waiting: blue Reply icon + white text. Different from the thinking
+/* Waiting: blue MessageCircle icon + white text. Different from the thinking
    palette because waiting-for-user is a different KIND of status —
    it's prompting the user, not narrating mascot internal state. */
 .bubble_waiting .speechBubbleBody {
@@ -665,7 +646,7 @@
   to   { opacity: 1; transform: scale(1); }
 }
 
-/* ── DraftMascot (New Chat hero) ─────────────────────────────────────
+/* ── DraftMascot (New Chat hero, Agent App build view) ───────────────
    Minimal stage: a full-width strip the body wanders across via WAAPI
    transforms. transform-origin at the feet so hop squash-and-stretch
    reads as grounded. */

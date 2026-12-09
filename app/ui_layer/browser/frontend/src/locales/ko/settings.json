@@ -125,6 +125,9 @@
       "slowModeEnabled": "느린 모드가 활성화되었습니다",
       "slowModeDisabled": "느린 모드가 비활성화되었습니다",
       "slowModeFailed": "느린 모드를 업데이트하지 못했습니다",
+      "decisionReasoningEnabled": "단계별 이유가 활성화되었습니다",
+      "decisionReasoningDisabled": "단계별 이유가 비활성화되었습니다",
+      "decisionReasoningFailed": "단계별 이유를 업데이트하지 못했습니다",
       "installFailed": "설치 실패",
       "openingBrowser": "{{provider}}(으)로 로그인하기 위해 브라우저를 여는 중…",
       "apiKeyRemoved": "API 키를 제거했습니다",
@@ -207,6 +210,10 @@
     "slowMode": {
       "label": "느린 모드",
       "desc": "API 요청 제한 내에 머물도록 토큰 사용량을 제한합니다. 공급자로부터 요청 제한 오류가 발생하면 활성화하세요."
+    },
+    "decisionReasoning": {
+      "label": "단계별 이유",
+      "desc": "에이전트가 각 단계를 고른 이유를 짧게 적습니다. Anthropic의 안전 장치가 이 메모를 요구하는 요청을 거부할 수 있어 Anthropic에서는 기본적으로 꺼져 있습니다."
     },
     "testResult": {
       "successConfig": "연결 및 구성 성공",
@@ -585,6 +592,7 @@
       "settingsFailed": "설정을 저장하지 못했습니다",
       "qrFailed": "QR 코드를 가져오지 못했습니다",
       "whatsappConnected": "WhatsApp이 성공적으로 연결되었습니다",
+      "wechatConnected": "WeChat이 성공적으로 연결되었습니다",
       "qrExpired": "QR 코드가 만료되었습니다 — 다시 시도하세요.",
       "sessionFailed": "세션 실패"
     },
@@ -617,6 +625,29 @@
       "tryAgain": "다시 시도",
       "idleDesc": "아래 버튼을 클릭하여 WhatsApp Web용 QR 코드를 생성하세요.",
       "generateQr": "QR 코드 생성"
+    },
+    "wechat": {
+      "starting": "WeChat QR 코드를 가져오는 중...",
+      "scanDesc": "연결하려면 휴대폰의 WeChat으로 이 QR 코드를 스캔하세요.",
+      "qrAlt": "WeChat QR 코드",
+      "linkHint": "WeChat 열기 → + 탭 → 스캔",
+      "accountNote": "중국 본토(+86) 전화번호로 가입한 WeChat 계정이 필요합니다. 다른 계정은 스캔 후 이 기능을 사용할 수 없다는 메시지가 표시됩니다.",
+      "refreshIn": "코드가 {{time}} 후 새로 고쳐집니다",
+      "refreshing": "코드 새로 고치는 중…",
+      "scanned": "QR 스캔됨. 휴대폰의 WeChat에서 연결을 확인하세요.",
+      "promoting": "거의 완료. 연결을 마무리하는 중…",
+      "expired": "QR 코드가 스캔되기 전에 만료되었습니다.",
+      "startAgain": "다시 시작",
+      "connectFailed": "WeChat에 연결하지 못했습니다",
+      "tryAgain": "다시 시도",
+      "idleDesc": "아래 버튼을 클릭하여 WeChat용 QR 코드를 생성하세요.",
+      "generateQr": "QR 코드 생성"
+    },
+    "qrCode": {
+      "label": "숫자",
+      "desc": "{{name}}이(가) 휴대폰에 숫자를 표시했습니다. 계속하려면 여기에 입력하세요.",
+      "rejected": "숫자가 일치하지 않습니다. 휴대폰에 표시된 숫자를 다시 입력하세요.",
+      "submit": "계속"
     },
     "manage": {
       "state": {

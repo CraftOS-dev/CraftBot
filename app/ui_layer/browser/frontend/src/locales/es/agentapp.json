@@ -17,6 +17,8 @@
     "deleteProject": "Eliminar proyecto",
     "stoppedTitle": "Agent App no está en ejecución",
     "chatPlaceholder": "Pregunta sobre esta Agent App…",
+    "chatEmptyTitle": "Asigna una tarea a esta Agent App",
+    "chatEmptyBody": "Pide a CraftBot que use esta Agent App, ejecute sus operaciones o cambie cómo funciona la app.",
     "deleteModalTitle": "Eliminar Agent App",
     "deleteModalMessage": "¿Seguro que quieres eliminar \"{{name}}\"? Esta acción no se puede deshacer.",
     "status": {

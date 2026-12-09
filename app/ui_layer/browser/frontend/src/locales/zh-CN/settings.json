@@ -125,6 +125,9 @@
       "slowModeEnabled": "已启用慢速模式",
       "slowModeDisabled": "已禁用慢速模式",
       "slowModeFailed": "更新慢速模式失败",
+      "decisionReasoningEnabled": "已启用步骤理由",
+      "decisionReasoningDisabled": "已禁用步骤理由",
+      "decisionReasoningFailed": "更新步骤理由失败",
       "installFailed": "安装失败",
       "openingBrowser": "正在打开浏览器以使用 {{provider}} 登录…",
       "apiKeyRemoved": "已移除 API 密钥",
@@ -207,6 +210,10 @@
     "slowMode": {
       "label": "慢速模式",
       "desc": "限制 token 使用量以保持在 API 速率限制之内。如果你的供应商频繁返回速率限制错误，请启用此项。"
+    },
+    "decisionReasoning": {
+      "label": "步骤理由",
+      "desc": "代理会简短写下每一步的理由。使用 Anthropic 时默认关闭，因为其安全机制可能拒绝要求写出这段说明的请求。"
     },
     "testResult": {
       "successConfig": "连接与配置成功",
@@ -585,6 +592,7 @@
       "settingsFailed": "保存设置失败",
       "qrFailed": "获取二维码失败",
       "whatsappConnected": "WhatsApp 连接成功",
+      "wechatConnected": "微信连接成功",
       "qrExpired": "二维码已过期——请重试。",
       "sessionFailed": "会话失败"
     },
@@ -617,6 +625,29 @@
       "tryAgain": "重试",
       "idleDesc": "点击下方按钮为 WhatsApp Web 生成二维码。",
       "generateQr": "生成二维码"
+    },
+    "wechat": {
+      "starting": "正在获取微信二维码…",
+      "scanDesc": "用手机微信扫描此二维码以连接。",
+      "qrAlt": "微信二维码",
+      "linkHint": "打开微信 → 右上角 + → 扫一扫",
+      "accountNote": "需要使用中国大陆（+86）手机号注册的微信账号。其他账号扫码后会提示暂不支持使用此功能。",
+      "refreshIn": "二维码将在 {{time}} 后刷新",
+      "refreshing": "正在刷新二维码…",
+      "scanned": "二维码已扫描，请在手机微信上确认连接。",
+      "promoting": "即将完成，正在完成连接…",
+      "expired": "二维码在被扫描前已过期。",
+      "startAgain": "重新开始",
+      "connectFailed": "连接微信失败",
+      "tryAgain": "重试",
+      "idleDesc": "点击下方按钮生成微信二维码。",
+      "generateQr": "生成二维码"
+    },
+    "qrCode": {
+      "label": "数字",
+      "desc": "{{name}} 在你的手机上显示了一个数字，请在此输入以继续。",
+      "rejected": "数字不匹配，请重新输入手机上显示的数字。",
+      "submit": "继续"
     },
     "manage": {
       "state": {

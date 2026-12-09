@@ -326,6 +326,13 @@
       "enabled": "Mode lambat aktif",
       "disabled": "Mode lambat nonaktif",
       "failed": "Tidak dapat mengubah mode lambat"
+    },
+    "reasoning": {
+      "label": "Alasan per langkah",
+      "desc": "menulis catatan singkat tentang alasan setiap langkah; nonaktif secara default untuk Anthropic, karena pengamannya dapat menolaknya",
+      "enabled": "Alasan per langkah aktif",
+      "disabled": "Alasan per langkah nonaktif",
+      "failed": "Tidak dapat mengubah alasan per langkah"
     }
   },
   "proactive": {

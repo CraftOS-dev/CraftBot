@@ -8,7 +8,7 @@ import { useAppSelector } from '../../store/hooks'
 import { frameworkAppKey, type FrameworkInstall } from '../../store/slices/agentAppSlice'
 import type { FrameworkRegistryApp, SessionInfo } from '../../types'
 import type { useSortableList } from '../../hooks'
-import { FrameworkAppControls, FrameworkAppFeedback } from './FrameworkAppControls'
+import { FrameworkAppControls } from './FrameworkAppControls'
 import { FrameworkAppDelete, FrameworkAppTheme } from './FrameworkAppDialogs'
 import { frameworkSessionIdentity } from './frameworkIdentity'
 import navStyles from '../../components/layout/NavBar.module.css'
@@ -53,7 +53,7 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
     el.scrollIntoView({ block: 'nearest' })
   }
 
-  // Registry notices and lifecycle feedback can move the row without scrolling.
+  // Registry notices can move the row without scrolling.
   // Keep an open menu attached to its button when that happens.
   useLayoutEffect(() => {
     if (!menu || !menuButton.current) return
@@ -87,7 +87,7 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
   }, [menu])
 
   const hasApps = entries.length > 0
-  if (!hasApps && snapshot.status === 'success' && !snapshot.warning && !dialog) return null
+  if (!hasApps && snapshot.status === 'success' && !dialog) return null
   const stale = !connected || snapshot.status !== 'success'
   const statusLabel = (status: FrameworkRegistryApp['status']) => {
     const label = t(`registry.status.${status}`)
@@ -95,15 +95,11 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
   }
 
   return <section className={styles.registry} aria-label={t('registry.title')}>
-    {!connected && <p className={styles.notice}>{t('registry.disconnected')}</p>}
-    {connected && !snapshot.hasSnapshot && (snapshot.status === 'loading' || snapshot.status === 'idle') &&
+    {connected &&!snapshot.hasSnapshot && (snapshot.status === 'loading' || snapshot.status === 'idle') &&
       <p className={styles.notice} role="status"><Loader2 size={12} className={styles.spinner} />{t('registry.loading')}</p>}
     {snapshot.status === 'error' && <p className={styles.notice} role="alert" title={snapshot.error || undefined}>
       {t('registry.failed')}
     </p>}
-    {snapshot.warning && <details className={styles.notice}>
-      <summary>{t('registry.warning')}</summary><p>{snapshot.warning}</p>
-    </details>}
     <ul className={`${styles.list} ${flyout ? styles.flyoutList : ''}`}>
       {entries.map(entry => {
         if (entry.kind === 'pending') return <li key={entry.id} ref={sortable?.rowRef(entry.id)} style={sortable?.rowStyle(entry.id)}>{renderPending?.(entry.session)}</li>
@@ -160,7 +156,6 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
               <MoreHorizontal size={14} />
             </button>
           </div>
-          <div className={styles.rowFeedback}><FrameworkAppFeedback app={app} /></div>
         </li>
       })}
     </ul>

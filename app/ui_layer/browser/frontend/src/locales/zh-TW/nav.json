@@ -29,6 +29,8 @@
   "sessionMenu": {
     "options": "選項",
     "sessionOptions": "工作階段選項",
+    "pin": "釘選",
+    "unpin": "取消釘選",
     "clearConversation": "清除對話",
     "createSkill": "從此工作階段建立技能"
   },

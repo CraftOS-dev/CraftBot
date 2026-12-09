@@ -210,9 +210,10 @@ def test_system_disconnect_tears_down_bridge_before_removing_records(monkeypatch
     async def fake_teardown(identity):
         system.events.append(f"teardown:{identity}")
 
-    import craftos_integrations.providers.whatsapp_web as wa_provider
+    from craftos_integrations.providers import get_provider
 
-    monkeypatch.setattr(wa_provider, "teardown_account", fake_teardown)
+    # Platform teardown goes through the provider's teardown_account.
+    monkeypatch.setattr(get_provider("whatsapp_web"), "teardown_account", fake_teardown)
 
     ok, message = _helpers.system_disconnect(system, "whatsapp_web", "923334055616")
 
@@ -231,9 +232,10 @@ def test_system_disconnect_all_orders_each_account(monkeypatch):
     async def fake_teardown(identity):
         system.events.append(f"teardown:{identity}")
 
-    import craftos_integrations.providers.whatsapp_web as wa_provider
+    from craftos_integrations.providers import get_provider
 
-    monkeypatch.setattr(wa_provider, "teardown_account", fake_teardown)
+    # Platform teardown goes through the provider's teardown_account.
+    monkeypatch.setattr(get_provider("whatsapp_web"), "teardown_account", fake_teardown)
 
     ok, message = _helpers.system_disconnect(system, "whatsapp_web", None)
 

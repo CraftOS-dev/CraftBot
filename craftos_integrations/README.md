@@ -1,6 +1,6 @@
 # craftos_integrations
 
-A plug-and-play package of 25 external integrations (Discord, Slack, Telegram Bot + User, GitHub, Jira, Stripe, HubSpot, Notion, LinkedIn, Outlook, PostHog, Supabase, Twitter, WhatsApp Web/Business, LINE, Lark + Lark Calendar/Drive, plus per-service Google: Gmail / Calendar / Drive / Docs / YouTube) that any Python host can drop in.
+A plug-and-play package of 30 external integrations (Discord, Dropbox, Evernote, monday.com, Slack, Telegram Bot + User, GitHub, Jira, Stripe, HubSpot, Notion, LinkedIn, Outlook, PostHog, Supabase, Figma, Twitter, WhatsApp Web/Business, WeChat, LINE, Lark + Lark Calendar/Drive, plus per-service Google: Gmail / Calendar / Drive / Docs / YouTube) that any Python host can drop in.
 
 The package owns:
 
@@ -201,6 +201,10 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | telegram_bot      | token       | optional `TELEGRAM_SHARED_BOT_TOKEN`, `TELEGRAM_SHARED_BOT_USERNAME` for `invite` flow |
 | telegram_user     | interactive | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`                                   |
 | whatsapp_web      | interactive | (none — uses Node bridge + QR scan)                                      |
+| wechat            | interactive | (none — QR scan with WeChat; Tencent iLink bot API)                      |
+| dropbox           | token → oauth | `DROPBOX_SHARED_APP_KEY` (one-click; PKCE, no secret). Until set, users enter their own Dropbox app's App key |
+| evernote          | oauth       | (none: each install registers its own client with Evernote; PKCE, no secret; paid Evernote plans only) |
+| monday            | token → both | `MONDAY_SHARED_CLIENT_ID`, `MONDAY_SHARED_CLIENT_SECRET` (one-click OAuth 2.1 + PKCE once set). Until then users paste their personal API token |
 | gmail / google_* | oauth+PKCE  | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (shared across all five Google integrations) |
 | outlook           | oauth+PKCE  | `OUTLOOK_CLIENT_ID`                                                      |
 | linkedin          | oauth       | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`                           |
@@ -482,7 +486,7 @@ The three integrations that are most often asked "why aren't these OAuth?":
 | OAuth available, per-user identity, **but shared quota / shared suspension risk** | User supplies their own OAuth app credentials. Examples today: Twitter (if we ever support OAuth login). |
 | OAuth available, **but our credentials act as a shared identity** | User supplies their own credentials. Examples today: Discord (bot token). |
 | No OAuth — vendor only offers PAT / API token | User supplies their own. Examples today: GitHub, Jira Server, Lark, LINE, WhatsApp Business. |
-| No OAuth, no PAT — only interactive client login | Interactive flow (QR scan, phone code). We can embed vendor "app keys" (e.g. `TELEGRAM_API_ID`/`API_HASH`) when they're per-app authentication scaffolding, not per-user identity — the user's session token is still separate. Examples today: WhatsApp Web (no keys needed), Telegram User. |
+| No OAuth, no PAT — only interactive client login | Interactive flow (QR scan, phone code). We can embed vendor "app keys" (e.g. `TELEGRAM_API_ID`/`API_HASH`) when they're per-app authentication scaffolding, not per-user identity — the user's session token is still separate. Examples today: WhatsApp Web and WeChat (no keys needed), Telegram User. |
 
 #### Operational guidance
 
@@ -1091,8 +1095,9 @@ The checks, if you want to run them by hand:
 - `get_connected_messaging_platforms() -> list[str]`
 - `get_messaging_actions_for_platforms(platforms) -> list[str]`
 
-### WhatsApp Web QR (non-blocking UIs)
-- `from craftos_integrations.providers.whatsapp_web.client import (start_qr_session, check_qr_session_status, cancel_qr_session)`
+### QR login (non-blocking UIs)
+- Providers that connect by QR scan (whatsapp_web, wechat) report `qr_login: true` in `get_metadata()` and implement `start_qr_login(force)`, `qr_login_status(session_id)`, `cancel_qr_login(session_id)`, plus `submit_qr_login_code(session_id, code)` when `qr_login_code` is true (WeChat may show a number on the phone). See `contracts.py`, "QR login".
+- On `connected` the status carries `identity` + `credential`; the host stores the account (`IntegrationSystem.store_credential`).
 
 ---
 
