@@ -27,7 +27,6 @@ from agent_core.core.action.action import (
 )
 from agent_core.core.event_stream.event import ActionStatus, EventType
 from agent_core.core.impl.action import background as bg
-from agent_core.core.impl.action import manager as manager_module
 from agent_core.core.impl.action.manager import ActionManager
 
 
@@ -126,7 +125,6 @@ def settings(monkeypatch):
         return DEFAULT_SETTINGS["background_tasks"][key]
 
     monkeypatch.setattr(bg, "setting", setting)
-    monkeypatch.setattr(manager_module, "background_setting", setting)
     return overrides
 
 
@@ -340,18 +338,18 @@ def stuck(input_data):
     asyncio.run(scenario())
 
 
-def test_a_task_past_its_maximum_runtime_times_out_and_notifies(harness, settings):
-    settings["max_runtime_minutes"] = 0.005  # 0.3 s
-
+def test_a_task_runs_until_it_ends_past_its_actions_timeout(harness):
     async def scenario():
         support.gates["g"] = asyncio.Event()
-        out = await _run(
-            harness.manager, _action(SLOW_ASYNC), gate="g", run_in_background=True
-        )
+        action = _action(SLOW_ASYNC)
+        action.timeout = 0.3
+        out = await _run(harness.manager, action, gate="g", run_in_background=True)
         task = harness.manager.background.get("s1", out["task_id"])
+        await asyncio.sleep(0.6)
+        assert task.running
+        support.gates["g"].set()
         await _settle(task)
-        assert task.state == ActionStatus.TIMED_OUT.value
-        assert task.stop_reason is bg.StopReason.MAX_RUNTIME
+        assert task.state == ActionStatus.COMPLETED.value
         await asyncio.sleep(0.05)
         assert harness.notified == [(task.id, bg.ENDED)]
 
@@ -793,7 +791,6 @@ def test_a_rows_status_comes_from_how_the_run_ended():
     # A stopped run reads as cancelled, though its output has no status.
     assert row("stopped", {"error": "Action cancelled"}) == "cancelled"
     assert row("completed", {"status": "success"}) == "completed"
-    assert row("timed_out", {"status": "error"}) == "error"
     assert row("interrupted", {"status": "error"}) == "error"
     # An action_end written before action_status existed.
     assert row(None, {"status": "error"}) == "error"
@@ -1283,7 +1280,7 @@ def test_a_sub_agent_ends_while_a_task_it_started_runs(settings):
     async def scenario():
         tasks = bg.BackgroundTasks()
         runner = _sub_runner(tasks)
-        # As in Claude Code: nothing holds it; the task stops at its end.
+        # Nothing holds it; the task stops at its end.
         _sub_task(tasks, wait=False)
         assert runner._check("sub_task_end", {}) is None
         await tasks.shutdown()

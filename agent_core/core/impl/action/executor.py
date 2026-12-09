@@ -342,7 +342,7 @@ def _restore_worker_stdio(saved_stdout, saved_stderr):
 def _atomic_action_venv_process(
     action_code: str,
     input_data: dict,
-    timeout: int,
+    timeout: Optional[int],
     mode: str,
     requirements: Optional[List[str]] = None,
 ) -> dict:
@@ -754,7 +754,7 @@ class ActionExecutor:
         *,
         timeout: Optional[int] = None,
         pool: Optional[ThreadPoolExecutor] = None,
-        timeout_override: Optional[float] = None,
+        no_timeout: bool = False,
     ) -> dict:
         """
         Execute an atomic action.
@@ -764,16 +764,16 @@ class ActionExecutor:
             input_data: Input data to pass to the action.
             timeout: Optional timeout in seconds.
             pool: Thread pool for a sync action body (THREAD_POOL when None).
-            timeout_override: A timeout that replaces the action's own (a
-                background task runs to its maximum runtime instead).
+            no_timeout: Run with no timeout (a background task, which runs
+                until it ends or is stopped).
 
         Returns:
             Result dictionary from the action execution.
         """
         execution_mode = getattr(action, "execution_mode", "sandboxed")
         mode = getattr(action, "mode", "CLI")
-        # Use the override, then the action's timeout, then parameter, then default
-        effective_timeout = timeout_override or (
+        # None when no_timeout, else the action's timeout, then parameter, then default
+        effective_timeout = None if no_timeout else (
             getattr(action, "timeout", None) or timeout or DEFAULT_ACTION_TIMEOUT
         )
         logger.debug(f"[EXECUTION CODE] {action.code}")
@@ -822,7 +822,7 @@ class ActionExecutor:
                         mode,
                         requirements,
                     ),
-                    timeout=effective_timeout + 5,
+                    timeout=None if effective_timeout is None else effective_timeout + 5,
                 )
             except asyncio.TimeoutError:
                 return {
@@ -840,7 +840,7 @@ class ActionExecutor:
         input_data: dict,
         *,
         pool: Optional[ThreadPoolExecutor] = None,
-        timeout_override: Optional[float] = None,
+        no_timeout: bool = False,
     ) -> dict:
         """
         Execute an action with tracking.
@@ -849,7 +849,7 @@ class ActionExecutor:
             action: The Action object to execute.
             input_data: Input data to pass to the action.
             pool: Thread pool for a sync action body (THREAD_POOL when None).
-            timeout_override: Replaces the action's own timeout.
+            no_timeout: Run with no timeout.
 
         Returns:
             Result dictionary from the action execution.
@@ -862,7 +862,7 @@ class ActionExecutor:
                 raise ValueError("Only atomic actions supported")
 
             return await self.execute_atomic_action(
-                action, input_data, pool=pool, timeout_override=timeout_override
+                action, input_data, pool=pool, no_timeout=no_timeout
             )
 
         finally:

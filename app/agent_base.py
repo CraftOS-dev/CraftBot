@@ -1798,8 +1798,8 @@ class AgentBase:
             if waiting:
                 # The agent ended its turn while background tasks this run
                 # waits for are still running: the run stays open, and their
-                # notifications continue it (like Claude Code, ending a turn
-                # is how the agent waits).
+                # notifications continue it (ending a turn is how the agent
+                # waits).
                 self._wait_for_background_tasks(session.id, waiting)
                 return
 

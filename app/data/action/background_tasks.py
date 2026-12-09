@@ -1,7 +1,7 @@
 from agent_core import action
 
 # The agent's controls for its background tasks (agent_core/core/impl/action/
-# background.py), modeled on Claude Code's: a task notifies the session when
+# background.py): a task notifies the session when
 # it ends, so these read, stop or talk to a task. In a chat none of them is
 # needed to wait for one (ending the turn waits); a sub-agent waits with
 # task_output (block). A chat's agent reaches its sub-agents' tasks too
@@ -18,7 +18,7 @@ from agent_core import action
         "List this session's background tasks, those of the sub-agents it "
         "spawned included: the running ones, then the recently ended ones, "
         "each with its task_id, the session that started it, action, state "
-        "(running, completed, failed, stopped, timed_out), runtime and "
+        "(running, completed, failed, stopped, interrupted), runtime and "
         "whether its run waits for it. The other task_* actions reach the "
         "same tasks."
     ),

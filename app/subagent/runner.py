@@ -16,7 +16,7 @@ ActionManager.execute_actions_parallel. What is its own:
 - as a background task (spawn_subagent with run_in_background): each turn
   takes the instructions the spawning agent sent (task_message) and reports
   its step to the task (the chat's status line and the task's output).
-- its own background tasks, as in Claude Code: it ends whenever it calls
+- its own background tasks: it ends whenever it calls
   sub_task_end, and waits for a task with task_output (block). A task of a
   foreground sub-agent still running when it ends is stopped by
   SubAgentManager, which names it in the result. A background sub-agent

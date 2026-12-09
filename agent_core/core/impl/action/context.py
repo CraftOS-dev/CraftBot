@@ -48,8 +48,8 @@ current_run_carry: ContextVar[Optional[Dict[str, Any]]] = ContextVar(
 )
 
 # What the handles of a run's background tasks say about the tasks'
-# lifetime, when the run sets it (a sub-agent's, as in Claude Code: they
-# stop when it ends, or, for a background sub-agent, run on and wake it).
+# lifetime, when the run sets it (a sub-agent's: they stop when it ends,
+# or, for a background sub-agent, run on and wake it).
 task_lifetime_note: ContextVar[Optional[str]] = ContextVar(
     "task_lifetime_note", default=None
 )

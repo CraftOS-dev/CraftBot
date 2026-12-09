@@ -4,9 +4,9 @@ core.impl.action.background
 
 Background tasks: action calls that keep running after their turn.
 
-Modeled on Claude Code's background tasks. A call of an action that may run
-in the background (``BackgroundMode``) returns a handle with a task id at
-once, and the task runs on while the agent continues. Its output goes to a
+A call of an action that may run in the background (``BackgroundMode``)
+returns a handle with a task id at once, and the task runs on while the
+agent continues, until it ends or is stopped. Its output goes to a
 file the agent reads with ``task_output``; when it ends, its action_end goes
 to the session's event stream and the session is notified through the
 trigger queue (an idle session starts a run, a waiting run continues). The
@@ -97,7 +97,6 @@ class StopReason(str, Enum):
     USER = "user"
     RUN_STOPPED = "run_stopped"
     SESSION_RESET = "session_reset"
-    MAX_RUNTIME = "max_runtime"
     SHUTDOWN = "shutdown"
     STARTER_ENDED = "starter_ended"
 
@@ -107,23 +106,14 @@ STOP_REASON_TEXT: Dict[StopReason, str] = {
     StopReason.USER: "stopped by the user",
     StopReason.RUN_STOPPED: "stopped with the run",
     StopReason.SESSION_RESET: "stopped because its session was reset",
-    StopReason.MAX_RUNTIME: "stopped at its maximum runtime",
     StopReason.SHUTDOWN: "stopped because CraftBot shut down",
     StopReason.STARTER_ENDED: "stopped because the agent that started it ended",
 }
 
-# How a task's run ends for each stop reason (its action_end status).
-STOP_STATUS: Dict[StopReason, ActionStatus] = {
-    reason: ActionStatus.STOPPED for reason in StopReason
-}
-STOP_STATUS[StopReason.MAX_RUNTIME] = ActionStatus.TIMED_OUT
-
 # Ends the agent is notified of. Stops are not: whoever stopped the task
 # already knows (its action_end is still in the stream for the next turn to
 # read). Except WAKING_STOPS of a task its run waits for.
-NOTIFYING_ENDS = frozenset(
-    {ActionStatus.COMPLETED, ActionStatus.FAILED, ActionStatus.TIMED_OUT}
-)
+NOTIFYING_ENDS = frozenset({ActionStatus.COMPLETED, ActionStatus.FAILED})
 
 # Stops of a task its run waits for that notify the run, which would
 # otherwise wait on nothing: the stops made outside the run (the user's, from
@@ -221,7 +211,6 @@ class BackgroundTask:
         self._last_note_at = 0.0
         self._note_handle: Optional[asyncio.TimerHandle] = None
         self._progress_handle: Optional[asyncio.TimerHandle] = None
-        self._deadline_handle: Optional[asyncio.TimerHandle] = None
 
     # ── State ──
 
@@ -535,11 +524,6 @@ class BackgroundTasks:
             self._tasks[task_id] = task
         task._done = asyncio.Event()
         task._inbox_ready = asyncio.Event()
-        max_runtime = float(setting("max_runtime_minutes")) * 60
-        if max_runtime > 0:
-            task._deadline_handle = self._loop.call_later(
-                max_runtime, self._expire, task
-            )
         return task
 
     def started(self, task: BackgroundTask) -> None:
@@ -612,7 +596,7 @@ class BackgroundTasks:
             task.state = status.value
             task.result = result
             task.ended_at = time.time()
-        for handle in (task._deadline_handle, task._note_handle, task._progress_handle):
+        for handle in (task._note_handle, task._progress_handle):
             if handle is not None:
                 handle.cancel()
         if task._done is not None:
@@ -664,7 +648,7 @@ class BackgroundTasks:
                     "status": "error",
                     "error": f"Background task {STOP_REASON_TEXT[task.stop_reason]}.",
                 },
-                STOP_STATUS[task.stop_reason],
+                ActionStatus.STOPPED,
             )
         return True
 
@@ -698,10 +682,6 @@ class BackgroundTasks:
         self._io.shutdown(wait=True)
 
     # ── Internals ──
-
-    def _expire(self, task: BackgroundTask) -> None:
-        if task.running:
-            asyncio.ensure_future(self.stop(task, StopReason.MAX_RUNTIME))
 
     def _prune(self) -> None:
         keep = float(setting("keep_ended_minutes")) * 60
@@ -943,7 +923,6 @@ __all__ = [
     "BackgroundTasks",
     "StopReason",
     "STOP_REASON_TEXT",
-    "STOP_STATUS",
     "STARTED",
     "PROGRESS",
     "NOTIFIED",

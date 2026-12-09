@@ -64,7 +64,6 @@ DEFAULT_SETTINGS = {
     "background_tasks": {
         "max_per_session": 6,
         "max_running": 16,
-        "max_runtime_minutes": 240,
         "notify_interval_seconds": 30,
         "output_read_chars": 6000,
         "output_file_max_mb": 20,

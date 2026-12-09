@@ -308,7 +308,6 @@ _ROW_STATUS = {
     "completed": "completed",
     "failed": "error",
     "stopped": "cancelled",
-    "timed_out": "error",
     "interrupted": "error",
 }
 

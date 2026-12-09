@@ -34,12 +34,10 @@ from agent_core.core.action.action import (
 from agent_core.core.impl.action.background import (
     ENDED as BACKGROUND_ENDED,
     STOP_REASON_TEXT,
-    STOP_STATUS,
     BackgroundTask,
     BackgroundTasks,
     StopReason,
     bind_task,
-    setting as background_setting,
     unbind_task,
 )
 from agent_core.core.impl.action.context import (
@@ -173,7 +171,6 @@ _DISPLAY_STATUS: Dict[ActionStatus, str] = {
     ActionStatus.COMPLETED: "completed",
     ActionStatus.FAILED: "failed",
     ActionStatus.STOPPED: "stopped",
-    ActionStatus.TIMED_OUT: "timed out",
     ActionStatus.INTERRUPTED: "interrupted",
 }
 
@@ -182,7 +179,6 @@ _TASK_END_TEXT: Dict[ActionStatus, str] = {
     ActionStatus.COMPLETED: "completed",
     ActionStatus.FAILED: "failed",
     ActionStatus.STOPPED: "was stopped",
-    ActionStatus.TIMED_OUT: "reached its maximum runtime and was stopped",
     ActionStatus.INTERRUPTED: "was interrupted",
 }
 
@@ -819,7 +815,8 @@ class ActionManager:
                 action,
                 input_data,
                 pool=self.background.thread_pool(),
-                timeout_override=self._background_timeout(),
+                # A task runs until it ends or is stopped.
+                no_timeout=True,
             )
             outputs = self._extract_base64_to_files(outputs, action.name)
             if not (outputs and outputs.get("status") == "error"):
@@ -839,7 +836,7 @@ class ActionManager:
         if task.stop_reason is not None:
             # Stopped, whether its body unwound by cancellation or returned
             # on its own (cooperative stop): what it returned is kept.
-            action_status = STOP_STATUS[task.stop_reason]
+            action_status = ActionStatus.STOPPED
         await self._end_background(
             task,
             action,
@@ -911,16 +908,6 @@ class ActionManager:
             parent_id=entry.get("parent_id"),
             is_gui_task=bool(entry.get("is_gui_task")),
         )
-
-    @staticmethod
-    def _background_timeout() -> Optional[float]:
-        """The executor's timeout for a task's body: past its maximum runtime,
-        where the registry stops it first. None (no maximum): the action's
-        own timeout."""
-        max_runtime = float(background_setting("max_runtime_minutes")) * 60
-        if max_runtime <= 0:
-            return None
-        return max_runtime + float(background_setting("stop_grace_seconds")) + 60
 
     @profile(
         "action_manager_execute_actions_parallel", OperationCategory.ACTION_EXECUTION

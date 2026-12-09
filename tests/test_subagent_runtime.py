@@ -542,8 +542,8 @@ def test_spawn_subagent_runs_on_the_spawning_loop_and_returns_the_result(runtime
 #
 # End to end with real processes: the sub-agent's run_shell goes on as a
 # background task (a real python http.server), the real task_* actions
-# control it, and as in Claude Code a task still running when the sub-agent
-# ends is stopped then, its result naming it.
+# control it, and a task still running when the sub-agent ends is stopped
+# then, its result naming it.
 
 
 @pytest.fixture
@@ -745,7 +745,7 @@ def test_a_sub_agent_ended_by_an_error_stops_what_it_started(tasks_runtime):
 
 # ── background sub-agents ────────────────────────────────────────────────────
 #
-# As in Claude Code, a sub-agent spawned with run_in_background leaves the
+# A sub-agent spawned with run_in_background leaves the
 # background tasks it started running when it ends: its result reaches the
 # spawning session at once (a note of its spawn_subagent task), and it
 # continues when one of them ends or it is sent a message. Spawned through

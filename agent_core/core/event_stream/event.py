@@ -92,15 +92,13 @@ class ActionStatus(str, Enum):
 
     Closed set; the UI shows the run's row from it, never from the output's
     contents. ``stopped``: cancelled before it finished (a user stop, or a
-    background task stopped); ``timed_out``: a background task reached its
-    maximum runtime; ``interrupted``: a background task CraftBot was not
-    running to finish (a restart).
+    background task stopped); ``interrupted``: a background task CraftBot
+    was not running to finish (a restart).
     """
 
     COMPLETED = "completed"
     FAILED = "failed"
     STOPPED = "stopped"
-    TIMED_OUT = "timed_out"
     INTERRUPTED = "interrupted"
 
 
