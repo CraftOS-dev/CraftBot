@@ -161,8 +161,19 @@ async def spawn_subagent(input_data: dict) -> dict:
         task.link_session(sub.id)
 
     # An async action runs on the spawning turn's event loop, so stopping
-    # that run (or the background task) cancels the sub-agent with it.
-    await manager.run(sub)
+    # that run (or the background task) cancels the sub-agent with it, and
+    # kills the commands it is running.
+    from agent_core.core.impl.action.cancellation import (
+        link_child_session,
+        unlink_child_session,
+    )
+
+    owner = task.kill_key if task is not None else input_data.get("_session_id")
+    link_child_session(owner, sub.id)
+    try:
+        await manager.run(sub)
+    finally:
+        unlink_child_session(owner, sub.id)
 
     return {
         "status": sub.status,

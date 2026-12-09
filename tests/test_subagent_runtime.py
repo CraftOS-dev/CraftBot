@@ -938,6 +938,57 @@ def test_stopping_a_sleeping_background_sub_agent_stops_what_it_started(
     assert not runtime.manager.subagents  # released
 
 
+def test_stopping_a_background_sub_agent_kills_the_command_it_is_running(
+    tasks_runtime,
+):
+    runtime = tasks_runtime
+    port = _free_port()
+    # A command in the sub-agent's turn: it would run until its timeout.
+    runtime.llm.script(None, _reply(("run_shell", {"command": _server(port)["command"]})))
+
+    async def scenario():
+        task = await _spawn_in_background(runtime)
+        assert await _port_answers(port, up=True)
+        await runtime.actions.background.stop(task, StopReason.AGENT)
+        assert await _port_answers(port, up=False, within=5)
+        await _until(lambda: not runtime.manager.subagents)
+        return task
+
+    task = asyncio.run(scenario())
+    assert task.state == "stopped"
+
+
+def test_stopping_the_spawning_run_kills_its_sub_agents_command(tasks_runtime):
+    from agent_core.core.impl.action.cancellation import kill_session_processes
+    from app.data.action.spawn_subagent import spawn_subagent
+
+    runtime = tasks_runtime
+    port = _free_port()
+    runtime.llm.script(None, _reply(("run_shell", {"command": _server(port)["command"]})))
+
+    async def scenario():
+        spawn = asyncio.ensure_future(
+            spawn_subagent(
+                {
+                    "agent_type": "general_agent",
+                    "query": "Start the server.",
+                    "_session_id": "parent",
+                }
+            )
+        )
+        assert await _port_answers(port, up=True)
+        # What stopping the chat does (SessionRuntime): cancel its turn and
+        # kill its session's processes.
+        spawn.cancel()
+        await asyncio.to_thread(kill_session_processes, "parent")
+        assert await _port_answers(port, up=False, within=5)
+        await asyncio.wait({spawn}, timeout=15)
+        assert spawn.done()
+
+    asyncio.run(scenario())
+    assert not runtime.manager.subagents
+
+
 def test_a_background_sub_agent_with_nothing_running_ends_at_once(tasks_runtime):
     runtime = tasks_runtime
     runtime.llm.script(None, _end("Nothing needed starting."))
