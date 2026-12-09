@@ -528,12 +528,10 @@ def test_task_lookup_is_scoped_to_the_session(harness):
 # ───────────────────────────── child processes ─────────────────────────────
 
 
-ECHO = (
+READS_INPUT = (
     "import sys\n"
     "print('ready', flush=True)\n"
     "for line in sys.stdin:\n"
-    "    if line.strip() == 'quit':\n"
-    "        break\n"
     "    print('got ' + line.strip(), flush=True)\n"
     "print('done', flush=True)\n"
 )
@@ -554,25 +552,27 @@ def _task(tmp_path):
     return tasks, task
 
 
-def test_run_process_streams_output_and_takes_messages(tmp_path, settings):
+def test_run_process_streams_output_and_gives_no_input(tmp_path, settings):
     import subprocess
 
     async def scenario():
         tasks, task = _task(tmp_path)
         process = subprocess.Popen(
-            [sys.executable, "-u", "-c", ECHO],
+            [sys.executable, "-u", "-c", READS_INPUT],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            stdin=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
             text=True,
         )
+        # A message goes nowhere: the command reads end-of-file at once.
         task.send("hello")
-        task.send("quit")
-        outcome = await asyncio.to_thread(bg.run_process, task, process)
+        outcome = await asyncio.wait_for(
+            asyncio.to_thread(bg.run_process, task, process), 20
+        )
         assert outcome["return_code"] == 0 and not outcome["stopped"]
-        assert "got hello" in outcome["stdout"]
+        assert "got" not in outcome["stdout"]
         text, skipped = await asyncio.to_thread(task.read_new_output, 10_000)
-        assert "ready" in text and "got hello" in text and skipped == 0
+        assert "ready" in text and "done" in text and skipped == 0
         # A second read returns only what is new.
         assert await asyncio.to_thread(task.read_new_output, 10_000) == ("", 0)
         await tasks.shutdown()
@@ -594,7 +594,7 @@ def test_a_stop_kills_the_process_run_process_drives(tmp_path, settings):
             ],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            stdin=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
             text=True,
         )
         driving = asyncio.ensure_future(

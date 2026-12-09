@@ -343,6 +343,13 @@ class WindowsShellTests(unittest.TestCase):
         self.assertEqual(result["status"], "success", result)
         self.assertIn("done", output)
 
+    def test_a_background_task_that_prompts_reads_no_input_and_ends(self):
+        result, output = self.run_as_background_task(
+            self.cmd, "set /p NAME=Name? & echo after"
+        )
+        self.assertEqual(result["status"], "success", result)
+        self.assertIn("after", output)
+
     # ── run_shell (cmd.exe) ──────────────────────────────────────────────
 
     def test_cmd_runs_command_lines(self):

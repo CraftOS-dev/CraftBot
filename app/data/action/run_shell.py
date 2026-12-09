@@ -3,7 +3,7 @@ from agent_core import action
 
 @action(
     name="run_shell",
-    description="Executes a shell command using the appropriate OS shell, capturing stdout, stderr, and exit code. Stdin is closed (EOF) by default. For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. As a background task, its stdin receives the lines you send with task_message.",
+    description="Executes a shell command using the appropriate OS shell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout.",
     platforms=["linux"],
     default=True,
     action_sets=["core"],
@@ -112,8 +112,8 @@ def shell_exec(input_data: dict) -> dict:
         env[str(k)] = str(v)
 
     # A background task (run_in_background): the command runs to its end
-    # with its output streamed to the task (task_output reads it), lines the
-    # agent sends with task_message go to its stdin, and a stop kills its tree.
+    # with its output streamed to the task (task_output reads it) and no
+    # stdin (a prompt reads end-of-file), and a stop kills its tree.
     from agent_core.core.impl.action.background import current_task, run_process
 
     task = current_task()
@@ -124,7 +124,7 @@ def shell_exec(input_data: dict) -> dict:
                 shell=True,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                stdin=subprocess.PIPE,
+                stdin=subprocess.DEVNULL,
                 cwd=cwd if cwd else None,
                 env=env,
                 text=True,
@@ -227,7 +227,7 @@ def shell_exec(input_data: dict) -> dict:
 
 @action(
     name="run_shell",
-    description="Executes a command line with cmd.exe, capturing stdout, stderr, and exit code. Stdin is closed (EOF) by default. For PowerShell, use run_powershell. For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. As a background task, its stdin receives the lines you send with task_message. Keep helper processes hidden; use run_in_background=true with wait_for_result=false instead of opening a terminal with start, cmd /k, or PowerShell -NoExit. Open a visible interactive window only when the user explicitly requests it.",
+    description="Executes a command line with cmd.exe, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For PowerShell, use run_powershell. For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. Keep helper processes hidden; use run_in_background=true with wait_for_result=false instead of opening a terminal with start, cmd /k, or PowerShell -NoExit. Open a visible interactive window only when the user explicitly requests it.",
     platforms=["windows"],
     default=True,
     action_sets=["core"],
@@ -354,8 +354,8 @@ def shell_exec_windows(input_data: dict) -> dict:
     process_options = hidden_console_kwargs(new_process_group=True)
 
     # A background task (run_in_background): the command runs to its end
-    # with its output streamed to the task (task_output reads it), lines the
-    # agent sends with task_message go to its stdin, and a stop kills its tree.
+    # with its output streamed to the task (task_output reads it) and no
+    # stdin (a prompt reads end-of-file), and a stop kills its tree.
     from agent_core.core.impl.action.background import current_task, run_process
 
     task = current_task()
@@ -365,7 +365,7 @@ def shell_exec_windows(input_data: dict) -> dict:
                 args,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                stdin=subprocess.PIPE,
+                stdin=subprocess.DEVNULL,
                 cwd=cwd if cwd else None,
                 env=env,
                 text=True,
@@ -468,7 +468,7 @@ def shell_exec_windows(input_data: dict) -> dict:
 
 @action(
     name="run_shell",
-    description="Executes a shell command using the appropriate OS shell, capturing stdout, stderr, and exit code. Stdin is closed (EOF) by default. For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. As a background task, its stdin receives the lines you send with task_message.",
+    description="Executes a shell command using the appropriate OS shell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout.",
     platforms=["darwin"],
     default=True,
     action_sets=["core"],
@@ -584,8 +584,8 @@ def shell_exec_darwin(input_data: dict) -> dict:
     )
 
     # A background task (run_in_background): the command runs to its end
-    # with its output streamed to the task (task_output reads it), lines the
-    # agent sends with task_message go to its stdin, and a stop kills its tree.
+    # with its output streamed to the task (task_output reads it) and no
+    # stdin (a prompt reads end-of-file), and a stop kills its tree.
     from agent_core.core.impl.action.background import current_task, run_process
 
     task = current_task()
@@ -595,7 +595,7 @@ def shell_exec_darwin(input_data: dict) -> dict:
                 args,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                stdin=subprocess.PIPE,
+                stdin=subprocess.DEVNULL,
                 cwd=cwd if cwd else None,
                 env=env,
                 text=True,

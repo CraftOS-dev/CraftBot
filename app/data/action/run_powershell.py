@@ -3,7 +3,7 @@ from agent_core import action
 
 @action(
     name="run_powershell",
-    description="Runs a PowerShell script with Windows PowerShell, capturing stdout, stderr, and exit code. Stdin is closed (EOF) by default. For a long script, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a script that does not terminate (e.g., dev servers, watch processes), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. As a background task, its stdin receives the lines you send with task_message. Keep helper processes hidden: use -WindowStyle Hidden with Start-Process. Open a visible interactive window only when the user explicitly requests it.",
+    description="Runs a PowerShell script with Windows PowerShell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long script, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a script that does not terminate (e.g., dev servers, watch processes), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. Keep helper processes hidden: use -WindowStyle Hidden with Start-Process. Open a visible interactive window only when the user explicitly requests it.",
     platforms=["windows"],
     default=True,
     action_sets=["core"],
@@ -120,8 +120,8 @@ def powershell_exec_windows(input_data: dict) -> dict:
     process_options = hidden_console_kwargs(new_process_group=True)
 
     # A background task (run_in_background): the command runs to its end
-    # with its output streamed to the task (task_output reads it), lines the
-    # agent sends with task_message go to its stdin, and a stop kills its tree.
+    # with its output streamed to the task (task_output reads it) and no
+    # stdin (a prompt reads end-of-file), and a stop kills its tree.
     from agent_core.core.impl.action.background import current_task, run_process
 
     task = current_task()
@@ -131,7 +131,7 @@ def powershell_exec_windows(input_data: dict) -> dict:
                 args,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                stdin=subprocess.PIPE,
+                stdin=subprocess.DEVNULL,
                 cwd=cwd if cwd else None,
                 env=env,
                 text=True,

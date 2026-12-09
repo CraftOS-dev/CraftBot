@@ -193,8 +193,8 @@ async def task_stop(input_data: dict) -> dict:
     name="task_message",
     description=(
         "Send a message to a running background task: a sub-agent reads it as "
-        "an instruction before its next step; a shell command receives it as "
-        "a line on its stdin. Other tasks ignore messages."
+        "an instruction before its next step. Other tasks (shell commands "
+        "among them) ignore messages."
     ),
     mode="CLI",
     action_sets=["core"],

@@ -838,10 +838,10 @@ def run_process(
     """Drive a child process as a background task's work (worker thread).
 
     Its stdout and stderr go to the task's output as they are written (the
-    newest line is the task's status line), lines the agent sends with
-    task_message go to its stdin when it has one, and a stop kills its tree.
+    newest line is the task's status line), and a stop kills its tree.
     ``process`` must have been started with text-mode pipes for stdout and
-    stderr. It runs until it exits or the task is stopped. Returns
+    stderr, and stdin from the null device (a prompt reads end-of-file). It
+    runs until it exits or the task is stopped. Returns
     ``{return_code, stdout, stderr, stopped}``, the streams' last
     ``tail_chars`` characters each.
     """
@@ -873,16 +873,6 @@ def run_process(
 
     try:
         while process.poll() is None:
-            for message in task.messages():
-                if process.stdin is None:
-                    continue
-                try:
-                    process.stdin.write(
-                        message if message.endswith("\n") else message + "\n"
-                    )
-                    process.stdin.flush()
-                except (OSError, ValueError):
-                    pass
             if task.cancelled():
                 # The stop kills the tree (task.kill_key); wait for the exit.
                 try:
@@ -894,11 +884,6 @@ def run_process(
     finally:
         for thread in pumps:
             thread.join(timeout=5)
-        if process.stdin is not None:
-            try:
-                process.stdin.close()
-            except Exception:
-                pass
         task.unregister_process(process)
 
     return {
