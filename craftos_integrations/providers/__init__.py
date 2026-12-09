@@ -36,6 +36,7 @@ def default_providers() -> List[Provider]:
     from .linkedin import LinkedInProvider
     from .monday import MondayProvider
     from .notion import NotionProvider
+    from .obsidian import ObsidianProvider
     from .outlook import OutlookProvider
     from .posthog import PostHogProvider
     from .slack import SlackProvider
@@ -62,6 +63,7 @@ def default_providers() -> List[Provider]:
         LinkedInProvider(),
         MondayProvider(),
         NotionProvider(),
+        ObsidianProvider(),
         OutlookProvider(),
         PostHogProvider(),
         SlackProvider(),
