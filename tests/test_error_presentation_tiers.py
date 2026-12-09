@@ -197,12 +197,12 @@ def test_error_action_links_do_not_require_choice():
     assert message.to_dict()["requiresChoice"] is False
 
 
-def test_limit_choice_message_requires_choice_by_default():
+def test_an_options_message_requires_choice_by_default():
     message = ChatMessage(
         sender="Agent",
-        content="Action limit reached. Continue or stop?",
+        content="Which file should I keep?",
         style="agent",
-        options=[ChatMessageOption(label="Continue", value="continue_limit")],
+        options=[ChatMessageOption(label="a.txt", value="a.txt")],
     )
 
     assert message.requires_choice is True

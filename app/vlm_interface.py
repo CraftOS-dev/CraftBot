@@ -2,25 +2,13 @@
 """
 VLM interface for CraftBot.
 
-Re-exports VLMInterface from agent_core with CraftBot-specific hooks
-for state access (using STATE singleton) and usage reporting.
+Re-exports VLMInterface from agent_core with CraftBot's usage reporting.
 """
 
 from typing import Optional
 
 from agent_core.core.impl.vlm import VLMInterface as _VLMInterface
 from agent_core.core.hooks.types import UsageEventData
-from app.state.agent_state import get_session_props
-
-
-def _get_token_count() -> int:
-    """Get token count from the active task's StateSession (per-task counter)."""
-    return get_session_props().get_property("token_count", 0)
-
-
-def _set_token_count(count: int) -> None:
-    """Set token count on the active task's StateSession (per-task counter)."""
-    get_session_props().set_property("token_count", count)
 
 
 async def _report_usage(event: UsageEventData) -> None:
@@ -31,11 +19,7 @@ async def _report_usage(event: UsageEventData) -> None:
 
 
 class VLMInterface(_VLMInterface):
-    """VLMInterface configured for CraftBot's STATE singleton.
-
-    Automatically injects the get_token_count and set_token_count hooks
-    that use CraftBot's global STATE object.
-    """
+    """VLMInterface configured with CraftBot's usage reporting."""
 
     def __init__(
         self,
@@ -54,8 +38,6 @@ class VLMInterface(_VLMInterface):
             base_url=base_url,
             temperature=temperature,
             deferred=deferred,
-            get_token_count=_get_token_count,
-            set_token_count=_set_token_count,
             report_usage=_report_usage,  # Report usage to local SQLite storage
         )
 

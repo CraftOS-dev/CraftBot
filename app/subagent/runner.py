@@ -185,7 +185,7 @@ class SubAgentRunner:
     async def _turn(self) -> None:
         sub = self.sub
         decisions, reasoning = await self.step.decide(sub.query, sub.id)
-        self._report_turn(decisions, reasoning)
+        await self._report_turn(decisions, reasoning)
         prepared = self.step.prepare(decisions, sub.id, check=self._check)
         if prepared:
             await self.manager.action_manager.execute_actions_parallel(
@@ -210,9 +210,9 @@ class SubAgentRunner:
                 task_id=self.sub.id,
             )
 
-    def _report_turn(self, decisions: list, reasoning: str) -> None:
+    async def _report_turn(self, decisions: list, reasoning: str) -> None:
         """As a background task: this turn's step, as the task's status line
-        (the chat) and output (task_output)."""
+        (the chat) and output (task_output, written off the loop)."""
         task = current_task()
         if task is None:
             return
@@ -222,7 +222,7 @@ class SubAgentRunner:
         lines = [f"Turn {self.sub.iterations}: {step}"]
         if reasoning:
             lines.append(reasoning.strip())
-        task.write_output("\n".join(lines) + "\n\n")
+        await asyncio.to_thread(task.write_output, "\n".join(lines) + "\n\n")
 
     def _check(self, action_name: str, parameters: Dict[str, Any]) -> Optional[str]:
         """Why a chosen action may not run, or None (AgentStep.prepare)."""

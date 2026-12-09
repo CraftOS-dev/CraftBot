@@ -58,7 +58,7 @@ class StateSession:
         current_session: The Session object for this lane
         event_stream: Snapshot of the event stream for this session
         gui_mode: Whether this session is running in GUI mode
-        agent_properties: Per-session properties (action_count, token_count, etc.)
+        agent_properties: Per-session properties (current_task_id, etc.)
     """
 
     _instances: ClassVar[Dict[str, "StateSession"]] = {}
@@ -68,7 +68,7 @@ class StateSession:
     event_stream: Optional[str] = None
     gui_mode: bool = False
     agent_properties: AgentProperties = field(
-        default_factory=lambda: AgentProperties(current_task_id="", action_count=0)
+        default_factory=lambda: AgentProperties(current_task_id="")
     )
 
     # ------------------------------------------------------------------ #
@@ -86,8 +86,7 @@ class StateSession:
         """Create or update the state bag for the given session_id.
 
         If state already exists for this session_id, its `agent_properties`
-        (which hold per-run counters like action_count and token_count) are
-        preserved across re-entries. Only the context fields (session,
+        are preserved across re-entries. Only the context fields (session,
         event_stream, gui_mode) are refreshed.
 
         Args:
@@ -114,10 +113,7 @@ class StateSession:
         inst.current_session = current_session
         inst.event_stream = event_stream
         inst.gui_mode = gui_mode
-        inst.agent_properties = AgentProperties(
-            current_task_id=session_id,
-            action_count=0,
-        )
+        inst.agent_properties = AgentProperties(current_task_id=session_id)
         cls._instances[session_id] = inst
         return inst
 

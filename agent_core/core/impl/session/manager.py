@@ -587,16 +587,12 @@ class SessionManager:
     # ─────────────────────── Run bookkeeping ─────────────────────────────────
 
     def start_run(self, session_id: str) -> None:
-        """Reset run budgets when a fresh run wakes the session."""
+        """Reset the run's usage counters when a fresh run wakes the session."""
         session = self.sessions.get(session_id)
         if not session:
             return
         session.reset_run_counters()
         session.touch()
-        state = StateSession.get_or_none(session_id)
-        if state:
-            state.set_agent_property("action_count", 0)
-            state.set_agent_property("token_count", 0)
         self._persist(session)
 
     def touch_session(self, session_id: str) -> None:

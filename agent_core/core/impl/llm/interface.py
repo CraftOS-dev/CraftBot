@@ -6,7 +6,6 @@ This module provides the LLMInterface class that handles LLM
 calls across different providers (OpenAI, Gemini, Anthropic, BytePlus, Ollama).
 
 Hooks allow runtime-specific behavior:
-- Token counting via get_token_count/set_token_count hooks
 - Usage reporting via report_usage hook (CraftBot only)
 - Database logging via log_to_db hook
 """
@@ -34,8 +33,6 @@ from agent_core.core.impl.llm.errors import (
     classify_llm_error,
 )
 from agent_core.core.hooks import (
-    GetTokenCountHook,
-    SetTokenCountHook,
     ReportUsageHook,
     LogToDbHook,
     UsageEventData,
@@ -67,7 +64,7 @@ from agent_core.core.state.session import StateSession
 
 # Logging setup - use shared agent_core logger for consistency
 from agent_core.utils.logger import logger
-from agent_core.utils.token import billable_tokens, count_tokens
+from agent_core.utils.token import count_tokens
 
 # Per-call metadata (prompt identity + start time) propagated from the public
 # entry methods down to the capture chokepoint (_call_log_to_db) without
@@ -260,8 +257,6 @@ class LLMInterface:
         temperature: Sampling temperature.
         max_tokens: Maximum tokens in response.
         deferred: Whether to defer initialization.
-        get_token_count: Hook to get current token count from state.
-        set_token_count: Hook to set token count in state.
         report_usage: Optional hook to report usage for cost tracking.
         log_to_db: Optional hook to log prompts to database.
     """
@@ -278,8 +273,6 @@ class LLMInterface:
         temperature: float = 0.0,
         max_tokens: int = 50000,
         deferred: bool = False,
-        get_token_count: Optional[GetTokenCountHook] = None,
-        set_token_count: Optional[SetTokenCountHook] = None,
         report_usage: Optional[ReportUsageHook] = None,
         log_to_db: Optional[LogToDbHook] = None,
         record_llm_call: Optional[RecordLLMCallHook] = None,
@@ -299,8 +292,6 @@ class LLMInterface:
         self._init_subscription = False
 
         # Hooks for runtime-specific behavior
-        self._get_token_count = get_token_count or (lambda: 0)
-        self._set_token_count = set_token_count or (lambda x: None)
         self._report_usage = report_usage
         self._log_to_db = log_to_db
         self._record_llm_call = record_llm_call
@@ -874,8 +865,6 @@ class LLMInterface:
                 base_url=get_base_url(provider),
                 temperature=self.temperature,
                 max_tokens=self.max_tokens,
-                get_token_count=self._get_token_count,
-                set_token_count=self._set_token_count,
                 report_usage=self._report_usage,
                 log_to_db=self._log_to_db,
                 record_llm_call=self._record_llm_call,
@@ -1235,10 +1224,6 @@ class LLMInterface:
                 pass
 
             cleaned = re.sub(self._CODE_BLOCK_RE, "", content)
-
-            # Update token count via hook
-            current_count = self._get_token_count()
-            self._set_token_count(current_count + billable_tokens(response))
 
             if log_response:
                 logger.info(f"[LLM RECV] {cleaned}")
@@ -1787,8 +1772,6 @@ class LLMInterface:
         except Exception:
             pass
         cleaned = re.sub(self._CODE_BLOCK_RE, "", content)
-        current_count = self._get_token_count()
-        self._set_token_count(current_count + billable_tokens(response))
         if log_response:
             logger.info(f"[LLM RECV] {cleaned}")
         return LLMReply(cleaned, bool(response.get("cut_off")))

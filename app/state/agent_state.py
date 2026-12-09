@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import Any, Optional
 from app.state.types import AgentProperties
 from app.session import Session
-from agent_core.core.state.session import StateSession
 
 
 @dataclass
@@ -20,9 +19,7 @@ class AgentState:
     current_session: Optional[Session] = None
     event_stream: Optional[str] = None
     gui_mode: bool = False
-    agent_properties: AgentProperties = AgentProperties(
-        current_task_id="", action_count=0
-    )
+    agent_properties: AgentProperties = AgentProperties(current_task_id="")
     # UI event bus reference, set by the interface at boot so module-level
     # hooks (e.g. _report_usage) can emit UI events without holding a
     # controller handle. Typed Any to avoid pulling ui_layer into state.
@@ -76,23 +73,3 @@ class AgentState:
 # ---- Global runtime state ----
 STATE = AgentState()
 
-
-def get_session_props(session_id: Optional[str] = None) -> AgentProperties:
-    """Return the AgentProperties bag that owns per-run counters
-    (token_count, action_count) for a session.
-
-    If `session_id` is given, returns that session's properties; otherwise
-    the properties of the session the current context works for
-    (StateSession.bind), so an LLM call counts toward the run that made it
-    while other chats run at once. Falls back to the global
-    STATE.agent_properties when there is no such session.
-
-    This is the single source of truth for per-run counters — the global
-    STATE counters must not be used for limit checks or token attribution.
-    """
-    session = (
-        StateSession.get_or_none(session_id) if session_id else StateSession.bound()
-    )
-    if session is not None:
-        return session.agent_properties
-    return STATE.agent_properties

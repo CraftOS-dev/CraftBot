@@ -1772,7 +1772,7 @@ class AgentBase:
     async def _finalize_turn(
         self, session: Session, trigger: Trigger, action_output: dict
     ) -> None:
-        """Post-turn bookkeeping: budgets, continuation or run end."""
+        """Post-turn bookkeeping: continuation or run end."""
         self.state_manager.bump_event_stream()
         self.session_manager.touch_session(session.id)
 
@@ -1782,15 +1782,6 @@ class AgentBase:
         task_finished = authority is not None and authority.outcome is not None
         # Completing a delegated task revokes its credential immediately. Finish
         # the host run here; a continuation cannot run with revoked authority.
-        if not task_finished and not await self._check_agent_limits(session.id):
-            from app.agent_app.framework_host import get_host
-
-            if get_host():
-                await get_host().bridge.ended(session.id, awaiting_answer=True)
-            # Run is paused on the Continue/Stop prompt — not busy anymore.
-            self._emit_run_state(session.id, "idle")
-            return
-
         run_ends = task_finished or bool(action_output.get("run_ends", False))
 
         if run_ends and not task_finished:
@@ -2526,8 +2517,7 @@ class AgentBase:
             # (ui_controller._watch_agent_events) render a second, undesired
             # chat bubble a poll cycle after the one displayed directly
             # below. EventType.INTERNAL maps to _build_hidden and is never
-            # surfaced — the same pattern already used by
-            # _send_limit_choice_message.
+            # surfaced.
             self.event_stream_manager.log(
                 "error",
                 f"[REACT] {type(error).__name__}: {info.message}",
@@ -2577,9 +2567,8 @@ class AgentBase:
         recognized, user-actionable failure; red "error" styling with full
         detail for an unclassified/critical one.
 
-        Displayed directly via the chat component (like
-        `_send_limit_choice_message`) instead of round-tripping through a
-        `UIEvent` on the event bus, so there's no ordering race with the
+        Displayed directly via the chat component instead of round-tripping
+        through a `UIEvent` on the event bus, so there's no ordering race with the
         (invisible) event-stream log entry above.
         """
         if not (self.ui_controller and self.ui_controller.active_adapter):
@@ -2595,186 +2584,6 @@ class AgentBase:
             style="error" if critical else "system",
         )
         await chat.append_message(message)
-
-    # ----- Agent Limits -----
-
-    async def _check_agent_limits(self, session_id: str) -> bool:
-        from app.state.agent_state import get_session_props
-
-        agent_properties = get_session_props(session_id).to_dict()
-        action_count: int = agent_properties.get("action_count", 0)
-        max_actions: int = agent_properties.get("max_actions_per_task", 0)
-        token_count: int = agent_properties.get("token_count", 0)
-        max_tokens: int = agent_properties.get("max_tokens_per_task", 0)
-
-        # Check action limits
-        if max_actions and (action_count / max_actions) >= 1.0:
-            if self.event_stream_manager:
-                self.event_stream_manager.log(
-                    "warning",
-                    f"Action limit reached: 100% of the maximum actions ({max_actions} actions) has been used. Waiting for user decision.",
-                    # EventType.INTERNAL (not SYSTEM): this is context-only —
-                    # EventType.SYSTEM IS dispatched to a chat bubble by
-                    # EventTransformer regardless of display_message, which
-                    # would double up with _send_limit_choice_message's own
-                    # chat bubble below.
-                    event_type=EventType.INTERNAL,
-                    display_message=None,
-                    task_id=session_id,
-                )
-                self.state_manager.bump_event_stream()
-            await self._send_limit_choice_message("action", session_id)
-            return False
-
-        # Check token limits
-        if max_tokens and (token_count / max_tokens) >= 1.0:
-            if self.event_stream_manager:
-                self.event_stream_manager.log(
-                    "warning",
-                    f"Token limit reached: 100% of the maximum tokens ({max_tokens} tokens) has been used. Waiting for user decision.",
-                    # See the action-limit branch above: EventType.INTERNAL,
-                    # not SYSTEM, to avoid a second chat bubble alongside
-                    # _send_limit_choice_message's.
-                    event_type=EventType.INTERNAL,
-                    display_message=None,
-                    task_id=session_id,
-                )
-                self.state_manager.bump_event_stream()
-            await self._send_limit_choice_message("token", session_id)
-            return False
-
-        # No limits reached
-        return True
-
-    async def _send_limit_choice_message(
-        self, limit_type: str, session_id: str
-    ) -> None:
-        """Send a chat message with Continue/Abort options when a limit is reached.
-
-        No pause trigger is needed: the session simply has no continuation
-        queued, so it sits idle until the user picks an option (or sends a
-        new message).
-        """
-        label = "Action" if limit_type == "action" else "Token"
-
-        session = self.session_manager.get(session_id)
-        session_suffix = f' in "{session.title}"' if session and session.title else ""
-
-        message = (
-            f"{label} limit reached{session_suffix}. "
-            f"Would you like to continue (reset limits) or stop here?"
-        )
-        logger.info(
-            f"[LIMIT] Sending limit choice message for session {session_id}: {message}"
-        )
-
-        # Log to event stream for context persistence only (display_message=None
-        # to avoid a duplicate chat message from the event watcher).
-        if self.event_stream_manager:
-            try:
-                self.event_stream_manager.log(
-                    "internal",
-                    message,
-                    event_type=EventType.INTERNAL,
-                    display_message=None,
-                    task_id=session_id,
-                )
-            except Exception as e:
-                logger.error(
-                    f"[LIMIT] Failed to log to event stream: {e}", exc_info=True
-                )
-
-        # Display message with options directly in the chat UI (awaited).
-        if self.ui_controller and self.ui_controller.active_adapter:
-            try:
-                from app.ui_layer.components.types import ChatMessage
-                from app.ui_layer.components.error_message import continue_stop_options
-                from app.onboarding import onboarding_manager
-                import time as _time
-
-                agent_name = onboarding_manager.state.agent_name or "Agent"
-                options = continue_stop_options()
-                await self.ui_controller.active_adapter.chat_component.append_message(
-                    ChatMessage(
-                        sender=agent_name,
-                        content=message,
-                        style="agent",
-                        timestamp=_time.time(),
-                        session_id=session_id,
-                        options=options,
-                        requires_choice=True,
-                    )
-                )
-            except Exception as e:
-                logger.error(
-                    f"[LIMIT] Failed to display options in chat: {e}", exc_info=True
-                )
-        else:
-            logger.warning(
-                "[LIMIT] No active UI adapter - options message not displayed"
-            )
-
-    async def handle_limit_continue(self, session_id: str) -> None:
-        """User chose to continue past the limit. Reset counters and resume."""
-        state = StateSession.get_or_none(session_id)
-        if state:
-            state.agent_properties.set_property("action_count", 0)
-            state.agent_properties.set_property("token_count", 0)
-        session = self.session_manager.get(session_id)
-        if session:
-            session.reset_run_counters()
-            self.session_manager.persist(session_id)
-
-        if self.event_stream_manager:
-            msg = "User chose to continue. Action and token counters have been reset."
-            self.event_stream_manager.log(
-                "system",
-                msg,
-                event_type=EventType.SYSTEM,
-                display_message=msg,
-                task_id=session_id,
-            )
-            self.state_manager.bump_event_stream()
-
-        if self.ui_controller:
-            from app.ui_layer.events import UIEvent, UIEventType
-
-            self.ui_controller.event_bus.emit(
-                UIEvent(
-                    type=UIEventType.AGENT_STATE_CHANGED,
-                    data={
-                        "state": "working",
-                        "status_message": "Agent is working...",
-                        "session_id": session_id,
-                    },
-                )
-            )
-
-        self._emit_run_state(session_id, "running")
-        await self.trigger_service.emit(
-            TriggerSpec(
-                source=TriggerSource.RUN_CONTINUATION,
-                description=(
-                    "The user chose to continue past the limit. Counters are "
-                    "reset — continue the work from where you left off."
-                ),
-                priority=5,
-                session_id=session_id,
-            )
-        )
-
-    async def handle_limit_abort(self, session_id: str) -> None:
-        """User chose to stop after reaching the limit. The run just ends."""
-        if self.event_stream_manager:
-            msg = "User chose to stop. The current work has been halted."
-            self.event_stream_manager.log(
-                "system",
-                msg,
-                event_type=EventType.SYSTEM,
-                display_message=msg,
-                task_id=session_id,
-            )
-            self.state_manager.bump_event_stream()
 
     # =====================================
     # Message intake

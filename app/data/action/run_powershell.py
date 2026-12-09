@@ -18,7 +18,7 @@ from agent_core import action
             "type": "integer",
             "required": False,
             "example": 600,
-            "description": "Optional timeout (seconds). If exceeded, the process is terminated.",
+            "description": "Optional timeout (seconds), 600 by default. If exceeded, the process is terminated. A command run with run_in_background=true has none.",
         },
         "cwd": {
             "type": "string",
@@ -146,17 +146,8 @@ def powershell_exec_windows(input_data: dict) -> dict:
                 "return_code": -1,
                 "message": str(e),
             }
-        outcome = run_process(
-            task,
-            process,
-            timeout=float(timeout_val) if timeout_val is not None else None,
-        )
-        if outcome["stopped"]:
-            message = "Stopped before the command finished."
-        elif outcome["timed_out"]:
-            message = f"Timed out after {timeout_val}s."
-        else:
-            message = ""
+        outcome = run_process(task, process)
+        message = "Stopped before the command finished." if outcome["stopped"] else ""
         return_code = outcome["return_code"]
         return {
             "status": "success" if return_code == 0 and not message else "error",

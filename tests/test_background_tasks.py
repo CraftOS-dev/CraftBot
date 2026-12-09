@@ -967,9 +967,6 @@ def test_a_run_that_ends_its_turn_with_tasks_running_waits_for_them():
     background = _Background(waiting=["t1"], running=[task])
     ended = []
 
-    async def check_limits(session_id):
-        return True
-
     async def on_run_end(session, payload):
         ended.append(session.id)
 
@@ -977,7 +974,6 @@ def test_a_run_that_ends_its_turn_with_tasks_running_waits_for_them():
         background,
         state_manager=SimpleNamespace(bump_event_stream=lambda: None),
         session_manager=SimpleNamespace(touch_session=lambda sid: None),
-        _check_agent_limits=check_limits,
         _on_run_end=on_run_end,
     )
     session = SimpleNamespace(id="s1")

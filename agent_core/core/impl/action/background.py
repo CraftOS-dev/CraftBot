@@ -22,7 +22,8 @@ any other run.
 Action code reaches its task through :func:`current_task` (imported inside
 the action function), from the event loop or a worker thread alike:
 
-- ``task.write_output(text)``: output the agent reads with task_output.
+- ``task.write_output(text)``: output the agent reads with task_output
+  (written to its file at once; blocking file I/O).
 - ``task.progress(detail)``: a status line for the chat (never the model).
 - ``task.notify(text)``: tell the agent something now; it is notified.
 - ``task.messages()``: what the agent sent with task_message.
@@ -50,6 +51,7 @@ from typing import (
     TYPE_CHECKING,
     Any,
     Awaitable,
+    BinaryIO,
     Callable,
     Deque,
     Dict,
@@ -207,6 +209,7 @@ class BackgroundTask:
         self._inbox_ready: Optional[asyncio.Event] = None
         self._stop_callbacks: List[Callable[[], None]] = []
         self._read_offset = 0
+        self._output: Optional[BinaryIO] = None
         self._notes: List[str] = []
         self._last_note_at = 0.0
         self._note_handle: Optional[asyncio.TimerHandle] = None
@@ -244,10 +247,13 @@ class BackgroundTask:
     # ── For action code ──
 
     def write_output(self, text: str) -> None:
-        """Append to the task's output (written off the event loop)."""
-        if not text or not self.running or self.output_path is None:
+        """Append to the task's output file, at once: a read that follows
+        sees it. Blocking file I/O: call it off the event loop."""
+        if not text or self.output_path is None:
             return
-        self._registry._write(self, text)
+        with self._lock:
+            if self.running:
+                self._append_output(text)
 
     def progress(self, detail: Optional[str] = None) -> None:
         """Set the task's status line in the chat. UI only: the model never
@@ -323,7 +329,6 @@ class BackgroundTask:
         Blocking file I/O: call it off the event loop."""
         if self.output_path is None:
             return "", 0
-        self._registry._flush_writes()
         with self._lock:
             offset = self._read_offset
             try:
@@ -331,7 +336,7 @@ class BackgroundTask:
             except OSError:
                 return "", 0
             if size < offset:
-                # The file was rotated (BackgroundTasks._append).
+                # The file was rotated (_append_output).
                 offset = 0
             try:
                 with open(self.output_path, "rb") as f:
@@ -375,6 +380,35 @@ class BackgroundTask:
             self._cancel.set()
             callbacks, self._stop_callbacks = self._stop_callbacks, []
         return callbacks
+
+    def _append_output(self, text: str) -> None:
+        """Append to the output file (under the task's lock). A file past
+        its size cap is first moved to <id>.log.1, replacing the one there."""
+        path = self.output_path
+        try:
+            if self._output is None:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                self._output = open(path, "ab")
+            else:
+                cap = float(setting("output_file_max_mb")) * 1024 * 1024
+                if cap > 0 and self._output.tell() > cap:
+                    self._close_output()
+                    path.replace(path.with_name(path.name + ".1"))
+                    self._read_offset = 0
+                    self._output = open(path, "ab")
+            self._output.write(text.encode("utf-8", errors="replace"))
+            self._output.flush()
+        except OSError as e:
+            logger.debug(f"[BACKGROUND] Output write failed for {self.id}: {e}")
+
+    def _close_output(self) -> None:
+        """Close the output file (under the task's lock)."""
+        if self._output is not None:
+            try:
+                self._output.close()
+            except OSError:
+                pass
+            self._output = None
 
 
 def _run_quietly(callback: Callable[[], None]) -> None:
@@ -427,7 +461,6 @@ class BackgroundTasks:
         self._finish_run: Optional[FinishRun] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._lock = threading.Lock()
-        self._io = ThreadPoolExecutor(max_workers=1, thread_name_prefix="task-output")
         self._pool: Optional[ThreadPoolExecutor] = None
 
     # ── Wiring ──
@@ -596,6 +629,7 @@ class BackgroundTasks:
             task.state = status.value
             task.result = result
             task.ended_at = time.time()
+            task._close_output()
         for handle in (task._note_handle, task._progress_handle):
             if handle is not None:
                 handle.cancel()
@@ -677,9 +711,11 @@ class BackgroundTasks:
                 *(self.stop(t, StopReason.SHUTDOWN) for t in tasks),
                 return_exceptions=True,
             )
+        for task in list(self._tasks.values()):
+            with task._lock:
+                task._close_output()
         if self._pool is not None:
             self._pool.shutdown(wait=False)
-        self._io.shutdown(wait=True)
 
     # ── Internals ──
 
@@ -789,39 +825,6 @@ class BackgroundTasks:
 
         asyncio.ensure_future(deliver())
 
-    def _write(self, task: BackgroundTask, text: str) -> None:
-        try:
-            self._io.submit(self._append, task, text)
-        except RuntimeError:
-            # Shut down (exit in progress): the output is no longer read.
-            pass
-
-    def _flush_writes(self) -> None:
-        """Wait for queued output writes (off the event loop)."""
-        try:
-            self._io.submit(lambda: None).result(timeout=10)
-        except Exception:
-            pass
-
-    @staticmethod
-    def _append(task: BackgroundTask, text: str) -> None:
-        """Output writer thread: append, rotating a file past its size cap
-        (the older half is kept as <id>.log.1)."""
-        path = task.output_path
-        if path is None:
-            return
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            cap = float(setting("output_file_max_mb")) * 1024 * 1024
-            if cap > 0 and path.exists() and path.stat().st_size > cap:
-                with task._lock:
-                    path.replace(path.with_name(path.name + ".1"))
-                    task._read_offset = 0
-            with open(path, "a", encoding="utf-8", errors="replace") as f:
-                f.write(text)
-        except OSError as e:
-            logger.debug(f"[BACKGROUND] Output write failed for {task.id}: {e}")
-
 
 # ───────────────────────────── Child processes ─────────────────────────────
 
@@ -830,7 +833,6 @@ def run_process(
     task: BackgroundTask,
     process: "subprocess.Popen",
     *,
-    timeout: Optional[float] = None,
     tail_chars: int = 4000,
 ) -> Dict[str, Any]:
     """Drive a child process as a background task's work (worker thread).
@@ -839,8 +841,9 @@ def run_process(
     newest line is the task's status line), lines the agent sends with
     task_message go to its stdin when it has one, and a stop kills its tree.
     ``process`` must have been started with text-mode pipes for stdout and
-    stderr. Returns ``{return_code, stdout, stderr, stopped, timed_out}``,
-    the streams' last ``tail_chars`` characters each.
+    stderr. It runs until it exits or the task is stopped. Returns
+    ``{return_code, stdout, stderr, stopped}``, the streams' last
+    ``tail_chars`` characters each.
     """
     task.register_process(process)
     tails: Dict[str, str] = {"stdout": "", "stderr": ""}
@@ -868,8 +871,6 @@ def run_process(
     for thread in pumps:
         thread.start()
 
-    timed_out = False
-    deadline = time.monotonic() + timeout if timeout else None
     try:
         while process.poll() is None:
             for message in task.messages():
@@ -884,14 +885,6 @@ def run_process(
                     pass
             if task.cancelled():
                 # The stop kills the tree (task.kill_key); wait for the exit.
-                try:
-                    process.wait(timeout=10)
-                except Exception:
-                    pass
-                break
-            if deadline is not None and time.monotonic() > deadline:
-                timed_out = True
-                _stop_work(task.kill_key, [])
                 try:
                     process.wait(timeout=10)
                 except Exception:
@@ -913,7 +906,6 @@ def run_process(
         "stdout": tails["stdout"].strip(),
         "stderr": tails["stderr"].strip(),
         "stopped": task.cancelled(),
-        "timed_out": timed_out,
     }
 
 

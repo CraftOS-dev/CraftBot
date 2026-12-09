@@ -5,8 +5,7 @@ Tests for per-session LLM token attribution.
 Verifies that `attribute_usage_to_current_task` bumps the cumulative token
 counters on the session the call was made for (the one its context is bound
 to) and emits a TASK_TOKEN_UPDATE event on the bus so the browser can tick
-its per-session token display; and that the per-run token count the run
-limits check lands on that session too, while other chats run at once.
+its per-session token display, while other chats run at once.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ import pytest
 from agent_core.core.hooks.types import UsageEventData
 from agent_core.core.session import Session
 from agent_core.core.state.session import StateSession
-from app.state.agent_state import STATE, get_session_props
+from app.state.agent_state import STATE
 from app.ui_layer.events.event_bus import EventBus
 from app.ui_layer.events.event_types import UIEvent, UIEventType
 from app.usage.task_attribution import attribute_usage_to_current_task
@@ -173,15 +172,12 @@ def test_handles_none_token_fields_as_zero(fresh_state):
 
 def test_chats_running_at_once_each_bill_their_own_calls(fresh_state):
     """Two session loops whose LLM calls finish interleaved, on worker
-    threads as the LLM layer makes them: each session gets its own tokens,
-    in its counters and in the per-run count its limits check."""
+    threads as the LLM layer makes them: each session gets its own tokens."""
     a, b = _session("chat_a"), _session("chat_b")
     STATE.event_bus = EventBus()
 
     def llm_call(tokens: int) -> None:
         # What the LLM layer does at the end of a call (worker thread).
-        props = get_session_props()
-        props.set_property("token_count", props.get_property("token_count", 0) + tokens)
         attribute_usage_to_current_task(_make_event(tokens, 1, 0))
 
     async def session_loop(session_id: str, tokens: int, other_started, started):
@@ -204,8 +200,6 @@ def test_chats_running_at_once_each_bill_their_own_calls(fresh_state):
 
     asyncio.run(scenario())
     assert (a.input_tokens, b.input_tokens) == (300, 21)
-    assert get_session_props("chat_a").get_property("token_count") == 300
-    assert get_session_props("chat_b").get_property("token_count") == 21
 
 
 def test_a_sub_agent_or_background_task_bills_its_spawners_session(fresh_state):

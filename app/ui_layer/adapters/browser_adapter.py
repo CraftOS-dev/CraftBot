@@ -1880,9 +1880,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "option_click":
             value = data.get("value", "")
-            session_id = data.get("sessionId", "")
             message_id = data.get("messageId", "")
-            await self._handle_option_click(value, session_id, message_id)
+            await self._handle_option_click(value, message_id)
 
         elif msg_type == "question_response":
             value = data.get("value", "")
@@ -3653,10 +3652,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         return web.json_response(result)
 
-    async def _handle_option_click(
-        self, value: str, session_id: str, message_id: str
-    ) -> None:
-        """Handle a user clicking an option button in a chat message."""
+    async def _handle_option_click(self, value: str, message_id: str) -> None:
+        """Record which option button of a chat message the user clicked."""
         try:
             # Mark the option as selected in storage and in-memory
             if self._chat and message_id:
@@ -3674,9 +3671,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     if m.message_id == message_id:
                         m.option_selected = value
                         break
-
-            # Route to the controller
-            await self._controller.handle_option_click(value, session_id)
         except Exception as e:
             logger.error(
                 f"[OPTION_CLICK] Error handling option click: {e}", exc_info=True
