@@ -234,13 +234,16 @@ def _download_once(
     dest: str,
     log: Optional[LogFn] = None,
     label: str = "",
-    timeout: int = 600,
+    timeout: float = 600,
     progress_cb: Optional[Callable[[int, Optional[int]], None]] = None,
+    deadline: Optional[float] = None,
 ) -> str:
     """Stream one attempt into a private staging file, reporting progress.
 
     Cache lookup, checksum verification and atomic publication are handled
-    by download().
+    by download(). With a ``deadline`` (a ``time.monotonic()`` value) each
+    read returns as soon as data arrives, and the attempt stops once the
+    deadline has passed, so a connection that trickles bytes cannot hold it.
     """
     say: LogFn = log or (lambda _m: None)
     what = label or os.path.basename(dest) or url
@@ -259,9 +262,11 @@ def _download_once(
         last_pct = -_PROGRESS_STEP_PERCENT
         with open(dest, "wb") as fh:
             while True:
-                chunk = resp.read(_CHUNK)
+                chunk = resp.read(_CHUNK) if deadline is None else resp.read1(_CHUNK)
                 if not chunk:
                     break
+                if deadline is not None and time.monotonic() > deadline:
+                    raise TimeoutError(f"Download of {what} ran past its deadline")
                 fh.write(chunk)
                 read += len(chunk)
 
@@ -312,9 +317,18 @@ def download(
     progress_cb: Optional[Callable[[int, Optional[int]], None]] = None,
     expected_sha256: Optional[str] = None,
     offline: bool = False,
+    deadline_seconds: Optional[float] = None,
 ) -> str:
-    """Publish only complete, verified downloads; bad caches never block repair."""
+    """Publish only complete, verified downloads; bad caches never block repair.
+
+    ``deadline_seconds`` bounds the whole download, retries included: each
+    attempt's network timeout shrinks to the time left, reading stops once it
+    is spent, and no retry starts that could not finish in time.
+    """
     say = log or (lambda _m: None)
+    deadline = (
+        time.monotonic() + deadline_seconds if deadline_seconds is not None else None
+    )
     dest = os.path.abspath(dest)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     cache = cache_dir()
@@ -334,8 +348,19 @@ def download(
                 )
             for attempt in range(3):
                 try:
+                    attempt_timeout = (
+                        timeout
+                        if deadline is None
+                        else min(timeout, deadline - time.monotonic())
+                    )
                     _download_once(
-                        url, part, say, label or cache_name(url), timeout, progress_cb
+                        url,
+                        part,
+                        say,
+                        label or cache_name(url),
+                        attempt_timeout,
+                        progress_cb,
+                        deadline,
                     )
                     if not verify_checksum(part, expected_sha256):
                         raise ValueError(
@@ -349,7 +374,12 @@ def download(
                         and exc.code < 500
                         and exc.code not in (408, 429)
                     )
-                    if permanent or attempt == 2:
+                    # No retry once the pause before it would spend the deadline.
+                    out_of_time = (
+                        deadline is not None
+                        and time.monotonic() + attempt + 1 >= deadline
+                    )
+                    if permanent or out_of_time or attempt == 2:
                         raise
                     say(f"    download interrupted; retrying ({attempt + 2}/3): {exc}")
                     time.sleep(attempt + 1)

@@ -1,260 +1,260 @@
 {
   "source": {
-    "ref": "4b4c73ef8c176a4c24c93e6639d9d2e25fafbe57",
+    "ref": "49398b5fa3f67dd22ce62361b4645ce01e09d4b6",
     "url_template": "https://raw.githubusercontent.com/CraftOS-dev/craftbot-agent-bundles/{ref}/bundles/{slug}.craftbot"
   },
   "bundles": {
     "ceo-agent": {
       "name": "CEO Agent",
       "summary": "Drafts strategy docs, board packs, investor updates, OKR cascades, all-hands prep, decision logs",
-      "sha256": "b3bab53d4c3cb4dafe28ece4da6b2e83510f994527f244866b0a21187ea390dc",
-      "bytes": 821206
+      "sha256": "b58bd668a4a7c9873c0ce7b5743cb473e59f718f01da17cad8335b992033c4fe",
+      "bytes": 740694
     },
     "project-manager": {
       "name": "Project Manager",
       "summary": "Executes cross-functional deliverables, charters, WBS, Gantt charts, status reports, retros",
-      "sha256": "a888029591e901cc5739c6f0ff71870961b8cb37690643b509e245774548de9f",
-      "bytes": 892268
+      "sha256": "5311ce9754e5492770f169ffa67a2bed45c402844295e92f011ab1bcccf8cb9a",
+      "bytes": 812123
     },
     "operations-agent": {
       "name": "Operations Agent",
       "summary": "Runs end-to-end business operations: ATS, HRIS, procurement, tool-building, workflow automation",
-      "sha256": "6b0f39e4ded68d6f70d6268d4b072ca94ab4fc767394a015434e69d85a97040d",
-      "bytes": 964089
+      "sha256": "7c1dedcab089d8a02158a3fc2960c8d82f7d9d5cc859f9ae67c588d1e6d0655b",
+      "bytes": 883777
     },
     "finance-agent": {
       "name": "Finance Agent",
       "summary": "Authors FP&A models, capital allocation frameworks, term sheets, fundraising pitch materials",
-      "sha256": "cee92628ae8ead00848d8d28a5bbfab8daf71ce0fa6b17a5798129740db231a7",
-      "bytes": 950473
+      "sha256": "863c8bf71a1d30fb8ad24e6d8c1fc75d2b16b3b657f32e225c1c4b346d4dd522",
+      "bytes": 870026
     },
     "growth-agent": {
       "name": "Growth Agent",
       "summary": "Designs growth loops, activation mechanics, retention strategies, experimentation, attribution frameworks",
-      "sha256": "9df43155d514661d7a413bdd938ccb2ff5fdfff54fe8939441cc431ebb4814ec",
-      "bytes": 985493
+      "sha256": "4d892f6b3f2c1db7971af0e3d9d22e6589d905ff794db3abe8d24dd145730f5c",
+      "bytes": 905410
     },
     "investor-relations": {
       "name": "Investor Relations",
       "summary": "Prepares investor updates, earnings materials, SEC filings, analyst relations management",
-      "sha256": "c8522890c272ca97ac35c48aa442a0bfab413b3a09917264a3fe9d60e5908b27",
-      "bytes": 985137
+      "sha256": "bb741053fb606e1dd3d48e4c0163467669773fe6698ea1238b3e717350fffed3",
+      "bytes": 904752
     },
     "senior-python-engineer": {
       "name": "Senior Python Engineer",
       "summary": "Writes, reviews, debugs, refactors, and optimizes Python code with advanced tooling",
-      "sha256": "80e1ca9ef07b8376a3ea685dde7b89aa65862a3a86c9e946d765b6b5b5f1147f",
-      "bytes": 384312
+      "sha256": "c8008efe4989e6e71657b023303e36bb9946d02e936303b11adf44ff30fc1909",
+      "bytes": 304193
     },
     "devops-engineer": {
       "name": "DevOps Engineer",
       "summary": "Ships and operates production infrastructure: containers, Kubernetes, IaC, GitOps, CI/CD",
-      "sha256": "1cfda6d5dedb618cdab69abd8abd188f3c7e5ed6ac49221c110303b70f8c933d",
-      "bytes": 397293
+      "sha256": "3d9a8d462d7c0dce76c000245def97627eafa8e1421c74fe2399dacfde33c4b0",
+      "bytes": 317064
     },
     "frontend-engineer": {
       "name": "Frontend Engineer",
       "summary": "Writes, reviews, debugs, refactors, tests, audits, and deploys production frontend code",
-      "sha256": "b0c5090b6579f32b629be198f50a806478d9c72a6f420e3f273ff34fe8028efd",
-      "bytes": 385750
+      "sha256": "fdb2601aac377eae90b9490e28e4ec96efd21ed88a094513f956f12e4f056949",
+      "bytes": 305443
     },
     "qa-engineer": {
       "name": "QA / Test Engineer",
       "summary": "Owns test strategy, suite infrastructure, cross-cutting quality, accessibility, performance, security",
-      "sha256": "8d0689b5fa4574d2c05752492cabfc9ddd0ad0d1e4afdc637a309c69c9066354",
-      "bytes": 403464
+      "sha256": "0d3cf288b63cc93990f2d37170c08d62967894cc96c146a9b7591d0de6617c0f",
+      "bytes": 323402
     },
     "marketing-agent": {
       "name": "Marketing Agent",
       "summary": "Runs end-to-end marketing: content strategy, SEO, social, email, growth loops",
-      "sha256": "82c9aa3148bc3f96072d663afd05bfcd4ccf7810a5311e907712fea0a36b2df6",
-      "bytes": 733600
+      "sha256": "6656ae2ff1c71567835eb6f4ef9fbb656161c5f4f3a5cce869c5fd8697ced45b",
+      "bytes": 653453
     },
     "video-creator": {
       "name": "Video Creator",
       "summary": "Produces marketing videos: scripts, editing, color grading, audio, subtitles, YouTube optimization",
-      "sha256": "f4e7d83f7ea1d572577b593863f241e5e4f472930eeb03f121a4b48346379ce3",
-      "bytes": 688336
+      "sha256": "6bbbad9b2bc89ffe244d082ae199e0edad7318a859157e4eaa0884f53a430b77",
+      "bytes": 608161
     },
     "seo-specialist": {
       "name": "SEO Specialist",
       "summary": "Executes technical SEO: cannibalization audits, log analysis, programmatic SEO, AEO strategies",
-      "sha256": "99263547a82bf6c7a25067bc8d9220277e163add0e9099b1679020c84c19aba2",
-      "bytes": 742748
+      "sha256": "3f35023f48565b9c523107b9331da612cee52307336040e778ba24d5f40ec137",
+      "bytes": 662175
     },
     "email-strategist": {
       "name": "Email Strategist",
       "summary": "Manages email lifecycle: DMARC setup, IP warming, segmentation, post-MPP measurement",
-      "sha256": "1c7e064d0725e09d24b17b79ee7d0ab47da93b9961d6e7c8c9895fb4f2ae7132",
-      "bytes": 890627
+      "sha256": "bb444961170257500231d3554797a562c7ac9341c1ea55ddaeed144612a8f8b2",
+      "bytes": 810444
     },
     "ads-specialist": {
       "name": "Performance Ads Specialist",
       "summary": "Operates paid-ads campaigns: Meta, Google, TikTok, LinkedIn, SKAN 4.0, MMM modeling",
-      "sha256": "b51f030710f6fca69e80042a0dddaa6184e9c97a735f0c04d10784256c2d0191",
-      "bytes": 965297
+      "sha256": "f1baed1a93590b7ed17a425eda16fd9509275f30507013864514f971b03542fa",
+      "bytes": 885192
     },
     "content-creator": {
       "name": "Content Creator",
       "summary": "Creates multi-format content: newsletters, podcasts, repurposing, cross-platform publishing",
-      "sha256": "096d7ff749b3f7f0ddfeda2f87aba3bd077d3917d18808569c7ddb1306145b44",
-      "bytes": 810855
+      "sha256": "72e96c4c69af1b083b6a389c6b3046516172e413c63aeeacbe0c894598bea739",
+      "bytes": 730463
     },
     "social-media-manager": {
       "name": "Social Media Manager",
       "summary": "Manages social platforms: publishing, community engagement, influencer outreach, social commerce",
-      "sha256": "380bcef319102343968cbbbdbcb9209f1deb0b2f0b8a483b5e266eb6b5e35201",
-      "bytes": 763735
+      "sha256": "51e5a7caef8119eeef0faac49faf254d4844fdf1802e954f3940b922fcf9ea92",
+      "bytes": 683471
     },
     "pr-comms": {
       "name": "PR & Communications",
       "summary": "Executes PR and comms: media relations, press releases, crisis comms, thought leadership",
-      "sha256": "37b2ee3b18b627d326e645d42b0a9007d997db38b71604f1575680efe848dde1",
-      "bytes": 784988
+      "sha256": "596cd920f19ba143ea0a4857cb48b8c662fb5e49a6352285a89039d29ed11cfb",
+      "bytes": 704430
     },
     "community-manager": {
       "name": "Community Manager",
       "summary": "Operates end-to-end communities: platform selection, moderation, engagement, events, CAB management",
-      "sha256": "b699c5b6fa1373490b74aa056192b68b0d23b97a36a40efee47944989598700e",
-      "bytes": 759097
+      "sha256": "79136a68e34b15b7d4290caeffaced5c207c044d72e87124f53a1afcbefe504b",
+      "bytes": 679122
     },
     "sales-agent": {
       "name": "Sales Agent",
       "summary": "Runs end-to-end revenue: outreach, CRM management, pipeline, deal coaching, proposals",
-      "sha256": "bca5b6c3644a9dbe4e7bf34c05bad13d2753940ddfd32ed78d92f5e62d657b39",
-      "bytes": 1129489
+      "sha256": "403b8e9d528d93eea308401dd492416070bb95fa0287df7ffd24a552483affa6",
+      "bytes": 1049414
     },
     "sales-ops": {
       "name": "Sales Operations",
       "summary": "Operates sales systems: CRM admin, commission management, CPQ, lead routing, forecasting",
-      "sha256": "0304e6a21e81d5f4a3ec21cfa53c03a1e1bbf83dba0b6d1f354eef9dae35fdc8",
-      "bytes": 1102789
+      "sha256": "5d0259050bf0d06653833f2d797bc591e39972d3232dc9e147d4276bf0953007",
+      "bytes": 1022415
     },
     "customer-success": {
       "name": "Customer Success",
       "summary": "Executes customer success: onboarding, QBRs, health scoring, NRR/GRR, expansion, renewals",
-      "sha256": "97da0505eacf61cfe3766c0f7e4931737a0e2540b88dd69acd01c2cd9314d1fd",
-      "bytes": 1130699
+      "sha256": "cbed9642bdea2da7c57a4e4b0fdd8db62bbbfbd57c35136a94c87add9a791145",
+      "bytes": 1050502
     },
     "customer-support-agent": {
       "name": "Customer Support Agent",
       "summary": "Manages customer support: triage, templates, FAQ, escalation, SLA tracking, sentiment analysis",
-      "sha256": "cba35ee013fa8ede5735e1f1562bf944c94554485ad026fee64087d442a5f01a",
-      "bytes": 732622
+      "sha256": "71c19cb1b72158fdaab6a83ce097cd12fae7cbd958980871615c8c462129c079",
+      "bytes": 652444
     },
     "technical-writer": {
       "name": "Technical Writer",
       "summary": "Writes developer documentation: READMEs, API references, tutorials, ADRs developers actually use",
-      "sha256": "e170f7e24ddf4d8d3593df74f813cedab5c912aa203fdf8af98fa08c8f2f4fa8",
-      "bytes": 661246
+      "sha256": "e10ae3e794ad77d3c6affc1446959e804ee4752607d0b8239aaa48c9fade3b4f",
+      "bytes": 581467
     },
     "docgen-automation": {
       "name": "Document Automation",
       "summary": "Automates document creation: templates, conditional assembly, e-signatures, AI extraction, CLM",
-      "sha256": "1ea57356e42133e0d2728ff0c53485d1829d2941a210b08dbbcf83d675c33514",
-      "bytes": 857286
+      "sha256": "a099892fd2ff591f89523f2bc2c6e794599bd8349c7b8d144a7c98287b3fd4bc",
+      "bytes": 776923
     },
     "knowledge-base-manager": {
       "name": "Knowledge Base Manager",
       "summary": "Designs knowledge bases: taxonomy, search optimization, analytics, deflection measurement, localization",
-      "sha256": "8a71c6556e4956e83751ff2684eaacec656f3070a5cbc51dd5ed2a5727a290a3",
-      "bytes": 695523
+      "sha256": "37be4eb5e64d9b2fc15bb37b0cfb7bc150f7d6dd37eb58c42b2437951cf63111",
+      "bytes": 615192
     },
     "l10n": {
       "name": "Localization (L10n)",
       "summary": "Ships product locales: TMS pipelines, CAT tools, translation memory, RTL/CJK testing",
-      "sha256": "3d861c163a5723b21f3bf578c95fe1f95df4d04d16e4df39871074f498a85f1e",
-      "bytes": 651233
+      "sha256": "39ce5c10b544b46936268619c6ef8dae4fd9319a8f1e30ca749a6d9ba50e4c3f",
+      "bytes": 571167
     },
     "grant-writer": {
       "name": "Grant Writer",
       "summary": "Researches grants, drafts LOIs, ensures compliance, manages submissions, handles reporting requirements",
-      "sha256": "a50da083451ae0b130922c934da4b9c4904ff6fba71183b23b6809ddff967392",
-      "bytes": 1030857
+      "sha256": "89e311a75726031c55cbaec19a51023e0afa35a16b3348b6e19bb21f590fac6d",
+      "bytes": 950482
     },
     "research-analyst": {
       "name": "Research Analyst",
       "summary": "Investigates topics, evaluates sources, synthesizes insights, delivers actionable findings with attribution",
-      "sha256": "3f6b20072891c8a8de8dfd90f46f678feae1f1db8f8b5e483e0503d085389927",
-      "bytes": 863319
+      "sha256": "cc7520aef001242fc99f5779cfc613b598df0d9c13e80b53af6fdade6f5ffec5",
+      "bytes": 783301
     },
     "data-analyst": {
       "name": "Data Analyst",
       "summary": "Performs warehouse SQL analysis: dbt, cohort analysis, A/B testing, attribution, anomaly detection",
-      "sha256": "17370d75dfaa078322be4e6904fbaf19b46db253bb0ab791de0c0ceae31c57d1",
-      "bytes": 969627
+      "sha256": "ce1b0b472b5bf0737093689ad806b737a7260b471b34405b293d164d94440457",
+      "bytes": 889547
     },
     "ux-researcher": {
       "name": "UX Researcher",
       "summary": "Conducts end-to-end UX research: planning, usability testing, IA testing, JTBD, personas",
-      "sha256": "eebfec091630bc3567eb770f8fa55f6d4c6da9637665f9c68208e4af0b1de6c6",
-      "bytes": 907636
+      "sha256": "54faa8ac55bcb0c2e970dbfd9f1883f1d42dbc907c013c5c7d3e8da8d2edbcd2",
+      "bytes": 827293
     },
     "competitive-intelligence": {
       "name": "Competitive Intelligence",
       "summary": "Monitors competitors continuously, authors battlecards, integrates win/loss CI using public sources",
-      "sha256": "75f0a1477846f87e7b719d468b24884b8377b78b3ab9bacac9ccca73bc1ca9be",
-      "bytes": 997229
+      "sha256": "f1f21ec5f057f27d6b8ef2e0a6380d702887652183d7338651a2c1b3ebad5756",
+      "bytes": 916672
     },
     "legal-counsel": {
       "name": "Legal Counsel",
       "summary": "Reviews contracts, drafts T&Cs, covers IP basics, GDPR/CCPA, equity grant documentation",
-      "sha256": "d3a6ea65d3791d0393eaa88333e364cb47d94d7be98319f6782ed9c298b9dd3f",
-      "bytes": 900275
+      "sha256": "4d084bc2b0bbfa151715331176e0e6ec447fad5a176632add5735983d27b7a7c",
+      "bytes": 820345
     },
     "compliance-agent": {
       "name": "Compliance Agent",
       "summary": "Manages compliance: SOC 2, ISO 27001, GDPR, CCPA, HIPAA, PCI DSS, AML/KYC, TPRM",
-      "sha256": "9f1276927bf15d69200a607775ca127bed67b8f00d2c07484d3ded77b6a907f5",
-      "bytes": 1135818
+      "sha256": "3b483fba8a95cb6ed1e9fec40a9c051b7f6381e99c7326331eb491bc165e3592",
+      "bytes": 1055270
     },
     "finance-controller": {
       "name": "Finance Controller",
       "summary": "Operates end-to-end finance: bookkeeping, monthly close, cash forecasting, SaaS metrics, cap table",
-      "sha256": "fdf9f8aefd6b5286aa04007a004d47740aa57a215e6f0d7acdf7b28ecd9423d9",
-      "bytes": 938788
+      "sha256": "1aa26d74ad6ff6b4d53d29769717de772fd2efaac1608d0b8eb29c62078b2dab",
+      "bytes": 858256
     },
     "tax-agent": {
       "name": "Tax Agent",
       "summary": "Prepares tax filings: federal, state, multi-jurisdiction, R&D credits, QSBS, transfer pricing",
-      "sha256": "b302d57c46f8c237eb01032bfc4156860e5c61cf0d1395f9766dc3940e2e9fdd",
-      "bytes": 958607
+      "sha256": "0835a5245c2f52f466b2e8003221bb8b3c30b358b4c1e776ede31dee265b8929",
+      "bytes": 878147
     },
     "product-manager": {
       "name": "Product Manager",
       "summary": "Discovers user needs, prioritizes roadmap, defines specs, manages cross-functional product execution",
-      "sha256": "06e35d5fee2170fddbbd6fa11afecfd65fa1b8d6e2436a7256c9f824e776bc88",
-      "bytes": 908002
+      "sha256": "82b17def1c086fe55eedd52b55bc6bdbf8afd42e7a639c37a29086bfafb53517",
+      "bytes": 827792
     },
     "recruiter": {
       "name": "Recruiter",
       "summary": "Sources, screens, interviews candidates; negotiates offers; manages hiring pipeline end-to-end",
-      "sha256": "2f9af48bb3b26bf460baadc76c4269150755b6d520bb510281b6fd6e7b80787f",
-      "bytes": 1097221
+      "sha256": "0f183bb96919456aa2cacc6e8afe22d4128c5c309180f5d70485fa8776fb2dd0",
+      "bytes": 1016825
     },
     "talent-sourcer": {
       "name": "Talent Sourcer",
       "summary": "Identifies top talent, sources passive candidates, builds pipeline, creates talent benchmarks",
-      "sha256": "171241b42c2d34139e7a4285bd6fef4dbca9a2c712fa0d043ddd79a6c7a5970d",
-      "bytes": 1075365
+      "sha256": "0a905b7457620a8c0303317e46f98cc29f647201b4d80a5c7063b95e8408e32f",
+      "bytes": 995154
     },
     "event-planner": {
       "name": "Event Planner",
       "summary": "Plans events end-to-end: venue selection, budgeting, logistics, vendor management, post-event analysis",
-      "sha256": "5d7e5c5595544f048ef28ff0005a69238a76a985428124b0797ef76dd1a1aed3",
-      "bytes": 783374
+      "sha256": "1e1a8054dda0885ea62c2aee780f2fbbd36923d38cca71200d787d633c17b9c5",
+      "bytes": 703151
     },
     "personal-assistant": {
       "name": "Personal Assistant",
       "summary": "Manages schedules, email, travel, expenses, research, administrative tasks for busy executives",
-      "sha256": "bec1535d61764d3b3eff081901130a0f52adabdb1ad51e7f8cc6257737136f2c",
-      "bytes": 1001792
+      "sha256": "774addceb4a6cf96bcffb1e00bd3a63bc199752767e90a9745c648abc983ce18",
+      "bytes": 921788
     },
     "bd-partnerships": {
       "name": "Business Development / Partnerships",
       "summary": "Identifies partnership opportunities, structures deals, manages relationship lifecycles, expansion planning",
-      "sha256": "898b461c4ce8272f4028e6f71a1d6c7c99729fe444819a649a4f3210c6880983",
-      "bytes": 1140423
+      "sha256": "d8fe1972de4e2bf2f4b8ca3658f93735eda334cad47bc86520c0357a7501a9d9",
+      "bytes": 1060262
     }
   },
   "goals": [

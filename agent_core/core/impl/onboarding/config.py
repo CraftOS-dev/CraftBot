@@ -29,7 +29,7 @@ DEFAULT_AGENT_NAME: str = "Agent"
 # Each step has: id, required (must complete), title (display name)
 # The user_profile step collects only the user's name; location/language are
 # derived silently. Keep this list in sync with the active flow defined by
-# OnboardingFlowController.STEP_CLASSES.
+# OnboardingFlowController.BASE_STEPS and PERSONALIZE_STEPS.
 HARD_ONBOARDING_STEPS = [
     {"id": "intro", "required": True, "title": "Welcome"},
     {"id": "provider", "required": True, "title": "LLM Provider"},

@@ -2738,10 +2738,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # The optional setup chose an agent bundle: install it before the
             # setup completes, so the agent's first run already has it.
             agent_bundle = None
-            if controller.completes_after_current():
-                slug = controller.chosen_bundle()
-                if slug:
-                    agent_bundle = await self._install_onboarding_bundle(slug)
+            if step.name == "bundle":
+                from app.onboarding import agent_bundles
+
+                if value in agent_bundles.bundles():
+                    agent_bundle = await self._install_onboarding_bundle(value)
 
             # Move to next step
             has_more = controller.next_step()

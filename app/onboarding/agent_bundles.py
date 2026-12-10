@@ -41,8 +41,11 @@ OTHER = "other"
 # CraftBot's default setup.
 DEFAULT_ROLE = "default"
 
-# A bundle is under ~1.2 MB; a stalled connection must not hold the wizard.
-DOWNLOAD_TIMEOUT_SECONDS = 60
+# The whole download gets 45 seconds, as in hosted setup; after that the
+# wizard launches the agent with its default setup. A read that stalls for
+# 20 seconds ends an attempt early.
+DOWNLOAD_DEADLINE_SECONDS = 45
+DOWNLOAD_STALL_SECONDS = 20
 
 
 @lru_cache(maxsize=1)
@@ -107,10 +110,12 @@ def bundle_url(slug: str) -> Optional[str]:
 def install_bundle(slug: str) -> Dict[str, Any]:
     """Download a pinned bundle, verify it, and import it in add mode.
 
-    Add mode applies the bundle's persona and adds the skills and MCP servers
-    the agent lacks. Skills and servers the agent already has keep CraftBot's
+    Add mode applies the bundle's SOUL.md (its persona and role reference),
+    adds the skills the agent lacks, and adds the MCP servers it lacks
+    switched off. Skills and servers the agent already has keep CraftBot's
     own copy: bundles carry copies of CraftBot's skills from the CraftBot
-    they were built with, which may be older. Nothing is removed.
+    they were built with, which may be older. AGENT.md, CraftBot's
+    operations manual, is never touched. Nothing is removed.
     Blocking (network and file IO): call it off the event loop.
 
     Returns the importer's result (``success``, ``summary``,
@@ -131,8 +136,9 @@ def install_bundle(slug: str) -> Dict[str, Any]:
                 url,
                 str(Path(tmp) / f"{slug}.craftbot"),
                 label=f"{slug}.craftbot",
-                timeout=DOWNLOAD_TIMEOUT_SECONDS,
+                timeout=DOWNLOAD_STALL_SECONDS,
                 expected_sha256=pin["sha256"],
+                deadline_seconds=DOWNLOAD_DEADLINE_SECONDS,
             )
             result = import_profile(path, mode="add")
     except Exception as exc:

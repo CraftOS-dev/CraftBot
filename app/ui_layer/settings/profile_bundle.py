@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import asyncio
-import re
 import shutil
 import tempfile
 import time
@@ -489,29 +488,6 @@ class ImportSummary:
         return asdict(self)
 
 
-def _frontmatter_version(text: str) -> Optional[int]:
-    """The ``version:`` in a markdown file's frontmatter, if it has one."""
-    match = re.match(r"---\r?\n(.*?)\r?\n---", text, re.S)
-    if not match:
-        return None
-    version = re.search(r"(?m)^version:\s*(\d+)\s*$", match.group(1))
-    return int(version.group(1)) if version else None
-
-
-def _is_older_manual(bundle_text: str, target: Path) -> bool:
-    """True when the bundle's AGENT.md is an older ops manual than the agent's.
-
-    AGENT.md is CraftBot's operations manual and is versioned with the app; a
-    bundle built against an older CraftBot ships an older one. Replacing the
-    agent's newer manual with it would teach the agent outdated operations.
-    """
-    if not target.is_file():
-        return False
-    incoming = _frontmatter_version(bundle_text)
-    current = _frontmatter_version(target.read_text(encoding="utf-8"))
-    return incoming is not None and current is not None and incoming < current
-
-
 def _apply_md_files(src_profile: Path, mode: str) -> List[str]:
     """Write personality MD files from the bundle into the agent file system.
 
@@ -521,24 +497,20 @@ def _apply_md_files(src_profile: Path, mode: str) -> List[str]:
     (so the recipient's agent ends up strictly defined by the bundle); in
     ``replace`` mode we leave the user's existing file alone.
 
-    An AGENT.md older than the agent's own (see ``_is_older_manual``) is never
-    applied: the agent keeps its newer operations manual.
+    ``add`` mode writes the same way but never AGENT.md: that is CraftBot's
+    operations manual, the same in every agent. An agent bundle carries its
+    role in SOUL.md.
     """
     applied: List[str] = []
     AGENT_FILE_SYSTEM_PATH.mkdir(parents=True, exist_ok=True)
     for fname in PROFILE_MD_FILES:
+        if mode == "add" and fname == "AGENT.md":
+            continue
         src = src_profile / fname
         target = AGENT_FILE_SYSTEM_PATH / fname
         try:
             if src.is_file():
-                text = src.read_text(encoding="utf-8")
-                if fname == "AGENT.md" and _is_older_manual(text, target):
-                    logger.info(
-                        "[PROFILE_BUNDLE] Kept the agent's AGENT.md: the bundle's "
-                        "operations manual is an older version"
-                    )
-                    continue
-                target.write_text(text, encoding="utf-8")
+                target.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
                 applied.append(fname)
             elif mode == "overwrite":
                 tmpl = AGENT_FILE_SYSTEM_TEMPLATE_PATH / fname
@@ -755,8 +727,10 @@ def _apply_mcp(
     ``overwrite`` — local mcp_config.json is wiped and replaced entirely with
     the bundle's servers; no env values are preserved (the recipient's MCP
     state ends up exactly = bundle's).
-    ``add`` — new servers added; a server the recipient already has keeps
-    its local config and is only enabled (reported as skipped).
+    ``add`` — servers the recipient lacks are added switched off; a server
+    it already has keeps its local config untouched (reported as skipped).
+    Nothing is switched on: most servers need credentials or a sign-in the
+    user gives later in MCP settings.
 
     Each candidate entry is shape-validated BEFORE landing in the catalog —
     entries that would be rejected by the runtime (stdio without command,
@@ -806,7 +780,7 @@ def _apply_mcp(
         return added, skipped, needs_env, invalid
 
     # replace mode — additive with overwrite-on-conflict + env preservation;
-    # add mode — additive, the agent's own config wins on conflict
+    # add mode — additive and switched off, the agent's own config wins
     current = _load_json(MCP_CONFIG_PATH, {"mcp_servers": []})
     existing = current.get("mcp_servers", [])
     by_name = {s.get("name", ""): s for s in existing}
@@ -817,13 +791,15 @@ def _apply_mcp(
         if missing_env:
             needs_env.append({"name": name, "env_keys": missing_env})
 
-        if name in by_name and mode == "add":
+        if mode == "add":
             # ``add`` keeps the agent's own config for a server it already
-            # has (it may be tuned, e.g. pinned or headless) and only turns
-            # it on when the bundle wants it on.
-            if server.get("enabled", True):
-                by_name[name]["enabled"] = True
-            skipped.append(name)
+            # has (it may be tuned, or turned off on purpose) and adds a new
+            # one switched off.
+            if name in by_name:
+                skipped.append(name)
+            else:
+                by_name[name] = dict(server, enabled=False)
+                added.append(name)
         elif name in by_name:
             # Keep ANY env values the user had set locally — don't blow
             # them away, since the user's filled-in tokens are more
@@ -870,9 +846,10 @@ def import_profile(
             agent ends up = the bundle's.
 
             ``"add"`` — additive for a bundle built for any CraftBot (the
-            setup wizard's agent bundles): personality files apply, skills
-            and MCP servers the agent lacks are added, and the ones it
-            already has keep the agent's own copy and config (enabled).
+            setup wizard's agent bundles): personality files apply except
+            AGENT.md, skills the agent lacks are added and the ones it has
+            keep the agent's own copy (all enabled), and MCP servers the
+            agent lacks are added switched off.
 
     Returns:
         Dict with success flag and ImportSummary contents. The agent will need
