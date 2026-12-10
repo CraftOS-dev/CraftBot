@@ -678,11 +678,9 @@ class ActionManager:
         """Whether this call goes on as a background task: None when it runs
         in its turn, else whether its run waits for it."""
         mode = getattr(action, "background", BackgroundMode.NEVER.value)
-        if mode == BackgroundMode.NEVER.value:
-            return None
         if (
-            mode == BackgroundMode.OPTIONAL.value
-            and input_data.get(RUN_IN_BACKGROUND_INPUT) is not True
+            mode != BackgroundMode.OPTIONAL.value
+            or input_data.get(RUN_IN_BACKGROUND_INPUT) is not True
         ):
             return None
         if not session_id or not self.event_stream_manager.has_stream(session_id):
@@ -690,10 +688,8 @@ class ActionManager:
             # call made for no session, or one without a stream (whose events
             # would land in the main session's), runs in its turn.
             return None
-        wait = input_data.get(WAIT_FOR_RESULT_INPUT)
-        if isinstance(wait, bool):
-            return wait
-        return bool(getattr(action, "wait_for_result", True))
+        # The run waits for the task unless the call says otherwise.
+        return input_data.get(WAIT_FOR_RESULT_INPUT) is not False
 
     def _task_output_dir(self, session_id: str) -> Path:
         """Where a session's tasks write their output: its workspace."""
@@ -725,13 +721,9 @@ class ActionManager:
             run_id=run_id,
             session_id=session_id,
             action_name=action.name,
-            display_name=action.display_name,
             wait_for_result=wait,
             output_dir=self._task_output_dir(session_id),
             carry=current_run_carry.get() or {},
-            parameters={
-                k: v for k, v in input_data.items() if k != SESSION_ID_INPUT_KEY
-            },
         )
         handle = {
             "status": "running_in_background",

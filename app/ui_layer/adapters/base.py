@@ -402,11 +402,7 @@ class InterfaceAdapter(ABC):
         if update is None or not background:
             return None
         return asyncio.create_task(
-            update(
-                event.data.get("action_id", ""),
-                event.data.get("session_id") or "main",
-                background,
-            )
+            update(event.data.get("action_id", ""), background)
         )
 
     def _handle_reasoning(self, event: UIEvent) -> None:

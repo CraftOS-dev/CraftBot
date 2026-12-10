@@ -189,17 +189,11 @@ export interface BackgroundTaskInfo {
   /** The chat the task belongs to: its own session, or for a sub-agent's
    *  task the chat that spawned the sub-agent. */
   ownerSessionId?: string | null
-  /** Whether the run waits for this task before it ends. */
-  waitForResult?: boolean
-  /** 'running', or how it ended ('completed', 'failed', 'stopped', ...). */
-  state?: string
   /** The task's latest status line (newest output line, sub-agent step). */
   detail?: string | null
   /** The session the task drives (a sub-agent's), whose steps show under it. */
   childSessionId?: string | null
   startedAt?: number
-  notifications?: number
-  outputFile?: string | null
 }
 
 export interface ActionItem {

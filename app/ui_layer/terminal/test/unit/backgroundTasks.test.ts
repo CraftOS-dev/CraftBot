@@ -35,7 +35,7 @@ const background = (id: string, extra: Partial<ActionItem> = {}): ActionItem =>
     status: 'running',
     completedAt: undefined,
     input: '{"command":"npm test"}',
-    background: { taskId: 't1', waitForResult: true, state: 'running' },
+    background: { taskId: 't1' },
     ...extra,
   })
 

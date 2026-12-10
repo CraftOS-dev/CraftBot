@@ -706,7 +706,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
         await self._adapter._broadcast({"type": "action_update", "data": data})
 
     async def update_item_background(
-        self, item_id: str, session_id: str, background: Dict[str, Any]
+        self, item_id: str, background: Dict[str, Any]
     ) -> None:
         """Merge a background task's state into its row and broadcast it.
         Kept until the row arrives when it is not there yet."""

@@ -74,7 +74,7 @@ async def chatty(input_data):
 """
 
 
-def _action(code, name="probe", mode=BackgroundMode.OPTIONAL, wait=True):
+def _action(code, name="probe", mode=BackgroundMode.OPTIONAL):
     return Action(
         name=name,
         description="probe",
@@ -82,7 +82,6 @@ def _action(code, name="probe", mode=BackgroundMode.OPTIONAL, wait=True):
         code=code,
         execution_mode="internal",
         background=mode.value,
-        wait_for_result=wait,
     )
 
 
@@ -217,16 +216,16 @@ def test_a_background_call_returns_its_handle_and_ends_later(harness):
     asyncio.run(scenario())
 
 
-def test_wait_for_result_comes_from_the_declaration_unless_the_call_says(harness):
+def test_the_run_waits_for_a_background_call_unless_the_call_says(harness):
     async def scenario():
         support.gates["g"] = asyncio.Event()
         manager = harness.manager
-        server = _action(SLOW_ASYNC, wait=False)
-        out = await _run(manager, server, gate="g", run_in_background=True)
-        assert out["wait_for_result"] is False
+        server = _action(SLOW_ASYNC)
         out = await _run(
-            manager, server, gate="g", run_in_background=True, wait_for_result=True
+            manager, server, gate="g", run_in_background=True, wait_for_result=False
         )
+        assert out["wait_for_result"] is False
+        out = await _run(manager, server, gate="g", run_in_background=True)
         assert out["wait_for_result"] is True
         waited = [t.id for t in manager.background.running("s1") if t.wait_for_result]
         assert waited == [out["task_id"]]
@@ -294,7 +293,11 @@ def test_the_users_stop_of_a_waited_for_task_notifies_its_run(harness):
             manager, _action(SLOW_ASYNC), gate="g", run_in_background=True
         )
         server = await _run(
-            manager, _action(SLOW_ASYNC, wait=False), gate="g", run_in_background=True
+            manager,
+            _action(SLOW_ASYNC),
+            gate="g",
+            run_in_background=True,
+            wait_for_result=False,
         )
         for out in (waited, server):
             task = manager.background.get("s1", out["task_id"])
@@ -484,7 +487,11 @@ def test_stop_session_stops_only_the_waited_for_tasks_when_asked(harness):
             manager, _action(SLOW_ASYNC), gate="g", run_in_background=True
         )
         server = await _run(
-            manager, _action(SLOW_ASYNC, wait=False), gate="g", run_in_background=True
+            manager,
+            _action(SLOW_ASYNC),
+            gate="g",
+            run_in_background=True,
+            wait_for_result=False,
         )
         stopped = await manager.background.stop_session(
             "s1", bg.StopReason.RUN_STOPPED, waiting_only=True
@@ -547,11 +554,9 @@ def _task(tmp_path):
         run_id="r1",
         session_id="s1",
         action_name="run_shell",
-        display_name="Run shell",
         wait_for_result=True,
         output_dir=tmp_path / "tasks",
         carry={},
-        parameters={},
     )
     return tasks, task
 
@@ -668,31 +673,28 @@ def probe_actions():
 def test_optional_actions_get_the_background_inputs_in_their_schema(probe_actions):
     from agent_core.core.action_framework.registry import action, registry_instance
 
-    probe_actions.extend(["bgtest_optional", "bgtest_always"])
+    probe_actions.extend(["bgtest_optional", "bgtest_never"])
 
     @action(
         name="bgtest_optional",
         input_schema={"x": {"type": "string", "required": True}},
         background="optional",
-        wait_for_result=False,
     )
     def bgtest_optional(input_data):
         return {}
 
-    @action(name="bgtest_always", background="always")
-    def bgtest_always(input_data):
+    @action(name="bgtest_never")
+    def bgtest_never(input_data):
         return {}
 
     optional = registry_instance.find_action_by_name("bgtest_optional")
     assert set(BACKGROUND_INPUT_SCHEMA) <= set(optional["input_schema"])
     assert "x" in optional["input_schema"]
     assert optional["background"] == "optional"
-    assert optional["wait_for_result"] is False
-    rebuilt = Action.from_dict(optional)
-    assert rebuilt.background == "optional" and rebuilt.wait_for_result is False
+    assert Action.from_dict(optional).background == "optional"
 
-    always = registry_instance.find_action_by_name("bgtest_always")
-    assert not set(BACKGROUND_INPUT_SCHEMA) & set(always["input_schema"])
+    never = registry_instance.find_action_by_name("bgtest_never")
+    assert not set(BACKGROUND_INPUT_SCHEMA) & set(never["input_schema"])
 
 
 def test_the_shell_and_sub_agent_actions_may_run_in_the_background():
@@ -815,8 +817,7 @@ def test_a_background_handle_keeps_the_row_running():
         "s1",
     )
     assert ui.type is UIEventType.ACTION_UPDATE
-    assert ui.data["background"]["taskId"] == "abcd1234"
-    assert ui.data["background"]["waitForResult"] is True
+    assert ui.data["background"] == {"taskId": "abcd1234"}
     note = _event(event_type=EventType.TASK_NOTIFICATION, action_id="r1")
     assert EventTransformer.transform(note, "s1") is None
 
@@ -838,7 +839,7 @@ def test_task_state_that_arrives_before_its_row_is_kept_for_it():
         panel._trim_at = 10_000
         panel._storage = None
         await panel.update_item_background(
-            "r1", "s1", {"taskId": "abcd", "state": "running"}
+            "r1", {"taskId": "abcd", "childSessionId": "sub_1"}
         )
         await panel.add_item(
             ActionItem(
@@ -850,11 +851,11 @@ def test_task_state_that_arrives_before_its_row_is_kept_for_it():
             )
         )
         assert sent[-1]["data"]["background"]["taskId"] == "abcd"
-        await panel.update_item_background("r1", "s1", {"detail": "step 2"})
+        await panel.update_item_background("r1", {"detail": "step 2"})
         assert sent[-1]["type"] == "action_update"
         assert sent[-1]["data"]["background"] == {
             "taskId": "abcd",
-            "state": "running",
+            "childSessionId": "sub_1",
             "detail": "step 2",
         }
 
@@ -1201,6 +1202,83 @@ def test_a_notification_already_read_takes_no_turn():
     assert AgentBase._task_news_unread(agent, "s1", ["zzzz"]) is True
 
 
+def test_a_waiting_runs_wake_takes_its_turn_after_another_run_read_the_news():
+    from app.agent_base import AgentBase
+
+    class Background(_Background):
+        def get(self, session_id, task_id):
+            return SimpleNamespace(run_id="run-t1")
+
+    # The chat run's build ended while another run's turn ran, and that turn
+    # read its end.
+    read = SimpleNamespace(
+        delivered=True,
+        event=SimpleNamespace(
+            event_type=EventType.ACTION_END, action_id="run-t1", action_output=None
+        ),
+    )
+    agent = _agent(Background())
+    agent.event_stream_manager = SimpleNamespace(
+        has_stream=lambda sid: True,
+        get_stream_by_id=lambda sid: SimpleNamespace(tail_events=[read]),
+    )
+    wake = {"run_key": "r1", "background_task_ids": ["t1"]}
+    # No run waits for it: nothing is new, no turn.
+    assert AgentBase._wake_is_stale(agent, "s1", wake) is True
+    # The chat run waits for it: its wake is how it goes on.
+    agent.waiting_runs["s1"] = {"r1": ["t1"]}
+    assert AgentBase._wake_is_stale(agent, "s1", wake) is False
+
+
+def test_a_tasks_wake_takes_its_own_turn_beside_another_runs_work():
+    from agent_core.core.trigger import Trigger
+    from app.triggers.runtime import SessionRuntimeManager, _compatible_message_origins
+    from app.triggers.sources import TriggerSource
+
+    def trigger(source, **payload):
+        return Trigger(
+            fire_at=0,
+            priority=5,
+            next_action_description="x",
+            source=source.value,
+            payload=payload,
+        )
+
+    user = trigger(
+        TriggerSource.USER_MESSAGE, queued_user_messages=[{"content": "also do Y"}]
+    )
+    other_run = trigger(TriggerSource.RUN_CONTINUATION, run_key="r2")
+    wake = trigger(
+        TriggerSource.BACKGROUND_TASK, run_key="r1", background_task_ids=["t1"]
+    )
+    # Merged into another run's turn, the wake's run_key would be lost (a
+    # merge keeps the base's payload) and run r1 would wait forever.
+    for work in (user, other_run):
+        assert not _compatible_message_origins(work, wake)
+        assert not _compatible_message_origins(wake, work)
+    # Its own run's work, and other work beside no wake, still share a turn.
+    same_run = trigger(TriggerSource.RUN_CONTINUATION, run_key="r1")
+    assert _compatible_message_origins(same_run, wake)
+    assert _compatible_message_origins(user, other_run)
+
+    async def scenario():
+        async def react(trigger):
+            pass
+
+        queue = SessionRuntimeManager(react=react)._ensure_queue("s1")
+        await queue.put(user)
+        await queue.put(wake)
+        base = await queue.get()
+        extras = await queue.pop_due_batch(
+            predicate=lambda other: _compatible_message_origins(base, other)
+        )
+        # The user's message runs first; the wake stays queued for its own.
+        assert base is user and extras == []
+        assert [t.source for t in await queue.list_triggers()] == ["background_task"]
+
+    asyncio.run(scenario())
+
+
 def test_a_turn_that_asks_a_question_ends_the_run_while_its_task_runs():
     from app.agent_base import AgentBase
 
@@ -1393,11 +1471,9 @@ def _sub_task(tasks, *, wait=True, session_id="sub_1"):
         run_id=f"run-{len(tasks.running())}-{session_id}",
         session_id=session_id,
         action_name="run_shell",
-        display_name="Run shell",
         wait_for_result=wait,
         output_dir=None,
         carry={},
-        parameters={},
     )
 
 
@@ -1442,7 +1518,7 @@ def test_a_task_handle_says_what_its_run_sets_about_its_lifetime(harness):
         token = task_lifetime_note.set("It stops when you end.")
         try:
             out = await harness.manager.execute_action(
-                _action(SLOW_ASYNC, wait=False),
+                _action(SLOW_ASYNC),
                 context="",
                 event_stream="",
                 session_id="sub_1234",

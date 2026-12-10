@@ -16,13 +16,10 @@ class BackgroundMode(str, Enum):
 
     ``never``: every call finishes inside its turn (the default).
     ``optional``: the model chooses per call (``run_in_background``).
-    ``always``: every call is a background task (continuous work such as a
-    watcher or a meeting listener).
     """
 
     NEVER = "never"
     OPTIONAL = "optional"
-    ALWAYS = "always"
 
 
 # The inputs the runtime adds to the schema of a BackgroundMode.OPTIONAL
@@ -80,8 +77,6 @@ class Action:
         parallelizable: Whether this action can run in parallel with others
         background: Whether a call may go on as a background task
             (``BackgroundMode`` value)
-        wait_for_result: For a background call: whether its run waits for
-            it by default
     """
 
     DEFAULT_TIMEOUT: int = (
@@ -108,7 +103,6 @@ class Action:
         parallelizable: bool = True,
         irreversible: bool = False,
         background: str = BackgroundMode.NEVER.value,
-        wait_for_result: bool = True,
     ):
         """
         Initialize a new Action definition.
@@ -154,8 +148,6 @@ class Action:
                 completed run is never silently re-executed after a crash.
             background: Whether a call may go on as a background task
                 (``BackgroundMode`` value).
-            wait_for_result: For a background call: whether its run waits
-                for it unless the call says otherwise.
         """
         self.name = name
         self.description = description
@@ -181,7 +173,6 @@ class Action:
         self.parallelizable = parallelizable
         self.irreversible = irreversible
         self.background = BackgroundMode(background).value
-        self.wait_for_result = wait_for_result
 
     @property
     def display_name(self) -> str:
@@ -226,7 +217,6 @@ class Action:
             "parallelizable": self.parallelizable,
             "irreversible": self.irreversible,
             "background": self.background,
-            "wait_for_result": self.wait_for_result,
         }
 
     @classmethod
@@ -269,7 +259,6 @@ class Action:
             parallelizable=data.get("parallelizable", True),
             irreversible=data.get("irreversible", False),
             background=data.get("background", BackgroundMode.NEVER.value),
-            wait_for_result=data.get("wait_for_result", True),
         )
 
         return data_to_return

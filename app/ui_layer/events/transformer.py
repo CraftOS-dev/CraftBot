@@ -267,8 +267,6 @@ class EventTransformer:
                 "session_id": session_id,
                 "background": {
                     "taskId": handle.get("task_id"),
-                    "waitForResult": bool(handle.get("wait_for_result")),
-                    "outputFile": handle.get("output_file"),
                 },
             },
             timestamp=ts,

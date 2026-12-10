@@ -44,7 +44,7 @@ async function startTask(page: Page) {
   })
   await send(page, 'action_update', {
     id: 'run-sub', sessionId: S, status: 'running',
-    background: { taskId: 'a1b2c3d4', waitForResult: true, state: 'running', startedAt: START - 4000, childSessionId: 'sub_1' },
+    background: { taskId: 'a1b2c3d4', startedAt: START - 4000, childSessionId: 'sub_1' },
   })
   // The sub-agent's own step, in its own session's activity.
   await send(page, 'action_add', {
@@ -119,7 +119,7 @@ test('a task that keeps running after the run ended is listed while the session 
   await send(page, 'action_add', {
     id: 'run-dev', name: 'Run shell', status: 'running', itemType: 'action', sessionId: S,
     createdAt: START - 60000, input: '{"command":"npm run dev"}', displayParam: 'command',
-    background: { taskId: 'e5f6a7b8', waitForResult: false, state: 'running', detail: 'ready on http://localhost:3000' },
+    background: { taskId: 'e5f6a7b8', detail: 'ready on http://localhost:3000' },
   })
   await settle(page)
   await expect(status(page)).toHaveCount(0)
@@ -138,7 +138,7 @@ test('a sub-agent\'s task is listed in the chat that spawned it, and stopped in 
   })
   await send(page, 'action_update', {
     id: 'sub-dev', sessionId: 'sub_1', status: 'running',
-    background: { taskId: 'c9d0e1f2', ownerSessionId: S, waitForResult: false, state: 'running' },
+    background: { taskId: 'c9d0e1f2', ownerSessionId: S },
   })
   await settle(page)
   await expect(tasksButton(page)).toHaveText('2 tasks')

@@ -120,11 +120,8 @@ class ActionMetadata:
     integration: Optional[str] = None
     # Whether a call may go on as a background task (BackgroundMode value):
     # "optional" adds the run_in_background / wait_for_result inputs to the
-    # schema the model reads; "always" makes every call a background task.
-    # ``wait_for_result``: whether the run waits for such a task by default
-    # (False for work that keeps running, such as a watcher).
+    # schema the model reads.
     background: str = BackgroundMode.NEVER.value
-    wait_for_result: bool = True
 
     @property
     def display_name(self) -> str:
@@ -349,7 +346,6 @@ class ActionRegistry:
             "parallelizable": meta.parallelizable,
             "irreversible": meta.irreversible,
             "background": meta.background,
-            "wait_for_result": meta.wait_for_result,
         }
         if meta.background == BackgroundMode.OPTIONAL.value:
             # The model chooses per call: it reads the background inputs in
@@ -518,7 +514,6 @@ def action(
     icon: Optional[str] = None,
     integration: Optional[str] = None,
     background: str = BackgroundMode.NEVER.value,
-    wait_for_result: bool = True,
 ):
     """
     Decorator used by developers to register functions as actions.
@@ -553,12 +548,9 @@ def action(
         integration: Integration id whose logo is shown before the action's
                      name, for an integration's action.
         background: Whether a call may go on as a background task:
-                    "never" (default), "optional" (the model chooses per call
-                    with run_in_background) or "always" (continuous work).
-                    Not allowed with irreversible=True.
-        wait_for_result: For a background call: whether its run waits for
-                         the task unless the call says otherwise. False for
-                         work that keeps running (servers, watchers).
+                    "never" (default) or "optional" (the model chooses per
+                    call with run_in_background). Not allowed with
+                    irreversible=True.
     """
     # Normalize platforms input to a list of lowercase strings
     if platforms is None:
@@ -588,7 +580,6 @@ def action(
             icon=icon,
             integration=integration,
             background=BackgroundMode(background).value,
-            wait_for_result=wait_for_result,
         )
 
         # 2. Create the full registration object

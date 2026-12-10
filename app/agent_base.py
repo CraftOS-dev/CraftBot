@@ -791,13 +791,8 @@ class AgentBase:
             if (
                 trigger.source == TriggerSource.BACKGROUND_TASK.value
                 and not is_aggregated_batch
-                and not self._task_news_unread(
-                    session_id, _payload.get("background_task_ids") or []
-                )
+                and self._wake_is_stale(session_id, _payload)
             ):
-                # A turn before this one already read what the task logged
-                # (it ended while a turn was running): nothing is new, so no
-                # LLM call.
                 logger.info(
                     f"[BACKGROUND] Notification for {session_id} already read; "
                     "no turn needed"
@@ -1815,11 +1810,7 @@ class AgentBase:
 
         if run_ends and not task_finished and not awaiting_answer:
             run_key = self._run_key(trigger.payload)
-            waiting = [
-                t.id
-                for t in self.action_manager.background.running(session.id)
-                if t.wait_for_result and self._run_key(t.carry) == run_key
-            ]
+            waiting = self._run_waits_for(session.id, run_key)
             if waiting:
                 # The agent ended its turn while background tasks this run
                 # waits for are still running: the run stays open, and their
@@ -2000,11 +1991,7 @@ class AgentBase:
             # An Agent App task's run: the turns that carry its key (its run
             # key). Only the tasks it waits for stop; another run in the
             # session goes on.
-            run_tasks = [
-                t
-                for t in background.running(session_id)
-                if t.wait_for_result and self._run_key(t.carry) == framework_task_key
-            ]
+            run_tasks = self._run_waits_for(session_id, framework_task_key)
             was_waiting = self._take_wait(session_id, framework_task_key)
 
             async def stop_run_tasks() -> list:
@@ -2099,6 +2086,18 @@ class AgentBase:
         payload = trigger.payload or {}
         return {k: payload[k] for k in RUN_CARRY_KEYS if payload.get(k) is not None}
 
+    def _wake_is_stale(self, session_id: str, payload: dict) -> bool:
+        """Whether a background task's wake needs no turn: a turn before it
+        already read what the task logged (it ended while a turn was
+        running), so no LLM call. Never when a run waits for the task: the
+        wake is how that run goes on, even with nothing new to read (another
+        run's turn read it); dropped, the run would wait forever."""
+        if self._run_key(payload) in self.waiting_runs.get(session_id, {}):
+            return False
+        return not self._task_news_unread(
+            session_id, payload.get("background_task_ids") or []
+        )
+
     def _task_news_unread(self, session_id: str, task_ids: list) -> bool:
         """Whether what the notifying background tasks logged (their
         action_end, their notes) holds a record no request carried yet. Only
@@ -2132,6 +2131,14 @@ class AgentBase:
         id for any other run)."""
         return (payload or {}).get("run_key")
 
+    def _run_waits_for(self, session_id: str, run_key: Optional[str]) -> list:
+        """The running background tasks a run of the session waits for."""
+        return [
+            t
+            for t in self.action_manager.background.running(session_id)
+            if t.wait_for_result and self._run_key(t.carry) == run_key
+        ]
+
     def _waiting_on(self, session_id: str) -> list:
         """The task ids every waiting run of the session waits for."""
         return [
@@ -2151,16 +2158,12 @@ class AgentBase:
         return True
 
     def _wait_for_background_tasks(
-        self, session_id: str, task_ids: list, run_key: Optional[str]
+        self, session_id: str, tasks: list, run_key: Optional[str]
     ) -> None:
         """Keep the run open, between turns, until its background tasks
         notify it. The stream says so (the next turn knows why it runs), the
         chat shows "Waiting for N background tasks"."""
-        tasks = [
-            t
-            for t in self.action_manager.background.running(session_id)
-            if t.id in task_ids
-        ]
+        task_ids = [t.id for t in tasks]
         names = ", ".join(f"{t.id} ({t.action_name})" for t in tasks)
         self.event_stream_manager.log(
             "background tasks",
@@ -2169,7 +2172,7 @@ class AgentBase:
             event_type=EventType.INTERNAL,
             task_id=session_id,
         )
-        self.waiting_runs.setdefault(session_id, {})[run_key] = list(task_ids)
+        self.waiting_runs.setdefault(session_id, {})[run_key] = task_ids
         self._emit_run_state(
             session_id, "running", waiting_on=self._waiting_on(session_id)
         )

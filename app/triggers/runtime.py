@@ -97,9 +97,19 @@ _IDENTITY_KEYS = ("project_id", "factory_mission_id")
 
 
 def _compatible_message_origins(base: Trigger, other: Trigger) -> bool:
-    """Telegram turns cannot inherit another contact's account or authority."""
+    """Whether two due triggers may share one turn. An Agent App task's run,
+    and the run a background task's wake continues, never share theirs with
+    another run's work. Telegram turns cannot inherit another contact's
+    account or authority."""
     left, right = base.payload or {}, other.payload or {}
     if left.get("framework_task_key") != right.get("framework_task_key"):
+        return False
+    # A wake carries the run_key of the run waiting for its task. Merged under
+    # another run's key it would be lost (a merge keeps the base's payload),
+    # and that run would wait for a task that already ended.
+    if TriggerSource.BACKGROUND_TASK.value in (base.source, other.source) and (
+        left.get("run_key") != right.get("run_key")
+    ):
         return False
     if "telegram_bot" not in (
         left.get("integration_type"),

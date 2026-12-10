@@ -176,22 +176,18 @@ class BackgroundTask:
         run_id: str,
         session_id: str,
         action_name: str,
-        display_name: str,
         wait_for_result: bool,
         output_path: Optional[Path],
         carry: Dict[str, Any],
-        parameters: Dict[str, Any],
     ) -> None:
         self._registry = registry
         self.id = task_id
         self.run_id = run_id
         self.session_id = session_id
         self.action_name = action_name
-        self.display_name = display_name
         self.wait_for_result = wait_for_result
         self.output_path = output_path
         self.carry = dict(carry)
-        self.parameters = parameters
         self.started_at = time.time()
         self.ended_at: Optional[float] = None
         self.state: str = RUNNING
@@ -503,11 +499,9 @@ class BackgroundTasks:
         run_id: str,
         session_id: str,
         action_name: str,
-        display_name: str,
         wait_for_result: bool,
         output_dir: Optional[Path],
         carry: Dict[str, Any],
-        parameters: Dict[str, Any],
     ) -> BackgroundTask:
         """Register a new task (on the event loop)."""
         self._loop = asyncio.get_running_loop()
@@ -522,11 +516,9 @@ class BackgroundTasks:
                 run_id=run_id,
                 session_id=session_id,
                 action_name=action_name,
-                display_name=display_name,
                 wait_for_result=wait_for_result,
                 output_path=(output_dir / f"{task_id}.log") if output_dir else None,
                 carry=carry,
-                parameters=parameters,
             )
             self._tasks[task_id] = task
         task._done = asyncio.Event()

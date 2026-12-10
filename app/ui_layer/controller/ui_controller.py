@@ -352,15 +352,9 @@ class UIController:
                         "ownerSessionId": self._agent.subagent_manager.chat_of(
                             task.session_id
                         ),
-                        "waitForResult": task.wait_for_result,
-                        "state": task.state,
                         "detail": task.detail,
                         "childSessionId": task.child_session_id,
                         "startedAt": int(task.started_at * 1000),
-                        "notifications": task.notifications,
-                        "outputFile": str(task.output_path)
-                        if task.output_path
-                        else None,
                     },
                 },
                 task_id=task.session_id,

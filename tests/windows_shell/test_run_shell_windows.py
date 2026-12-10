@@ -298,11 +298,9 @@ class WindowsShellTests(unittest.TestCase):
                 run_id="r1",
                 session_id="s1",
                 action_name="probe",
-                display_name="Probe",
                 wait_for_result=True,
                 output_dir=Path(directory),
                 carry={},
-                parameters={},
             )
             token = _background.bind_task(task)
             try:
