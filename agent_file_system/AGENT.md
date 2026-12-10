@@ -3286,7 +3286,7 @@ When the user is undecided:
 Goal                                          Suggested provider
 ──────────────────────────────────────────    ──────────────────────────
 General chat / coding / reasoning             anthropic (claude-sonnet-5-5)
-                                              openai (gpt-6.1-sol)
+                                              openai (gpt-6.2-sol)
 Vision / image understanding                  any of: anthropic, openai, gemini, byteplus, grok
 Long-context document analysis                gemini (1-2M context)
                                               anthropic with extended cache

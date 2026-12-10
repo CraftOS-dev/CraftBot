@@ -238,12 +238,12 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         # replacement (https://developers.openai.com/api/docs/deprecations).
         connection_test_model="gpt-6-luna",
         default_models={
-            # GPT-6.1 Sol: the tier below GPT-6 Astra, $2/$10 per 1M,
-            # image input (https://developers.openai.com/api/docs/models/gpt-6.1-sol).
+            # GPT-6.2 Sol: the tier below GPT-6.2 Astra, $2/$10 per 1M,
+            # image input (https://developers.openai.com/api/docs/models/gpt-6.2-sol).
             # Chat Completions serves it without tool calling, which this
             # transport never sends (it uses JSON mode).
-            InterfaceType.LLM: "gpt-6.1-sol",
-            InterfaceType.VLM: "gpt-6.1-sol",
+            InterfaceType.LLM: "gpt-6.2-sol",
+            InterfaceType.VLM: "gpt-6.2-sol",
             InterfaceType.EMBEDDING: "text-embedding-3-small",
             # gpt-image-2 shuts down on 2027-02-10; GPT-Image-2.6 Sunburst is
             # its named replacement and takes the same size/quality fields
@@ -255,10 +255,10 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         },
         suggested_models={
             InterfaceType.LLM: (
-                "gpt-6.1-sol",
                 "gpt-6.2-sol",
                 "gpt-6.2-astra",
                 "gpt-6.1-terra",
+                "gpt-6.1-sol",
                 "gpt-6-astra",
                 "gpt-6-sol",
                 "gpt-6-luna",
@@ -270,10 +270,10 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
                 "gpt-5.4-mini",
             ),
             InterfaceType.VLM: (
-                "gpt-6.1-sol",
                 "gpt-6.2-sol",
                 "gpt-6.2-astra",
                 "gpt-6.1-terra",
+                "gpt-6.1-sol",
                 "gpt-6-astra",
                 "gpt-6-sol",
                 "gpt-6-luna",
@@ -297,13 +297,12 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         # gemini-2.0-flash shut down on 2026-06-01.
         connection_test_model="gemini-3.5-flash-lite",
         default_models={
-            # Gemini 3.8 Flash: the stable tier below the Gemini 4 models,
-            # $0.75/$3.75 per 1M, image input. Gemini 4 Hydrogen is the
-            # cheapest of those at $1.50/$7.50. Gemini 2.5 access is limited
-            # to earlier users, so new keys could not run 2.5 Pro
-            # (https://ai.google.dev/gemini-api/docs/models).
-            InterfaceType.LLM: "gemini-3.8-flash",
-            InterfaceType.VLM: "gemini-3.8-flash",
+            # Gemini 4 Neon: the tier below Gemini 4 Carbon, $3/$15 per 1M,
+            # image input. Paid tier only: a free-tier key needs Gemini 4
+            # Hydrogen or Gemini 3.8 Flash
+            # (https://ai.google.dev/gemini-api/docs/whats-new-gemini-4-neon).
+            InterfaceType.LLM: "gemini-4-neon",
+            InterfaceType.VLM: "gemini-4-neon",
             # text-embedding-004 shut down on 2026-01-14.
             InterfaceType.EMBEDDING: "gemini-embedding-2",
             InterfaceType.IMAGE_GEN: "gemini-3-pro-image",
@@ -316,10 +315,10 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         },
         suggested_models={
             InterfaceType.LLM: (
-                "gemini-3.8-flash",
-                "gemini-4-hydrogen",
                 "gemini-4-neon",
                 "gemini-4-carbon",
+                "gemini-4-hydrogen",
+                "gemini-3.8-flash",
                 "gemini-flash-latest",
                 "gemini-3.6-flash",
                 "gemini-3.5-flash-lite",
@@ -328,10 +327,10 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
                 "gemma-4-31b-it",
             ),
             InterfaceType.VLM: (
-                "gemini-3.8-flash",
-                "gemini-4-hydrogen",
                 "gemini-4-neon",
                 "gemini-4-carbon",
+                "gemini-4-hydrogen",
+                "gemini-3.8-flash",
                 "gemini-flash-latest",
                 "gemini-3.6-flash",
                 "gemini-3.5-flash-lite",
@@ -653,28 +652,28 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         supports_prompt_cache_key=True,
         connection_test_model="glm-5.3-flash",
         default_models={
-            # GLM-5.3 Flash: the tier below GLM-5.3, 1M context, $0.15/$0.50
-            # per 1M, natively multimodal (GLM-5.2 and 5.3 take text only)
-            # (https://docs.z.ai/guides/vlm/glm-5.3-flash).
-            InterfaceType.LLM: "glm-5.3-flash",
-            InterfaceType.VLM: "glm-5.3-flash",
+            # GLM-5.3 FlashX: the tier below GLM-5.4 (GLM-5.3 is the previous
+            # flagship at the same price, text only), $0.37/$1.25 per 1M,
+            # image input (https://docs.z.ai/guides/overview/pricing).
+            InterfaceType.LLM: "glm-5.3-flashx",
+            InterfaceType.VLM: "glm-5.3-flashx",
             InterfaceType.EMBEDDING: None,
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
         suggested_models={
             InterfaceType.LLM: (
-                "glm-5.3-flash",
-                "glm-5.4",
                 "glm-5.3-flashx",
+                "glm-5.4",
+                "glm-5.3-flash",
                 "glm-5.3",
                 "glm-5.2",
                 "glm-5.1",
             ),
             InterfaceType.VLM: (
-                "glm-5.3-flash",
-                "glm-5.4",
                 "glm-5.3-flashx",
+                "glm-5.4",
+                "glm-5.3-flash",
             ),
         },
     ),
@@ -849,11 +848,11 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         # prefixes (observed in a live session at slow_mode's TPM ceiling).
         supports_prompt_cache_key=True,
         default_models={
-            # Mistral Medium 3.5 is deprecated (retires 2027-04-30) and names
-            # Large 4 as its replacement: $0.70/$2.10 per 1M, image input.
-            # Large 4 always reasons and returns message.content as a list
-            # of thinking and text chunks, which the transports unwrap.
-            InterfaceType.LLM: "mistral-large-4",
+            # Mistral Small 4: the tier below Large 4 now that Medium 3.5 is
+            # deprecated (retires 2027-04-30), $0.15/$0.60 per 1M, image
+            # input. With reasoning_effort omitted it does not reason, so
+            # content stays a string.
+            InterfaceType.LLM: "mistral-small-2603",
             # pixtral-large-latest was retired (2026-05-31). Mistral Small 4
             # is multimodal and current, so it doubles as the VLM default.
             InterfaceType.VLM: "mistral-small-2603",
@@ -863,9 +862,9 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         },
         suggested_models={
             InterfaceType.LLM: (
+                "mistral-small-2603",
                 "mistral-large-4",
                 "mistral-large-latest",
-                "mistral-small-2603",
                 "mistral-small-latest",
                 "ministral-14b-2512",
                 "zai-glm-5-4",
