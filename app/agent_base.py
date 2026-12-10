@@ -28,6 +28,7 @@ import shutil
 import traceback
 import time
 import json
+import uuid
 from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Awaitable, Callable, Dict, Iterable, Optional
@@ -231,6 +232,8 @@ RUN_CARRY_KEYS = (
     "run_source",
     "skill_workflow",
     "framework_task_key",
+    # Which run of its session a turn belongs to (react gives each run one).
+    "run_key",
 )
 
 # Trigger sources announced in the session's chat as a system message at
@@ -546,8 +549,8 @@ class AgentBase:
         # per-session busy state on connect.
         self.busy_sessions: set[str] = set()
         # Runs waiting for their background tasks: session id -> run key (an
-        # Agent App task's framework_task_key, None for the session's own
-        # run) -> the task ids the run waits for. The run is still open
+        # Agent App task's framework_task_key, a fresh id for any other run)
+        # -> the task ids the run waits for. The run is still open
         # (busy), with no turn in flight and no continuation queued: a task's
         # notification continues it (_finalize_turn parks it, react resumes
         # it).
@@ -868,6 +871,15 @@ class AgentBase:
             typing_task = start_typing(trigger_data.payload or {})
 
             # ----- Run-start bookkeeping -----
+            # Every run has its own key, carried turn to turn (RUN_CARRY_KEYS):
+            # a run waits only for the background tasks it started. An Agent
+            # App task's run is keyed by its framework_task_key.
+            payload = trigger.payload or {}
+            if not payload.get("run_key"):
+                trigger.payload = {
+                    **payload,
+                    "run_key": payload.get("framework_task_key") or uuid.uuid4().hex,
+                }
             # A background task's notification starts a run only when the
             # session has none open; otherwise it continues that run (the
             # run that waits for the task).
@@ -1985,13 +1997,13 @@ class AgentBase:
                 )
             )
         else:
-            # An Agent App task's run: the turns that carry its key. Only the
-            # tasks it waits for stop; another run in the session goes on.
+            # An Agent App task's run: the turns that carry its key (its run
+            # key). Only the tasks it waits for stop; another run in the
+            # session goes on.
             run_tasks = [
                 t
                 for t in background.running(session_id)
-                if t.wait_for_result
-                and t.carry.get("framework_task_key") == framework_task_key
+                if t.wait_for_result and self._run_key(t.carry) == framework_task_key
             ]
             was_waiting = self._take_wait(session_id, framework_task_key)
 
@@ -2115,9 +2127,10 @@ class AgentBase:
 
     @staticmethod
     def _run_key(payload: Optional[dict]) -> Optional[str]:
-        """Which run of its session a trigger or task belongs to: an Agent App
-        task's framework_task_key, None for the session's own run."""
-        return (payload or {}).get("framework_task_key")
+        """Which run of its session a trigger or task belongs to (the run_key
+        react gives each run: an Agent App task's framework_task_key, a fresh
+        id for any other run)."""
+        return (payload or {}).get("run_key")
 
     def _waiting_on(self, session_id: str) -> list:
         """The task ids every waiting run of the session waits for."""

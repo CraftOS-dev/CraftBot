@@ -9,7 +9,8 @@ ActionManager.execute_actions_parallel. What is its own:
 
 - its context (SubAgentContextEngine) and the two decision templates;
 - the check on every chosen action: only the definition's actions run, and
-  the definition's early_end_guard may refuse a sub_task_end;
+  the definition's early_end_guard may refuse a sub_task_end (up to
+  MAX_END_REFUSALS times; then the end goes through);
 - how the run ends: sub_task_end (the action ends it), an error (failed),
   or the spawning run being stopped (failed, and the cancellation
   propagates). It has no turn or time limit.
@@ -57,6 +58,10 @@ if TYPE_CHECKING:
 
 # The session history a sub-agent's decisions continue (the router's).
 _CALL_TYPE = LLMCallType.ACTION_SELECTION
+
+# How many sub_task_end calls a definition's early_end_guard may refuse; the
+# next end goes through.
+MAX_END_REFUSALS = 3
 
 # What the handles of its background tasks say about their lifetime.
 _STOPS_WHEN_YOU_END = (
@@ -244,11 +249,23 @@ class SubAgentRunner:
         guard = definition.early_end_guard
         if action_name == SUB_TASK_END_ACTION and guard is not None:
             try:
-                return guard(sub, parameters)
+                refusal = guard(sub, parameters)
             except Exception as e:
                 logger.warning(
                     f"[SubAgentRunner] {sub.id} early_end_guard failed "
                     f"(allowing the end): {e}"
+                )
+                return None
+            if refusal and sub.end_refusals < MAX_END_REFUSALS:
+                sub.end_refusals += 1
+                return refusal
+            if refusal:
+                # A guard that keeps refusing would loop the sub-agent
+                # forever: the end goes through, and its caller handles a
+                # result the guard refused.
+                logger.warning(
+                    f"[SubAgentRunner] {sub.id} early_end_guard refused "
+                    f"{MAX_END_REFUSALS} ends; allowing this one"
                 )
         return None
 

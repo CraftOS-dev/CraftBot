@@ -194,7 +194,7 @@ async def task_stop(input_data: dict) -> dict:
     description=(
         "Send a message to a running background task: a sub-agent reads it as "
         "an instruction before its next step. Other tasks (shell commands "
-        "among them) ignore messages."
+        "among them) do not read messages, and sending them one is an error."
     ),
     mode="CLI",
     action_sets=["core"],
@@ -235,6 +235,13 @@ def task_message(input_data: dict) -> dict:
         }
     if not message:
         return {"status": "error", "message": "message is required."}
+    if task.child_session_id is None:
+        # Only a sub-agent's task (it drives a session) reads its messages.
+        return {
+            "status": "error",
+            "message": f"Task {task.id} does not read messages; only sub-agent "
+            "tasks do.",
+        }
     if not task.send(message):
         return {
             "status": "error",

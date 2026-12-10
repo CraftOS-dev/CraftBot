@@ -51,7 +51,9 @@ class SubAgentDefinition:
             this set is refused by the runner.
         early_end_guard: Optional veto on premature sub_task_end calls. The
             runner logs the rejection into the sub's stream (costing one
-            turn) and the loop continues.
+            turn) and the loop continues. After MAX_END_REFUSALS refusals
+            (runner.py) the end goes through, so the caller must handle a
+            result the guard would refuse.
     """
 
     name: str

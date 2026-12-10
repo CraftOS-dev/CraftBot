@@ -859,7 +859,10 @@ class ActionManager:
             run_id=task.run_id,
             session_id=task.session_id,
             parent_id=parent_id,
-            outputs=outputs,
+            # The end names its task, so its notification finds it in the
+            # stream once the registry no longer holds the task (a restart,
+            # or pruned after keep_ended_minutes).
+            outputs={**outputs, "task_id": task.id},
             status="success" if action_status is ActionStatus.COMPLETED else "error",
             action_status=action_status,
             is_gui_task=is_gui_task,

@@ -41,6 +41,8 @@ class SubAgent:
     result: Optional[str] = None
     # Turns taken (each turn is one decision, which may batch actions).
     iterations: int = 0
+    # sub_task_end calls its definition's early_end_guard refused.
+    end_refusals: int = 0
 
     created_at: str = field(default_factory=lambda: datetime.utcnow().isoformat())
     ended_at: Optional[str] = None

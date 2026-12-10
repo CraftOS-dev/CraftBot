@@ -206,6 +206,9 @@ def test_a_background_call_returns_its_handle_and_ends_later(harness):
         end = harness.events.of(EventType.ACTION_END, task.run_id)[-1]
         assert end["action_status"] == ActionStatus.COMPLETED.value
         assert f"Background task {task.id}" in end["message"]
+        # The end names its task: its notification finds it without the
+        # registry (after a restart).
+        assert end["action_output"]["task_id"] == task.id
         assert task.run_id not in harness.manager.inflight_ids("s1")
         # A natural end notifies the session.
         await asyncio.sleep(0.05)
@@ -924,11 +927,13 @@ class _Background:
 
     def running(self, session_id=None):
         # A task without its own flags: the run waits for it while listed in
-        # ``waiting``, and it carries nothing (the session's own run).
+        # ``waiting``, and it belongs to the chat's run (run key "r1").
         return [
             t
             if hasattr(t, "wait_for_result")
-            else SimpleNamespace(wait_for_result=t.id in self.waiting, carry={}, **vars(t))
+            else SimpleNamespace(
+                wait_for_result=t.id in self.waiting, carry={"run_key": "r1"}, **vars(t)
+            )
             for t in self._running
         ]
 
@@ -985,10 +990,10 @@ def test_a_run_that_ends_its_turn_with_tasks_running_waits_for_them():
         _on_run_end=on_run_end,
     )
     session = SimpleNamespace(id="s1")
-    trigger = SimpleNamespace(payload={})
+    trigger = SimpleNamespace(payload={"run_key": "r1"})
     asyncio.run(AgentBase._finalize_turn(agent, session, trigger, {"run_ends": True}))
     assert ended == []
-    assert agent.waiting_runs == {"s1": {None: ["t1"]}}
+    assert agent.waiting_runs == {"s1": {"r1": ["t1"]}}
     assert agent.run_states[-1] == ("s1", "running", ["t1"])
     assert "waiting for background task(s) t1 (spawn_subagent)" in agent.logged[-1][1]
 
@@ -996,6 +1001,35 @@ def test_a_run_that_ends_its_turn_with_tasks_running_waits_for_them():
     background.waiting = []
     asyncio.run(AgentBase._finalize_turn(agent, session, trigger, {"run_ends": True}))
     assert ended == ["s1"]
+
+
+def test_another_run_of_the_session_does_not_wait_for_the_chat_runs_tasks():
+    from app.agent_base import AgentBase
+
+    task = SimpleNamespace(id="t1", action_name="run_shell")
+    ended = []
+
+    async def on_run_end(session, payload):
+        ended.append(payload["run_source"])
+
+    agent = _agent(
+        _Background(waiting=["t1"], running=[task]),
+        state_manager=SimpleNamespace(bump_event_stream=lambda: None),
+        session_manager=SimpleNamespace(touch_session=lambda sid: None),
+        _on_run_end=on_run_end,
+    )
+    # The chat's run waits for its build.
+    agent.waiting_runs["s1"] = {"r1": ["t1"]}
+    # A memory run in the same session ends: it started no task, so it ends
+    # (its cleanup runs) and the chat's run still waits.
+    trigger = SimpleNamespace(payload={"run_key": "r2", "run_source": "memory"})
+    asyncio.run(
+        AgentBase._finalize_turn(
+            agent, SimpleNamespace(id="s1"), trigger, {"run_ends": True}
+        )
+    )
+    assert ended == ["memory"]
+    assert agent.waiting_runs == {"s1": {"r1": ["t1"]}}
 
 
 def test_stopping_a_waiting_run_stops_its_tasks_and_settles_it():
@@ -1017,7 +1051,7 @@ def test_stopping_a_waiting_run_stops_its_tasks_and_settles_it():
         _on_run_stopped=on_run_stopped,
         _notify_mini_browser=lambda *a, **k: None,
     )
-    agent.waiting_runs["s1"] = {None: ["t1"]}
+    agent.waiting_runs["s1"] = {"r1": ["t1"]}
     assert asyncio.run(AgentBase.request_run_stop(agent, "s1")) is True
     assert background.stopped == [("s1", bg.StopReason.RUN_STOPPED, True)]
     assert stopped_runs == ["s1"]
@@ -1027,14 +1061,21 @@ def test_stopping_a_waiting_run_stops_its_tasks_and_settles_it():
 def test_stopping_an_app_task_stops_only_the_tasks_its_run_waits_for():
     from app.agent_base import AgentBase
 
+    # An Agent App task's run is keyed by its framework_task_key.
     mine = SimpleNamespace(
-        id="t1", wait_for_result=True, carry={"framework_task_key": "k1"}
+        id="t1",
+        wait_for_result=True,
+        carry={"framework_task_key": "k1", "run_key": "k1"},
     )
     other = SimpleNamespace(
-        id="t2", wait_for_result=True, carry={"framework_task_key": "k2"}
+        id="t2",
+        wait_for_result=True,
+        carry={"framework_task_key": "k2", "run_key": "k2"},
     )
     server = SimpleNamespace(
-        id="t3", wait_for_result=False, carry={"framework_task_key": "k1"}
+        id="t3",
+        wait_for_result=False,
+        carry={"framework_task_key": "k1", "run_key": "k1"},
     )
     stopped, settled = [], []
 
@@ -1155,7 +1196,7 @@ def test_a_notification_already_read_takes_no_turn():
     # A note of the task no request carried yet.
     records.append(record(EventType.TASK_NOTIFICATION, "run-t1", False))
     assert AgentBase._task_news_unread(agent, "s1", ["t1"]) is True
-    # A task a restart interrupted (gone from the registry): its end names it.
+    # A task gone from the registry (a restart, or pruned): its end names it.
     records.append(record(EventType.ACTION_END, "run-z", False, task_id="zzzz"))
     assert AgentBase._task_news_unread(agent, "s1", ["zzzz"]) is True
 
@@ -1190,7 +1231,7 @@ def test_app_task_runs_of_one_session_each_wait_for_their_own_tasks():
             id=task_id,
             action_name="run_shell",
             wait_for_result=True,
-            carry={"framework_task_key": key},
+            carry={"framework_task_key": key, "run_key": key},
         )
 
     agent = _agent(
@@ -1201,7 +1242,7 @@ def test_app_task_runs_of_one_session_each_wait_for_their_own_tasks():
     session = SimpleNamespace(id="s1")
 
     def end_turn(key):
-        trigger = SimpleNamespace(payload={"framework_task_key": key})
+        trigger = SimpleNamespace(payload={"framework_task_key": key, "run_key": key})
         asyncio.run(
             AgentBase._finalize_turn(agent, session, trigger, {"run_ends": True})
         )

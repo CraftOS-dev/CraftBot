@@ -435,6 +435,22 @@ def test_the_early_end_guard_refuses_each_end_it_vetoes(runtime, monkeypatch):
     assert (sub.status, sub.result, sub.iterations) == ("completed", "valid", 3)
 
 
+def test_a_guard_that_keeps_refusing_lets_the_end_through(runtime, monkeypatch):
+    from app.subagent.runner import MAX_END_REFUSALS
+
+    refused = "Return the verdict as JSON."
+    agent_type = _tiny(monkeypatch, early_end_guard=lambda sub, params: refused)
+    sub = _spawn(runtime, agent_type)
+    ends = [_end(f"prose {i}") for i in range(MAX_END_REFUSALS + 1)]
+    runtime.llm.script(sub.id, *ends)
+    _run(runtime, sub)
+
+    # Refused MAX_END_REFUSALS times, then the end goes through: its caller
+    # handles the result the guard refused.
+    assert (sub.status, sub.result) == ("completed", f"prose {MAX_END_REFUSALS}")
+    assert sub.iterations == MAX_END_REFUSALS + 1
+
+
 def test_it_takes_as_many_turns_as_it_needs(runtime, tmp_path):
     # More turns than the 40 general_agent was once capped at.
     source = tmp_path / "input.txt"
@@ -899,6 +915,10 @@ def test_the_spawning_agent_lists_and_stops_its_sub_agents_task(tasks_runtime):
         rows = {row["task_id"]: row for row in listed["tasks"]}
         assert set(rows) == {task.id, server.id}
         assert rows[server.id]["session_id"] == seen["sub"].id
+        # A shell task reads no messages: sending it one is an error.
+        refused = await call("task_message", task_id=server.id, message="status?")
+        assert refused["status"] == "error"
+        assert "does not read messages" in refused["message"]
         # ...and stops it by its id; the sub-agent continues, then ends.
         stopped = await call("task_stop", task_id=server.id)
         assert stopped["state"] == "stopped"

@@ -352,7 +352,7 @@ Agent App browser verification                               → walk_verify (us
 Local work (read files, grep the repo, memory_search)        → do it yourself, don't delegate
 ```
 
-Registered types today: `research_agent` (gathers source-cited facts and returns a brief — it does not interpret or make decisions), `browser_agent` (drives its own Mini Browser tab for one interactive web task; it cannot sign in with saved passwords, so do logins yourself first) and `walk_verify` (drives a running Agent App app in a headless browser). The `agent_type` enum is built dynamically from the registry; if a type is rejected, it isn't registered — do the work yourself or ask the user. Sub-agents run with iteration and wall-clock caps and end themselves via their own `sub_task_end` action.
+Registered types today: `research_agent` (gathers source-cited facts and returns a brief — it does not interpret or make decisions), `browser_agent` (drives its own Mini Browser tab for one interactive web task; it cannot sign in with saved passwords, so do logins yourself first) and `walk_verify` (drives a running Agent App app in a headless browser). The `agent_type` enum is built dynamically from the registry; if a type is rejected, it isn't registered — do the work yourself or ask the user. Sub-agents have no turn or time cap: they end themselves via their own `sub_task_end` action.
 
 ### How to write a good `query`
 
@@ -368,7 +368,7 @@ If a topic has several distinct sub-questions, spawn ONE research_agent per sub-
 
 ### Reading the result
 
-`spawn_subagent` returns `{status, result, ...}`. **Only `result` matters** — act on that. If `status` is `failed` or `timeout`, the brief is unusable: re-scope the query (narrow it, split it) and try once more. Do not spawn the same failing query in a loop.
+`spawn_subagent` returns `{status, result, ...}`. **Only `result` matters** — act on that. If `status` is `failed` or `error`, the brief is unusable: re-scope the query (narrow it, split it) and try once more. Do not spawn the same failing query in a loop.
 
 ### When a sub-agent misbehaves
 
@@ -430,7 +430,7 @@ Most actions — built-in, MCP-routed, or skill-spawned — return a dict with a
 
 Before you treat an action's output as a result you can act on, **check `status`**. If `status == "error"`, the `message` field tells you what went wrong. Failing to check `status` and proceeding as if everything worked is the most common avoidable failure mode in this harness.
 
-Exceptions: `send_message`, `schedule_task`, `memory_*` and `cron_job_*` return `status: "ok"` on success (error detail often in `error`); `add_action_sets` returns `success: true|false` with no `status`; `spawn_subagent` returns `completed` / `failed` / `timeout`; `run_shell` with a non-zero exit returns `status: "error"` with an EMPTY `message`, so read `stderr` and `return_code`.
+Exceptions: `send_message`, `schedule_task`, `memory_*` and `cron_job_*` return `status: "ok"` on success (error detail often in `error`); `add_action_sets` returns `success: true|false` with no `status`; `spawn_subagent` returns `completed` / `failed` / `error`; `run_shell` with a non-zero exit returns `status: "error"` with an EMPTY `message`, so read `stderr` and `return_code`.
 
 ### Error event kinds in the event stream
 
@@ -679,9 +679,6 @@ grep_files(pattern="LLMConsecutiveFailureError|\[LLM ABORT\]", path="logs/<run>/
 
 # Did a sandboxed action subprocess produce stderr?
 grep_files(pattern="venv|requirements|subprocess", path="logs/<run>/all.log", context=3)
-
-# What did the agent's _check_agent_limits last log?
-grep_files(pattern="\[LIMIT\]", path="logs/<run>/all.log", context=2)
 
 # When did the last run end, and why?
 grep_files(pattern="\[RUN\] Run (ended|force-stopped)", path="logs/<run>/all.log", context=3)
