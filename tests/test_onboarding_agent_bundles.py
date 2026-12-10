@@ -341,7 +341,7 @@ def test_a_failed_download_imports_nothing(monkeypatch):
 
 @pytest.mark.parametrize("mode, agent_md_applied", [("add", False), ("replace", True)])
 def test_add_mode_never_touches_the_operations_manual(monkeypatch, tmp_path, mode, agent_md_applied):
-    """A bundle's role lives in SOUL.md; AGENT.md stays CraftBot's own.
+    """A bundle's role lives in ROLE.md; AGENT.md stays CraftBot's own.
     Settings → Import (replace) still applies a profile's AGENT.md."""
     from app.ui_layer.settings import profile_bundle
 
@@ -349,10 +349,12 @@ def test_add_mode_never_touches_the_operations_manual(monkeypatch, tmp_path, mod
     agent_fs.mkdir()
     (agent_fs / "AGENT.md").write_text("# AGENT.md\ncurrent", encoding="utf-8")
     (agent_fs / "SOUL.md").write_text("# CraftBot", encoding="utf-8")
+    (agent_fs / "ROLE.md").write_text("# Role\ndefault", encoding="utf-8")
     bundle = tmp_path / "profile"
     bundle.mkdir()
     (bundle / "AGENT.md").write_text("# AGENT.md\nfrom bundle", encoding="utf-8")
-    (bundle / "SOUL.md").write_text("# Persona\n\n# Role reference", encoding="utf-8")
+    (bundle / "SOUL.md").write_text("# Persona", encoding="utf-8")
+    (bundle / "ROLE.md").write_text("# Role reference", encoding="utf-8")
     monkeypatch.setattr(profile_bundle, "AGENT_FILE_SYSTEM_PATH", agent_fs)
 
     result = profile_bundle._apply_md_files(bundle, mode)
@@ -360,8 +362,9 @@ def test_add_mode_never_touches_the_operations_manual(monkeypatch, tmp_path, mod
     assert ("AGENT.md" in result) is agent_md_applied
     agent_md = (agent_fs / "AGENT.md").read_text(encoding="utf-8")
     assert agent_md.endswith("from bundle" if agent_md_applied else "current")
-    assert "SOUL.md" in result
-    assert (agent_fs / "SOUL.md").read_text(encoding="utf-8").endswith("# Role reference")
+    assert "SOUL.md" in result and "ROLE.md" in result
+    assert (agent_fs / "SOUL.md").read_text(encoding="utf-8") == "# Persona"
+    assert (agent_fs / "ROLE.md").read_text(encoding="utf-8") == "# Role reference"
 
 
 # ── The download deadline ───────────────────────────────────────────────────

@@ -76,7 +76,7 @@ def default_watch_targets() -> List[WatchTarget]:
             WatchTarget(
                 Resource.AGENT_FILES.value, agent_fs / name, id_for=lambda p: p.name
             )
-            for name in ("USER.md", "AGENT.md", "SOUL.md")
+            for name in ("USER.md", "AGENT.md", "SOUL.md", "ROLE.md")
         ),
         WatchTarget(
             Resource.INTEGRATIONS.value,

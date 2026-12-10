@@ -39,7 +39,13 @@ BUNDLE_FORMAT_VERSION = "1.0"
 # Agent identity MD files that travel in the bundle.
 # USER.md, MEMORY.md, EVENT*.md, CONVERSATION_HISTORY.md, TASK_HISTORY.md are
 # user-personal or runtime state and are intentionally excluded.
-PROFILE_MD_FILES = ("SOUL.md", "AGENT.md", "PROACTIVE.md", "GLOBAL_AGENT_APP.md")
+PROFILE_MD_FILES = (
+    "SOUL.md",
+    "ROLE.md",
+    "AGENT.md",
+    "PROACTIVE.md",
+    "GLOBAL_AGENT_APP.md",
+)
 
 # Substrings in MCP env-var NAMES that indicate a secret value. The names are
 # kept (so the importer knows what to fill in) but the VALUES are stripped.
@@ -499,7 +505,7 @@ def _apply_md_files(src_profile: Path, mode: str) -> List[str]:
 
     ``add`` mode writes the same way but never AGENT.md: that is CraftBot's
     operations manual, the same in every agent. An agent bundle carries its
-    role in SOUL.md.
+    role in ROLE.md.
     """
     applied: List[str] = []
     AGENT_FILE_SYSTEM_PATH.mkdir(parents=True, exist_ok=True)

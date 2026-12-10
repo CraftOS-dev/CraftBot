@@ -25,6 +25,8 @@ from agent_core.core.prompts import (
     POLICY_PROMPT,
     USER_PROFILE_PROMPT,
     SOUL_PROMPT,
+    ROLE_PROMPT,
+    ROLE_TRUNCATED_NOTE,
     LANGUAGE_INSTRUCTION,
     decision_system_prompt,
 )
@@ -33,6 +35,10 @@ from agent_core.core.state import get_state, get_session_or_none
 
 # Set up logger - use shared agent_core logger for consistency
 from agent_core.utils.logger import logger
+
+#: How much of ROLE.md goes into the system prompt; the rest is cut with a
+#: note saying so.
+ROLE_MD_MAX_CHARS = 40_000
 
 
 class EventStreamContext:
@@ -224,6 +230,9 @@ class ContextEngine(EventStreamContext):
         self.system_messages = []
         self.user_messages = []
         self._role_info_func = None
+        # Length of the last ROLE.md logged as truncated, so the warning is
+        # logged once per file rather than on every prompt.
+        self._role_md_truncation_logged: Optional[int] = None
         self._decision_instructions_func: Optional[Callable[[Optional[str]], str]] = (
             None
         )
@@ -366,6 +375,7 @@ class ContextEngine(EventStreamContext):
                         "role_info",
                         "user_profile",
                         "soul",
+                        "role",
                         "language_instruction",
                         "environment",
                         "file_system",
@@ -464,6 +474,44 @@ class ContextEngine(EventStreamContext):
                     return SOUL_PROMPT.format(soul_content=content)
         except Exception as e:
             logger.warning(f"[CONTEXT] Failed to read SOUL.md: {e}")
+
+        return ""
+
+    def create_system_role(self) -> str:
+        """Create a system message block with the agent's role from ROLE.md.
+
+        Only the first ROLE_MD_MAX_CHARS characters go in, cut at a line
+        break; a longer file ends with a note saying so and is logged once.
+        """
+        try:
+            from app.config import AGENT_FILE_SYSTEM_PATH
+
+            role_md_path = AGENT_FILE_SYSTEM_PATH / "ROLE.md"
+
+            if role_md_path.exists():
+                content = role_md_path.read_text(encoding="utf-8").strip()
+                total = len(content)
+                if total > ROLE_MD_MAX_CHARS:
+                    cut = content[:ROLE_MD_MAX_CHARS]
+                    line_end = cut.rfind("\n")
+                    if line_end > 0:
+                        cut = cut[:line_end]
+                    cut = cut.rstrip()
+                    if self._role_md_truncation_logged != total:
+                        self._role_md_truncation_logged = total
+                        logger.warning(
+                            f"[CONTEXT] ROLE.md is {total:,} characters, over the "
+                            f"{ROLE_MD_MAX_CHARS:,} limit; only the first {len(cut):,} "
+                            f"are in the system prompt"
+                        )
+                    note = ROLE_TRUNCATED_NOTE.format(
+                        shown=len(cut), total=total, path=role_md_path
+                    )
+                    content = f"{cut}\n\n{note}"
+                if content:
+                    return ROLE_PROMPT.format(role_content=content)
+        except Exception as e:
+            logger.warning(f"[CONTEXT] Failed to read ROLE.md: {e}")
 
         return ""
 
@@ -662,6 +710,7 @@ class ContextEngine(EventStreamContext):
             "agent_info": True,
             "user_profile": True,
             "soul": True,
+            "role": True,
             "language_instruction": True,
             "policy": True,
             "environment": True,
@@ -691,6 +740,7 @@ class ContextEngine(EventStreamContext):
             ("agent_info", self.create_system_agent_info),
             ("user_profile", self.create_system_user_profile),
             ("soul", self.create_system_soul),
+            ("role", self.create_system_role),
             ("language_instruction", self.create_system_language_instruction),
             ("policy", self.create_system_policy),
             ("role_info", self.create_system_role_info),

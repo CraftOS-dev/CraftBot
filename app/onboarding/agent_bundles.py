@@ -110,8 +110,8 @@ def bundle_url(slug: str) -> Optional[str]:
 def install_bundle(slug: str) -> Dict[str, Any]:
     """Download a pinned bundle, verify it, and import it in add mode.
 
-    Add mode applies the bundle's SOUL.md (its persona and role reference),
-    adds the skills the agent lacks, and adds the MCP servers it lacks
+    Add mode applies the bundle's SOUL.md (its persona) and ROLE.md (its
+    role reference), adds the skills the agent lacks, and adds the MCP servers it lacks
     switched off. Skills and servers the agent already has keep CraftBot's
     own copy: bundles carry copies of CraftBot's skills from the CraftBot
     they were built with, which may be older. AGENT.md, CraftBot's

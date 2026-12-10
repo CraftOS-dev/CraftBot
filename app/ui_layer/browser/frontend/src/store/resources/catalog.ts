@@ -93,12 +93,12 @@ export const RESOURCES = {
     resource: 'general_settings',
     request: (send) => send({ type: 'settings_get' }),
   },
-  /** USER.md, AGENT.md and SOUL.md for the General → Advanced editors. */
+  /** USER.md, AGENT.md, SOUL.md and ROLE.md for the General → Advanced editors. */
   agentFiles: {
     key: 'agentFiles',
     resource: 'agent_files',
     request: (send) => {
-      for (const filename of ['USER.md', 'AGENT.md', 'SOUL.md']) {
+      for (const filename of ['USER.md', 'AGENT.md', 'SOUL.md', 'ROLE.md']) {
         send({ type: 'agent_file_read', filename })
       }
     },
