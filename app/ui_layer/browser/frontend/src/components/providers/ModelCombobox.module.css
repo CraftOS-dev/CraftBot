@@ -1,0 +1,92 @@
+/* A text input styled like the settings form's inputs, with a spinner and a
+   dropdown toggle inside its right edge. */
+.field {
+  position: relative;
+  width: 100%;
+}
+
+.field .input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  cursor: text;
+  transition: border-color var(--transition-fast);
+}
+
+.field .input:focus {
+  outline: none;
+  border-color: var(--border-hover);
+}
+
+.field .input::placeholder {
+  color: var(--text-muted);
+}
+
+.withToggle .input {
+  padding-right: 34px;
+}
+
+.withSpinner .input {
+  padding-right: 34px;
+}
+
+.withToggle.withSpinner .input {
+  padding-right: 56px;
+}
+
+.adornments {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.toggle svg {
+  transition: transform var(--transition-base);
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+.spinner {
+  margin: 0 4px;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

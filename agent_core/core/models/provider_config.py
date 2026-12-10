@@ -85,6 +85,19 @@ class ProviderProfile:
     # that lists usable models, so the settings UI offers a live dropdown +
     # Refresh instead of a blind text box.
     supports_model_discovery: bool = False
+    # Where discovery lists models when the profile has no default_base_url
+    # to append /models to (OpenAI, Anthropic, Gemini). The request's auth
+    # and response shape follow ``wire``.
+    model_list_url: Optional[str] = None
+    # Model ids the settings model fields suggest, per interface, best first.
+    # Hand-picked from what this version knows (model_catalog.json, i.e.
+    # models.dev, plus the defaults): current general models, no special
+    # variants. The UI puts the interface's default first when it is not
+    # listed. The fields stay free text, and discovery adds the provider's
+    # live list, so a model released after this version can still be used.
+    suggested_models: Mapping[InterfaceType, Tuple[str, ...]] = field(
+        default_factory=dict
+    )
     # Local-server flavor for richer native handling: "lmstudio" unlocks the
     # native list-all (/api/v1/models) + load (/api/v1/models/load) UI.
     local_kind: Optional[str] = None
@@ -186,6 +199,8 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         streams_usage=True,
         api_key_env="OPENAI_API_KEY",
         display_name="OpenAI",
+        supports_model_discovery=True,
+        model_list_url="https://api.openai.com/v1/models",
         error_display_name="OpenAI",
         settings_key="openai",
         oauth_backend="chatgpt",
@@ -235,11 +250,39 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             # with no replacement API, so OpenAI has no video model.
             InterfaceType.VIDEO_GEN: None,
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "gpt-6.1-sol",
+                "gpt-6-astra",
+                "gpt-6-sol",
+                "gpt-6-luna",
+                "gpt-5.6-sol",
+                "gpt-5.6-terra",
+                "gpt-5.6-luna",
+                "gpt-5.5",
+                "gpt-5.4",
+                "gpt-5.4-mini",
+            ),
+            InterfaceType.VLM: (
+                "gpt-6.1-sol",
+                "gpt-6-astra",
+                "gpt-6-sol",
+                "gpt-6-luna",
+                "gpt-5.6-sol",
+                "gpt-5.6-terra",
+                "gpt-5.6-luna",
+                "gpt-5.5",
+                "gpt-5.4",
+                "gpt-5.4-mini",
+            ),
+        },
     ),
     "gemini": ProviderProfile(
         key="gemini",
         api_key_env="GOOGLE_API_KEY",
         display_name="Google Gemini",
+        supports_model_discovery=True,
+        model_list_url="https://generativelanguage.googleapis.com/v1beta/models",
         wire="gemini_native",
         settings_key="google",
         # gemini-2.0-flash shut down on 2026-06-01.
@@ -261,11 +304,37 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             # (https://ai.google.dev/gemini-api/docs/deprecations).
             InterfaceType.VIDEO_GEN: None,
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "gemini-3.8-flash",
+                "gemini-flash-latest",
+                "gemini-3.6-flash",
+                "gemini-3.5-flash-lite",
+                "gemini-flash-lite-latest",
+                "gemini-3.1-pro-preview",
+                "gemma-4-31b-it",
+            ),
+            InterfaceType.VLM: (
+                "gemini-3.8-flash",
+                "gemini-flash-latest",
+                "gemini-3.6-flash",
+                "gemini-3.5-flash-lite",
+                "gemini-flash-lite-latest",
+                "gemini-3.1-pro-preview",
+                "gemma-4-31b-it",
+            ),
+            InterfaceType.IMAGE_GEN: (
+                "gemini-3-pro-image",
+                "gemini-3.1-flash-lite-image",
+            ),
+        },
     ),
     "anthropic": ProviderProfile(
         key="anthropic",
         api_key_env="ANTHROPIC_API_KEY",
         display_name="Anthropic",
+        supports_model_discovery=True,
+        model_list_url="https://api.anthropic.com/v1/models",
         wire="anthropic_messages",
         settings_key="anthropic",
         oauth_backend="claude_code",
@@ -281,6 +350,28 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.EMBEDDING: None,
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
+        },
+        suggested_models={
+            InterfaceType.LLM: (
+                "claude-sonnet-5-5",
+                "claude-haiku-5-5",
+                "claude-opus-5-5",
+                "claude-fable-5-1",
+                "claude-opus-5",
+                "claude-sonnet-5",
+                "claude-fable-5",
+                "claude-opus-4-8",
+            ),
+            InterfaceType.VLM: (
+                "claude-sonnet-5-5",
+                "claude-haiku-5-5",
+                "claude-opus-5-5",
+                "claude-fable-5-1",
+                "claude-opus-5",
+                "claude-sonnet-5",
+                "claude-fable-5",
+                "claude-opus-4-8",
+            ),
         },
     ),
     "byteplus": ProviderProfile(
@@ -310,6 +401,25 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             # BytePlus ModelArk docs.
             InterfaceType.VIDEO_GEN: "seedance-1-0-pro-fast-251015",
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "seed-2-0-lite-260428",
+                "dola-seed-2-1-turbo-260628",
+                "seed-2-0-pro-260328",
+                "seed-2-0-mini-260428",
+                "deepseek-v4-1-flash-261017",
+                "deepseek-v4-pro-ga-260813",
+                "glm-5-3-flash-260828",
+            ),
+            InterfaceType.VLM: (
+                "seed-2-0-lite-260428",
+                "dola-seed-2-1-turbo-260628",
+                "seed-2-0-pro-260328",
+                "seed-2-0-mini-260428",
+                "deepseek-v4-1-flash-261017",
+                "glm-5-3-flash-260828",
+            ),
+        },
     ),
     "remote": ProviderProfile(
         key="remote",
@@ -335,6 +445,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         base_url_env="MINIMAX_BASE_URL",
         default_base_url="https://api.minimax.io/v1",
         display_name="MiniMax",
+        supports_model_discovery=True,
         error_display_name="MiniMax",
         settings_key="minimax",
         # MiniMax caches passively (no request key) and reports hits in
@@ -371,6 +482,16 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "MiniMax-M3.1-Flash",
+                "MiniMax-M3",
+            ),
+            InterfaceType.VLM: (
+                "MiniMax-M3.1-Flash",
+                "MiniMax-M3",
+            ),
+        },
     ),
     "deepseek": ProviderProfile(
         key="deepseek",
@@ -379,6 +500,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         api_key_env="DEEPSEEK_API_KEY",
         default_base_url="https://api.deepseek.com",
         display_name="DeepSeek",
+        supports_model_discovery=True,
         error_display_name="DeepSeek",
         settings_key="deepseek",
         supports_prompt_cache_key=True,
@@ -393,6 +515,13 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "deepseek-flash",
+                "deepseek-v4-pro",
+            ),
+            InterfaceType.VLM: ("deepseek-flash",),
+        },
     ),
     "moonshot": ProviderProfile(
         key="moonshot",
@@ -401,6 +530,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         base_url_env="MOONSHOT_BASE_URL",
         default_base_url="https://api.moonshot.ai/v1",
         display_name="Moonshot",
+        supports_model_discovery=True,
         error_display_name="Moonshot",
         settings_key="moonshot",
         # Kimi/Moonshot is a strict provider (rejects unknown request fields);
@@ -429,6 +559,16 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "kimi-k3",
+                "kimi-k2.6",
+            ),
+            InterfaceType.VLM: (
+                "kimi-k3",
+                "kimi-k2.6",
+            ),
+        },
     ),
     "grok": ProviderProfile(
         key="grok",
@@ -437,6 +577,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         api_key_env="XAI_API_KEY",
         default_base_url="https://api.x.ai/v1",
         display_name="Grok (xAI)",
+        supports_model_discovery=True,
         error_display_name="Grok",
         settings_key="grok",
         # Subscription OAuth (SuperGrok / X Premium+). xAI publicly endorsed
@@ -460,6 +601,20 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "grok-4.3",
+                "grok-4.7",
+                "grok-4.6",
+                "grok-4.5",
+            ),
+            InterfaceType.VLM: (
+                "grok-4.3",
+                "grok-4.7",
+                "grok-4.6",
+                "grok-4.5",
+            ),
+        },
     ),
     "glm": ProviderProfile(
         key="glm",
@@ -468,6 +623,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         api_key_env="ZAI_API_KEY",
         default_base_url="https://api.z.ai/api/paas/v4",
         display_name="Z.ai (GLM)",
+        supports_model_discovery=True,
         settings_key="glm",
         supports_prompt_cache_key=True,
         connection_test_model="glm-5.3-flash",
@@ -481,6 +637,22 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "glm-5.3-flash",
+                "glm-5.3-flashx",
+                "glm-5.3",
+                "glm-5.2",
+                "glm-5.1",
+                "glm-5-turbo",
+            ),
+            InterfaceType.VLM: (
+                "glm-5.3-flash",
+                "glm-5.3-flashx",
+                "glm-5v-turbo",
+                "glm-4.6v",
+            ),
+        },
     ),
     "fugu": ProviderProfile(
         key="fugu",
@@ -489,6 +661,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         api_key_env="SAKANA_API_KEY",
         default_base_url="https://api.sakana.ai/v1",
         display_name="Sakana (Fugu)",
+        supports_model_discovery=True,
         settings_key="fugu",
         # prompt_cache_key is not in Sakana's Chat Completions field table
         # (https://console.sakana.ai/models), and Sakana rejects some fields
@@ -508,6 +681,13 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.EMBEDDING: None,
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
+        },
+        suggested_models={
+            InterfaceType.LLM: (
+                "fugu",
+                "fugu-ultra",
+                "sakana-namazu",
+            ),
         },
     ),
     "openrouter": ProviderProfile(
@@ -563,6 +743,28 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "us.anthropic.claude-sonnet-5-5",
+                "us.anthropic.claude-opus-5-5",
+                "us.anthropic.claude-haiku-5-5",
+                "global.anthropic.claude-sonnet-5-5",
+                "global.anthropic.claude-opus-5-5",
+                "us.openai.gpt-6.1-sol",
+                "us.xai.grok-4.7",
+                "us.amazon.nova-2-lite-v1:0",
+            ),
+            InterfaceType.VLM: (
+                "us.anthropic.claude-sonnet-5-5",
+                "us.anthropic.claude-opus-5-5",
+                "us.anthropic.claude-haiku-5-5",
+                "global.anthropic.claude-sonnet-5-5",
+                "global.anthropic.claude-opus-5-5",
+                "us.openai.gpt-6.1-sol",
+                "us.xai.grok-4.7",
+                "us.amazon.nova-2-lite-v1:0",
+            ),
+        },
     ),
     # ── Phase 3 additions (endpoints verified 2026-08-17, see
     # docs/PROVIDER_LAYER_CATCHUP.md section 8.3/8.4) ──────────────────
@@ -592,6 +794,13 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.EMBEDDING: None,
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
+        },
+        suggested_models={
+            InterfaceType.LLM: (
+                "openai/gpt-oss-120b",
+                "openai/gpt-oss-20b",
+                "qwen/qwen3.8-27b",
+            ),
         },
     ),
     "mistral": ProviderProfile(
@@ -627,6 +836,23 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "mistral-medium-3-5",
+                "mistral-large-latest",
+                "mistral-large-4",
+                "mistral-small-latest",
+                "mistral-small-2603",
+                "ministral-14b-2512",
+            ),
+            InterfaceType.VLM: (
+                "mistral-small-2603",
+                "mistral-large-latest",
+                "mistral-large-4",
+                "mistral-small-latest",
+                "ministral-14b-2512",
+            ),
+        },
     ),
     "together": ProviderProfile(
         key="together",
@@ -655,6 +881,22 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "deepseek-ai/DeepSeek-V4.1-Flash",
+                "nvidia/NVIDIA-Nemotron-3.5-Super-VL",
+                "zai-org/GLM-5.3-Flash",
+                "zai-org/GLM-5.3",
+                "moonshotai/Kimi-K3",
+                "Qwen/Qwen3.7-Max",
+            ),
+            InterfaceType.VLM: (
+                "deepseek-ai/DeepSeek-V4.1-Flash",
+                "nvidia/NVIDIA-Nemotron-3.5-Super-VL",
+                "zai-org/GLM-5.3-Flash",
+                "moonshotai/Kimi-K3",
+            ),
+        },
     ),
     "fireworks": ProviderProfile(
         key="fireworks",
@@ -678,6 +920,21 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.EMBEDDING: "nomic-ai/nomic-embed-text-v1.5",
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
+        },
+        suggested_models={
+            InterfaceType.LLM: (
+                "accounts/fireworks/models/deepseek-v4p1-flash",
+                "accounts/fireworks/models/glm-5p3-flash",
+                "accounts/fireworks/models/glm-5p3",
+                "accounts/fireworks/models/qwen3p8-max",
+                "accounts/fireworks/models/kimi-k3",
+            ),
+            InterfaceType.VLM: (
+                "accounts/fireworks/models/deepseek-v4p1-flash",
+                "accounts/fireworks/models/glm-5p3-flash",
+                "accounts/fireworks/models/qwen3p8-max",
+                "accounts/fireworks/models/kimi-k3",
+            ),
         },
     ),
     "cerebras": ProviderProfile(
@@ -707,6 +964,12 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.EMBEDDING: None,
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
+        },
+        suggested_models={
+            InterfaceType.LLM: (
+                "gpt-oss-120b",
+                "qwen-3.8-27b",
+            ),
         },
     ),
     "qwen": ProviderProfile(
@@ -739,6 +1002,23 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "qwen3.7-plus",
+                "qwen3.8-max",
+                "qwen3.8-flash",
+                "qwen3.7-flash",
+                "qwen3.7-max",
+                "qwen3.6-plus",
+            ),
+            InterfaceType.VLM: (
+                "qwen3.7-plus",
+                "qwen3.8-max",
+                "qwen3.8-flash",
+                "qwen3.7-flash",
+                "qwen3.6-plus",
+            ),
+        },
     ),
     "huggingface": ProviderProfile(
         key="huggingface",
@@ -765,6 +1045,23 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
+        suggested_models={
+            InterfaceType.LLM: (
+                "deepseek-ai/DeepSeek-V4.1-Flash",
+                "zai-org/GLM-5.3-Flash",
+                "zai-org/GLM-5.3",
+                "Qwen/Qwen3.8-27B",
+                "moonshotai/Kimi-K3",
+                "MiniMaxAI/MiniMax-M3",
+            ),
+            InterfaceType.VLM: (
+                "deepseek-ai/DeepSeek-V4.1-Flash",
+                "zai-org/GLM-5.3-Flash",
+                "Qwen/Qwen3.8-27B",
+                "moonshotai/Kimi-K3",
+                "MiniMaxAI/MiniMax-M3",
+            ),
+        },
     ),
     "nvidia": ProviderProfile(
         key="nvidia",
@@ -788,6 +1085,19 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.EMBEDDING: "nvidia/nemotron-3.5-embed-1b",
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
+        },
+        suggested_models={
+            InterfaceType.LLM: (
+                "deepseek-ai/deepseek-v4.1-flash",
+                "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "z-ai/glm-5.3-flash",
+                "nvidia/nemotron-3-ultra-550b-a55b",
+                "moonshotai/kimi-k3",
+            ),
+            InterfaceType.VLM: (
+                "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "z-ai/glm-5.3-flash",
+            ),
         },
     ),
     "perplexity": ProviderProfile(
@@ -819,6 +1129,14 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.EMBEDDING: None,
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
+        },
+        suggested_models={
+            InterfaceType.LLM: (
+                "sonar-pro",
+                "sonar",
+                "sonar-reasoning-pro",
+                "sonar-deep-research",
+            ),
         },
     ),
     # GitHub Copilot is temporarily disabled (commented out, not removed).

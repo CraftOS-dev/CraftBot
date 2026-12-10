@@ -24,6 +24,14 @@ export interface ProviderInfo {
   supports_subscription_oauth?: boolean
   subscription_label?: string | null
   subscription_models?: string[]
+  // The model fields' dropdown per interface: the default, then hand-picked
+  // ids this version knows (ProviderProfile.suggested_models).
+  suggested_models?: {
+    llm?: string[]
+    vlm?: string[]
+    image_gen?: string[]
+    video_gen?: string[]
+  }
   // UX generalization (docs/PROVIDER_SETTINGS_UX_FIX.md)
   has_model_discovery?: boolean   // live GET /v1/models dropdown available
   local_kind?: string | null      // "lmstudio" → native list-all + load UI

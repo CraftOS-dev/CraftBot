@@ -10,6 +10,7 @@ All settings are stored in settings.json (not .env).
 """
 
 import json
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -89,6 +90,25 @@ def _mask_api_key(api_key: str) -> str:
 # ─────────────────────────────────────────────────────────────────────
 
 
+def _suggested_models(profile: Any, defaults: Dict[Any, Any]) -> Dict[str, List[str]]:
+    """Per interface value ("llm", "vlm", ...): the provider's default model
+    first, unless its suggestions already list it, then the suggestions."""
+    out: Dict[str, List[str]] = {}
+    for interface in (
+        InterfaceType.LLM,
+        InterfaceType.VLM,
+        InterfaceType.IMAGE_GEN,
+        InterfaceType.VIDEO_GEN,
+    ):
+        ids = list(profile.suggested_models.get(interface, ())) if profile else []
+        default = defaults.get(interface)
+        if default and default not in ids:
+            ids.insert(0, default)
+        if ids:
+            out[interface.value] = ids
+    return out
+
+
 def get_available_providers() -> Dict[str, Any]:
     """Get list of available providers with their information.
 
@@ -136,6 +156,9 @@ def get_available_providers() -> Dict[str, Any]:
                     ),
                     "subscription_label": info.get("subscription_label"),
                     "subscription_models": info.get("subscription_models", []),
+                    # The model fields' dropdown: per interface, the default
+                    # then the profile's hand-picked suggestions.
+                    "suggested_models": _suggested_models(profile, provider_models),
                     # ── UX generalization (docs/PROVIDER_SETTINGS_UX_FIX.md) ──
                     # Live GET /v1/models dropdown (all new cloud + local
                     # servers except Perplexity).
@@ -707,20 +730,75 @@ def get_ollama_models(base_url: Optional[str] = None) -> Dict[str, Any]:
         return {"success": False, "models": [], "error": str(e)}
 
 
+# Ids that name something other than a chat model: embeddings, reranking,
+# moderation and guard classifiers, speech, realtime/live sessions,
+# image/video/music generation, legacy completions. A provider's /models
+# lists these beside its chat models (most of OpenAI's 100+ ids are these),
+# and the model fields take chat models only. Matched as whole tokens between
+# separators, so "vision", "vl" or "safeguard" stay.
+_NON_CHAT_MODEL_TOKEN = re.compile(
+    r"(?i)(?:^|[/_.:-])(?:"
+    r"embed(?:ding)?s?|rerank(?:er)?|moderation|guard|whisper|tts|transcribe|"
+    r"audio|speech|realtime|live|image|imagen|dall-e|sora|veo|lyria|flux|"
+    r"orpheus|babbage|davinci"
+    r")(?=$|[/_.:-])"
+)
+
+
+def _is_chat_model(model_id: str) -> bool:
+    return not _NON_CHAT_MODEL_TOKEN.search(model_id)
+
+
+def _listed_models(wire: str, body: Any) -> List[Tuple[str, Any]]:
+    """``(model_id, recency)`` pairs from a /models response, per wire.
+
+    - anthropic_messages: ``data[].id`` with ``created_at`` (ISO-8601).
+    - gemini_native: ``models[].name`` ("models/<id>") that support
+      generateContent; Gemini reports no recency.
+    - everything else (OpenAI standard): ``data[].id`` with unix ``created``.
+      Several OpenAI-compatible providers stub ``created`` as 0 or leave it
+      out: those count as no recency.
+    """
+    if not isinstance(body, dict):
+        return []
+    if wire == "gemini_native":
+        rows = []
+        for m in body.get("models") or []:
+            if not isinstance(m, dict) or not m.get("name"):
+                continue
+            if "generateContent" in (m.get("supportedGenerationMethods") or []):
+                rows.append((m["name"].removeprefix("models/"), None))
+        return rows
+    rows = []
+    for m in body.get("data") or []:
+        if not isinstance(m, dict) or not m.get("id"):
+            continue
+        if wire == "anthropic_messages":
+            created = (
+                m.get("created_at") if isinstance(m.get("created_at"), str) else None
+            )
+        else:
+            c = m.get("created")
+            created = int(c) if isinstance(c, (int, float)) and c > 0 else None
+        rows.append((m["id"], created))
+    return rows
+
+
 def get_provider_models(
     provider: str,
     base_url: Optional[str] = None,
     api_key: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """List a provider's models via the OpenAI-standard GET {base_url}/models.
+    """List a provider's chat models from its live models endpoint.
 
     The wire-generic analogue of get_ollama_models (which uses Ollama's
     native /api/tags): powers the settings model dropdown for every provider
-    with supports_model_discovery — the 9 new cloud providers and the local
-    servers (LM Studio / vLLM / llama.cpp). See
-    docs/PROVIDER_SETTINGS_UX_FIX.md A2.
+    with supports_model_discovery. OpenAI-standard providers and the local
+    servers answer GET {base_url}/models with a bearer; Anthropic and Gemini
+    answer at their profile's model_list_url with their own key header and
+    response shape. Ids that are not chat models are left out.
 
-    Returns {success, models: [id,...], error?}. Never raises.
+    Returns {success, models: [id,...], error?}, newest first. Never raises.
     """
     profile = get_registry().get(provider)
     if profile is None:
@@ -730,18 +808,24 @@ def get_provider_models(
             "error": f"Unknown provider: {provider}",
         }
 
-    # Explicit URL wins, else the user's saved endpoint, else the default.
+    # Explicit URL wins, else the user's saved endpoint, else the profile's
+    # list URL, else its default base URL.
     url = base_url
     if not url:
         settings = _load_settings()
         url = settings.get("endpoints", {}).get(profile.settings_endpoint_key)
-    if not url:
-        url = profile.default_base_url
-    if not url:
+    if url:
+        list_url = f"{url.rstrip('/')}/models"
+    elif profile.model_list_url:
+        list_url = profile.model_list_url
+    elif profile.default_base_url:
+        list_url = f"{profile.default_base_url.rstrip('/')}/models"
+    else:
         return {"success": False, "models": [], "error": "No base URL configured."}
 
-    # Resolve a bearer: explicit key, else the stored key, else a placeholder
-    # for keyless local servers (which ignore auth).
+    # Resolve a key: explicit, else the stored one, else a placeholder for
+    # keyless local servers (which ignore auth). A provider that needs a key
+    # and has none (or only a subscription sign-in) is not asked at all.
     key = api_key
     if not key:
         try:
@@ -752,26 +836,25 @@ def get_provider_models(
             key = None
     if not key and not profile.requires_api_key:
         key = "local"
+    if not key:
+        return {"success": False, "models": [], "error": "No API key configured."}
 
-    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    params: Dict[str, Any] = {}
+    if profile.wire == "anthropic_messages":
+        headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
+        params["limit"] = 1000
+    elif profile.wire == "gemini_native":
+        headers = {"x-goog-api-key": key}
+        params["pageSize"] = 1000
+    else:
+        headers = {"Authorization": f"Bearer {key}"}
     try:
         with httpx.Client(timeout=8.0) as client:
-            response = client.get(f"{url.rstrip('/')}/models", headers=headers)
+            response = client.get(list_url, headers=headers, params=params or None)
         if response.status_code == 200:
-            data = response.json().get("data", []) or []
-
-            def _created(m: Dict[str, Any]) -> Optional[int]:
-                c = m.get("created")
-                # Several OpenAI-compatible providers stub `created` as 0/absent
-                # — treat those as "no recency" so they fall back to alpha.
-                return int(c) if isinstance(c, (int, float)) and c > 0 else None
-
+            rows = _listed_models(profile.wire, response.json())
             models = _sort_models_by_recency(
-                [
-                    (m["id"], _created(m))
-                    for m in data
-                    if isinstance(m, dict) and m.get("id")
-                ]
+                [(mid, recency) for mid, recency in rows if _is_chat_model(mid)]
             )
             return {"success": True, "models": models}
         return {

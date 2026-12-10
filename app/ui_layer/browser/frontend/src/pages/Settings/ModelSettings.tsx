@@ -49,6 +49,7 @@ import {
 } from '../../store/selectors/modelSettings'
 import { getOllamaInstallPercent } from '../../utils/ollamaInstall'
 import { ProviderSelect } from '../../components/providers/ProviderSelect'
+import { ModelCombobox } from '../../components/providers/ModelCombobox'
 import {
   OpenRouterModelPicker,
   OpenRouterCreditsBanner,
@@ -329,14 +330,9 @@ export function ModelSettings() {
         // only accept the list that belongs to the currently selected provider.
         if (d.provider && d.provider !== provider) return
         setDiscoveredLoading(false)
-        const models = d.success && d.models ? d.models : []
-        setDiscoveredModels(models)
-        // If exactly one model is served (vLLM / llama.cpp) or the current
-        // selection isn't offered, auto-select the first discovered id so
-        // the field reflects what the server actually has.
-        if (models.length > 0) {
-          setLlmModel(prev => (prev && models.includes(prev) ? prev : models[0]))
-        }
+        // Offered in the model fields' dropdown; the chosen model is left
+        // alone (any id can be typed, and a provider's list may omit one).
+        setDiscoveredModels(d.success && d.models ? d.models : [])
       }),
       onMessage('local_llm_pull_progress', (data: unknown) => {
         const d = data as { message: string; total: number; completed: number; percent: number }
@@ -431,17 +427,17 @@ export function ModelSettings() {
     !apiKeys[provider]?.has_key && !newApiKey.trim() &&
     !subscriptionOauth[provider]?.connected
 
-  // Generic /v1/models discovery: fetch whenever the active provider
-  // advertises has_model_discovery (new cloud providers). Ollama keeps its
-  // own native path above. Local servers (lmstudio/vllm/llamacpp) are
-  // excluded: their model id is always a free-text input, so there is
-  // nothing to discover for the field.
+  // Live model list: fetch whenever the active provider advertises
+  // has_model_discovery (cloud providers with a models endpoint, and the
+  // local servers, which list what they have loaded). Ollama keeps its own
+  // native path above. Fetched again once a key is saved, since the list
+  // needs one.
+  const hasSavedKey = !!apiKeys[provider]?.has_key
   useEffect(() => {
     setDiscoveredModels([])
     if (
       !isConnected ||
       !currentProvider?.has_model_discovery ||
-      currentProvider?.local_kind ||
       provider === 'remote'
     ) return
     setDiscoveredLoading(true)
@@ -451,20 +447,30 @@ export function ModelSettings() {
       apiKey: newApiKey || undefined,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [provider, isConnected, currentProvider?.has_model_discovery, currentProvider?.local_kind, baseUrls, send])
+  }, [provider, isConnected, currentProvider?.has_model_discovery, baseUrls, hasSavedKey, send])
 
-  // Options for the LLM/VLM dropdowns: Ollama native list, else the
-  // live-discovered /v1/models list. We never ship a hardcoded model list —
-  // providers we can't enumerate online fall back to a free-text input so the
-  // suggestions can't go stale.
-  // Local servers (lmstudio/vllm/llamacpp) never get a dropdown: the model
-  // id is whatever the user loaded on their server, so it stays a text input.
-  const modelOptions: string[] =
-    provider === 'remote'
-      ? ollamaModels
-      : currentProvider?.local_kind
-        ? []
-        : discoveredModels
+  // The model fields' dropdown. Every field stays free text, so an id
+  // missing here (a model newer than this version) can still be typed.
+  //  - Ollama: the models installed on the server.
+  //  - Subscription sign-in: the models the plan runs (the factory runs any
+  //    other id as the plan's default), whatever the live list says.
+  //  - Otherwise the hand-picked suggestions this version ships. When the
+  //    provider's live list arrives it is the authority: suggestions it
+  //    lists first, in their order, then its other models newest first;
+  //    suggestions it no longer lists drop out.
+  const subscriptionModels = subscriptionOauth[provider]?.connected
+    ? currentProvider?.subscription_models ?? []
+    : []
+  const suggestionsFor = (curated: string[] = []): string[] => {
+    if (provider === 'remote') return ollamaModels
+    if (subscriptionModels.length > 0) return subscriptionModels
+    if (discoveredModels.length === 0) return curated
+    const live = new Set(discoveredModels)
+    const known = curated.filter(m => live.has(m))
+    const knownSet = new Set(known)
+    return [...known, ...discoveredModels.filter(m => !knownSet.has(m))]
+  }
+  const llmOptions = suggestionsFor(currentProvider?.suggested_models?.llm)
   const modelsLoading = provider === 'remote' ? ollamaModelsLoading : discoveredLoading
 
   // Before the saved settings arrive, fall back to registry defaults for the
@@ -690,31 +696,14 @@ export function ModelSettings() {
               ) : (
                 <div className={styles.formGroup}>
                   <label>{t('settings:model.llmModel')}</label>
-                  {modelOptions.length > 0 ? (
-                    <select
-                      value={llmModel}
-                      onChange={(e) => setLlmModel(e.target.value)}
-                    >
-                      {/* keep the saved value visible even if not in the list */}
-                      {llmModel && !modelOptions.includes(llmModel) && (
-                        <option value={llmModel}>
-                          {llmModel}
-                        </option>
-                      )}
-                      {modelOptions.map(m => <option key={m} value={m}>{m}</option>)}
-                    </select>
-                  ) : (
-                    <input
-                      type="text"
-                      value={llmModel}
-                      onChange={(e) => setLlmModel(e.target.value)}
-                      placeholder={
-                        modelsLoading
-                          ? t('settings:model.loadingModels')
-                          : currentLlmModel || t('settings:model.enterLlmModel')
-                      }
-                    />
-                  )}
+                  <ModelCombobox
+                    value={llmModel}
+                    onChange={setLlmModel}
+                    options={llmOptions}
+                    loading={modelsLoading}
+                    ariaLabel={t('settings:model.llmModel')}
+                    placeholder={currentLlmModel || t('settings:model.enterLlmModel')}
+                  />
                 </div>
               )}
 
@@ -896,10 +885,9 @@ export function ModelSettings() {
                 <div className={styles.formGroup}>
                   <label>{t('settings:model.vlmModel')}</label>
                   {(() => {
-                    // Ollama filters its list to vision-tagged names; other
-                    // providers expose opaque ids, so offer the full
-                    // discovered/curated list (the profile's vlm_model
-                    // default is pre-selected).
+                    // Ollama filters its installed list to vision-tagged
+                    // names; other providers expose opaque ids, so they get
+                    // their vision suggestions plus the live list.
                     const visionKeywords = ['llava', 'vision', 'moondream', 'bakllava', 'vl']
                     const vlmOptions = provider === 'remote'
                       ? (() => {
@@ -907,29 +895,15 @@ export function ModelSettings() {
                             visionKeywords.some(kw => m.toLowerCase().includes(kw)))
                           return vm.length > 0 ? vm : ollamaModels
                         })()
-                      : modelOptions
-                    return vlmOptions.length > 0 ? (
-                      <select
+                      : suggestionsFor(currentProvider.suggested_models?.vlm)
+                    return (
+                      <ModelCombobox
                         value={vlmModel}
-                        onChange={(e) => setVlmModel(e.target.value)}
-                      >
-                        {vlmModel && !vlmOptions.includes(vlmModel) && (
-                          <option value={vlmModel}>
-                            {vlmModel}
-                          </option>
-                        )}
-                        {vlmOptions.map(m => <option key={m} value={m}>{m}</option>)}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        value={vlmModel}
-                        onChange={(e) => setVlmModel(e.target.value)}
-                        placeholder={
-                          modelsLoading
-                            ? t('settings:model.loadingModels')
-                            : currentVlmModel || t('settings:model.enterVlmModel')
-                        }
+                        onChange={setVlmModel}
+                        options={vlmOptions}
+                        loading={modelsLoading}
+                        ariaLabel={t('settings:model.vlmModel')}
+                        placeholder={currentVlmModel || t('settings:model.enterVlmModel')}
                       />
                     )
                   })()}
@@ -1405,10 +1379,11 @@ export function ModelSettings() {
                 {/* Model override */}
                 <div className={styles.formGroup}>
                   <label>{t('settings:model.modelLabel')}</label>
-                  <input
-                    type="text"
+                  <ModelCombobox
                     value={newImageGenModel || currentImageGenModel || ''}
-                    onChange={(e) => { setNewImageGenModel(e.target.value); setImageGenHasChanges(true) }}
+                    onChange={(v) => { setNewImageGenModel(v); setImageGenHasChanges(true) }}
+                    options={imgProviderInfo?.suggested_models?.image_gen ?? []}
+                    ariaLabel={t('settings:model.modelLabel')}
                     placeholder={imgProviderInfo?.image_gen_model || t('settings:model.imageGen.defaultModel')}
                   />
                 </div>
@@ -1485,10 +1460,11 @@ export function ModelSettings() {
                 {/* Model override */}
                 <div className={styles.formGroup}>
                   <label>{t('settings:model.modelLabel')}</label>
-                  <input
-                    type="text"
+                  <ModelCombobox
                     value={newVideoGenModel || currentVideoGenModel || ''}
-                    onChange={(e) => { setNewVideoGenModel(e.target.value); setVideoGenHasChanges(true) }}
+                    onChange={(v) => { setNewVideoGenModel(v); setVideoGenHasChanges(true) }}
+                    options={vidProviderInfo?.suggested_models?.video_gen ?? []}
+                    ariaLabel={t('settings:model.modelLabel')}
                     placeholder={vidProviderInfo?.video_gen_model || t('settings:model.imageGen.defaultModel')}
                   />
                 </div>
