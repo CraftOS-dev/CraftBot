@@ -34,7 +34,7 @@ class Resource(str, Enum):
     PROACTIVE = "proactive"  # cron jobs, heartbeat checklist, proactive mode
     SCHEDULER = "scheduler"  # scheduler config, memory + proactive schedules
     MEMORY = "memory"  # items, graph, indexed files and memory mode
-    AGENT_FILES = "agent_files"  # ids = USER.md / AGENT.md / SOUL.md
+    AGENT_FILES = "agent_files"  # ids = USER.md / AGENT.md / SOUL.md / ROLE.md
     GENERAL_SETTINGS = "general_settings"
     MODEL_SETTINGS = "model_settings"
     MINI_BROWSER_VAULT = "mini_browser_vault"  # saved logins (never passwords)

@@ -201,6 +201,7 @@ def read_agent_file(filename: str) -> Dict[str, Any]:
         "USER.md",
         "AGENT.md",
         "SOUL.md",
+        "ROLE.md",
         "MEMORY.md",
         "PROACTIVE.md",
     }
@@ -238,7 +239,7 @@ def write_agent_file(filename: str, content: str) -> Dict[str, Any]:
         Dict with 'success' and optional 'error' fields
     """
     # Validate filename to prevent directory traversal
-    allowed_files = {"USER.md", "AGENT.md", "SOUL.md"}
+    allowed_files = {"USER.md", "AGENT.md", "SOUL.md", "ROLE.md"}
     if filename not in allowed_files:
         return {
             "success": False,
@@ -271,6 +272,7 @@ def restore_agent_file(filename: str) -> Dict[str, Any]:
         "USER.md",
         "AGENT.md",
         "SOUL.md",
+        "ROLE.md",
         "PROACTIVE.md",
     }
     if filename not in allowed_files:

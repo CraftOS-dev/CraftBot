@@ -39,7 +39,13 @@ BUNDLE_FORMAT_VERSION = "1.0"
 # Agent identity MD files that travel in the bundle.
 # USER.md, MEMORY.md, EVENT*.md, CONVERSATION_HISTORY.md, TASK_HISTORY.md are
 # user-personal or runtime state and are intentionally excluded.
-PROFILE_MD_FILES = ("SOUL.md", "AGENT.md", "PROACTIVE.md", "GLOBAL_AGENT_APP.md")
+PROFILE_MD_FILES = (
+    "SOUL.md",
+    "ROLE.md",
+    "AGENT.md",
+    "PROACTIVE.md",
+    "GLOBAL_AGENT_APP.md",
+)
 
 # Substrings in MCP env-var NAMES that indicate a secret value. The names are
 # kept (so the importer knows what to fill in) but the VALUES are stripped.
@@ -496,10 +502,16 @@ def _apply_md_files(src_profile: Path, mode: str) -> List[str]:
     bundle DIDN'T ship: in ``overwrite`` mode we reset them to their template
     (so the recipient's agent ends up strictly defined by the bundle); in
     ``replace`` mode we leave the user's existing file alone.
+
+    ``add`` mode writes the same way but never AGENT.md: that is CraftBot's
+    operations manual, the same in every agent. An agent bundle carries its
+    role in ROLE.md.
     """
     applied: List[str] = []
     AGENT_FILE_SYSTEM_PATH.mkdir(parents=True, exist_ok=True)
     for fname in PROFILE_MD_FILES:
+        if mode == "add" and fname == "AGENT.md":
+            continue
         src = src_profile / fname
         target = AGENT_FILE_SYSTEM_PATH / fname
         try:
@@ -577,6 +589,9 @@ def _apply_skills(
       ``overwrite`` — recipient's entire skills dir is wiped first, then the
         bundle's skills are installed. The recipient's skill set ends up
         exactly == bundle's.
+      ``add`` — like ``replace``, but a skill the recipient already has
+        keeps its local folder (CraftBot's own copy may be newer than the
+        bundle's); it is only enabled.
 
     System skills (always-import):
       Skills with ``user-invocable: false`` in their SKILL.md frontmatter
@@ -587,7 +602,8 @@ def _apply_skills(
 
     Buckets:
       ``added`` — folder copied from bundle, SKILL.md validates, name enabled.
-      ``skipped`` — reserved/empty (preserved for API back-compat).
+      ``skipped`` — ``add`` mode: already installed, local copy kept and
+        enabled. Empty in the other modes.
       ``missing`` — name in ``enabled.json`` but no folder shipped (bundle bug).
       ``invalid`` — folder copied but SKILL.md fails validation. The folder
         is LEFT ON DISK (never deleted) so the user can inspect/fix it. The
@@ -629,9 +645,15 @@ def _apply_skills(
             )
             continue
 
-        # Replace-on-collision is the documented behavior of both modes
-        # (bundle's version wins for skills the bundle ships). This is NOT
-        # the validation-failure path — that one never deletes.
+        # ``add`` keeps a skill the agent already has (CraftBot's own copy
+        # may be newer than the bundle's) and only enables it.
+        if mode == "add" and dst.is_dir():
+            skipped.append(skill_name)
+            continue
+
+        # Replace-on-collision is the documented behavior of replace and
+        # overwrite (bundle's version wins for skills the bundle ships). This
+        # is NOT the validation-failure path — that one never deletes.
         if dst.exists():
             shutil.rmtree(dst, ignore_errors=True)
         _copy_dir_filtered(src, dst)
@@ -676,7 +698,8 @@ def _apply_skills(
         )
         enabled_set = list(config.get("enabled_skills", []))
         disabled_set = list(config.get("disabled_skills", []))
-        for skill_name in added + system_enabled:
+        # Skills ``add`` kept are still part of the bundle's set: enable them.
+        for skill_name in added + skipped + system_enabled:
             if skill_name not in enabled_set:
                 enabled_set.append(skill_name)
             if skill_name in disabled_set:
@@ -710,6 +733,10 @@ def _apply_mcp(
     ``overwrite`` — local mcp_config.json is wiped and replaced entirely with
     the bundle's servers; no env values are preserved (the recipient's MCP
     state ends up exactly = bundle's).
+    ``add`` — servers the recipient lacks are added switched off; a server
+    it already has keeps its local config untouched (reported as skipped).
+    Nothing is switched on: most servers need credentials or a sign-in the
+    user gives later in MCP settings.
 
     Each candidate entry is shape-validated BEFORE landing in the catalog —
     entries that would be rejected by the runtime (stdio without command,
@@ -758,7 +785,8 @@ def _apply_mcp(
         )
         return added, skipped, needs_env, invalid
 
-    # replace mode — additive with overwrite-on-conflict + env preservation
+    # replace mode — additive with overwrite-on-conflict + env preservation;
+    # add mode — additive and switched off, the agent's own config wins
     current = _load_json(MCP_CONFIG_PATH, {"mcp_servers": []})
     existing = current.get("mcp_servers", [])
     by_name = {s.get("name", ""): s for s in existing}
@@ -769,7 +797,16 @@ def _apply_mcp(
         if missing_env:
             needs_env.append({"name": name, "env_keys": missing_env})
 
-        if name in by_name:
+        if mode == "add":
+            # ``add`` keeps the agent's own config for a server it already
+            # has (it may be tuned, or turned off on purpose) and adds a new
+            # one switched off.
+            if name in by_name:
+                skipped.append(name)
+            else:
+                by_name[name] = dict(server, enabled=False)
+                added.append(name)
+        elif name in by_name:
             # Keep ANY env values the user had set locally — don't blow
             # them away, since the user's filled-in tokens are more
             # valuable than the (empty) tokens from the bundle.
@@ -792,7 +829,7 @@ def _apply_mcp(
     return added, skipped, needs_env, invalid
 
 
-VALID_IMPORT_MODES = ("replace", "overwrite")
+VALID_IMPORT_MODES = ("replace", "overwrite", "add")
 
 
 def import_profile(
@@ -813,6 +850,12 @@ def import_profile(
             MCP config, and Agent App state, then installs the bundle's
             content as the entire agent identity. Destructive; the recipient's
             agent ends up = the bundle's.
+
+            ``"add"`` — additive for a bundle built for any CraftBot (the
+            setup wizard's agent bundles): personality files apply except
+            AGENT.md, skills the agent lacks are added and the ones it has
+            keep the agent's own copy (all enabled), and MCP servers the
+            agent lacks are added switched off.
 
     Returns:
         Dict with success flag and ImportSummary contents. The agent will need

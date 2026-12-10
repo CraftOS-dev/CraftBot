@@ -80,7 +80,10 @@
   "stepPrompt": {
     "provider": "要用哪個 AI 來驅動我呢？",
     "userProfile": "那我該怎麼稱呼你呢？",
-    "agentName": "那你想怎麼稱呼我呢？"
+    "agentName": "那你想怎麼稱呼我呢？",
+    "goal": "你好，我是 {{name}}！我能幫你做什麼？",
+    "priority": "現在最重要的是哪一項？",
+    "bundle": "這是我將為你擔任的角色。"
   },
   "intro": {
     "greeting": "<1>很高興認識你，我是 CraftBot！</1><2/>我在這裡協助你處理工作或生活。",
@@ -92,6 +95,270 @@
   "nav": {
     "testingApiKey": "正在測試 API 金鑰…",
     "getStarted": "開始使用",
-    "finish": "完成"
+    "finish": "完成",
+    "personalize": "個人化",
+    "settingUp": "正在設定…"
+  },
+  "goals": {
+    "company": "經營公司",
+    "marketing": "行銷",
+    "sales": "業務與客戶",
+    "engineering": "工程開發",
+    "finance_legal": "財務與法務",
+    "research_product": "研究與產品",
+    "operations": "營運",
+    "self_improvement": "提升自己",
+    "fun": "休閒娛樂"
+  },
+  "priorities": {
+    "company": {
+      "run_company": "策略、優先事項和重大決策",
+      "investors": "投資人報告與募資",
+      "financial_planning": "預算、預測和現金跑道"
+    },
+    "marketing": {
+      "all_marketing": "所有行銷工作",
+      "content": "部落格文章和電子報",
+      "social": "社群媒體貼文",
+      "seo": "讓 Google 搜得到我（SEO）",
+      "ads": "Google、Meta 和 TikTok 廣告",
+      "email": "電子郵件行銷",
+      "video": "影片腳本和點子",
+      "pr": "新聞稿和媒體曝光",
+      "community": "經營我的線上社群",
+      "growth": "獲取更多用戶的成長實驗"
+    },
+    "sales": {
+      "all_sales": "尋找並贏得客戶",
+      "sales_ops": "銷售管道和業績預測",
+      "partnerships": "尋找商業合作夥伴",
+      "customer_success": "留住客戶與續約",
+      "support": "回覆客戶詢問"
+    },
+    "engineering": {
+      "python": "Python 和後端程式碼",
+      "frontend": "網站和 Web 應用程式介面",
+      "devops": "伺服器、部署和 CI/CD",
+      "qa": "測試和找 Bug",
+      "docs": "技術文件和 README"
+    },
+    "finance_legal": {
+      "bookkeeping": "記帳、發票和現金流",
+      "tax": "稅務和申報期限",
+      "legal": "合約和法律文件",
+      "compliance": "法規遵循，例如 SOC 2 或 GDPR"
+    },
+    "research_product": {
+      "research": "研究某個市場或主題",
+      "data": "分析資料和試算表",
+      "competitors": "關注競爭對手",
+      "ux_research": "了解使用者需求",
+      "product": "產品規格和路線圖"
+    },
+    "operations": {
+      "all_operations": "讓日常營運順暢運作",
+      "projects": "規劃和追蹤專案",
+      "hiring": "招募：職缺發布和面試",
+      "documents": "提案、報告和範本",
+      "events": "籌劃活動",
+      "sourcing": "尋找招募人選",
+      "knowledge_base": "整理團隊知識",
+      "localization": "翻譯成其他語言",
+      "grants": "尋找並申請補助"
+    },
+    "self_improvement": {
+      "learn": "學點新東西",
+      "habits": "安排日程與習慣",
+      "writing": "提升寫作",
+      "personal_brand": "打造個人品牌"
+    },
+    "fun": {
+      "trips": "規劃旅行和出遊",
+      "create": "製作影片和貼文",
+      "build": "開發應用程式和遊戲",
+      "explore": "探索感興趣的想法",
+      "events": "籌劃派對和活動"
+    }
+  },
+  "choices": {
+    "other": "其他"
+  },
+  "bundle": {
+    "failed": "無法設定你選擇的角色。CraftBot 已使用預設設定啟動，你可以稍後在設定中匯入代理設定檔。",
+    "recommended": "為你推薦"
+  },
+  "bundles": {
+    "default": {
+      "name": "通用助理",
+      "summary": "使用 CraftBot 內建技能處理日常任務"
+    },
+    "ceo-agent": {
+      "name": "CEO 代理",
+      "summary": "撰寫策略文件、董事會資料、投資人更新、OKR 展開、全員大會準備與決策紀錄"
+    },
+    "project-manager": {
+      "name": "專案經理",
+      "summary": "推動跨部門交付成果、專案章程、WBS、甘特圖、進度報告與回顧"
+    },
+    "operations-agent": {
+      "name": "營運代理",
+      "summary": "端到端管理業務營運：ATS、HRIS、採購、工具建置與工作流程自動化"
+    },
+    "finance-agent": {
+      "name": "財務代理",
+      "summary": "撰寫 FP&A 模型、資本配置架構、投資條件書與募資簡報資料"
+    },
+    "growth-agent": {
+      "name": "成長代理",
+      "summary": "設計成長循環、啟用機制、留存策略、實驗與歸因架構"
+    },
+    "investor-relations": {
+      "name": "投資人關係",
+      "summary": "準備投資人更新、財報資料、SEC 申報文件，並管理分析師關係"
+    },
+    "senior-python-engineer": {
+      "name": "資深 Python 工程師",
+      "summary": "運用進階工具撰寫、審查、除錯、重構與最佳化 Python 程式碼"
+    },
+    "devops-engineer": {
+      "name": "DevOps 工程師",
+      "summary": "交付並維運正式環境基礎架構：容器、Kubernetes、IaC、GitOps、CI/CD"
+    },
+    "frontend-engineer": {
+      "name": "前端工程師",
+      "summary": "撰寫、審查、除錯、重構、測試、稽核並部署正式環境前端程式碼"
+    },
+    "qa-engineer": {
+      "name": "QA／測試工程師",
+      "summary": "負責測試策略、測試套件基礎架構、整體品質、無障礙、效能與安全性"
+    },
+    "marketing-agent": {
+      "name": "行銷代理",
+      "summary": "端到端負責行銷：內容策略、SEO、社群、電子郵件與成長循環"
+    },
+    "video-creator": {
+      "name": "影片創作者",
+      "summary": "製作行銷影片：腳本、剪輯、調色、音訊、字幕與 YouTube 最佳化"
+    },
+    "seo-specialist": {
+      "name": "SEO 專家",
+      "summary": "執行技術 SEO：關鍵字內耗稽核、日誌分析、程式化 SEO 與 AEO 策略"
+    },
+    "email-strategist": {
+      "name": "電子郵件策略師",
+      "summary": "管理電子郵件生命週期：DMARC 設定、IP 暖機、受眾分群與 MPP 之後的成效衡量"
+    },
+    "ads-specialist": {
+      "name": "成效廣告專家",
+      "summary": "操作付費廣告活動：Meta、Google、TikTok、LinkedIn、SKAN 4.0 與 MMM 建模"
+    },
+    "content-creator": {
+      "name": "內容創作者",
+      "summary": "創作多種形式的內容：電子報、Podcast、內容再利用與跨平台發布"
+    },
+    "social-media-manager": {
+      "name": "社群媒體經理",
+      "summary": "管理社群平台：內容發布、社群互動、網紅合作與社群電商"
+    },
+    "pr-comms": {
+      "name": "公關與傳播",
+      "summary": "負責公關與傳播：媒體關係、新聞稿、危機溝通與思想領導力"
+    },
+    "community-manager": {
+      "name": "社群經理",
+      "summary": "端到端經營社群：平台選擇、內容管理、互動、活動與 CAB 管理"
+    },
+    "sales-agent": {
+      "name": "銷售代理",
+      "summary": "端到端負責營收：客戶開發、CRM 管理、銷售管道、商機輔導與提案"
+    },
+    "sales-ops": {
+      "name": "銷售營運",
+      "summary": "營運銷售系統：CRM 管理、佣金管理、CPQ、潛在客戶分派與銷售預測"
+    },
+    "customer-success": {
+      "name": "客戶成功",
+      "summary": "執行客戶成功：客戶導入、QBR、健康度評分、NRR/GRR、擴充與續約"
+    },
+    "customer-support-agent": {
+      "name": "客戶支援代理",
+      "summary": "管理客戶支援：工單分流、範本、常見問題、升級處理、SLA 追蹤與情緒分析"
+    },
+    "technical-writer": {
+      "name": "技術寫作者",
+      "summary": "撰寫開發者真正會用的文件：README、API 參考、教學與 ADR"
+    },
+    "docgen-automation": {
+      "name": "文件自動化",
+      "summary": "自動化文件建立：範本、條件式組裝、電子簽章、AI 擷取與 CLM"
+    },
+    "knowledge-base-manager": {
+      "name": "知識庫經理",
+      "summary": "設計知識庫：分類體系、搜尋最佳化、數據分析、自助解決率衡量與在地化"
+    },
+    "l10n": {
+      "name": "在地化（L10n）",
+      "summary": "交付產品的多語言版本：TMS 流程、CAT 工具、翻譯記憶庫與 RTL/CJK 測試"
+    },
+    "grant-writer": {
+      "name": "補助申請撰寫人",
+      "summary": "研究補助計畫、撰寫意向書、確保合規、管理申請並處理報告要求"
+    },
+    "research-analyst": {
+      "name": "研究分析師",
+      "summary": "研究主題、評估來源、整理洞察，並提出附出處的可執行結論"
+    },
+    "data-analyst": {
+      "name": "資料分析師",
+      "summary": "在資料倉儲進行 SQL 分析：dbt、世代分析、A/B 測試、歸因與異常偵測"
+    },
+    "ux-researcher": {
+      "name": "使用者體驗研究員",
+      "summary": "端到端進行使用者體驗研究：規劃、易用性測試、資訊架構測試、JTBD 與人物誌"
+    },
+    "competitive-intelligence": {
+      "name": "競爭情報",
+      "summary": "根據公開資訊持續監測競爭對手、撰寫競爭對策卡，並整合贏單／丟單分析"
+    },
+    "legal-counsel": {
+      "name": "法律顧問",
+      "summary": "審閱合約、撰寫條款與細則，涵蓋智慧財產基礎、GDPR/CCPA 與股權授予文件"
+    },
+    "compliance-agent": {
+      "name": "法遵代理",
+      "summary": "管理法遵：SOC 2、ISO 27001、GDPR、CCPA、HIPAA、PCI DSS、AML/KYC 與 TPRM"
+    },
+    "finance-controller": {
+      "name": "財務主管",
+      "summary": "端到端負責財務：記帳、月結、現金預測、SaaS 指標與股權結構表"
+    },
+    "tax-agent": {
+      "name": "稅務代理",
+      "summary": "準備稅務申報：聯邦、州、多轄區、研發抵減、QSBS 與移轉訂價"
+    },
+    "product-manager": {
+      "name": "產品經理",
+      "summary": "探索使用者需求、排定路線圖優先順序、定義規格，並統籌跨部門的產品執行"
+    },
+    "recruiter": {
+      "name": "招募專員",
+      "summary": "尋找、篩選、面試候選人，洽談錄取條件，端到端管理招募流程"
+    },
+    "talent-sourcer": {
+      "name": "人才尋訪專員",
+      "summary": "找出頂尖人才、尋訪被動候選人、建立人才管道並制定人才基準"
+    },
+    "event-planner": {
+      "name": "活動企劃",
+      "summary": "端到端規劃活動：場地選擇、預算、後勤、廠商管理與活動檢討"
+    },
+    "personal-assistant": {
+      "name": "私人助理",
+      "summary": "為忙碌的主管管理行程、郵件、差旅、報帳、研究與行政事務"
+    },
+    "bd-partnerships": {
+      "name": "商務開發／合作夥伴",
+      "summary": "發掘合作機會、規劃交易結構、管理合作關係全週期並規劃拓展"
+    }
   }
 }

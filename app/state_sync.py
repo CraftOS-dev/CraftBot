@@ -80,6 +80,7 @@ AGENT_FILE_SYSTEM_RELDIR = "agent_file_system"
 SEEDED_AGENT_FILES: Tuple[str, ...] = (
     "AGENT.md",
     "SOUL.md",
+    "ROLE.md",
     "FORMAT.md",
     "GLOBAL_AGENT_APP.md",
     "MEMORY.md",

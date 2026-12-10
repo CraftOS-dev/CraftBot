@@ -50,9 +50,11 @@ import {
   selectUserMd,
   selectAgentMd,
   selectSoulMd,
+  selectRoleMd,
   selectHasLoadedUserMd,
   selectHasLoadedAgentMd,
   selectHasLoadedSoulMd,
+  selectHasLoadedRoleMd,
   selectUpdateChecked,
   selectUpdateAvailable,
   selectLatestVersion,
@@ -792,7 +794,7 @@ export function GeneralSettings() {
 
 // ── Agent files (Advanced) ─────────────────────────────────────────
 
-/** The USER.md / SOUL.md / AGENT.md editors; loads the files while shown. */
+/** The USER.md / SOUL.md / ROLE.md / AGENT.md editors; loads the files while shown. */
 function AgentFilesSection({ confirm }: { confirm: ConfirmFn }) {
   const { t } = useTranslation(['settings', 'common'])
   // Cached in generalSettingsSlice; fetched on first open and refetched when
@@ -818,6 +820,14 @@ function AgentFilesSection({ confirm }: { confirm: ConfirmFn }) {
         confirm={confirm}
       />
       <AgentFileEditor
+        filename="ROLE.md"
+        badge={t('settings:general.advanced.badgeRole')}
+        badgeVariant="primary"
+        description={t('settings:general.advanced.roleDescription')}
+        restoreMessage={t('settings:general.advanced.restoreConfirmMessage', { file: 'ROLE.md' })}
+        confirm={confirm}
+      />
+      <AgentFileEditor
         filename="AGENT.md"
         badge={t('settings:general.advanced.badgeAgentManual')}
         badgeVariant="warning"
@@ -829,7 +839,7 @@ function AgentFilesSection({ confirm }: { confirm: ConfirmFn }) {
   )
 }
 
-type AgentFileName = 'USER.md' | 'AGENT.md' | 'SOUL.md'
+type AgentFileName = 'USER.md' | 'AGENT.md' | 'SOUL.md' | 'ROLE.md'
 
 const AGENT_FILE_SELECTORS: Record<
   AgentFileName,
@@ -838,6 +848,7 @@ const AGENT_FILE_SELECTORS: Record<
   'USER.md': { content: selectUserMd, hasLoaded: selectHasLoadedUserMd },
   'AGENT.md': { content: selectAgentMd, hasLoaded: selectHasLoadedAgentMd },
   'SOUL.md': { content: selectSoulMd, hasLoaded: selectHasLoadedSoulMd },
+  'ROLE.md': { content: selectRoleMd, hasLoaded: selectHasLoadedRoleMd },
 }
 
 interface AgentFileEditorProps {

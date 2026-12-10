@@ -26,6 +26,19 @@
   width: 100%;
   max-width: 660px;
   box-sizing: border-box;
+  transition: max-width 250ms ease;
+}
+
+/* The optional setup's choice grids need the room craftbot-live's wizard
+   gives them, so each label stays on one line. */
+.wizardWide {
+  max-width: 940px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wizard {
+    transition: none;
+  }
 }
 
 /* Top row - mascot on the left, form card on the right, same row. */
@@ -165,6 +178,48 @@
   border-bottom: 1px solid var(--border-secondary);
   pointer-events: none;
   z-index: 1;
+}
+
+/* The role step's recommended role: a quiet note after its name that turns
+   and fades with its row. It sits outside the flow, so the name stays
+   centred like every other row. */
+.wheelItemName {
+  position: relative;
+}
+
+.wheelItemNote {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  margin-left: var(--space-3);
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  font-weight: var(--font-normal);
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 520px) {
+  .wheelItemNote {
+    position: static;
+    margin-left: var(--space-2);
+    transform: none;
+  }
+}
+
+/* The role step: the turned-to role's summary, a faint caption under the
+   wheel. The height fits four lines (the longest Spanish summary at this
+   width), so the buttons hold still while it turns. */
+.roleSummary {
+  max-width: 320px;
+  min-height: calc(var(--text-sm) * var(--leading-normal) * 4);
+  margin: 0 auto;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-muted);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 /* The agent's single-line question - replaces the old title + description.

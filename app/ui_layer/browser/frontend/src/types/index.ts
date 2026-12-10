@@ -785,6 +785,7 @@ export interface OnboardingStepOption {
   default: boolean
   icon?: string  // Lucide icon name
   requires_setup?: boolean  // Whether this option needs API key or additional setup
+  recommended?: boolean  // The option the user's earlier answers point to
 }
 
 export interface OnboardingFormField {
@@ -806,6 +807,7 @@ export interface OnboardingStep {
   options: OnboardingStepOption[]
   default: string | string[] | null
   provider?: string | null   // only present on the api_key step
+  goal?: string | null       // only present on the priority step: its goal's id
   // Subscription OAuth (ChatGPT Plus/Pro, SuperGrok) hints — only meaningful on
   // the api_key step. When true the step shows a "Sign in with <provider>"
   // button as an alternative to pasting an API key.
@@ -900,6 +902,8 @@ export interface OnboardingSubmitResponse {
 export interface OnboardingCompleteResponse {
   success: boolean
   agentName?: string
+  // The agent bundle "Personalize" chose, and whether it was installed.
+  agentBundle?: { slug: string; installed: boolean } | null
   error?: string
 }
 
