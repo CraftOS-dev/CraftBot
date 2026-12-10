@@ -119,7 +119,7 @@ def list_available_integrations(input_data: dict) -> dict:
             "description": (
                 "The integration to connect, using its exact id. Valid values: slack, "
                 "discord, telegram, whatsapp, whatsapp_business, wechat, notion, "
-                "linkedin, posthog, supabase, dropbox, evernote, monday, and "
+                "linkedin, posthog, supabase, dropbox, evernote, monday, obsidian, and "
                 "the Google Workspace apps as SEPARATE ids — gmail, google_drive, "
                 "google_docs, google_calendar, google_youtube (there is no single "
                 "'google' integration). Call list_available_integrations if unsure."
@@ -142,7 +142,9 @@ def list_available_integrations(input_data: dict) -> dict:
                 "dropbox: {app_key (App key of the user's own Dropbox app; Dropbox "
                 "then opens in the browser to approve)}, "
                 "monday: {api_token (personal API token: profile picture > Developers > "
-                "API token > Show)}. "
+                "API token > Show)}, "
+                "obsidian: {vault (vault name or folder path; empty connects the vault "
+                "opened last in Obsidian)}. "
                 "Leave empty for OAuth or interactive (QR code) flows."
             ),
             "example": {"bot_token": "123456:ABC-DEF"},
