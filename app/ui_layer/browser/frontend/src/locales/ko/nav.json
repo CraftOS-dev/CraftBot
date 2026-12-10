@@ -22,7 +22,9 @@
   },
   "dots": {
     "agentWorking": "에이전트 작업 중",
-    "newMessages": "새 메시지"
+    "newMessages": "새 메시지",
+    "backgroundTasks_one": "백그라운드 작업 {{count}}개 실행 중",
+    "backgroundTasks_other": "백그라운드 작업 {{count}}개 실행 중"
   },
   "sessionMenu": {
     "options": "옵션",
@@ -67,7 +69,9 @@
     "thinking": "에이전트가 생각 중",
     "working": "에이전트가 작업 중",
     "idle": "에이전트 대기 중",
-    "ready": "준비 완료"
+    "ready": "준비 완료",
+    "background_one": "백그라운드 작업 {{count}}개 실행 중",
+    "background_other": "백그라운드 작업 {{count}}개 실행 중"
   },
   "workspace": {
     "failedToNavigate": "이동하지 못했습니다",

@@ -103,9 +103,11 @@ def test_ended_run_cleans_up_without_scheduling_a_continuation(
     agent = types.SimpleNamespace(
         state_manager=types.SimpleNamespace(bump_event_stream=Mock()),
         session_manager=types.SimpleNamespace(touch_session=Mock()),
-        _check_agent_limits=AsyncMock(return_value=True),
         _on_run_end=AsyncMock(),
+        _run_key=AgentBase._run_key,
         trigger_service=types.SimpleNamespace(emit=AsyncMock()),
+        # No background task the run waits for: the run ends.
+        _run_waits_for=lambda session_id, run_key: [],
     )
     session = types.SimpleNamespace(id="app-chat")
     trigger = types.SimpleNamespace(payload={"run_source": "framework_workflow"})

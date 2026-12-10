@@ -76,7 +76,9 @@
     "moreDone_one": "另有 {{count}} 个已完成",
     "moreDone_other": "另有 {{count}} 个已完成",
     "subagent_one": "子智能体 {{name}} · {{count}} 个操作",
-    "subagent_other": "子智能体 {{name}} · {{count}} 个操作"
+    "subagent_other": "子智能体 {{name}} · {{count}} 个操作",
+    "waitingTasks_one": "正在等待 {{count}} 个后台任务",
+    "waitingTasks_other": "正在等待 {{count}} 个后台任务"
   },
   "question": {
     "title": "{{name}} 正在提问 · 第 {{index}} 个，共 {{total}} 个",
@@ -125,7 +127,12 @@
     "detailsHint": "详情见对话记录（Ctrl+O）",
     "error": "错误",
     "system": "系统",
-    "references": "附带：{{list}}"
+    "references": "附带：{{list}}",
+    "background_one": "{{count}} 个在后台运行",
+    "background_other": "{{count}} 个在后台运行",
+    "backgroundDone": "已在后台完成",
+    "backgroundFailed": "在后台失败",
+    "backgroundStopped": "已在后台停止"
   },
   "help": {
     "chat": "对话",
@@ -232,5 +239,9 @@
     "hint": "折叠",
     "action": "立即折叠上下文",
     "running": "正在折叠上下文..."
+  },
+  "background": {
+    "title_one": "{{count}} 个后台任务",
+    "title_other": "{{count}} 个后台任务"
   }
 }

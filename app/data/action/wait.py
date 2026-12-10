@@ -3,7 +3,7 @@ from agent_core import action
 
 @action(
     name="wait",
-    description="Pause execution for a specified duration. Useful for waiting for UI elements to load or introducing delays in workflows.",
+    description="Pause execution for a specified duration. Useful for waiting for UI elements to load or introducing delays in workflows. It ends early when the user sends a message in the chat (read it before going on).",
     mode="ALL",
     action_sets=["core"],
     parallelizable=False,
@@ -24,7 +24,7 @@ from agent_core import action
         "waited_seconds": {"type": "number", "description": "Actual seconds waited."},
         "message": {
             "type": "string",
-            "description": "Error message if status is 'error'.",
+            "description": "Error message if status is 'error'; why the wait ended early otherwise.",
         },
     },
     test_payload={"seconds": 0.1, "simulated_mode": True},
@@ -63,8 +63,24 @@ def wait(input_data: dict) -> dict:
     if simulated_mode:
         return {"status": "success", "waited_seconds": seconds}
 
+    from app.internal_action_interface import InternalActionInterface
+
+    # In short slices: a message the user sends in the chat ends the wait,
+    # so the agent reads it.
+    session_id = input_data.get("_session_id")
+    started = time.monotonic()
     try:
-        time.sleep(seconds)
-        return {"status": "success", "waited_seconds": seconds}
+        while True:
+            if InternalActionInterface.user_message_waiting(session_id):
+                return {
+                    "status": "success",
+                    "waited_seconds": round(time.monotonic() - started, 2),
+                    "message": "The user sent a message in the chat, so the "
+                    "wait ended early. Read it and do what it says.",
+                }
+            left = seconds - (time.monotonic() - started)
+            if left <= 0:
+                return {"status": "success", "waited_seconds": seconds}
+            time.sleep(min(0.25, left))
     except Exception as e:
         return {"status": "error", "waited_seconds": 0, "message": str(e)}

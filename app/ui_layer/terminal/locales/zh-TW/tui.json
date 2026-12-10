@@ -76,7 +76,9 @@
     "moreDone_one": "另有 {{count}} 個已完成",
     "moreDone_other": "另有 {{count}} 個已完成",
     "subagent_one": "子代理 {{name}} · {{count}} 個操作",
-    "subagent_other": "子代理 {{name}} · {{count}} 個操作"
+    "subagent_other": "子代理 {{name}} · {{count}} 個操作",
+    "waitingTasks_one": "正在等待 {{count}} 個背景任務",
+    "waitingTasks_other": "正在等待 {{count}} 個背景任務"
   },
   "question": {
     "title": "{{name}} 正在詢問 · 第 {{index}} 個，共 {{total}} 個",
@@ -125,7 +127,12 @@
     "detailsHint": "詳細資料請見對話記錄（Ctrl+O）",
     "error": "錯誤",
     "system": "系統",
-    "references": "附帶：{{list}}"
+    "references": "附帶：{{list}}",
+    "background_one": "{{count}} 個在背景執行",
+    "background_other": "{{count}} 個在背景執行",
+    "backgroundDone": "已在背景完成",
+    "backgroundFailed": "在背景失敗",
+    "backgroundStopped": "已在背景停止"
   },
   "help": {
     "chat": "對話",
@@ -232,5 +239,9 @@
     "hint": "摺疊",
     "action": "立即摺疊上下文",
     "running": "正在摺疊上下文..."
+  },
+  "background": {
+    "title_one": "{{count}} 個背景任務",
+    "title_other": "{{count}} 個背景任務"
   }
 }

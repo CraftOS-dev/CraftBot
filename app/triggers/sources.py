@@ -25,6 +25,11 @@ class TriggerSource(str, Enum):
     SCHEDULED_IMMEDIATE = "scheduled_immediate"
     # Run lifecycle
     RUN_CONTINUATION = "run_continuation"
+    # A background task the session started ended or told the agent
+    # something (agent_core/core/impl/action/background.py). Continues the
+    # session's run when one is open (it waits for the task), starts one
+    # when the session is idle.
+    BACKGROUND_TASK = "background_task"
     RESTART_NOTICE = "restart_notice"
     LIMIT_REACHED = "limit_reached"
     # Background workflows (all land in the main session)

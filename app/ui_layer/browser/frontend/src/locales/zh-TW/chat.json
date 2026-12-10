@@ -12,7 +12,9 @@
   },
   "working": {
     "label": "處理中",
-    "aria": "代理處理中"
+    "aria": "代理處理中",
+    "waitingTasks_one": "正在等待 {{count}} 個背景任務",
+    "waitingTasks_other": "正在等待 {{count}} 個背景任務"
   },
   "composer": {
     "placeholder": "有什麼我可以為你做的嗎？",
@@ -165,5 +167,13 @@
     "title": "Agent App",
     "noInstalled": "沒有已安裝的應用程式。",
     "close": "關閉"
+  },
+  "backgroundTasks": {
+    "summary_one": "{{count}} 個背景任務",
+    "summary_other": "{{count}} 個背景任務",
+    "button_one": "{{count}} 個任務",
+    "button_other": "{{count}} 個任務",
+    "stop": "停止任務",
+    "stopAria": "停止 {{name}}"
   }
 }

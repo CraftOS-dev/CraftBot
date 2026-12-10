@@ -83,9 +83,7 @@ class StateManager:
 
     def reset(self) -> None:
         """Fully reset runtime state."""
-        STATE.agent_properties: AgentProperties = AgentProperties(
-            current_task_id="", action_count=0
-        )
+        STATE.agent_properties: AgentProperties = AgentProperties(current_task_id="")
         self._main_state = MainState()
         self.clean_state()
 

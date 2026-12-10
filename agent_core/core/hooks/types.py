@@ -165,33 +165,6 @@ CraftBot returns message unchanged.
 
 
 # =============================================================================
-# Token/State Hooks
-# =============================================================================
-
-GetTokenCountHook = Callable[[], int]
-"""
-Gets the current token count from state.
-
-Returns:
-    Current token count.
-
-CraftBot uses STATE.get_agent_property("token_count", 0).
-CraftBot uses StateSession.get_or_none().get_agent_property("token_count", 0).
-"""
-
-SetTokenCountHook = Callable[[int], None]
-"""
-Sets the token count in state.
-
-Args:
-    count: New token count value.
-
-CraftBot uses STATE.set_agent_property("token_count", count).
-CraftBot uses session.set_agent_property("token_count", count).
-"""
-
-
-# =============================================================================
 # Usage Reporting Hooks (CraftBot only)
 # =============================================================================
 

@@ -20,8 +20,6 @@ from agent_core.core.state.types import (
     AgentProperties,
     ReasoningResult,
     MainState,
-    DEFAULT_MAX_ACTIONS_PER_TASK,
-    DEFAULT_MAX_TOKEN_PER_TASK,
 )
 
 __all__ = [
@@ -35,6 +33,4 @@ __all__ = [
     "AgentProperties",
     "ReasoningResult",
     "MainState",
-    "DEFAULT_MAX_ACTIONS_PER_TASK",
-    "DEFAULT_MAX_TOKEN_PER_TASK",
 ]

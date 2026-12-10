@@ -2440,13 +2440,35 @@ def _wait_limit_s(requested_s: float) -> float:
     return requested_s
 
 
+def _user_wrote(tab: Any) -> bool:
+    """Whether the user sent the waiting agent's chat a message it has not
+    read yet: every wait ends then, so the agent reads it."""
+    from app.mini_browser import lifecycle
+
+    return lifecycle.user_message_waiting(tab.owner)
+
+
+async def _wait_ended_by_message(core: Any, tab: Any) -> Dict[str, Any]:
+    message = (
+        "The user sent a message in the chat, so the wait ended early. Read it "
+        "and do what it says before acting on this tab."
+    )
+    if tab.user_control:
+        message += (
+            " They still control this tab: wait with for_user=true again when "
+            "you need it back."
+        )
+    return await _done(core, tab, message)
+
+
 async def _wait_for_user(core: Any, tab: Any, timeout_s: float) -> Dict[str, Any]:
     """mini_browser_wait(for_user=true).
 
     If the user controls the tab: wait until they hand it back. Otherwise
     wait until they TAKE control (any input of theirs on this tab does that
     while the agent waits) and then hand it back. Fails early with
-    MINI_BROWSER_CLOSED when the tab or the browser closes.
+    MINI_BROWSER_CLOSED when the tab or the browser closes, and ends early
+    when the user writes in the chat instead.
     """
     page = tab.page
     seconds = _wait_limit_s(timeout_s)
@@ -2455,6 +2477,8 @@ async def _wait_for_user(core: Any, tab: Any, timeout_s: float) -> Dict[str, Any
     while True:
         if tab_gone(core, tab):
             raise closed_error(core, tab)
+        if _user_wrote(tab):
+            return await _wait_ended_by_message(core, tab)
         if tab.user_control:
             took = True
         elif took:
@@ -2500,7 +2524,8 @@ async def wait(
 ) -> Dict[str, Any]:
     """Sleep, wait for text to appear, or wait for the user (see
     :func:`_wait_for_user`). Every wait ends early with MINI_BROWSER_CLOSED
-    when the tab or the browser closes."""
+    when the tab or the browser closes, and when the user writes in the
+    chat."""
     page = tab.page
     timeout_s = max(0.0, timeout_ms / 1000.0)
     if for_user:
@@ -2510,6 +2535,8 @@ async def wait(
         while not await _text_present(page, text):
             if tab_gone(core, tab):
                 raise closed_error(core, tab)
+            if _user_wrote(tab):
+                return await _wait_ended_by_message(core, tab)
             if time.monotonic() >= deadline:
                 raise MiniBrowserError(
                     "MINI_BROWSER_TIMEOUT",
@@ -2523,6 +2550,8 @@ async def wait(
         while True:
             if tab_gone(core, tab):
                 raise closed_error(core, tab)
+            if _user_wrote(tab):
+                return await _wait_ended_by_message(core, tab)
             left = end - time.monotonic()
             if left <= 0:
                 break

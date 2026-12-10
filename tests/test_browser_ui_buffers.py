@@ -108,6 +108,7 @@ def test_activity_buffer_is_bounded_and_keeps_running_items():
     panel = BrowserActionPanelComponent.__new__(BrowserActionPanelComponent)
     panel._adapter = _FakeAdapter()
     panel._items = []
+    panel._pending_background = {}
     panel._trim_at = SESSION_BUFFER_LIMIT
     panel._storage = None
     running = ActionItem(id="run-0", name="long", status="running", item_type="action")

@@ -19,7 +19,6 @@ Browser revokes this sub-agent's browser access (see
 To tweak this agent's behaviour, edit:
 - :data:`SYSTEM_PROMPT` — what the model is told to do.
 - ``actions=`` — which actions the model is allowed to call.
-- ``max_iterations`` / ``max_wall_seconds`` — runtime caps.
 
 ``sub_task_end`` is added automatically by the registry — do not list it.
 """
@@ -112,9 +111,4 @@ register_subagent(
         "grep_files",
         "read_file",
     ],
-    # Browser actions run one per turn (none is parallelizable): a short
-    # task is navigate → search → open → read → answer, a form or
-    # comparison takes a few dozen steps.
-    max_iterations=50,
-    max_wall_seconds=1200,
 )

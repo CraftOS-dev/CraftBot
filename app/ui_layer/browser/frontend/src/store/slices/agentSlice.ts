@@ -25,6 +25,11 @@ interface AgentSliceState {
    *  Absent = idle. Drives the chat's typing indicator and the send/stop
    *  button without flickering between turns. */
   runStateBySession: Record<string, Exclude<SessionRunState, 'idle'>>
+  /** Running runs that are between turns, waiting for their background
+   *  tasks: session id -> task ids. Absent = not waiting. The chat's
+   *  in-progress row says "Waiting for N background tasks" instead of
+   *  "Working". */
+  waitingOnBySession: Record<string, string[]>
 }
 
 const initialState: AgentSliceState = {
@@ -40,6 +45,7 @@ const initialState: AgentSliceState = {
     reservedSkillNames: [],
   },
   runStateBySession: {},
+  waitingOnBySession: {},
 }
 
 const agentSlice = createSlice({
@@ -71,18 +77,36 @@ const agentSlice = createSlice({
     },
     setSessionRunState(
       state,
-      action: PayloadAction<{ sessionId: string; state: SessionRunState }>,
+      action: PayloadAction<{
+        sessionId: string
+        state: SessionRunState
+        /** For 'running': the task ids the run waits for ([] = working).
+         *  Omitted (an optimistic update): unchanged. */
+        waitingOn?: string[]
+      }>,
     ) {
-      const { sessionId, state: runState } = action.payload
+      const { sessionId, state: runState, waitingOn } = action.payload
       if (runState === 'idle') {
         delete state.runStateBySession[sessionId]
       } else {
         state.runStateBySession[sessionId] = runState
       }
+      if (runState !== 'running' || (waitingOn && waitingOn.length === 0)) {
+        delete state.waitingOnBySession[sessionId]
+      } else if (waitingOn) {
+        state.waitingOnBySession[sessionId] = waitingOn
+      }
     },
-    seedBusySessions(state, action: PayloadAction<string[]>) {
+    seedBusySessions(
+      state,
+      action: PayloadAction<{ busy: string[]; waiting?: Record<string, string[]> }>,
+    ) {
+      const { busy, waiting = {} } = action.payload
       state.runStateBySession = Object.fromEntries(
-        action.payload.map(id => [id, 'running' as const]),
+        busy.map(id => [id, 'running' as const]),
+      )
+      state.waitingOnBySession = Object.fromEntries(
+        Object.entries(waiting).filter(([id, ids]) => busy.includes(id) && ids.length > 0),
       )
     },
   },
@@ -117,7 +141,10 @@ register('init', (data, dispatch) => {
   dispatch(setStatus({ message: d.status || i18n.t('nav:agentStatus.ready'), loading: false }))
   dispatch(setStatusState(d.agentState || 'idle'))
   dispatch(setGuiMode(d.guiMode || false))
-  dispatch(seedBusySessions((d as { busySessions?: string[] }).busySessions || []))
+  dispatch(seedBusySessions({
+    busy: d.busySessions || [],
+    waiting: d.waitingSessions || {},
+  }))
 })
 
 // A rename saved from any tab reaches the sidebar and chat right away.
@@ -127,11 +154,20 @@ register('settings_update', (data, dispatch) => {
 })
 
 register('session_busy', (data, dispatch) => {
-  const d = data as { sessionId?: string; busy?: boolean; state?: SessionRunState }
+  const d = data as {
+    sessionId?: string
+    busy?: boolean
+    state?: SessionRunState
+    waitingOn?: string[]
+  }
   if (d.sessionId) {
     // `state` is authoritative; `busy` is the older boolean kept alongside.
     const runState: SessionRunState = d.state ?? (d.busy ? 'running' : 'idle')
-    dispatch(setSessionRunState({ sessionId: d.sessionId, state: runState }))
+    dispatch(setSessionRunState({
+      sessionId: d.sessionId,
+      state: runState,
+      waitingOn: d.waitingOn ?? [],
+    }))
   }
 })
 

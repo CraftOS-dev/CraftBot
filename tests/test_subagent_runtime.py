@@ -9,8 +9,8 @@ tests pin:
   request, then only new events; nothing of another agent's context;
 * the main loop's behaviour it inherits: parallel batches, retry feedback as
   the next turn, reasoning in the stream referred to (not repeated), folds;
-* its own rules: only its actions run, the early-end guard (not on the final
-  turn), the budget statement and warning, the turn and time caps;
+* its own rules: only its actions run, the early-end guard, the budget
+  statement (no turn or time limit), no turn cap;
 * its lifecycle: a workspace inside the spawning session's, Stop cancels it,
   and a finished sub-agent is released and forgotten.
 """
@@ -30,6 +30,7 @@ from agent_core import load_actions_from_directories, registry_instance
 from agent_core.core.action import Action
 from agent_core.core.event_stream.event import EventType
 from agent_core.core.impl.action import router as router_module
+from agent_core.core.impl.action.background import StopReason
 from agent_core.core.impl.action.manager import ActionManager
 from agent_core.core.impl.llm.interface import LLMContextOverflowError
 from app import config as app_config
@@ -206,15 +207,13 @@ def _run(runtime, *subs):
 
 
 def _tiny(monkeypatch, name="tiny_agent", **overrides):
-    """A test-only type: general_agent's actions with small caps."""
+    """A test-only type: general_agent's actions."""
     general = get_subagent_definition("general_agent")
     fields = {
         "name": name,
         "description": "test type",
         "system_prompt": "You are a test sub-agent.",
         "actions": general.actions,
-        "max_iterations": 10,
-        "max_wall_seconds": 60,
         **overrides,
     }
     monkeypatch.setitem(registry_module._REGISTRY, name, SubAgentDefinition(**fields))
@@ -259,7 +258,7 @@ def test_the_first_request_holds_the_query_once_then_only_new_events(runtime, tm
     first, second = runtime.llm.sent[sub.id]
     assert first["metadata"] == {"request": "full", "reason": "first"}
     assert first["user"].count(query) == 1
-    assert "Budget: up to 40 turns and 15 minutes" in first["user"]
+    assert "Budget: no turn or time limit" in first["user"]
     assert first["prompt_name"] == "SUBAGENT_GENERAL_AGENT"
     assert "general-purpose sub-agent" in first["system"]
 
@@ -419,53 +418,55 @@ def test_an_action_outside_its_definition_never_runs(runtime, name):
     assert sub.status == "completed"
 
 
-def test_the_early_end_guard_refuses_until_the_final_turn(runtime, monkeypatch):
+def test_the_early_end_guard_refuses_each_end_it_vetoes(runtime, monkeypatch):
     refused = "Return the verdict as JSON."
     agent_type = _tiny(
-        monkeypatch, max_iterations=3, early_end_guard=lambda sub, params: refused
+        monkeypatch,
+        early_end_guard=lambda sub, params: (
+            None if params["result"] == "valid" else refused
+        ),
     )
     sub = _spawn(runtime, agent_type)
-    runtime.llm.script(sub.id, _end("first"), _end("second"), _end("third"))
+    runtime.llm.script(sub.id, _end("first"), _end("second"), _end("valid"))
     _run(runtime, sub)
 
     sent = runtime.llm.sent[sub.id]
     assert refused in sent[1]["user"] and refused in sent[2]["user"]
-    # The final turn ends: the guard can never trap a run into the cap.
-    assert (sub.status, sub.result, sub.iterations) == ("completed", "third", 3)
+    assert (sub.status, sub.result, sub.iterations) == ("completed", "valid", 3)
 
 
-def test_the_turn_cap_ends_the_run_and_warns_once_before(
-    runtime, tmp_path, monkeypatch
-):
+def test_a_guard_that_keeps_refusing_lets_the_end_through(runtime, monkeypatch):
+    from app.subagent.runner import MAX_END_REFUSALS
+
+    refused = "Return the verdict as JSON."
+    agent_type = _tiny(monkeypatch, early_end_guard=lambda sub, params: refused)
+    sub = _spawn(runtime, agent_type)
+    ends = [_end(f"prose {i}") for i in range(MAX_END_REFUSALS + 1)]
+    runtime.llm.script(sub.id, *ends)
+    _run(runtime, sub)
+
+    # Refused MAX_END_REFUSALS times, then the end goes through: its caller
+    # handles the result the guard refused.
+    assert (sub.status, sub.result) == ("completed", f"prose {MAX_END_REFUSALS}")
+    assert sub.iterations == MAX_END_REFUSALS + 1
+
+
+def test_it_takes_as_many_turns_as_it_needs(runtime, tmp_path):
+    # More turns than the 40 general_agent was once capped at.
     source = tmp_path / "input.txt"
     source.write_text("content", encoding="utf-8")
-    sub = _spawn(runtime, _tiny(monkeypatch, max_iterations=10))
+    sub = _spawn(runtime)
     runtime.llm.script(
-        sub.id, *[_reply(("read_file", {"file_path": str(source)}))] * 10
+        sub.id,
+        *[_reply(("read_file", {"file_path": str(source)}))] * 45,
+        _end("read it 45 times"),
     )
     _run(runtime, sub)
-
-    warned = [
-        i
-        for i, r in enumerate(runtime.llm.sent[sub.id])
-        if "Turn budget: 2 of 10 turns left" in r["user"]
-    ]
-    assert warned == [8]  # turn 9: a fifth of the turns left
-    assert "Budget: up to 10 turns" in runtime.llm.sent[sub.id][0]["user"]
-    assert (sub.status, sub.iterations) == ("failed", 10)
-    assert "used all 10 turns" in sub.result
-
-
-def test_the_time_cap_cancels_the_call_in_flight(runtime, monkeypatch):
-    sub = _spawn(runtime, _tiny(monkeypatch, max_wall_seconds=0.2))
-
-    async def never():
-        await asyncio.sleep(30)
-
-    runtime.llm.script(sub.id, never)
-    _run(runtime, sub)
-    assert sub.status == "timeout"
-    assert not runtime.events.has_stream(sub.id)
+    assert (sub.status, sub.result, sub.iterations) == (
+        "completed",
+        "read it 45 times",
+        46,
+    )
 
 
 def test_an_unavailable_llm_ends_the_run_with_its_cause(runtime):
@@ -551,3 +552,473 @@ def test_spawn_subagent_runs_on_the_spawning_loop_and_returns_the_result(runtime
     assert output["result"] == "THE RESULT"
     assert output["iterations"] == 1
     assert runtime.manager.get(output["child_task_id"]) is None
+
+
+# ── background tasks ─────────────────────────────────────────────────────────
+#
+# End to end with real processes: the sub-agent's run_shell goes on as a
+# background task (a real python http.server), the real task_* actions
+# control it, and a task still running when the sub-agent ends is stopped
+# then, its result naming it.
+
+
+@pytest.fixture
+def tasks_runtime(runtime, monkeypatch):
+    from agent_core.core.registry.action import ActionManagerRegistry
+
+    # The task_* actions reach the registry through the global ActionManager.
+    monkeypatch.setattr(
+        ActionManagerRegistry, "_provider_factory", lambda: runtime.actions
+    )
+    # As AgentBase wires it: a chat's agent reaches its sub-agents' tasks.
+    runtime.actions.background.configure(chat_of=runtime.manager.chat_of)
+    return runtime
+
+
+def _free_port() -> int:
+    import socket
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+async def _port_answers(port: int, *, up: bool, within: float = 15.0) -> bool:
+    """Whether the port reaches the wanted state (answering or not) in time."""
+    import urllib.request
+
+    def answers() -> bool:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2):
+                return True
+        except Exception:
+            return False
+
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + within
+    while loop.time() < deadline:
+        if await asyncio.to_thread(answers) == up:
+            return True
+        await asyncio.sleep(0.2)
+    return False
+
+
+def _server(port: int) -> dict:
+    import sys
+
+    return {
+        "command": f'"{sys.executable}" -m http.server {port} --bind 127.0.0.1',
+        "run_in_background": True,
+        "wait_for_result": False,
+    }
+
+
+def _ends(runtime, sub_id, action_name):
+    return [
+        r.event
+        for r in runtime.released[sub_id]
+        if r.event.event_type is EventType.ACTION_END
+        and r.event.action_name == action_name
+    ]
+
+
+def test_the_task_controls_are_registered_actions(registry):
+    # CONTROL_ACTIONS names the actions of app/data/action/background_tasks.py.
+    from agent_core.core.impl.action.background import CONTROL_ACTIONS
+
+    for name in CONTROL_ACTIONS:
+        assert registry.find_action_by_name(name), name
+
+
+def test_a_sub_agent_ends_with_its_server_running_and_the_server_stops(
+    tasks_runtime,
+):
+    runtime = tasks_runtime
+    background = runtime.actions.background
+    port = _free_port()
+    sub = _spawn(runtime)
+    seen = {}
+
+    async def server_is_up_then_end():
+        assert await _port_answers(port, up=True)
+        seen["task"] = background.running(sub.id)[0]
+        return _end("The server answered.")
+
+    runtime.llm.script(
+        sub.id, _reply(("run_shell", _server(port))), server_is_up_then_end
+    )
+    _run(runtime, sub)
+    task = seen["task"]
+    # Nothing holds it: it ends on its first sub_task_end.
+    assert sub.status == "completed" and sub.iterations == 2
+    # The call's own wait_for_result is kept.
+    assert task.wait_for_result is False
+    handle = next(
+        r.event
+        for r in runtime.released[sub.id]
+        if r.event.event_type is EventType.ACTION_BACKGROUND
+    )
+    assert "If it is still running when you end, it is stopped" in handle.message
+    # Stopped at its end, before its stream went: process tree gone.
+    assert task.state == "stopped" and task.stop_reason.value == "starter_ended"
+    assert [e.action_status for e in _ends(runtime, sub.id, "run_shell")] == ["stopped"]
+    assert not background.running(sub.id)
+    assert asyncio.run(_port_answers(port, up=False))
+    # The result the spawning agent gets says what was stopped.
+    assert sub.result == (
+        f"The server answered.\n\nBackground task {task.id} (run_shell) was "
+        "stopped when the sub-agent ended."
+    )
+
+
+def test_a_sub_agent_that_stops_its_server_reports_only_its_result(tasks_runtime):
+    runtime = tasks_runtime
+    background = runtime.actions.background
+    port = _free_port()
+    sub = _spawn(runtime)
+    seen = {}
+
+    async def server_is_up_then_stop():
+        assert await _port_answers(port, up=True)
+        seen["task"] = background.running(sub.id)[0]
+        return _reply(("task_stop", {"task_id": seen["task"].id}))
+
+    runtime.llm.script(
+        sub.id,
+        _reply(("run_shell", _server(port))),
+        server_is_up_then_stop,
+        _end("Started the server, it answered, then I stopped it."),
+    )
+    _run(runtime, sub)
+    task = seen["task"]
+    assert sub.status == "completed" and sub.iterations == 3
+    assert task.state == "stopped" and task.stop_reason.value == "agent"
+    assert asyncio.run(_port_answers(port, up=False))
+    # Nothing ran at its end, so its result is its own report.
+    assert sub.result == "Started the server, it answered, then I stopped it."
+
+
+def test_a_sub_agent_waits_for_its_task_with_task_output(tasks_runtime):
+    import sys
+
+    runtime = tasks_runtime
+    sub = _spawn(runtime)
+    seen = {}
+    command = f'"{sys.executable}" -c "import time; time.sleep(1); print(\'DONE\')"'
+
+    def wait_for_it():
+        seen["task"] = runtime.actions.background.running(sub.id)[0]
+        return _reply(
+            (
+                "task_output",
+                {"task_id": seen["task"].id, "block": True, "timeout_seconds": 30},
+            )
+        )
+
+    runtime.llm.script(
+        sub.id,
+        _reply(("run_shell", {"command": command, "run_in_background": True})),
+        wait_for_it,
+        _end("It printed DONE."),
+    )
+    _run(runtime, sub)
+    # One blocking call waited: no refusal, no polling turns.
+    assert sub.status == "completed" and sub.iterations == 3
+    assert seen["task"].state == "completed"
+    output = _ends(runtime, sub.id, "task_output")[-1].action_output
+    assert output["state"] == "completed" and "DONE" in output["output"]
+
+
+def test_a_sub_agent_ended_by_an_error_stops_what_it_started(tasks_runtime):
+    from agent_core.core.impl.llm.errors import LLMConsecutiveFailureError
+
+    runtime = tasks_runtime
+    port = _free_port()
+    sub = _spawn(runtime)
+    seen = {}
+
+    async def fail_once_up():
+        assert await _port_answers(port, up=True)
+        seen["task"] = runtime.actions.background.running(sub.id)[0]
+        return LLMConsecutiveFailureError(5)
+
+    runtime.llm.script(sub.id, _reply(("run_shell", _server(port))), fail_once_up)
+    _run(runtime, sub)
+    assert sub.status == "failed"
+    # Stopped before its stream went: the end is in its own stream.
+    ended = _ends(runtime, sub.id, "run_shell")
+    assert [e.action_status for e in ended] == ["stopped"]
+    assert "the agent that started it ended" in ended[0].message
+    # The result the spawning agent gets says what was stopped.
+    assert sub.result.startswith("(sub-agent stopped on an error: ")
+    assert sub.result.endswith(
+        f"\n\nBackground task {seen['task'].id} (run_shell) was stopped when "
+        "the sub-agent ended."
+    )
+    assert not runtime.actions.background.running(sub.id)
+    assert asyncio.run(_port_answers(port, up=False))
+
+
+# ── background sub-agents ────────────────────────────────────────────────────
+#
+# A sub-agent spawned with run_in_background leaves the
+# background tasks it started running when it ends: its result reaches the
+# spawning session at once (a note of its spawn_subagent task), and it
+# continues when one of them ends or it is sent a message. Spawned through
+# the real spawn_subagent action, from the "parent" session.
+
+
+async def _spawn_in_background(runtime):
+    parent = runtime.manager.session_manager.get("parent")
+    workspace = Path(parent.workspace_dir)
+    workspace.mkdir(parents=True, exist_ok=True)
+    runtime.events.create_stream("parent", temp_dir=workspace)
+    handle = await runtime.actions.execute_action(
+        runtime.manager.action_library.retrieve_action("spawn_subagent"),
+        context="",
+        event_stream="",
+        session_id="parent",
+        input_data={
+            "agent_type": "general_agent",
+            "query": "Start the server and check it.",
+            "run_in_background": True,
+        },
+    )
+    return runtime.actions.background.get("parent", handle["task_id"])
+
+
+def _parent_events(runtime, event_type):
+    stream = runtime.events.get_stream_by_id("parent")
+    return [
+        r.event for r in list(stream.tail_events) if r.event.event_type is event_type
+    ]
+
+
+async def _until(check, within: float = 15.0) -> None:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + within
+    while not check():
+        assert loop.time() < deadline, "timed out"
+        await asyncio.sleep(0.05)
+
+
+def _server_is_up_then_end(runtime, port, seen):
+    async def reply():
+        assert await _port_answers(port, up=True)
+        seen["sub"] = next(iter(runtime.manager.subagents.values()))
+        seen["server"] = runtime.actions.background.running(seen["sub"].id)[0]
+        return _end("The server answered.")
+
+    return reply
+
+
+def test_a_background_sub_agent_leaves_its_server_running_and_continues_when_it_ends(
+    tasks_runtime,
+):
+    runtime = tasks_runtime
+    port = _free_port()
+    seen = {}
+    runtime.llm.script(
+        None,
+        _reply(("run_shell", _server(port))),
+        _server_is_up_then_end(runtime, port, seen),
+        _end("The server was stopped."),
+    )
+
+    async def scenario():
+        task = await _spawn_in_background(runtime)
+        await _until(lambda: _parent_events(runtime, EventType.TASK_NOTIFICATION))
+        # Its result reached the spawning session; it sleeps, the server runs.
+        assert seen["sub"].status == "completed" and task.running
+        # The spawning run has the result: it no longer waits for the task.
+        assert task.wait_for_result is False
+        assert await _port_answers(port, up=True)
+        # The user stops the server: the sub-agent continues, then ends.
+        await runtime.actions.background.stop(seen["server"], StopReason.USER)
+        assert await task.wait(15)
+        return task
+
+    task = asyncio.run(scenario())
+    sub, server = seen["sub"], seen["server"]
+    note = _parent_events(runtime, EventType.TASK_NOTIFICATION)[0].message
+    assert "Sub-agent result (completed): The server answered." in note
+    assert f"{server.id} (run_shell) keep running" in note
+    events = [r.event for r in runtime.released[sub.id]]
+    handle = next(e for e in events if e.event_type is EventType.ACTION_BACKGROUND)
+    assert "It keeps running after you end" in handle.message
+    # Woken by the server's end, which its next request carried.
+    assert [e.kind for e in events].count("subagent_resume") == 1
+    woken = runtime.llm.sent[sub.id][2]["user"]
+    assert "Sub-agent resumed." in woken and server.id in woken
+    assert sub.iterations == 3
+    # Its final result ends its task, in the spawning session's stream.
+    assert task.state == "completed"
+    assert task.result["result"] == "The server was stopped."
+    ends = _parent_events(runtime, EventType.ACTION_END)
+    assert [e.action_name for e in ends] == ["spawn_subagent"]
+    assert not runtime.manager.subagents  # released
+
+
+def test_a_background_sub_agent_continues_when_sent_a_message(tasks_runtime):
+    runtime = tasks_runtime
+    port = _free_port()
+    seen = {}
+    runtime.llm.script(
+        None,
+        _reply(("run_shell", _server(port))),
+        _server_is_up_then_end(runtime, port, seen),
+        lambda: _reply(("task_stop", {"task_id": seen["server"].id})),
+        _end("Stopped it as you asked."),
+    )
+
+    async def scenario():
+        task = await _spawn_in_background(runtime)
+        await _until(lambda: _parent_events(runtime, EventType.TASK_NOTIFICATION))
+        assert task.send("Stop the server now.")
+        assert await task.wait(15)
+        return task
+
+    task = asyncio.run(scenario())
+    sub, server = seen["sub"], seen["server"]
+    assert "Stop the server now." in runtime.llm.sent[sub.id][2]["user"]
+    assert server.state == "stopped" and server.stop_reason.value == "agent"
+    assert asyncio.run(_port_answers(port, up=False))
+    assert task.result["result"] == "Stopped it as you asked."
+
+
+def test_the_spawning_agent_lists_and_stops_its_sub_agents_task(tasks_runtime):
+    runtime = tasks_runtime
+    port = _free_port()
+    seen = {}
+    runtime.llm.script(
+        None,
+        _reply(("run_shell", _server(port))),
+        _server_is_up_then_end(runtime, port, seen),
+        _end("The server was stopped."),
+    )
+
+    async def call(name, **params):
+        return await runtime.actions.execute_action(
+            runtime.manager.action_library.retrieve_action(name),
+            context="",
+            event_stream="",
+            session_id="parent",
+            input_data=params,
+        )
+
+    async def scenario():
+        task = await _spawn_in_background(runtime)
+        await _until(lambda: _parent_events(runtime, EventType.TASK_NOTIFICATION))
+        # The spawning session's agent sees the sub-agent's server...
+        listed = await call("task_list")
+        server = seen["server"]
+        rows = {row["task_id"]: row for row in listed["tasks"]}
+        assert set(rows) == {task.id, server.id}
+        assert rows[server.id]["session_id"] == seen["sub"].id
+        # A shell task reads no messages: sending it one is an error.
+        refused = await call("task_message", task_id=server.id, message="status?")
+        assert refused["status"] == "error"
+        assert "does not read messages" in refused["message"]
+        # ...and stops it by its id; the sub-agent continues, then ends.
+        stopped = await call("task_stop", task_id=server.id)
+        assert stopped["state"] == "stopped"
+        assert await task.wait(15)
+        return task
+
+    task = asyncio.run(scenario())
+    server = seen["server"]
+    assert server.stop_reason.value == "agent"
+    assert asyncio.run(_port_answers(port, up=False))
+    assert task.result["result"] == "The server was stopped."
+
+
+def test_stopping_a_sleeping_background_sub_agent_stops_what_it_started(
+    tasks_runtime,
+):
+    runtime = tasks_runtime
+    port = _free_port()
+    seen = {}
+    runtime.llm.script(
+        None,
+        _reply(("run_shell", _server(port))),
+        _server_is_up_then_end(runtime, port, seen),
+    )
+
+    async def scenario():
+        task = await _spawn_in_background(runtime)
+        await _until(lambda: _parent_events(runtime, EventType.TASK_NOTIFICATION))
+        await runtime.actions.background.stop(task, StopReason.AGENT)
+        return task
+
+    task = asyncio.run(scenario())
+    server = seen["server"]
+    assert task.state == "stopped"
+    assert server.state == "stopped" and server.stop_reason.value == "starter_ended"
+    assert asyncio.run(_port_answers(port, up=False))
+    assert not runtime.manager.subagents  # released
+
+
+def test_stopping_a_background_sub_agent_kills_the_command_it_is_running(
+    tasks_runtime,
+):
+    runtime = tasks_runtime
+    port = _free_port()
+    # A command in the sub-agent's turn: it would run until its timeout.
+    runtime.llm.script(None, _reply(("run_shell", {"command": _server(port)["command"]})))
+
+    async def scenario():
+        task = await _spawn_in_background(runtime)
+        assert await _port_answers(port, up=True)
+        await runtime.actions.background.stop(task, StopReason.AGENT)
+        assert await _port_answers(port, up=False, within=5)
+        await _until(lambda: not runtime.manager.subagents)
+        return task
+
+    task = asyncio.run(scenario())
+    assert task.state == "stopped"
+
+
+def test_stopping_the_spawning_run_kills_its_sub_agents_command(tasks_runtime):
+    from agent_core.core.impl.action.cancellation import kill_session_processes
+    from app.data.action.spawn_subagent import spawn_subagent
+
+    runtime = tasks_runtime
+    port = _free_port()
+    runtime.llm.script(None, _reply(("run_shell", {"command": _server(port)["command"]})))
+
+    async def scenario():
+        spawn = asyncio.ensure_future(
+            spawn_subagent(
+                {
+                    "agent_type": "general_agent",
+                    "query": "Start the server.",
+                    "_session_id": "parent",
+                }
+            )
+        )
+        assert await _port_answers(port, up=True)
+        # What stopping the chat does (SessionRuntime): cancel its turn and
+        # kill its session's processes.
+        spawn.cancel()
+        await asyncio.to_thread(kill_session_processes, "parent")
+        assert await _port_answers(port, up=False, within=5)
+        await asyncio.wait({spawn}, timeout=15)
+        assert spawn.done()
+
+    asyncio.run(scenario())
+    assert not runtime.manager.subagents
+
+
+def test_a_background_sub_agent_with_nothing_running_ends_at_once(tasks_runtime):
+    runtime = tasks_runtime
+    runtime.llm.script(None, _end("Nothing needed starting."))
+
+    async def scenario():
+        task = await _spawn_in_background(runtime)
+        assert await task.wait(15)
+        return task
+
+    task = asyncio.run(scenario())
+    assert task.state == "completed"
+    assert task.result["result"] == "Nothing needed starting."
+    assert not _parent_events(runtime, EventType.TASK_NOTIFICATION)

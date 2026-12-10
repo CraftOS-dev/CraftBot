@@ -12,7 +12,9 @@
   },
   "working": {
     "label": "Trabajando",
-    "aria": "El agente está trabajando"
+    "aria": "El agente está trabajando",
+    "waitingTasks_one": "Esperando {{count}} tarea en segundo plano",
+    "waitingTasks_other": "Esperando {{count}} tareas en segundo plano"
   },
   "composer": {
     "placeholder": "¿Qué puedo hacer por ti?",
@@ -165,5 +167,13 @@
     "title": "Agent Apps",
     "noInstalled": "No hay aplicaciones instaladas.",
     "close": "Cerrar"
+  },
+  "backgroundTasks": {
+    "summary_one": "{{count}} tarea en segundo plano",
+    "summary_other": "{{count}} tareas en segundo plano",
+    "button_one": "{{count}} tarea",
+    "button_other": "{{count}} tareas",
+    "stop": "Detener tarea",
+    "stopAria": "Detener {{name}}"
   }
 }

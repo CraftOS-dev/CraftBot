@@ -22,7 +22,7 @@
 import type { ActionItem, ChatMessage } from '../../../browser/frontend/src/types'
 import { QUESTION_DISMISSED } from '../../../browser/frontend/src/types'
 import i18n from '../platform/i18n'
-import { actionPreview, displayActionName, formatDuration } from '../chat/activity'
+import { actionPreview, displayActionName, formatDuration, inBackground } from '../chat/activity'
 import type { Unit } from '../chat/timeline'
 import { glyphs, tone } from '../theme/theme'
 import { renderMarkdown } from './markdown'
@@ -164,9 +164,16 @@ export function renderChunk(unit: Extract<Unit, { kind: 'chunk' }>, columns: num
   const duration = formatDuration(last - first)
   const failedItem = actions.find(a => a.status === 'error')
   const stopped = !failedItem && actions.some(a => a.status === 'cancelled')
+  const background = actions.filter(inBackground).length
   const sep = tone.dim(` ${g.sep} `)
 
-  const mark = failedItem ? tone.error(g.failed) : stopped ? tone.warn(g.stopped) : tone.success(g.done)
+  const mark = failedItem
+    ? tone.error(g.failed)
+    : stopped
+      ? tone.warn(g.stopped)
+      : background > 0
+        ? tone.brand(g.running)
+        : tone.success(g.done)
   const parts: string[] = []
   if (actions.length === 1) {
     const only = actions[0]
@@ -189,9 +196,38 @@ export function renderChunk(unit: Extract<Unit, { kind: 'chunk' }>, columns: num
       parts.push(tone.muted(actionNames(actions)))
     }
   }
+  if (background > 0) parts.push(tone.brand(i18n.t('tui:transcript.background', { count: background })))
   const tail = duration ? sep + tone.dim(duration) : ''
   const room = Math.max(10, columns - INDENT - 1 - width(tail))
   return [`${mark} ${truncate(parts.join(sep), room)}${tail}`]
+}
+
+/**
+ * The end of a background task whose chunk was printed while it ran, as a
+ * line of its own:
+ *
+ *   ✓ Run shell · npm test · finished in the background · 4m 12s
+ */
+export function renderBackgroundEnd(item: ActionItem, columns: number): string {
+  const g = glyphs()
+  const sep = tone.dim(` ${g.sep} `)
+  const failed = item.status === 'error'
+  const stopped = item.status === 'cancelled'
+  const mark = failed ? tone.error(g.failed) : stopped ? tone.warn(g.stopped) : tone.success(g.done)
+  const how = failed
+    ? tone.error(i18n.t('tui:transcript.backgroundFailed'))
+    : stopped
+      ? tone.warn(i18n.t('tui:transcript.backgroundStopped'))
+      : tone.muted(i18n.t('tui:transcript.backgroundDone'))
+  const parts = [displayActionName(item.name)]
+  const preview = oneLine(actionPreview(item))
+  if (preview) parts.push(failed ? tone.error(preview) : tone.muted(preview))
+  parts.push(how)
+  const end = item.completedAt ?? Date.now()
+  const duration = item.createdAt ? formatDuration(end - item.createdAt) : ''
+  const tail = duration ? sep + tone.dim(duration) : ''
+  const room = Math.max(10, columns - INDENT - 1 - width(tail))
+  return `${mark} ${truncate(parts.join(sep), room)}${tail}\n`
 }
 
 /**

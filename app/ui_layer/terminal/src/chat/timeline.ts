@@ -11,7 +11,7 @@
  */
 import type { ActionItem, ChatMessage } from '../../../browser/frontend/src/types'
 import { mergeTimeline } from '../../../browser/frontend/src/components/Chat/timeline'
-import { isChatSend } from './activity'
+import { inBackground, isChatSend } from './activity'
 
 export type Unit =
   | { kind: 'message'; key: string; ts: number; message: ChatMessage; open?: boolean }
@@ -42,7 +42,10 @@ export function buildUnits(messages: ChatMessage[], activity: ActionItem[], busy
     chunk = []
     const actions = items.filter(i => i.itemType === 'action')
     if (actions.length === 0) return
-    const final = closedByMessage || (!busy && !items.some(i => LIVE.has(i.status)))
+    // A row still running as a background task does not hold its chunk
+    // open: the chunk is printed saying so, and the task's end follows as a
+    // line of its own (transcriptWriter).
+    const final = closedByMessage || (!busy && !items.some(i => LIVE.has(i.status) && !inBackground(i)))
     units.push({
       kind: 'chunk',
       key: `chunk:${items[0].id}`,

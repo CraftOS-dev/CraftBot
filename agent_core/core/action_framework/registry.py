@@ -16,6 +16,8 @@ import inspect
 import textwrap
 import ast
 
+from agent_core.core.action.action import BACKGROUND_INPUT_SCHEMA, BackgroundMode
+
 # Setup basic logging
 logger = logging.getLogger("ActionRegistry")
 
@@ -116,6 +118,10 @@ class ActionMetadata:
     display_param: Optional[str] = None
     icon: Optional[str] = None
     integration: Optional[str] = None
+    # Whether a call may go on as a background task (BackgroundMode value):
+    # "optional" adds the run_in_background / wait_for_result inputs to the
+    # schema the model reads.
+    background: str = BackgroundMode.NEVER.value
 
     @property
     def display_name(self) -> str:
@@ -161,6 +167,13 @@ class ActionRegistry:
     def register(self, action_def: RegisteredAction):
         """Registers an action implementation for its specified platforms."""
         name = action_def.metadata.name
+        background = BackgroundMode(action_def.metadata.background)
+        if background is not BackgroundMode.NEVER and action_def.metadata.irreversible:
+            # A background task's side effect would land after its turn, out
+            # of the idempotency guard's reach.
+            raise ValueError(
+                f"Action '{name}' is irreversible and cannot run in the background."
+            )
 
         if name not in self._registry:
             self._registry[name] = {}
@@ -332,7 +345,15 @@ class ActionRegistry:
             "platform_overrides": {},
             "parallelizable": meta.parallelizable,
             "irreversible": meta.irreversible,
+            "background": meta.background,
         }
+        if meta.background == BackgroundMode.OPTIONAL.value:
+            # The model chooses per call: it reads the background inputs in
+            # the action's own schema.
+            action_json["input_schema"] = {
+                **meta.input_schema,
+                **BACKGROUND_INPUT_SCHEMA,
+            }
 
         # 3. Handle Platform Overrides
         for platform_key, impl in platform_impls.items():
@@ -492,6 +513,7 @@ def action(
     display_param: Optional[str] = None,
     icon: Optional[str] = None,
     integration: Optional[str] = None,
+    background: str = BackgroundMode.NEVER.value,
 ):
     """
     Decorator used by developers to register functions as actions.
@@ -525,6 +547,10 @@ def action(
               of no integration.
         integration: Integration id whose logo is shown before the action's
                      name, for an integration's action.
+        background: Whether a call may go on as a background task:
+                    "never" (default) or "optional" (the model chooses per
+                    call with run_in_background). Not allowed with
+                    irreversible=True.
     """
     # Normalize platforms input to a list of lowercase strings
     if platforms is None:
@@ -553,6 +579,7 @@ def action(
             display_param=display_param,
             icon=icon,
             integration=integration,
+            background=BackgroundMode(background).value,
         )
 
         # 2. Create the full registration object

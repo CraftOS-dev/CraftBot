@@ -103,7 +103,7 @@ When a session's loop claims work, ALL triggers currently due for that session f
 
 ### Workflow runs (memory / proactive)
 
-Everything the scheduler fires runs as a normal run in a session: memory processing, the heartbeat and the planners in the main session; each cron job and every `schedule_task` fire (`"immediate"` included) in the session that created it (main for cron jobs added in Settings). If that session is deleted, the task is kept but skipped as unavailable until it is moved (a cron job moves with `cron_job_update(job_id, updates={"session_id": "main"})`). There are no separate task objects. Each session runs one turn at a time: a fire that arrives while a turn is running waits in its queue, and when that turn ends everything due (queued user messages and scheduler fires) is merged into ONE turn as a numbered checklist (see Trigger aggregation). The workflow's skills and action sets are loaded onto the session at run start and unloaded at run end. The run is an ordinary run of that session: a system line announces why it started (e.g. "Recurring task", "Heartbeat", "Proactive planning", "Scheduled task: <name>"), its steps stream in that chat, it sees that chat's conversation, and its run-ending `send_message` appears directly there; `end_turn` says nothing. Action and token limits show the normal Continue/Stop prompt.
+Everything the scheduler fires runs as a normal run in a session: memory processing, the heartbeat and the planners in the main session; each cron job and every `schedule_task` fire (`"immediate"` included) in the session that created it (main for cron jobs added in Settings). If that session is deleted, the task is kept but skipped as unavailable until it is moved (a cron job moves with `cron_job_update(job_id, updates={"session_id": "main"})`). There are no separate task objects. Each session runs one turn at a time: a fire that arrives while a turn is running waits in its queue, and when that turn ends everything due (queued user messages and scheduler fires) is merged into ONE turn as a numbered checklist (see Trigger aggregation). The workflow's skills and action sets are loaded onto the session at run start and unloaded at run end. The run is an ordinary run of that session: a system line announces why it started (e.g. "Recurring task", "Heartbeat", "Proactive planning", "Scheduled task: <name>"), its steps stream in that chat, it sees that chat's conversation, and its run-ending `send_message` appears directly there; `end_turn` says nothing.
 
 **memory**
 - Trigger: the scheduler `memory-processing` job (runs once a day at a user-configurable time, 3am by default), or the user's "Process Memory Now" button in Settings > Memory (ignores the threshold).
@@ -353,7 +353,7 @@ Independent analysis, file/code work or commands            → spawn_subagent("
 Quick local lookup or work needing your conversation/memory → do it yourself
 ```
 
-Registered types today: `research_agent` (gathers source-cited facts and returns a brief — it does not interpret or make decisions), `general_agent` (reasons, analyses files, edits assigned files and runs commands for one scoped objective), `browser_agent` (drives its own Mini Browser tab for one interactive web task; it cannot sign in with saved passwords, so do logins yourself first) and `framework_walk_verify` (uses the installed framework walk-verify skill in an independent browser subagent). The `agent_type` enum is built dynamically from the registry; if a type is rejected, it isn't registered — do the work yourself or ask the user. Sub-agents run with iteration and wall-clock caps and end themselves via their own `sub_task_end` action.
+Registered types today: `research_agent` (gathers source-cited facts and returns a brief — it does not interpret or make decisions), `general_agent` (reasons, analyses files, edits assigned files and runs commands for one scoped objective), `browser_agent` (drives its own Mini Browser tab for one interactive web task; it cannot sign in with saved passwords, so do logins yourself first) and `framework_walk_verify` (uses the installed framework walk-verify skill in an independent browser subagent). The `agent_type` enum is built dynamically from the registry; if a type is rejected, it isn't registered — do the work yourself or ask the user. Sub-agents have no turn or time cap: they end themselves via their own `sub_task_end` action.
 
 ### How to write a good `query`
 
@@ -372,7 +372,7 @@ Workers have isolated conversation contexts but share the filesystem. Give paral
 
 ### Reading the result
 
-`spawn_subagent` returns `{status, result, ...}`. Check `status` before using `result`; the remaining fields are metadata. If `status` is `failed`, `timeout` or `error`, do not treat the result as completed work. A general worker may already have changed files: inspect its report and those files before retrying; failures do not roll changes back. Re-scope the query (narrow it, split it) and try once more if appropriate. Do not spawn the same failing query in a loop.
+`spawn_subagent` returns `{status, result, ...}`. Check `status` before using `result`; the remaining fields are metadata. If `status` is `failed` or `error`, do not treat the result as completed work. A general worker may already have changed files: inspect its report and those files before retrying; failures do not roll changes back. Re-scope the query (narrow it, split it) and try once more if appropriate. Do not spawn the same failing query in a loop.
 
 ### When a sub-agent misbehaves
 
@@ -434,7 +434,7 @@ Most actions — built-in, MCP-routed, or skill-spawned — return a dict with a
 
 Before you treat an action's output as a result you can act on, **check `status`**. If `status == "error"`, the `message` field tells you what went wrong. Failing to check `status` and proceeding as if everything worked is the most common avoidable failure mode in this harness.
 
-Exceptions: `send_message`, `schedule_task`, `memory_*` and `cron_job_*` return `status: "ok"` on success (error detail often in `error`); `add_action_sets` returns `success: true|false` with no `status`; `spawn_subagent` returns `completed` / `failed` / `timeout`; `run_shell` with a non-zero exit returns `status: "error"` with an EMPTY `message`, so read `stderr` and `return_code`.
+Exceptions: `send_message`, `schedule_task`, `memory_*` and `cron_job_*` return `status: "ok"` on success (error detail often in `error`); `add_action_sets` returns `success: true|false` with no `status`; `spawn_subagent` returns `completed` / `failed` / `error`; `run_shell` with a non-zero exit returns `status: "error"` with an EMPTY `message`, so read `stderr` and `return_code`.
 
 ### Error event kinds in the event stream
 
@@ -472,14 +472,6 @@ The harness already handles certain failures so you do not have to. Recognizing 
 - Presentation splits into two tiers: a recognized/classified failure (bad key, no credits, misconfigured provider — anything carrying an `ErrorInfo`, via `LLMConsecutiveFailureError.last_error_info` or a `ClassifiedError`) shows as a short, calm "system"-style message; anything unclassified shows as a red "error" message with full detail — see [agent_core/core/errors.py](agent_core/core/errors.py).
 - There is no Retry/Change Model button — the user resumes by sending a normal chat message (e.g. "continue"). `_handle_chat_message` resets the failure counter on any new message, so this just works.
 - **Implication:** if you see the error event `[REACT] LLMConsecutiveFailureError: ...` ("Aborted after consecutive failures." / "This error can't be fixed by retrying."), the run has halted and is waiting on the user's next message. Do NOT try to keep working.
-
-**Action limit (`max_actions_per_task`)** ([agent_core/core/state/types.py](agent_core/core/state/types.py))
-- Tracked in `STATE.get_agent_property("action_count")` against `max_actions_per_task`.
-- There is NO advance warning. At **100%**, `_check_agent_limits` returns False, a Continue/Stop choice message is sent to the user, and no continuation is queued — the session simply sits idle until the user picks an option. Continue resets the counters to 0 and the run resumes.
-
-**Token limit (`max_tokens_per_task`)** ([agent_core/core/state/types.py](agent_core/core/state/types.py))
-- Same 100% gate as actions, for per-run token usage.
-- Billing counts only UNCACHED tokens: each turn increments the counter by `max(0, tokens_used - cached_tokens)` ([agent_core/utils/token.py](agent_core/utils/token.py) `billable_tokens`). Cache reads are free against the limit, so warm-cache runs go much further than raw usage suggests.
 
 **Parallel constraint violations**
 - If a batch contains a non-parallelizable action (e.g. `end_turn`, `wait`, `use_skill`, `render_ui`, `credential_api_request`, every `mini_browser_*` action), ONLY that action runs. Every other action in the batch is dropped with an `"action_error"` event: "Action dropped: '<name>' cannot run in parallel, so it ran ALONE and the other N action(s) in this batch did not run...".
@@ -545,7 +537,7 @@ There are four failure types. Identify which one you are in, then follow the mat
 **LOOP**
 - Symptoms: same action + same params + same error TWICE.
 - Action: stop immediately. Escalate to user with a specific question. Do NOT try a third time.
-- Why: loops burn action/token budget and produce no progress. The harness's `max_actions_per_task` and `LLMConsecutiveFailureError` limits are backstops, not your primary safety.
+- Why: loops burn time and tokens and produce no progress. The harness's `LLMConsecutiveFailureError` limit is a backstop, not your primary safety.
 
 ### Recovery patterns by error source
 
@@ -566,12 +558,6 @@ There are four failure types. Identify which one you are in, then follow the mat
 **MCP tool returns error**
 - Server-side error in the MCP tool → check EVENT.md for stderr from the MCP server process. Often missing API key in the server's `env` block.
 - Tool not found → server may be disabled in `mcp_config.json` or the `action_set_name` not loaded. See `## MCP`.
-
-**Action limit / token limit reached (100%)**
-- There is no advance warning. At 100% the run gets no continuation; the harness sends the user a Continue/Stop choice and the session sits idle.
-- Do NOT attempt to schedule anything or send messages — the choice dialog is already in front of the user.
-- When the user picks Continue, the counters reset to 0 and the run resumes on the next trigger.
-- Token accounting bills only uncached tokens, so a warm cache stretches the budget.
 
 **LLM call failed (non-fatal)**
 - The harness retries internally up to its consecutive-failure threshold, and for a classified non-fatal error it queues a continuation so your next turn sees the error event and can adapt.
@@ -638,7 +624,6 @@ timestamp                  level      session tag     agent tag                m
 [MCP]              MCP server init, connect, tool calls       agent_core/core/impl/mcp/client.py
 [SETTINGS]         settings load and updates                  agent_core/core/impl/settings/manager.py
 [CONFIG_WATCHER]   hot-reload events                          agent_core/core/impl/config/watcher.py
-[LIMIT]            action/token limit choice messages         app/agent_base.py
 [SESSION]          session cache lifecycle                    agent_core/core/impl/llm/interface.py
 [STATE]            state-debug snapshots                      app/agent_base.py
 [ONBOARDING]       onboarding state                           agent_core/core/impl/onboarding/manager.py
@@ -699,9 +684,6 @@ grep_files(pattern="LLMConsecutiveFailureError|\[LLM ABORT\]", path="logs/<run>/
 # Did a sandboxed action subprocess produce stderr?
 grep_files(pattern="venv|requirements|subprocess", path="logs/<run>/all.log", context=3)
 
-# What did the agent's _check_agent_limits last log?
-grep_files(pattern="\[LIMIT\]", path="logs/<run>/all.log", context=2)
-
 # When did the last run end, and why?
 grep_files(pattern="\[RUN\] Run (ended|force-stopped)", path="logs/<run>/all.log", context=3)
 
@@ -729,10 +711,6 @@ using defaults                                 setting reads its built-in defaul
 
 [REACT ERROR] LLMConsecutiveFailureError       the run has halted. Tell user to fix
                                                LLM config. Do NOT retry. See ## Models.
-
-[LIMIT] Sending limit choice message ...       run has no continuation queued. Do not
-                                               issue actions until the user picks
-                                               Continue/Stop. See ## Errors above.
 
 ModuleNotFoundError from a run_shell script    the script needs a dependency. Install
                                                it via run_shell "pip install <pkg>" first.
@@ -780,7 +758,6 @@ You're blocked when you don't know what to do next AND retrying won't help. The 
 
 - **Treating action output as success without checking `status`.** The #1 source of silent failures. Always read the `status` field before using output.
 - **Retrying the same action with the same params** after `status=error` and no change. The error will repeat. Either change a parameter, change the action, or stop.
-- **Continuing to issue actions after the 100% limit gate.** They will not fire. The user is being shown a Continue/Stop dialog. Wait for the next trigger.
 - **Trying to retry after `LLMConsecutiveFailureError`.** The run is already halted by `_handle_react_error`. Do NOT keep working. Tell the user the LLM configuration needs attention.
 - **Catching exceptions in a `run_shell` script and printing "ok".** The harness sees `status=success` if your script swallows the error. Always propagate non-zero exit codes / raise on failure.
 - **Fabricating success messages on failure.** Forbidden. If you couldn't read the file or call the API, do not paraphrase what you "would have" produced.
@@ -1452,7 +1429,8 @@ dialogs     confirm() / "leave this page?" are accepted automatically, prompt() 
             you cannot decline them, so ask the user BEFORE clicking anything destructive
 the user    CAPTCHA / a sign-in with no saved login: tell the user (continue_work=true), then
             mini_browser_wait for_user=true: returns once they took control of your tab and
-            handed it back (default 300 s, timeout_ms up to 900000); on timeout ask in chat
+            handed it back, or when they write in the chat (read it first); default 300 s,
+            timeout_ms up to 900000; on timeout ask in chat
 closed      MINI_BROWSER_CLOSED: the user, an idle shutdown, another chat's browser needing
             room, or a crash closed this chat's browser; it reopens its pages as the user's
             tabs when it starts again; navigate again only if the task still needs it

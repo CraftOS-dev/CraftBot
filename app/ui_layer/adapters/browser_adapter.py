@@ -551,6 +551,10 @@ class BrowserChatComponent(ChatComponentProtocol):
             return len(self._messages)
 
 
+# Row statuses that end an activity row (it gets its completion time).
+TERMINAL_ROW_STATUSES = ("completed", "error", "cancelled")
+
+
 class BrowserActionPanelComponent(ActionPanelProtocol):
     """Browser activity feed component.
 
@@ -568,6 +572,9 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
     def __init__(self, adapter: "BrowserAdapter") -> None:
         self._adapter = adapter
         self._items: List[ActionItem] = []
+        # Background task state that arrived before its row (the registry
+        # reports a task at once; its action_start comes with the next pump).
+        self._pending_background: Dict[str, Dict[str, Any]] = {}
         self._trim_at = SESSION_BUFFER_LIMIT
         self._storage = None
         self._init_storage()
@@ -653,6 +660,8 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
         }
         if item.item_type == "action":
             payload.update(action_row_display(item.name))
+        if item.background:
+            payload["background"] = item.background
         return payload
 
     async def add_item(self, item: ActionItem) -> None:
@@ -665,6 +674,9 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
                     await self.update_item(existing.id, item.status)
                 return
 
+        pending = self._pending_background.pop(item.id, None)
+        if pending:
+            item.background = pending
         self._items.append(item)
         self._trim_buffer()
         self._persist_item(item)
@@ -678,22 +690,35 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
 
     async def _broadcast_update(self, item: ActionItem) -> None:
         """Broadcast an action_update for an item's current state."""
-        await self._adapter._broadcast(
-            {
-                "type": "action_update",
-                "data": {
-                    "id": item.id,
-                    "status": item.status,
-                    "sessionId": item.session_id,
-                    "completedAt": (
-                        int(item.completed_at * 1000) if item.completed_at else None
-                    ),
-                    "duration": item.duration,
-                    "output": item.output_data,
-                    "error": item.error_message,
-                },
-            }
-        )
+        data = {
+            "id": item.id,
+            "status": item.status,
+            "sessionId": item.session_id,
+            "completedAt": (
+                int(item.completed_at * 1000) if item.completed_at else None
+            ),
+            "duration": item.duration,
+            "output": item.output_data,
+            "error": item.error_message,
+        }
+        if item.background:
+            data["background"] = item.background
+        await self._adapter._broadcast({"type": "action_update", "data": data})
+
+    async def update_item_background(
+        self, item_id: str, background: Dict[str, Any]
+    ) -> None:
+        """Merge a background task's state into its row and broadcast it.
+        Kept until the row arrives when it is not there yet."""
+        for item in self._items:
+            if item.id == item_id:
+                item.background = {**(item.background or {}), **background}
+                await self._broadcast_update(item)
+                return
+        self._pending_background[item_id] = {
+            **self._pending_background.get(item_id, {}),
+            **background,
+        }
 
     async def update_item(self, item_id: str, status: str) -> None:
         """Update item status by ID, persist, and broadcast."""
@@ -701,7 +726,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
             if item.id == item_id:
                 item.status = status
                 # Record completion time for terminal statuses
-                if status in ("completed", "error") and item.completed_at is None:
+                if status in TERMINAL_ROW_STATUSES and item.completed_at is None:
                     item.completed_at = time.time()
                 self._persist_item(item)
                 await self._broadcast_update(item)
@@ -752,7 +777,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
         if matched_item:
             matched_item.status = status
             # Record completion time for terminal statuses
-            if status in ("completed", "error") and matched_item.completed_at is None:
+            if status in TERMINAL_ROW_STATUSES and matched_item.completed_at is None:
                 matched_item.completed_at = time.time()
             # Set output and error data
             if output is not None:
@@ -1152,7 +1177,14 @@ class BrowserAdapter(InterfaceAdapter):
             self._broadcast(
                 {
                     "type": "session_busy",
-                    "data": {"sessionId": session_id, "busy": busy, "state": state},
+                    "data": {
+                        "sessionId": session_id,
+                        "busy": busy,
+                        "state": state,
+                        # Background task ids a running run waits for between
+                        # turns ("Waiting for N background tasks").
+                        "waitingOn": list(event.data.get("waiting_on") or []),
+                    },
                 }
             )
         )
@@ -1683,6 +1715,15 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             session_id = data.get("sessionId") or "main"
             asyncio.create_task(self._controller.stop_run(session_id))
 
+        elif msg_type == "background_task_stop":
+            # The user stops one background task (its row, or the chat
+            # input's task list). Awaits the task's stop off the read loop.
+            asyncio.create_task(
+                self._controller.stop_background_task(
+                    data.get("sessionId") or "main", str(data.get("taskId") or "")
+                )
+            )
+
         elif msg_type == "chat_attachment_upload":
             # Upload attachment for chat message
             await self._handle_chat_attachment_upload(data)
@@ -1834,9 +1875,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "option_click":
             value = data.get("value", "")
-            session_id = data.get("sessionId", "")
             message_id = data.get("messageId", "")
-            await self._handle_option_click(value, session_id, message_id)
+            await self._handle_option_click(value, message_id)
 
         elif msg_type == "question_response":
             value = data.get("value", "")
@@ -3623,10 +3663,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         return web.json_response(result)
 
-    async def _handle_option_click(
-        self, value: str, session_id: str, message_id: str
-    ) -> None:
-        """Handle a user clicking an option button in a chat message."""
+    async def _handle_option_click(self, value: str, message_id: str) -> None:
+        """Record which option button of a chat message the user clicked."""
         try:
             # Mark the option as selected in storage and in-memory
             if self._chat and message_id:
@@ -3644,9 +3682,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     if m.message_id == message_id:
                         m.option_selected = value
                         break
-
-            # Route to the controller
-            await self._controller.handle_option_click(value, session_id)
         except Exception as e:
             logger.error(
                 f"[OPTION_CLICK] Error handling option click: {e}", exc_info=True
@@ -9437,6 +9472,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # Sessions with a run currently in flight — seeds the per-session
             # typing indicator on connect/reload.
             "busySessions": sorted(self._controller.agent.busy_sessions),
+            # Runs waiting for their background tasks: session id -> task ids.
+            "waitingSessions": {
+                sid: self._controller.agent._waiting_on(sid)
+                for sid in self._controller.agent.waiting_runs
+            },
             # Recent messages only (D17 cap per session); each Chat view pages
             # older history through chat_history. ChatMessage.to_dict() always
             # carries sessionId.

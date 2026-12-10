@@ -80,6 +80,8 @@ export interface WorkingBlockProps {
   waiting?: boolean
   /** What the current step is doing, shown in place of "Working". */
   status?: string
+  /** Background tasks the run waits for between turns: the label says so. */
+  waitingTasks?: number
   /** The running chunk's actions, then the ones being prepared (pending). */
   items: ActionItem[]
   /** Sub-agents this turn started that are still running. */
@@ -96,7 +98,7 @@ export function shownActions(items: ActionItem[], subagents: number): { shown: A
   return { shown, folded: actions.length - shown.length }
 }
 
-export function WorkingBlock({ startedAt, stopping, waiting = false, status, items, subagents = [], columns }: WorkingBlockProps) {
+export function WorkingBlock({ startedAt, stopping, waiting = false, status, waitingTasks = 0, items, subagents = [], columns }: WorkingBlockProps) {
   const { t } = useTranslation('tui')
   const g = glyphs()
   const tick = useTicker(100, !waiting)
@@ -104,7 +106,9 @@ export function WorkingBlock({ startedAt, stopping, waiting = false, status, ite
   const frames = spinnerFrames()
   const elapsed = formatDuration(now - startedAt)
   // The ellipsis is the label's own: a line ending in "." or an ellipsis drops it.
-  const working = status?.replace(/[\s.…]+$/, '') || t('working.label')
+  const working = waitingTasks > 0
+    ? t('working.waitingTasks', { count: waitingTasks })
+    : status?.replace(/[\s.…]+$/, '') || t('working.label')
   const label = waiting ? t('working.waiting') : stopping ? t('working.stopping') : `${working}${g.ellipsis}`
   const hint = stopping || waiting ? '' : t('working.stopHint')
   const { shown, folded } = shownActions(items, subagents.length)

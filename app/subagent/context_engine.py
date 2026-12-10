@@ -11,8 +11,9 @@ what make that router a sub-agent's. The router gets from it:
   environment with the current DATE. Built once per run, so the cached
   prefix never moves. The router appends SUBAGENT_DECISION_INSTRUCTIONS
   (batching rules, reply format, <actions>).
-- the session state: the type and its budget, shown in the first user
-  message after the query (SUBAGENT_DECISION_PROMPT).
+- the session state: the type, and that it has no turn or time limit,
+  shown in the first user message after the query
+  (SUBAGENT_DECISION_PROMPT).
 - the actions: the definition's list (sub_task_end included).
 - the event stream: the sub-agent's own (EventStreamContext).
 
@@ -71,8 +72,8 @@ Your actions, each with its description and input schema. You cannot use any oth
 </actions>"""
 
 # The first user message of a sub-agent's session history (ActionRouter
-# ``user_prompt``). KV CACHING: the query and the budget are static, the
-# event stream is append-only; later turns send only new events.
+# ``user_prompt``). KV CACHING: the query and the session state are static,
+# the event stream is append-only; later turns send only new events.
 SUBAGENT_DECISION_PROMPT = """QUERY FROM SPAWNING AGENT:
 {query}
 
@@ -156,17 +157,14 @@ class SubAgentContextEngine(EventStreamContext):
         return self._system_prompt, ""
 
     def get_session_state(self, session_id: Optional[str] = None) -> str:
-        """The type and its budget. Models without a stated budget invent
-        scarcity: a verifier with 50 turns concluded at turn 8 citing
-        'limited turns' (observed 2026-08-05)."""
-        definition = self.definition
+        """The type, and that it has no turn or time limit. Models without a
+        stated budget invent scarcity: a verifier with 50 turns concluded at
+        turn 8 citing 'limited turns' (observed 2026-08-05)."""
         return (
             "<subagent>\n"
-            f"Type: {definition.name}\n"
-            f"Budget: up to {definition.max_iterations} turns and "
-            f"{definition.max_wall_seconds // 60} minutes. A turn can batch "
-            "several independent actions. Pace yourself by these numbers, not "
-            "by guesswork.\n"
+            f"Type: {self.definition.name}\n"
+            "Budget: no turn or time limit; take the turns the query needs. A "
+            "turn can batch several independent actions.\n"
             "</subagent>"
         )
 

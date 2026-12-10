@@ -363,6 +363,7 @@ class EventStream:
         ui_artifact: Optional[dict] = None,
         schema_actions: Optional[List[str]] = None,
         skill_name: Optional[str] = None,
+        action_status: Optional[str] = None,
         on_logged: Optional[Callable[[EventRecord], None]] = None,
     ) -> int:
         """
@@ -401,6 +402,8 @@ class EventStream:
                 message is a question the UI should pin above the composer.
             schema_actions: For ACTION_SCHEMAS events: the action names whose
                 schemas ``message`` carries (drives the fold rule).
+            action_status: For ACTION_END events: how the run ended
+                (``ActionStatus``).
             on_logged: Called with the stored record (its message is a pointer
                 when ``message`` was externalized).
 
@@ -434,6 +437,7 @@ class EventStream:
             ui_artifact=ui_artifact,
             schema_actions=schema_actions,
             skill_name=skill_name,
+            action_status=action_status,
         )
         rec = EventRecord(event=ev)
 
@@ -730,12 +734,20 @@ class EventStream:
         #   they are the skill, for as long as it is loaded. A skill's older
         #   or unloaded instructions are dropped without a summary (its unload
         #   marker folds like any other event);
+        # - the handle of a background task that has not ended (no action_end
+        #   of its run in the stream) stays verbatim: it is how the agent
+        #   knows the task exists and what to pass task_output / task_stop;
         # - the rest is the chunk the LLM summarizes.
         region = list(self.tail_events[:cutoff])
         in_use = {
             r.event.action_name
             for r in self.tail_events[cutoff:]
             if r.event.action_name
+        }
+        ended_runs = {
+            r.event.action_id
+            for r in self.tail_events
+            if r.event.event_type is EventType.ACTION_END and r.event.action_id
         }
         newest_protected = {
             r.event.kind: r
@@ -760,6 +772,11 @@ class EventStream:
                     protected.append(r)
                 else:
                     dropped_skills.append(r)
+            elif (
+                r.event.event_type is EventType.ACTION_BACKGROUND
+                and r.event.action_id not in ended_runs
+            ):
+                protected.append(r)
             else:
                 chunk.append(r)
         if not chunk:

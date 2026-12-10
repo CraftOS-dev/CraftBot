@@ -52,11 +52,16 @@ import {
   selectPendingQuestions,
 } from '../../store/selectors/messages'
 import { QuestionBox } from './QuestionBox'
+import { BackgroundTasksButton } from './BackgroundTasksButton'
 import { ContextButton } from './ContextButton'
 import { ReasoningPicker } from './ReasoningPicker'
 import { mergeTimeline, type TimelineEntry } from './timeline'
 import { selectSessionActivity } from '../../store/selectors/activity'
-import { selectSessionBusy, selectSessionRunState } from '../../store/selectors/agent'
+import {
+  selectSessionBusy,
+  selectSessionRunState,
+  selectSessionWaitingOn,
+} from '../../store/selectors/agent'
 import { selectConnected } from '../../store/selectors/connection'
 import type { ActionItem, ChatMessage } from '../../types'
 import { tourAnchorProps } from '../../tour'
@@ -109,6 +114,8 @@ type DisplayRow =
        *  the one a busy run is currently appending to. */
       tail: boolean
       startTs: number
+      /** Its actions that still run as background tasks. */
+      background: number
     }
   | { kind: 'activity'; ts: number; item: ActionItem }
 
@@ -191,6 +198,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     sendMessage,
     sendCommand,
     stopSession,
+    stopBackgroundTask,
     sendOptionClick,
     sendQuestionAnswer,
     openFile,
@@ -255,6 +263,13 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const busy = useAppSelector(state => selectSessionBusy(state, sessionId))
   const runState = useAppSelector(state => selectSessionRunState(state, sessionId))
   const showLiveRow = busy && connected && (!isDraft || messages.length > 0)
+  // A run between turns, waiting for its background tasks: the in-progress
+  // row says so in place of "Working" (and of a step's status line).
+  const waitingOn = useAppSelector(state => selectSessionWaitingOn(state, sessionId))
+  const waitingForTasks = waitingOn.length > 0
+  const liveStatus = waitingForTasks
+    ? t('chat:working.waitingTasks', { count: waitingOn.length })
+    : stepStatus
   const { showToast } = useToast()
 
   // ONE linear timeline: chat messages + inline activity (reasoning blocks,
@@ -361,6 +376,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
         expanded,
         tail: isTail,
         startTs,
+        background: visible.filter(i => i.status === 'running' && i.background).length,
       })
       if (expanded) {
         for (const item of visible) {
@@ -663,11 +679,14 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     if (graceTimerRef.current) clearTimeout(graceTimerRef.current)
   }, [])
 
+  // A run waiting for its background tasks keeps the row after its reply
+  // bubble too: the run is not over, it waits ("Waiting for N background
+  // tasks").
   const showLiveRowEffective =
     connected &&
     (!isDraft || messages.length > 0) &&
     (busy || (tailIsUserMessage && liveRowGrace)) &&
-    !tailIsFinalAgentBubble &&
+    (waitingForTasks || !tailIsFinalAgentBubble) &&
     (!tailChunk || tailChunk.expanded)
   const rowCount = displayRows.length + (showLiveRowEffective ? 1 : 0)
 
@@ -1571,7 +1590,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                           connected={lastDisplayRow?.kind === 'activity'}
                         />
                       ) : (
-                        <TypingIndicatorRow status={stepStatus} />
+                        <TypingIndicatorRow status={liveStatus} />
                       )}
                     </div>
                   )
@@ -1668,8 +1687,9 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         count={entry.count}
                         expanded={entry.expanded}
                         working={entry.tail && showLiveRow}
-                        status={stepStatus}
+                        status={liveStatus}
                         startedAt={entry.tail && showLiveRow ? entry.startTs : undefined}
+                        background={entry.background}
                         onToggle={() => toggleChunk(entry.chunkId)}
                         rail={rail}
                       />
@@ -1876,6 +1896,13 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                 )}
               </div>
               <ReasoningPicker sessionId={sessionId} compact={composerCompact} />
+              {!isDraft && (
+                <BackgroundTasksButton
+                  sessionId={sessionId}
+                  compact={composerCompact}
+                  onStop={stopBackgroundTask}
+                />
+              )}
             </div>
 
             <div className={styles.controlsRight}>

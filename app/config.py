@@ -772,9 +772,6 @@ def detect_and_save_os_language() -> str:
     return lang_code
 
 
-MAX_ACTIONS_PER_TASK: int = 500
-MAX_TOKEN_PER_TASK: int = 12000000  # of tokens
-
 # Memory processing configuration
 PROCESS_MEMORY_AT_STARTUP: bool = (
     False  # Process EVENT_UNPROCESSED.md into MEMORY.md at startup

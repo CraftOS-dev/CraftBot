@@ -35,8 +35,6 @@ def make_session(session_id="sess-1", **overrides):
         ],
         workspace_dir="/tmp/sess-1",
         gui_mode=True,
-        action_count=4,
-        token_count=1234,
         input_tokens=1000,
         output_tokens=200,
         cache_tokens=34,
@@ -72,7 +70,7 @@ class TestSessionDataclass:
         assert restored.type == SessionType.MAIN
         assert restored.todos == []
         assert restored.archived is False
-        assert restored.action_count == 0
+        assert restored.input_tokens == 0
 
 
 class TestSessionActionSets:

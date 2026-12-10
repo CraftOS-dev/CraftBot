@@ -116,6 +116,14 @@ class UIController:
             UIEventType.RUN_STATE_CHANGED, self._on_run_state_changed
         )
 
+        # Background tasks' live state for their rows (and the chat input's
+        # task list): started, status line, notes, end.
+        background = getattr(
+            getattr(self._agent, "action_manager", None), "background", None
+        )
+        if background is not None:
+            background.add_listener(self._on_background_task)
+
         # Register built-in commands
         self._register_builtin_commands()
 
@@ -319,6 +327,40 @@ class UIController:
         """
         return await self._agent.request_run_stop(session_id or "main")
 
+    async def stop_background_task(self, session_id: str, task_id: str) -> bool:
+        """The user stops one background task. True when it was running."""
+        from agent_core.core.impl.action.background import StopReason
+
+        tasks = self._agent.action_manager.background
+        task = tasks.get(session_id, task_id)
+        if task is None:
+            return False
+        return await tasks.stop(task, StopReason.USER)
+
+    def _on_background_task(self, event: str, task: Any) -> None:
+        """A background task changed (registry listener, on the loop): its
+        row's live state goes to the chat. A sub-agent's task names the chat
+        it belongs to (ownerSessionId): the chat lists it with its own."""
+        self._event_bus.emit(
+            UIEvent(
+                type=UIEventType.ACTION_UPDATE,
+                data={
+                    "action_id": task.run_id,
+                    "session_id": task.session_id,
+                    "background": {
+                        "taskId": task.id,
+                        "ownerSessionId": self._agent.subagent_manager.chat_of(
+                            task.session_id
+                        ),
+                        "detail": task.detail,
+                        "childSessionId": task.child_session_id,
+                        "startedAt": int(task.started_at * 1000),
+                    },
+                },
+                task_id=task.session_id,
+            )
+        )
+
     def publish_agent_stream(self, payload: Dict[str, Any]) -> None:
         """Send the active adapter an update of a decision reply as the model
         writes it (ReplyStream). Called on the event loop; never waits."""
@@ -473,21 +515,6 @@ class UIController:
                 f"awaiting their response — do NOT re-send them: {listed}]"
             )
         return text
-
-    async def handle_option_click(self, value: str, session_id: str) -> None:
-        """
-        Handle a user clicking an option button in a chat message.
-
-        Routes limit-choice options to the appropriate agent handler.
-
-        Args:
-            value: The option value (e.g. "continue_limit", "abort_limit")
-            session_id: The task session ID associated with the option
-        """
-        if value == "continue_limit":
-            await self._agent.handle_limit_continue(session_id)
-        elif value == "abort_limit":
-            await self._agent.handle_limit_abort(session_id)
 
     async def handle_prompt_enhance(
         self,

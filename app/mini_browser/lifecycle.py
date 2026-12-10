@@ -45,6 +45,9 @@ _unavailable: Optional[str] = None
 # A browser started in this process: a later launch failure is that
 # session's own trouble (a damaged profile), not "no browser here".
 _ever_launched = False
+# The agent's answer to "has the user sent this session a chat message no
+# turn has read yet?" (set_user_message_probe). None: no agent, never.
+_user_message_probe: Optional[Callable[[str], bool]] = None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -228,6 +231,27 @@ def parent_stop(session_id: Optional[str]) -> Optional[datetime]:
         return _parent_stops.get(session_id)
 
 
+def set_user_message_probe(probe: Optional[Callable[[str], bool]]) -> None:
+    """How a wait learns that the user wrote in the chat (AgentBase registers
+    the session runtime's check): a wait in the browser ends then, so the
+    agent reads the message instead of waiting on."""
+    global _user_message_probe
+    _user_message_probe = probe
+
+
+def user_message_waiting(session_id: Optional[str]) -> bool:
+    """Whether the user sent the session a chat message no turn has read
+    yet. Never raises."""
+    probe = _user_message_probe
+    if probe is None or not _valid(session_id):
+        return False
+    try:
+        return bool(probe(session_id))
+    except Exception as e:
+        logger.debug(f"[MiniBrowser] user message check failed: {e}")
+        return False
+
+
 def forget_owner(session_id: Any) -> None:
     """An owner is gone for good: drop its run state."""
     if not _valid(session_id):
@@ -260,12 +284,13 @@ def note_launch_result(code: Optional[str]) -> None:
 
 def _reset_for_tests() -> None:
     """Forget every record (tests only)."""
-    global _unavailable, _ever_launched
+    global _unavailable, _ever_launched, _user_message_probe
     with _lock:
         _run_states.clear()
         _parent_stops.clear()
         _unavailable = None
         _ever_launched = False
+        _user_message_probe = None
 
 
 # ─────────────────────────────────────────────────────────────────────────────

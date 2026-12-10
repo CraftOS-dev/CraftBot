@@ -22,7 +22,9 @@
   },
   "dots": {
     "agentWorking": "エージェントが作業中",
-    "newMessages": "新着メッセージ"
+    "newMessages": "新着メッセージ",
+    "backgroundTasks_one": "バックグラウンドタスク {{count}} 件を実行中",
+    "backgroundTasks_other": "バックグラウンドタスク {{count}} 件を実行中"
   },
   "sessionMenu": {
     "options": "オプション",
@@ -67,7 +69,9 @@
     "thinking": "エージェントが思考中",
     "working": "エージェントが作業中",
     "idle": "エージェントは待機中",
-    "ready": "準備完了"
+    "ready": "準備完了",
+    "background_one": "バックグラウンドタスク {{count}} 件を実行中",
+    "background_other": "バックグラウンドタスク {{count}} 件を実行中"
   },
   "workspace": {
     "failedToNavigate": "移動に失敗しました",

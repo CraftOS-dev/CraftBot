@@ -252,6 +252,9 @@ class InternalActionInterface:
     # Sub-agent runtime — set during AgentBase.__init__. Used by
     # spawn_subagent / sub_task_end actions.
     subagent_manager: Optional["SubAgentManager"] = None
+    # The per-session trigger runtime: the wait action ends when the user
+    # writes in the chat (user_message_waiting).
+    session_runtime: Optional[Any] = None
 
     @classmethod
     def initialize(
@@ -267,6 +270,7 @@ class InternalActionInterface:
         scheduler: Optional["SchedulerManager"] = None,
         ui_adapter: Optional[Any] = None,
         subagent_manager: Optional["SubAgentManager"] = None,
+        session_runtime: Optional[Any] = None,
     ):
         """
         Register the shared interfaces that actions depend on.
@@ -286,6 +290,16 @@ class InternalActionInterface:
         cls.scheduler = scheduler
         cls.ui_adapter = ui_adapter
         cls.subagent_manager = subagent_manager
+        cls.session_runtime = session_runtime
+
+    @classmethod
+    def user_message_waiting(cls, session_id: Optional[str]) -> bool:
+        """Whether the user sent the session a chat message no turn has read
+        yet: a wait ends then, so the agent reads it."""
+        runtime = cls.session_runtime
+        if runtime is None or not session_id:
+            return False
+        return runtime.has_user_message(session_id)
 
     @classmethod
     def set_ui_adapter(cls, ui_adapter: Any) -> None:

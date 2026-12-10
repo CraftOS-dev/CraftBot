@@ -25,7 +25,15 @@ from app.subagent import list_subagent_names, get_subagent_definition
             "returns its `result`. `query` must be self-contained (sub-agent "
             "sees no parent context). PARALLELIZABLE: emit one spawn_subagent "
             "call PER FOCUSED OBJECTIVE in the SAME decision batch. "
-            "A single sub-agent covering 2+ objectives returns shallow results.",
+            "A single sub-agent covering 2+ objectives returns shallow results. "
+            "With run_in_background=true it runs while you continue: you are "
+            "notified with its result, task_message sends it an instruction, "
+            "task_stop stops it. Background tasks a sub-agent starts that "
+            "still run when it ends are stopped then, and its result names "
+            "them. With run_in_background=true they keep running instead: you "
+            "are notified with its result when it ends, and it continues "
+            "(you are notified again) when one of them ends or you send it a "
+            "message.",
             "",
             "Available agent_types:",
             *(
@@ -68,7 +76,7 @@ from app.subagent import list_subagent_names, get_subagent_definition
             "type": "string",
             "description": (
                 "Terminal status of the sub-agent: 'completed', 'failed', "
-                "'timeout', or 'error'."
+                "or 'error'."
             ),
         },
         "result": {
@@ -100,6 +108,7 @@ from app.subagent import list_subagent_names, get_subagent_definition
         "query": "What is the capital of France?",
         "simulated_mode": True,
     },
+    background="optional",
     display_param="query",
     icon="Bot",
 )
@@ -144,9 +153,27 @@ async def spawn_subagent(input_data: dict) -> dict:
     except ValueError as e:
         return {"status": "error", "result": "", "message": str(e)}
 
+    # As a background task, the chat shows the sub-agent's steps under it.
+    from agent_core.core.impl.action.background import current_task
+
+    task = current_task()
+    if task is not None:
+        task.link_session(sub.id)
+
     # An async action runs on the spawning turn's event loop, so stopping
-    # that run cancels the sub-agent with it.
-    await manager.run(sub)
+    # that run (or the background task) cancels the sub-agent with it, and
+    # kills the commands it is running.
+    from agent_core.core.impl.action.cancellation import (
+        link_child_session,
+        unlink_child_session,
+    )
+
+    owner = task.kill_key if task is not None else input_data.get("_session_id")
+    link_child_session(owner, sub.id)
+    try:
+        await manager.run(sub)
+    finally:
+        unlink_child_session(owner, sub.id)
 
     return {
         "status": sub.status,

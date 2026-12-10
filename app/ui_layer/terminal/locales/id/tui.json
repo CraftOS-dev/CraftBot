@@ -76,7 +76,9 @@
     "moreDone_one": "{{count}} lagi selesai",
     "moreDone_other": "{{count}} lagi selesai",
     "subagent_one": "Subagen {{name}} · {{count}} tindakan",
-    "subagent_other": "Subagen {{name}} · {{count}} tindakan"
+    "subagent_other": "Subagen {{name}} · {{count}} tindakan",
+    "waitingTasks_one": "Menunggu {{count}} tugas latar belakang",
+    "waitingTasks_other": "Menunggu {{count}} tugas latar belakang"
   },
   "question": {
     "title": "{{name}} bertanya · {{index}} dari {{total}}",
@@ -125,7 +127,12 @@
     "detailsHint": "Detail ada di transkrip (Ctrl+O)",
     "error": "Kesalahan",
     "system": "Sistem",
-    "references": "Bersama: {{list}}"
+    "references": "Bersama: {{list}}",
+    "background_one": "{{count}} berjalan di latar belakang",
+    "background_other": "{{count}} berjalan di latar belakang",
+    "backgroundDone": "selesai di latar belakang",
+    "backgroundFailed": "gagal di latar belakang",
+    "backgroundStopped": "dihentikan di latar belakang"
   },
   "help": {
     "chat": "Obrolan",
@@ -232,5 +239,9 @@
     "hint": "lipat",
     "action": "Lipat konteks sekarang",
     "running": "Melipat konteks..."
+  },
+  "background": {
+    "title_one": "{{count}} tugas latar belakang",
+    "title_other": "{{count}} tugas latar belakang"
   }
 }

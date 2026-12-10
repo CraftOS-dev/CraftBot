@@ -39,6 +39,21 @@ current_action_run_id: ContextVar[Optional[str]] = ContextVar(
     "current_action_run_id", default=None
 )
 
+# What the current run carries from turn to turn (the host's trigger payload
+# keys: origin, workflow, run source), set by the host around a turn. A
+# background task started in the turn keeps a copy, so the turn its result
+# wakes continues the same run with the same origin and permissions.
+current_run_carry: ContextVar[Optional[Dict[str, Any]]] = ContextVar(
+    "current_run_carry", default=None
+)
+
+# What the handles of a run's background tasks say about the tasks'
+# lifetime, when the run sets it (a sub-agent's: they stop when it ends,
+# or, for a background sub-agent, run on and wake it).
+task_lifetime_note: ContextVar[Optional[str]] = ContextVar(
+    "task_lifetime_note", default=None
+)
+
 
 def run_with_input_context(
     function_to_call: Callable[[dict], dict], input_data: dict

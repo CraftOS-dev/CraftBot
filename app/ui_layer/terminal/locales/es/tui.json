@@ -76,7 +76,9 @@
     "moreDone_one": "{{count}} más terminada",
     "moreDone_other": "{{count}} más terminadas",
     "subagent_one": "Subagente {{name}} · {{count}} acción",
-    "subagent_other": "Subagente {{name}} · {{count}} acciones"
+    "subagent_other": "Subagente {{name}} · {{count}} acciones",
+    "waitingTasks_one": "Esperando {{count}} tarea en segundo plano",
+    "waitingTasks_other": "Esperando {{count}} tareas en segundo plano"
   },
   "question": {
     "title": "{{name}} pregunta · {{index}} de {{total}}",
@@ -125,7 +127,12 @@
     "detailsHint": "Detalles en la transcripción (Ctrl+O)",
     "error": "Error",
     "system": "Sistema",
-    "references": "Con: {{list}}"
+    "references": "Con: {{list}}",
+    "background_one": "{{count}} en ejecución en segundo plano",
+    "background_other": "{{count}} en ejecución en segundo plano",
+    "backgroundDone": "terminó en segundo plano",
+    "backgroundFailed": "falló en segundo plano",
+    "backgroundStopped": "se detuvo en segundo plano"
   },
   "help": {
     "chat": "Chat",
@@ -232,5 +239,9 @@
     "hint": "plegar",
     "action": "Plegar el contexto ahora",
     "running": "Plegando el contexto..."
+  },
+  "background": {
+    "title_one": "{{count}} tarea en segundo plano",
+    "title_other": "{{count}} tareas en segundo plano"
   }
 }

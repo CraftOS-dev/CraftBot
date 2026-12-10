@@ -6,7 +6,6 @@ This module provides the VLMInterface class that handles vision-language
 model calls across different providers (OpenAI, Gemini, Anthropic, BytePlus).
 
 Hooks allow runtime-specific behavior:
-- Token counting via get_token_count/set_token_count hooks
 - Usage reporting via report_usage hook (CraftBot only)
 """
 
@@ -29,10 +28,7 @@ from agent_core.core.models.reasoning import (
     resolve_reasoning,
 )
 from agent_core.core.models.output import OutputIntent
-from agent_core.utils.token import billable_tokens
 from agent_core.core.hooks import (
-    GetTokenCountHook,
-    SetTokenCountHook,
     ReportUsageHook,
     UsageEventData,
 )
@@ -53,8 +49,6 @@ class VLMInterface:
         model: Model name override.
         temperature: Sampling temperature.
         deferred: Whether to defer initialization.
-        get_token_count: Hook to get current token count from state.
-        set_token_count: Hook to set token count in state.
         report_usage: Optional hook to report usage for cost tracking.
     """
 
@@ -76,8 +70,6 @@ class VLMInterface:
         base_url: Optional[str] = None,
         temperature: float = 0.5,
         deferred: bool = False,
-        get_token_count: Optional[GetTokenCountHook] = None,
-        set_token_count: Optional[SetTokenCountHook] = None,
         report_usage: Optional[ReportUsageHook] = None,
     ) -> None:
         self.provider = provider
@@ -92,8 +84,6 @@ class VLMInterface:
         self._init_base_url = base_url
 
         # Hooks for runtime-specific behavior
-        self._get_token_count = get_token_count or (lambda: 0)
-        self._set_token_count = set_token_count or (lambda x: None)
         self._report_usage = report_usage
 
         # Defer import to avoid circular dependency
@@ -342,12 +332,6 @@ class VLMInterface:
                 self._CODE_BLOCK_RE, "", response.get("content", "").strip()
             )
 
-            # Update token count via hook
-            tokens_used = response.get("tokens_used", 0)
-            if tokens_used:
-                current_count = self._get_token_count()
-                self._set_token_count(current_count + billable_tokens(response))
-
             if log_response:
                 logger.info(f"[LLM RECV] {cleaned}")
             return intent.validate(cleaned)
@@ -537,9 +521,6 @@ class VLMInterface:
             temperature=self.temperature,
             json_mode=False,
         )
-        tokens_used = result.get("tokens_used", 0)
-        if tokens_used:
-            self._set_token_count(self._get_token_count() + billable_tokens(result))
         return re.sub(self._CODE_BLOCK_RE, "", result.get("content", "").strip())
 
     def _multi_frame_describe_fallback(

@@ -76,7 +76,9 @@
     "moreDone_one": "{{count}}개 더 완료",
     "moreDone_other": "{{count}}개 더 완료",
     "subagent_one": "하위 에이전트 {{name}} · 작업 {{count}}개",
-    "subagent_other": "하위 에이전트 {{name}} · 작업 {{count}}개"
+    "subagent_other": "하위 에이전트 {{name}} · 작업 {{count}}개",
+    "waitingTasks_one": "백그라운드 작업 {{count}}개를 기다리는 중",
+    "waitingTasks_other": "백그라운드 작업 {{count}}개를 기다리는 중"
   },
   "question": {
     "title": "{{name}}의 질문 · {{total}}개 중 {{index}}번째",
@@ -125,7 +127,12 @@
     "detailsHint": "자세한 내용은 대화 기록에서 확인하세요 (Ctrl+O)",
     "error": "오류",
     "system": "시스템",
-    "references": "함께: {{list}}"
+    "references": "함께: {{list}}",
+    "background_one": "{{count}}개 백그라운드에서 실행 중",
+    "background_other": "{{count}}개 백그라운드에서 실행 중",
+    "backgroundDone": "백그라운드에서 완료됨",
+    "backgroundFailed": "백그라운드에서 실패함",
+    "backgroundStopped": "백그라운드에서 중지됨"
   },
   "help": {
     "chat": "채팅",
@@ -232,5 +239,9 @@
     "hint": "접기",
     "action": "지금 컨텍스트 접기",
     "running": "컨텍스트를 접는 중..."
+  },
+  "background": {
+    "title_one": "백그라운드 작업 {{count}}개",
+    "title_other": "백그라운드 작업 {{count}}개"
   }
 }

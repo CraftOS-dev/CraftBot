@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional, List
+from typing import Any, Dict, List, Optional
 import time
 
 # Sentinel recorded as a question message's `option_selected` when the user
@@ -43,7 +43,7 @@ class ChatMessageOption:
 
     Attributes:
         label: Button text displayed to the user (e.g. "Continue")
-        value: Machine-readable value sent back on click (e.g. "continue_limit")
+        value: Machine-readable value sent back on click
         style: Visual style - "primary", "danger", or "default"
         url: If set, clicking the button also opens this URL in a new tab
             (e.g. a billing/top-up link from a classified error's actions),
@@ -79,9 +79,8 @@ class ChatMessage:
         error_code: Stable error code (e.g. "LLM_AUTH", "CONFIG_NO_API_KEY").
         error_severity: Severity value ("info"/"warning"/"error"/"critical").
         requires_choice: Whether `options` represents a blocking decision the
-            run is waiting on (e.g. the action/token limit Continue/Stop
-            prompt) — the frontend only shows "Please select a response to
-            continue" when this is true. Defaults to True to match every
+            run is waiting on — the frontend only shows "Please select a
+            response to continue" when this is true. Defaults to True to match every
             pre-existing options-bearing message (all genuine choice
             prompts); `build_error_chat_message` explicitly sets it False,
             since its options are convenience shortcuts alongside a
@@ -221,6 +220,10 @@ class ActionItem:
     input_data: Optional[str] = None
     output_data: Optional[str] = None
     error_message: Optional[str] = None
+    # The background task this action run went on as: its live state, for
+    # the row and the chat input's task list. In memory only (a task does
+    # not outlive the process that runs it).
+    background: Optional[Dict[str, Any]] = None
 
     @property
     def is_action(self) -> bool:
