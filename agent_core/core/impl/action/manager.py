@@ -41,6 +41,11 @@ from agent_core.utils.logger import logger
 # on current_task(). Installed just before nest_asyncio.apply() so every
 # subsequent asyncio.wait_for caller (MCP stdio, action executor, etc.) picks
 # it up. Safe to remove once nest_asyncio ships a 3.14-compatible release.
+#
+# What was installed is recorded in the two flags below, for the startup
+# runtime line (app/startup_diagnostics.py).
+WAIT_FOR_SHIM_INSTALLED = False
+CURRENT_TASK_SHIM_INSTALLED = False
 try:
     import sys as _compat_sys
 
@@ -82,6 +87,7 @@ try:
 
         asyncio.wait_for = _compat_wait_for
         _compat_asyncio_tasks.wait_for = _compat_wait_for
+        WAIT_FOR_SHIM_INSTALLED = True
         try:
             _compat_sys.stderr.write(
                 "[compat-shim] asyncio.wait_for replaced (action/manager)\n"
@@ -120,6 +126,7 @@ try:
     ):
         asyncio.current_task = asyncio.tasks._py_current_task
         asyncio.tasks.current_task = asyncio.tasks._py_current_task
+        CURRENT_TASK_SHIM_INSTALLED = True
         try:
             _compat_sys.stderr.write(
                 "[compat-shim] asyncio.current_task routed to the Python "
