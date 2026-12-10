@@ -12,7 +12,7 @@ from .byteplus import (
     BytePlusContextOverflowError,
     BYTEPLUS_MAX_INPUT_TOKENS,
 )
-from .gemini import GeminiCacheManager
+from .gemini import GeminiCacheManager, supports_explicit_cache
 
 __all__ = [
     # Config
@@ -28,4 +28,5 @@ __all__ = [
     "BYTEPLUS_MAX_INPUT_TOKENS",
     # Gemini
     "GeminiCacheManager",
+    "supports_explicit_cache",
 ]

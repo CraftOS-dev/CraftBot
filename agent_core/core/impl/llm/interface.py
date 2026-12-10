@@ -26,6 +26,7 @@ from agent_core.core.impl.llm.cache import (
     BytePlusCacheManager,
     GeminiCacheManager,
     get_cache_metrics,
+    supports_explicit_cache,
 )
 from agent_core.core.errors import ErrorCategory, FAIL_FAST_CATEGORIES
 from agent_core.core.impl.llm.errors import (
@@ -430,7 +431,7 @@ class LLMInterface:
 
         # Initialize Gemini-specific attributes
         self._gemini_cache_manager: Optional[GeminiCacheManager] = None
-        if self._gemini_client:
+        if self._gemini_client and supports_explicit_cache(self.model):
             self._gemini_cache_manager = GeminiCacheManager(
                 gemini_client=self._gemini_client,
                 model=self.model,
@@ -575,7 +576,7 @@ class LLMInterface:
                 self._checkpoints = {}
 
             # Reinitialize Gemini cache manager
-            if self._gemini_client:
+            if self._gemini_client and supports_explicit_cache(self.model):
                 self._gemini_cache_manager = GeminiCacheManager(
                     gemini_client=self._gemini_client,
                     model=self.model,

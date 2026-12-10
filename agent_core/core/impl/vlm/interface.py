@@ -647,7 +647,11 @@ class VLMInterface:
         response = self.client.chat.completions.create(**request_kwargs)
         if not response.choices:
             raise ValueError(f"VLM provider returned no choices (model={self.model!r})")
-        content = (response.choices[0].message.content or "").strip()
+        from agent_core.core.impl.llm.transports.chat_completions import (
+            message_text,
+        )
+
+        content = message_text(response.choices[0].message.content).strip()
         token_count_input = response.usage.prompt_tokens
         token_count_output = response.usage.completion_tokens
         total_tokens = token_count_input + token_count_output

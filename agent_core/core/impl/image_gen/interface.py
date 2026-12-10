@@ -2,7 +2,7 @@
 """
 Image generation interface for agent_core.
 
-Supports OpenAI (gpt-image-2) and Gemini (gemini-*-image-preview) providers.
+Supports OpenAI (GPT Image) and Gemini (Nano Banana) providers.
 Provider logic lives here; the action (generate_image.py) just delegates.
 
 Mirrors VLMInterface structure — constructor, hooks, dispatch. Unlike VLM there
@@ -123,7 +123,7 @@ def _to_pil_image(img_data: Any) -> Any:
 class ImageGenInterface:
     """Image generation interface with multi-provider support.
 
-    Supports OpenAI (gpt-image-2) and Gemini image generation models.
+    Supports OpenAI (GPT Image) and Gemini image generation models.
     Uses hooks for state access and usage reporting, mirroring VLMInterface.
 
     Args:

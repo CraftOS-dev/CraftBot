@@ -20,7 +20,7 @@
         "model": "MiniMax-M3.1-Flash"
     },
     "moonshot": {
-        "model": "kimi-k2.6"
+        "model": "kimi-k3.1-pro"
     },
     "glm": {
         "model": "glm-5.3-flash"

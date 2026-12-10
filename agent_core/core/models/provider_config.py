@@ -245,7 +245,10 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.LLM: "gpt-6.1-sol",
             InterfaceType.VLM: "gpt-6.1-sol",
             InterfaceType.EMBEDDING: "text-embedding-3-small",
-            InterfaceType.IMAGE_GEN: "gpt-image-2",
+            # gpt-image-2 shuts down on 2027-02-10; GPT-Image-2.6 Sunburst is
+            # its named replacement and takes the same size/quality fields
+            # (https://developers.openai.com/api/docs/deprecations).
+            InterfaceType.IMAGE_GEN: "gpt-image-2.6-sunburst",
             # Sora 2 and the whole Videos API were retired on 2026-09-24
             # with no replacement API, so OpenAI has no video model.
             InterfaceType.VIDEO_GEN: None,
@@ -253,6 +256,9 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         suggested_models={
             InterfaceType.LLM: (
                 "gpt-6.1-sol",
+                "gpt-6.2-sol",
+                "gpt-6.2-astra",
+                "gpt-6.1-terra",
                 "gpt-6-astra",
                 "gpt-6-sol",
                 "gpt-6-luna",
@@ -265,6 +271,9 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             ),
             InterfaceType.VLM: (
                 "gpt-6.1-sol",
+                "gpt-6.2-sol",
+                "gpt-6.2-astra",
+                "gpt-6.1-terra",
                 "gpt-6-astra",
                 "gpt-6-sol",
                 "gpt-6-luna",
@@ -288,9 +297,10 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         # gemini-2.0-flash shut down on 2026-06-01.
         connection_test_model="gemini-3.5-flash-lite",
         default_models={
-            # Gemini 3.8 Flash: the stable tier below Gemini 4 Argon, $0.75
-            # /$3.75 per 1M, image input. Gemini 2.5 access is limited to
-            # earlier users, so new keys could not run 2.5 Pro
+            # Gemini 3.8 Flash: the stable tier below the Gemini 4 models,
+            # $0.75/$3.75 per 1M, image input. Gemini 4 Hydrogen is the
+            # cheapest of those at $1.50/$7.50. Gemini 2.5 access is limited
+            # to earlier users, so new keys could not run 2.5 Pro
             # (https://ai.google.dev/gemini-api/docs/models).
             InterfaceType.LLM: "gemini-3.8-flash",
             InterfaceType.VLM: "gemini-3.8-flash",
@@ -307,6 +317,9 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         suggested_models={
             InterfaceType.LLM: (
                 "gemini-3.8-flash",
+                "gemini-4-hydrogen",
+                "gemini-4-neon",
+                "gemini-4-carbon",
                 "gemini-flash-latest",
                 "gemini-3.6-flash",
                 "gemini-3.5-flash-lite",
@@ -316,6 +329,9 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             ),
             InterfaceType.VLM: (
                 "gemini-3.8-flash",
+                "gemini-4-hydrogen",
+                "gemini-4-neon",
+                "gemini-4-carbon",
                 "gemini-flash-latest",
                 "gemini-3.6-flash",
                 "gemini-3.5-flash-lite",
@@ -325,6 +341,8 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             ),
             InterfaceType.IMAGE_GEN: (
                 "gemini-3-pro-image",
+                "gemini-nano-banana-3",
+                "gemini-nano-banana-2.1",
                 "gemini-3.1-flash-lite-image",
             ),
         },
@@ -356,6 +374,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
                 "claude-sonnet-5-5",
                 "claude-haiku-5-5",
                 "claude-opus-5-5",
+                "claude-fable-5-2",
                 "claude-fable-5-1",
                 "claude-opus-5",
                 "claude-sonnet-5",
@@ -366,6 +385,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
                 "claude-sonnet-5-5",
                 "claude-haiku-5-5",
                 "claude-opus-5-5",
+                "claude-fable-5-2",
                 "claude-fable-5-1",
                 "claude-opus-5",
                 "claude-sonnet-5",
@@ -410,6 +430,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
                 "deepseek-v4-1-flash-261017",
                 "deepseek-v4-pro-ga-260813",
                 "glm-5-3-flash-260828",
+                "glm-5-4-261123",
             ),
             InterfaceType.VLM: (
                 "seed-2-0-lite-260428",
@@ -418,6 +439,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
                 "seed-2-0-mini-260428",
                 "deepseek-v4-1-flash-261017",
                 "glm-5-3-flash-260828",
+                "glm-5-4-261123",
             ),
         },
     ),
@@ -485,10 +507,12 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         suggested_models={
             InterfaceType.LLM: (
                 "MiniMax-M3.1-Flash",
+                "MiniMax-M4",
                 "MiniMax-M3",
             ),
             InterfaceType.VLM: (
                 "MiniMax-M3.1-Flash",
+                "MiniMax-M4",
                 "MiniMax-M3",
             ),
         },
@@ -540,7 +564,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         # Kimi thinking models (k2.5+) reject an explicit temperature — omit
         # it (verified: Kimi API docs + Hermes kimi-coding profile).
         fixed_temperature=OMIT_TEMPERATURE,
-        connection_test_model="kimi-k2.6",
+        connection_test_model="kimi-k3.1-pro",
         openrouter_proxy=True,
         openrouter_namespace="moonshotai",
         openrouter_slug_map={
@@ -549,24 +573,25 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             "kimi-k2.5": "moonshotai/kimi-k2.5",
         },
         default_models={
-            # kimi-k2.5 and the moonshot-v1 series were retired on
-            # 2026-08-31. Kimi K2.6 is the general tier below Kimi K3,
-            # $0.95/$4.00 per 1M, image input (base64 only)
-            # (https://platform.kimi.ai/docs/models).
-            InterfaceType.LLM: "kimi-k2.6",
-            InterfaceType.VLM: "kimi-k2.6",
+            # The K2 series is deprecated (closed to accounts registered from
+            # 2026-10-31, retiring by the end of 2026). Kimi K3.1 Pro:
+            # $2/$10 per 1M, below Kimi K3's $3/$15, image input (base64
+            # only) (https://platform.kimi.ai/docs/models).
+            InterfaceType.LLM: "kimi-k3.1-pro",
+            InterfaceType.VLM: "kimi-k3.1-pro",
             InterfaceType.EMBEDDING: None,
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
         suggested_models={
             InterfaceType.LLM: (
+                "kimi-k3.1-pro",
+                "kimi-k3.1-pro-highspeed",
                 "kimi-k3",
-                "kimi-k2.6",
             ),
             InterfaceType.VLM: (
+                "kimi-k3.1-pro",
                 "kimi-k3",
-                "kimi-k2.6",
             ),
         },
     ),
@@ -640,17 +665,16 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         suggested_models={
             InterfaceType.LLM: (
                 "glm-5.3-flash",
+                "glm-5.4",
                 "glm-5.3-flashx",
                 "glm-5.3",
                 "glm-5.2",
                 "glm-5.1",
-                "glm-5-turbo",
             ),
             InterfaceType.VLM: (
                 "glm-5.3-flash",
+                "glm-5.4",
                 "glm-5.3-flashx",
-                "glm-5v-turbo",
-                "glm-4.6v",
             ),
         },
     ),
@@ -748,6 +772,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
                 "us.anthropic.claude-sonnet-5-5",
                 "us.anthropic.claude-opus-5-5",
                 "us.anthropic.claude-haiku-5-5",
+                "us.anthropic.claude-fable-5-2",
                 "global.anthropic.claude-sonnet-5-5",
                 "global.anthropic.claude-opus-5-5",
                 "us.openai.gpt-6.1-sol",
@@ -758,6 +783,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
                 "us.anthropic.claude-sonnet-5-5",
                 "us.anthropic.claude-opus-5-5",
                 "us.anthropic.claude-haiku-5-5",
+                "us.anthropic.claude-fable-5-2",
                 "global.anthropic.claude-sonnet-5-5",
                 "global.anthropic.claude-opus-5-5",
                 "us.openai.gpt-6.1-sol",
@@ -811,11 +837,9 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         default_base_url="https://api.mistral.ai/v1",
         display_name="Mistral",
         settings_key="mistral",
-        # Pinned ids, not "-latest" aliases: an alias moves across
-        # generations (https://docs.mistral.ai/inference/model-lifecycle),
-        # and mistral-large-latest is expected to move to Large 4, which
-        # reasons by default and returns message.content as a list of
-        # chunks instead of a string.
+        # Pinned ids, not "-latest" aliases, for the defaults: an alias
+        # moves across generations
+        # (https://docs.mistral.ai/inference/model-lifecycle).
         connection_test_model="mistral-small-2603",
         supports_model_discovery=True,
         # Mistral La Plateforme has prompt caching and honors the
@@ -825,10 +849,11 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         # prefixes (observed in a live session at slow_mode's TPM ceiling).
         supports_prompt_cache_key=True,
         default_models={
-            # Mistral Medium 3.5: the tier below Large 4, $1.50/$7.50 per 1M.
-            # With reasoning_effort omitted (as sent here) Medium 3.5 and
-            # Small 4 do not reason, so content stays a string.
-            InterfaceType.LLM: "mistral-medium-3-5",
+            # Mistral Medium 3.5 is deprecated (retires 2027-04-30) and names
+            # Large 4 as its replacement: $0.70/$2.10 per 1M, image input.
+            # Large 4 always reasons and returns message.content as a list
+            # of thinking and text chunks, which the transports unwrap.
+            InterfaceType.LLM: "mistral-large-4",
             # pixtral-large-latest was retired (2026-05-31). Mistral Small 4
             # is multimodal and current, so it doubles as the VLM default.
             InterfaceType.VLM: "mistral-small-2603",
@@ -838,17 +863,17 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         },
         suggested_models={
             InterfaceType.LLM: (
-                "mistral-medium-3-5",
-                "mistral-large-latest",
                 "mistral-large-4",
-                "mistral-small-latest",
+                "mistral-large-latest",
                 "mistral-small-2603",
+                "mistral-small-latest",
                 "ministral-14b-2512",
+                "zai-glm-5-4",
             ),
             InterfaceType.VLM: (
                 "mistral-small-2603",
-                "mistral-large-latest",
                 "mistral-large-4",
+                "mistral-large-latest",
                 "mistral-small-latest",
                 "ministral-14b-2512",
             ),
@@ -872,10 +897,12 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         default_models={
             # The Llama 3.x / 4 Scout serverless models are removed
             # (https://docs.together.ai/docs/deprecations). DeepSeek V4.1
-            # Flash: $0.30/$1.20 per 1M, image input, strong at multi-step
-            # tool use.
+            # Flash: $0.30/$1.20 per 1M, strong at multi-step tool use. Together
+            # serves it without image input, so the VLM default is a model
+            # in Together's vision table
+            # (https://docs.together.ai/docs/serverless-models).
             InterfaceType.LLM: "deepseek-ai/DeepSeek-V4.1-Flash",
-            InterfaceType.VLM: "deepseek-ai/DeepSeek-V4.1-Flash",
+            InterfaceType.VLM: "nvidia/NVIDIA-Nemotron-3.5-Super-VL",
             # Together no longer serves any serverless embedding model.
             InterfaceType.EMBEDDING: None,
             InterfaceType.IMAGE_GEN: None,
@@ -884,16 +911,15 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         suggested_models={
             InterfaceType.LLM: (
                 "deepseek-ai/DeepSeek-V4.1-Flash",
+                "moonshotai/Kimi-K3.1-Pro",
                 "nvidia/NVIDIA-Nemotron-3.5-Super-VL",
                 "zai-org/GLM-5.3-Flash",
                 "zai-org/GLM-5.3",
                 "moonshotai/Kimi-K3",
-                "Qwen/Qwen3.7-Max",
             ),
             InterfaceType.VLM: (
-                "deepseek-ai/DeepSeek-V4.1-Flash",
                 "nvidia/NVIDIA-Nemotron-3.5-Super-VL",
-                "zai-org/GLM-5.3-Flash",
+                "moonshotai/Kimi-K3.1-Pro",
                 "moonshotai/Kimi-K3",
             ),
         },
@@ -924,6 +950,9 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         suggested_models={
             InterfaceType.LLM: (
                 "accounts/fireworks/models/deepseek-v4p1-flash",
+                "accounts/fireworks/models/kimi-k3p1-pro",
+                "accounts/fireworks/models/qwen4-max",
+                "accounts/fireworks/models/minimax-m3p1-flash",
                 "accounts/fireworks/models/glm-5p3-flash",
                 "accounts/fireworks/models/glm-5p3",
                 "accounts/fireworks/models/qwen3p8-max",
@@ -931,6 +960,9 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             ),
             InterfaceType.VLM: (
                 "accounts/fireworks/models/deepseek-v4p1-flash",
+                "accounts/fireworks/models/kimi-k3p1-pro",
+                "accounts/fireworks/models/qwen4-max",
+                "accounts/fireworks/models/minimax-m3p1-flash",
                 "accounts/fireworks/models/glm-5p3-flash",
                 "accounts/fireworks/models/qwen3p8-max",
                 "accounts/fireworks/models/kimi-k3",
@@ -983,7 +1015,8 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         default_base_url="https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
         display_name="Qwen (Alibaba)",
         settings_key="qwen",
-        connection_test_model="qwen-flash",
+        # qwen-flash goes offline on 2027-03-01.
+        connection_test_model="qwen3.8-flash",
         supports_model_discovery=True,
         # DashScope documents temperature range [0, 2) and "do not set to 0"
         # — send a small positive value instead of the caller's 0.0.
@@ -1005,18 +1038,15 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         suggested_models={
             InterfaceType.LLM: (
                 "qwen3.7-plus",
-                "qwen3.8-max",
+                "qwen4-max",
                 "qwen3.8-flash",
-                "qwen3.7-flash",
-                "qwen3.7-max",
-                "qwen3.6-plus",
+                "qwen4-35b-a3b",
             ),
             InterfaceType.VLM: (
                 "qwen3.7-plus",
-                "qwen3.8-max",
+                "qwen4-max",
                 "qwen3.8-flash",
-                "qwen3.7-flash",
-                "qwen3.6-plus",
+                "qwen4-35b-a3b",
             ),
         },
     ),
@@ -1048,18 +1078,22 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         suggested_models={
             InterfaceType.LLM: (
                 "deepseek-ai/DeepSeek-V4.1-Flash",
+                "moonshotai/Kimi-K3.1-Pro",
+                "Qwen/Qwen4-35B-A3B",
+                "MiniMaxAI/MiniMax-M3.1-Flash",
                 "zai-org/GLM-5.3-Flash",
                 "zai-org/GLM-5.3",
                 "Qwen/Qwen3.8-27B",
                 "moonshotai/Kimi-K3",
-                "MiniMaxAI/MiniMax-M3",
             ),
             InterfaceType.VLM: (
                 "deepseek-ai/DeepSeek-V4.1-Flash",
+                "moonshotai/Kimi-K3.1-Pro",
+                "Qwen/Qwen4-35B-A3B",
+                "MiniMaxAI/MiniMax-M3.1-Flash",
                 "zai-org/GLM-5.3-Flash",
                 "Qwen/Qwen3.8-27B",
                 "moonshotai/Kimi-K3",
-                "MiniMaxAI/MiniMax-M3",
             ),
         },
     ),
@@ -1071,7 +1105,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         default_base_url="https://integrate.api.nvidia.com/v1",
         display_name="NVIDIA NIM",
         settings_key="nvidia",
-        connection_test_model="deepseek-ai/deepseek-v4.1-flash",
+        connection_test_model="z-ai/glm-5.3-flash",
         supports_model_discovery=True,
         # NIM caps output low; Hermes ships 16384 as its battle-tested value.
         max_output_tokens=16384,
@@ -1079,24 +1113,31 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             # meta/llama-3.3-70b-instruct, meta/llama-3.1-8b-instruct and
             # nvidia/nv-embedqa-e5-v5 reached end of life in August 2026 (the
             # API answers 410). NIM retires hosted models quickly; re-check
-            # GET /v1/models when bumping these.
-            InterfaceType.LLM: "deepseek-ai/deepseek-v4.1-flash",
-            InterfaceType.VLM: "deepseek-ai/deepseek-v4.1-flash",
+            # GET /v1/models when bumping these. DeepSeek V4.1 Flash left on
+            # 2026-11-16 and Kimi K3 on 2026-10-15; GLM-5.3 Flash is served
+            # and takes images.
+            InterfaceType.LLM: "z-ai/glm-5.3-flash",
+            InterfaceType.VLM: "z-ai/glm-5.3-flash",
             InterfaceType.EMBEDDING: "nvidia/nemotron-3.5-embed-1b",
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
         },
         suggested_models={
             InterfaceType.LLM: (
-                "deepseek-ai/deepseek-v4.1-flash",
-                "nvidia/nemotron-3.5-super-vl-120b-a12b",
                 "z-ai/glm-5.3-flash",
+                "moonshotai/kimi-k3.1-pro",
+                "minimaxai/minimax-m3.1-flash",
+                "mistralai/mistral-large-4-1t-a52b",
+                "nvidia/nemotron-3.5-super-vl-120b-a12b",
                 "nvidia/nemotron-3-ultra-550b-a55b",
-                "moonshotai/kimi-k3",
+                "nvidia/nemotron-3.5-bolt-e4b",
             ),
             InterfaceType.VLM: (
-                "nvidia/nemotron-3.5-super-vl-120b-a12b",
                 "z-ai/glm-5.3-flash",
+                "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "moonshotai/kimi-k3.1-pro",
+                "minimaxai/minimax-m3.1-flash",
+                "mistralai/mistral-large-4-1t-a52b",
             ),
         },
     ),
@@ -1118,9 +1159,11 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         # Perplexity's chat API hard-400s on response_format json_object (it
         # only accepts text/json_schema); fall back to prompt-instructed JSON.
         supports_json_object=False,
-        # Perplexity does NOT expose GET /v1/models and we don't ship a
-        # hardcoded model list (it would go stale), so the settings UI renders
-        # a free-text model box. sonar-pro is the pre-filled default below.
+        # Perplexity does NOT expose GET /v1/models, so the settings list is
+        # the suggestions below. Sonar Chat Completions support ended on
+        # 2026-09-27: synchronous requests still answer, reformulated as
+        # Agent API requests
+        # (https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/overview.md).
         default_models={
             InterfaceType.LLM: "sonar-pro",
             # Sonar accepts image input but is search-grounded, not a general
@@ -1135,7 +1178,6 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
                 "sonar-pro",
                 "sonar",
                 "sonar-reasoning-pro",
-                "sonar-deep-research",
             ),
         },
     ),
