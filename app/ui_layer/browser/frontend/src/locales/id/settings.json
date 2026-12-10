@@ -108,6 +108,8 @@
     "title": "Konfigurasi Model",
     "subtitle": "Konfigurasikan penyedia AI dan kunci API",
     "provider": "Penyedia",
+    "providerSearch": "Cari penyedia...",
+    "providerNoMatch": "Tidak ada hasil",
     "llmModel": "Model LLM",
     "vlmModel": "Model VLM",
     "modelLabel": "Model",

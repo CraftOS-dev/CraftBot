@@ -108,6 +108,8 @@
     "title": "模型配置",
     "subtitle": "配置 AI 供应商和 API 密钥",
     "provider": "供应商",
+    "providerSearch": "搜索供应商…",
+    "providerNoMatch": "无匹配项",
     "llmModel": "LLM 模型",
     "vlmModel": "VLM 模型",
     "modelLabel": "模型",

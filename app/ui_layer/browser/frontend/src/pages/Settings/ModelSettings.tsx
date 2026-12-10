@@ -48,6 +48,7 @@ import {
   selectSubscriptionPasteback,
 } from '../../store/selectors/modelSettings'
 import { getOllamaInstallPercent } from '../../utils/ollamaInstall'
+import { ProviderSelect } from '../../components/providers/ProviderSelect'
 import {
   OpenRouterModelPicker,
   OpenRouterCreditsBanner,
@@ -664,11 +665,12 @@ export function ModelSettings() {
           {/* Provider Selection */}
           <div className={styles.formGroup}>
             <label>{t('settings:model.provider')}</label>
-            <select value={provider} onChange={(e) => handleProviderChange(e.target.value)}>
-              {providers.map(p => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
+            <ProviderSelect
+              value={provider}
+              options={providers}
+              onChange={handleProviderChange}
+              ariaLabel={t('settings:model.provider')}
+            />
           </div>
 
           {/* Model Configuration */}
@@ -1365,20 +1367,18 @@ export function ModelSettings() {
               <div className={styles.settingsForm} style={{ paddingTop: 0 }}>
                 <div className={styles.formGroup}>
                   <label>{t('settings:model.provider')}</label>
-                  <select
+                  <ProviderSelect
                     value={effectiveImgProvider}
-                    onChange={(e) => {
-                      const sel = imageGenProviders.find(p => p.id === e.target.value)
-                      setNewImageGenProvider(e.target.value)
+                    options={imageGenProviders}
+                    ariaLabel={t('settings:model.provider')}
+                    onChange={(id) => {
+                      const sel = imageGenProviders.find(p => p.id === id)
+                      setNewImageGenProvider(id)
                       setNewImageGenModel(sel?.image_gen_model || '')
                       setNewImageGenApiKey('')
                       setImageGenHasChanges(true)
                     }}
-                  >
-                    {imageGenProviders.map(p => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 {/* API Key for image gen provider */}
@@ -1447,20 +1447,18 @@ export function ModelSettings() {
               <div className={styles.settingsForm} style={{ paddingTop: 0 }}>
                 <div className={styles.formGroup}>
                   <label>{t('settings:model.provider')}</label>
-                  <select
+                  <ProviderSelect
                     value={effectiveVidProvider}
-                    onChange={(e) => {
-                      const sel = videoGenProviders.find(p => p.id === e.target.value)
-                      setNewVideoGenProvider(e.target.value)
+                    options={videoGenProviders}
+                    ariaLabel={t('settings:model.provider')}
+                    onChange={(id) => {
+                      const sel = videoGenProviders.find(p => p.id === id)
+                      setNewVideoGenProvider(id)
                       setNewVideoGenModel(sel?.video_gen_model || '')
                       setNewVideoGenApiKey('')
                       setVideoGenHasChanges(true)
                     }}
-                  >
-                    {videoGenProviders.map(p => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 {/* API Key for video gen provider */}

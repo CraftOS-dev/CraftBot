@@ -108,6 +108,8 @@
     "title": "모델 구성",
     "subtitle": "AI 공급자와 API 키를 구성합니다",
     "provider": "공급자",
+    "providerSearch": "공급자 검색...",
+    "providerNoMatch": "일치 항목 없음",
     "llmModel": "LLM 모델",
     "vlmModel": "VLM 모델",
     "modelLabel": "모델",

@@ -108,6 +108,8 @@
     "title": "モデル設定",
     "subtitle": "AI プロバイダーと API キーを設定します",
     "provider": "プロバイダー",
+    "providerSearch": "プロバイダーを検索...",
+    "providerNoMatch": "一致なし",
     "llmModel": "LLM モデル",
     "vlmModel": "VLM モデル",
     "modelLabel": "モデル",

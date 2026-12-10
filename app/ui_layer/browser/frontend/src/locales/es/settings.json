@@ -108,6 +108,8 @@
     "title": "Configuración del modelo",
     "subtitle": "Configura el proveedor de IA y la clave de API",
     "provider": "Proveedor",
+    "providerSearch": "Buscar proveedores...",
+    "providerNoMatch": "Sin resultados",
     "llmModel": "Modelo LLM",
     "vlmModel": "Modelo VLM",
     "modelLabel": "Modelo",

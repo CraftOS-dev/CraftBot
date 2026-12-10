@@ -108,6 +108,8 @@
     "title": "模型設定",
     "subtitle": "設定 AI 供應商與 API 金鑰",
     "provider": "供應商",
+    "providerSearch": "搜尋供應商…",
+    "providerNoMatch": "無相符項目",
     "llmModel": "LLM 模型",
     "vlmModel": "VLM 模型",
     "modelLabel": "模型",
