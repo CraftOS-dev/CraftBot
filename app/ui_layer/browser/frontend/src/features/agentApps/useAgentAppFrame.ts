@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { acquireIframe, frameUrl, isIframeLoaded, subscribeFrameHost } from './frameHost'
 export function usePersistentAppFrame(project: { id: string; name: string; status: string; url?: string; readyAt?: number }, active: boolean, moving: boolean, blocked: boolean) {
   const placeholder = useRef<HTMLDivElement>(null)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'timeout' | 'unavailable'>('loading')
+  const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading')
   const [retry, setRetry] = useState(0)
   const [hostVersion, setHostVersion] = useState(0)
   const leaseRef = useRef<ReturnType<typeof acquireIframe>>(null)
@@ -68,16 +68,14 @@ export function usePersistentAppFrame(project: { id: string; name: string; statu
     document.addEventListener('transitioncancel', onTransitionEnd, true)
     const onLoad = () => setStatus('ready')
     lease.frame.addEventListener('load', onLoad)
+    // No deadline: a large app can take a long time to load, and giving up
+    // on it only offered a retry that threw the half-loaded page away.
     setStatus(isIframeLoaded(project.id) ? 'ready' : 'loading')
-    const timeout = window.setTimeout(() => {
-      if (!isIframeLoaded(project.id)) setStatus('timeout')
-    }, 20_000)
     update()
     return () => {
       disposed = true
       refresh.current = () => {}
       cancelAnimationFrame(raf)
-      clearTimeout(timeout)
       resize.disconnect()
       attributes.disconnect()
       window.removeEventListener('resize', schedule)

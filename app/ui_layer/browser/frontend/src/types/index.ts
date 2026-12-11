@@ -361,7 +361,6 @@ export type WSMessageType =
   // Agent App operations
   | 'agent_app_list'
   | 'agent_app_framework_list'
-  | 'agent_app_framework_open'
   | 'agent_app_framework_lifecycle'
   | 'prompt_enhanced'
 
@@ -946,6 +945,10 @@ export interface FrameworkRegistryApp {
   path: string
   status: 'running' | 'stopped' | 'missing' | 'unreachable'
   port?: number
+  /** The app's address; the list reports it only once the app answered as itself. */
+  url?: string | null
+  /** The app serves protocol pages at its port and its interface elsewhere (sidecar blueprint). */
+  separateView?: boolean
   connection?: FrameworkConnectedApp
   marketplace?: { id: string; location: string; ref?: string; repository?: string; commit?: string; path?: string }
   uiTheme?: import('../pages/AgentApp/themeCatalog').AgentAppTheme | null
@@ -968,13 +971,6 @@ export type FrameworkRegistryResponse =
   | { status: 'success'; data: { apps: FrameworkRegistryApp[]; connected: FrameworkConnectedApp[]; aliases?: Record<string, string> }; stderr?: string }
   | { status: 'error'; message: string }
 
-export interface FrameworkAppView {
-  id: string
-  path: string
-  name: string
-  url: string
-}
-
 export interface FrameworkLifecycleResult {
   requestId: string
   path: string
@@ -986,11 +982,6 @@ export interface FrameworkLifecycleResult {
   stderr?: string
   remaining?: boolean
 }
-
-export type FrameworkOpenResponse = { requestId: string } & (
-  | { status: 'success'; data: FrameworkAppView }
-  | { status: 'error'; code: string; message: string }
-)
 
 // ─────────────────────────────────────────────────────────────────────
 // Mini Browser — every chat session has a real Chromium of its own, shown

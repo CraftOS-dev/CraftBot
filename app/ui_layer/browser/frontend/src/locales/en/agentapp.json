@@ -27,7 +27,6 @@
     "installingApp": "Installing {{name}}…",
     "view": {
       "title": "App view",
-      "checking": "Checking the app…",
       "verifying": "Independently testing the app…",
       "chatLoading": "Opening the app conversation…",
       "chatFailed": "Could not open the app conversation.",
@@ -40,8 +39,7 @@
       "identityChanged": "The app at this location has changed.",
       "separateView": "This app has a separate interface address that Agent-App does not yet provide to CraftBot.",
       "failed": "Couldn't check this app. Retry when Agent-App is available.",
-      "frameFailed": "The app view hasn't finished loading. Retry to check the app and load its view again.",
-      "unconfirmed": "Couldn't confirm the app is responding. Showing its current view."
+      "frameFailed": "The app view hasn't finished loading. Retry to check the app and load its view again."
     },
     "loading": "Checking for apps…",
     "failed": "Couldn't load the app list.",

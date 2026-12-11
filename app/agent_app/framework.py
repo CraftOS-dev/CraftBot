@@ -88,11 +88,16 @@ async def _list_apps(cli: AgentAppCLI) -> dict:
 
 
 def _add_marketplace_sources(apps: list[dict]) -> None:
-    """Present upstream provenance; names alone never identify an install."""
+    """Present upstream provenance and where the view is served; names alone
+    never identify an install."""
     for app in apps:
         if app.get("status") == "missing":
             continue
         try:
+            # The pinned sidecar blueprint serves protocol/account pages at the
+            # app's port, not its interface, so the app view must not frame it.
+            if (Path(app["path"]) / "sidecar.json").is_file():
+                app["separateView"] = True
             manifest = json.loads(
                 (Path(app["path"]) / "manifest.json").read_text(encoding="utf-8")
             )

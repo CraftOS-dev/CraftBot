@@ -36,8 +36,6 @@ _SESSION_TYPES = frozenset(
 
 # Types with a lane of their own.
 _TYPE_LANES = {
-    # Read-only framework view resolution must not queue behind legacy launches.
-    "agent_app_framework_open": "framework_view",
     # A stop (a run's, or one background task's) must never wait behind
     # other work.
     "session_stop": "session_stop",

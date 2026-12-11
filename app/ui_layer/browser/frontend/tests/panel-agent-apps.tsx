@@ -24,17 +24,7 @@ const socketHandlers = new Set<(message: any) => void>()
 client.onAnyMessage = handler => { socketHandlers.add(handler); return () => { socketHandlers.delete(handler) } }
 client.connect = () => {}
 client.sendString = payload => { requests.push(JSON.parse(payload)) }
-client.send = (type, data = {}) => {
-  requests.push({ type, ...data })
-  if (type === 'agent_app_framework_open') {
-    const app = store.getState().agentApp.framework.apps.find(p => p.id === data.appId) as typeof projects[number] | undefined
-    setTimeout(() => receive({ type, data: {
-      requestId: data.requestId, path: data.path, app_id: data.appId,
-      ...(app?.status === 'running' ? { status: 'success', data: { path: app.path, id: app.id, name: app.name, url: app.url } }
-        : { status: 'error', code: 'stopped', message: 'This app is stopped.' }),
-    } }), 0)
-  }
-}
+client.send = (type, data = {}) => { requests.push({ type, ...data }) }
 client.sendNow = (type, data = {}) => {
   requests.push({ type, ...data })
   if (type === 'agent_app_framework_request' && data.operation === 'sharing' && data.action === 'info') {

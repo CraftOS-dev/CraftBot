@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, Loader2, RefreshCw } from 'lucide-react'
 import { CraftBotMascot } from '@mascot'
 import { Button } from '../../components/ui/Button'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
-import { getSocketClient } from '../../store/socket/socketInstance'
-import { cancelFrameworkOpen, frameworkAppKey, invalidateFrameworkView, receiveBuildFeed, receiveFrameworkAttachment, receiveFrameworkOpen, requestFrameworkOpen } from '../../store/slices/agentAppSlice'
+import { RESOURCES, resourceSync } from '../../store/resources'
+import { frameworkAppKey, receiveBuildFeed, receiveFrameworkAttachment } from '../../store/slices/agentAppSlice'
 import { FrameworkAppControls } from '../../features/agentApps/FrameworkAppControls'
 import { FrameworkRequestFeedback, useFrameworkRequests } from '../../features/agentApps/FrameworkRequestFeedback'
-import { frameUrl, frameworkFrameId, removeIframe } from '../../features/agentApps/frameHost'
+import { frameUrl, frameworkFrameId, keepsFrame, removeIframe } from '../../features/agentApps/frameHost'
 import { usePersistentAppFrame } from '../../features/agentApps/useAgentAppFrame'
 import { frameworkRequest, type FrameworkAttachment } from '../../features/agentApps/frameworkApi'
 import { BuildCheckpoints, waitingForPerson } from '../../features/agentApps/BuildCheckpoints'
@@ -17,7 +17,7 @@ import { AgentAppWorkspace } from './AgentAppWorkspace'
 import { ConstructionDock } from './ConstructionDock'
 import { frameworkSessionIdentity } from '../../features/agentApps/frameworkIdentity'
 import { selectPendingQuestions } from '../../store/selectors/messages'
-import type { AgentAppBuildEvent, BuildSnapshot, FrameworkAppView } from '../../types'
+import type { AgentAppBuildEvent, BuildSnapshot, FrameworkRegistryApp } from '../../types'
 import surface from '../../features/agentApps/AgentAppSurface.module.css'
 import styles from './FrameworkAppPage.module.css'
 
@@ -38,85 +38,70 @@ function usableFrameUrl(value: string, remoteOrigin?: string): string | null {
   } catch { return null }
 }
 
+/**
+ * Where an app is framed. The list sends `url` only for an app that answered
+ * as itself; an unconfirmed local app is at the same address on its port, so a
+ * status flip between list refreshes never changes the frame's address.
+ */
+function appAddress(app: FrameworkRegistryApp): string | null {
+  if (app.url) return app.url
+  return !app.connection && app.port ? `http://127.0.0.1:${app.port}` : null
+}
+
 /** Presentation only; the frame host supplies CraftBot's saved theme. */
 function FrameworkFrame({ id, url, name, blocked, moving, retry }: { id: string; url: string; name: string; blocked: boolean; moving: boolean; retry: () => void }) {
   const { t } = useTranslation('agentapp')
   const frame = usePersistentAppFrame({ id, url, name, status: 'running' }, true, moving, blocked)
-  const loaded = frame.status === 'ready', failed = frame.status === 'timeout' || frame.status === 'unavailable'
+  const loaded = frame.status === 'ready', failed = frame.status === 'unavailable'
   return <div className={surface.view}>
     <div ref={frame.placeholder} className={surface.placeholder} />
     {!loaded && <div className={surface.notice} role="status">
       {failed ? <><AlertCircle size={18} /><span>{t('registry.view.frameFailed')}</span>
         <Button variant="secondary" onClick={retry}>{t('registry.view.retry')}</Button></>
-        : <><Loader2 size={18} /><span>{t('registry.view.loading')}</span></>}
+        : <><Loader2 size={18} className={surface.spinner} /><span>{t('registry.view.loading')}</span></>}
     </div>}
   </div>
 }
 
 export function FrameworkView({ path, appId, blocked = false, moving = false }: { path: string; appId: string; panel?: boolean; blocked?: boolean; moving?: boolean }) {
   const { t } = useTranslation('agentapp')
-  const dispatch = useAppDispatch()
   const connected = useAppSelector(state => state.connection.connected)
-  const request = useRef<string | null>(null)
-  const response = useAppSelector(state => state.agentApp.frameworkViews[request.current || ''] || state.agentApp.frameworkView)
+  const listed = useAppSelector(state => state.agentApp.framework.hasSnapshot)
+  const listFailed = useAppSelector(state => state.agentApp.framework.status === 'error')
   const app = useAppSelector(state => state.agentApp.framework.apps.find(item => item.path === path && item.id === appId))
+  const replaced = useAppSelector(state => state.agentApp.framework.apps.some(item => item.path === path && item.id !== appId))
   const job = useAppSelector(state => state.agentApp.frameworkLifecycle[frameworkAppKey(path, appId)])
   const busy = job?.status === 'running'
   const requests = useFrameworkRequests(path, appId, connected && app?.status === 'running' && !busy)
-  const [attempt, setAttempt] = useState(0)
   const [frameAttempt, setFrameAttempt] = useState(0)
-  const cachedView = useAppSelector(state => state.agentApp.frameworkResolvedViews[frameworkAppKey(path, appId)])
-  const lastView = useRef<FrameworkAppView | null>(null)
-  if (cachedView) lastView.current = cachedView
-  const view = cachedView || (!connected ? lastView.current : null)
 
-  useEffect(() => {
-    if (busy || cachedView) return
-    if (!connected || !path || !appId) return
-    const requestId = crypto.randomUUID()
-    request.current = requestId
-    // Defer dispatch/send together so StrictMode's discarded mount sends nothing.
-    const send = window.setTimeout(() => {
-      dispatch(requestFrameworkOpen({ requestId, path, appId }))
-      getSocketClient().send('agent_app_framework_open', { requestId, path, appId })
-    }, 0)
-    const timeout = window.setTimeout(() => dispatch(receiveFrameworkOpen({
-      requestId, status: 'error', code: 'query_failed', message: '',
-    })), 50_000)
-    return () => {
-      clearTimeout(send)
-      clearTimeout(timeout)
-      request.current = null
-      dispatch(cancelFrameworkOpen(requestId))
-    }
-  }, [appId, path, connected, attempt, dispatch, busy, job?.requestId, job?.status, cachedView])
-
-  useEffect(() => {
-    if (response.requestId !== request.current || response.status === 'loading') return
-    if (response.status === 'error') { removeIframe(frameworkFrameId(path, appId)); lastView.current = null }
-  }, [response, path, appId])
-
-  const current = response.requestId !== null && response.requestId === request.current
-  const code = !path || !appId ? 'not_registered' : current && response.status === 'error' ? response.code : null
-  const url = view ? usableFrameUrl(view.url, app?.connection?.origin) : null
-  const invalid = view !== null && url === null
-  const message = invalid ? t('registry.view.unreachable')
-    : code ? t(errors[code as keyof typeof errors] || 'registry.view.failed') : null
-  const name = view?.name || app?.name || t('registry.view.title')
-  const retry = () => { removeIframe(frameworkFrameId(path, appId)); lastView.current = null; dispatch(invalidateFrameworkView({ path, appId })); setFrameAttempt(value => value + 1); setAttempt(value => value + 1) }
+  // The view comes straight from the app list the sidebar already holds, so an
+  // app shows the moment it is picked. A status probe that missed its answer
+  // window (`unreachable`) still shows it, without comment: see keepsFrame.
+  const address = app && keepsFrame(app.status) && !app.separateView ? appAddress(app) : null
+  const url = address ? usableFrameUrl(address, app?.connection?.origin) : null
+  const code = !path || !appId ? 'not_registered'
+    : !listed ? (listFailed ? 'query_failed' : null)
+    : !app ? (replaced ? 'identity_changed' : 'not_registered')
+    : app.separateView ? 'separate_view'
+    : app.status === 'stopped' || app.status === 'missing' ? app.status
+    : !url ? 'unreachable' : null
+  const message = code ? t(errors[code]) : null
+  const framed = url && !message && !busy ? url : null
+  const name = app?.name || t('registry.view.title')
+  const retry = () => { removeIframe(frameworkFrameId(path, appId)); setFrameAttempt(value => value + 1); resourceSync.refresh(RESOURCES.agentAppsList) }
 
   return <section className={surface.surface} aria-label={t('registry.view.title')} style={blocked ? { pointerEvents: 'none' } : undefined}>
     <FrameworkRequestFeedback name={name} state={requests} remote={!!app?.connection} />
-    {view && !connected && <div className={styles.connectionNotice} role="status">{t('registry.disconnected')}</div>}
-    {view && connected && app?.status === 'unreachable' && <div className={styles.connectionNotice} role="status">{t('registry.view.unconfirmed')}</div>}
-    {url && !message ? <FrameworkFrame key={`${url}:${frameAttempt}`} id={frameworkFrameId(path, appId)} url={url} name={name} blocked={blocked || requests.open} moving={moving} retry={retry} />
+    {framed && !connected && <div className={styles.connectionNotice} role="status">{t('registry.disconnected')}</div>}
+    {framed ? <FrameworkFrame key={`${framed}:${frameAttempt}`} id={frameworkFrameId(path, appId)} url={framed} name={name} blocked={blocked || requests.open} moving={moving} retry={retry} />
       : <div className={surface.state} role={message ? 'alert' : 'status'}>
         {busy && job.operation === 'start' ? <CraftBotMascot state="launching" size={96} />
           : code === 'stopped' ? <CraftBotMascot state="stopped" size={96} />
           : message ? <AlertCircle size={28} /> : connected ? <Loader2 size={28} className={surface.spinner} /> : null}
-        <p title={current ? response.message || undefined : undefined}>
+        <p>
           {busy ? t(job.operation === 'start' ? 'registry.lifecycle.starting' : 'registry.lifecycle.stopping')
-            : message || (!connected ? t('registry.disconnected') : t('registry.view.checking'))}
+            : message || (!connected ? t('registry.disconnected') : t('registry.view.loading'))}
         </p>
         {app && <FrameworkAppControls app={app} />}
         {message && <Button variant="secondary" disabled={!connected || busy} onClick={retry}><RefreshCw size={14} />{t('registry.view.retry')}</Button>}

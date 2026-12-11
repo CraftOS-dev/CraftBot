@@ -215,14 +215,15 @@ test('an unconfirmed status probe or a reconnect keeps the app frame and its sta
     const apps = w.panelProjects.map((p: any) => p.id === 'notes' ? { ...p, status } : p)
     w.panelReceive({ type: 'agent_app_framework_list', data: { status: 'success', data: { apps, connected: [] } } })
   }, status)
-  // A probe that misses the framework's answer window is not a stop.
+  // A probe that misses the framework's answer window is not a stop, and the
+  // app stays on screen with nothing drawn over it.
   await list('unreachable')
-  await expect(appPanel(page).getByText(/Couldn't confirm the app is responding/)).toBeVisible()
   await expect(note(page)).toHaveValue('Keep through probes')
+  await expect(page.locator('iframe[title="Notes"]')).toHaveCSS('visibility', 'visible')
+  await expect(appPanel(page).getByRole('status')).toHaveCount(0)
+  await expect(appPanel(page).getByRole('alert')).toHaveCount(0)
   await list('running')
-  await expect(appPanel(page).getByText(/Couldn't confirm the app is responding/)).toHaveCount(0)
-  // A dropped socket re-trusts the pushed list instead of re-opening each view.
-  const opens = (await requests(page, ['agent_app_framework_open'])).length
+  // A dropped socket re-trusts the pushed list; the view never reloads.
   await page.evaluate(() => {
     const store = (window as any).panelStore
     store.dispatch({ type: 'connection/setConnected', payload: false })
@@ -230,8 +231,34 @@ test('an unconfirmed status probe or a reconnect keeps the app frame and its sta
   })
   await list('running')
   await expect(note(page)).toHaveValue('Keep through probes')
-  expect((await requests(page, ['agent_app_framework_open'])).length).toBe(opens)
   await expect(page.locator('iframe[title="Notes"]')).toHaveCount(1)
+})
+
+test('an app shows the moment it is picked, even while its status probe is unconfirmed', async ({ page }) => {
+  await page.goto('/tests/panel-agent-apps.html')
+  await page.waitForFunction(() => typeof (window as any).panelReceive === 'function')
+  // The probe missed its answer window, so the list has the port but no url.
+  await page.evaluate(() => {
+    const w = window as any
+    const apps = w.panelProjects.map((p: any) => p.id === 'calendar' ? { ...p, status: 'unreachable', url: null, port: 7999 } : p)
+    w.panelReceive({ type: 'agent_app_framework_list', data: { status: 'success', data: { apps, connected: [] } } })
+  })
+  await show(page, 'Calendar')
+  await expect(page.locator('iframe[title="Calendar"]')).toHaveAttribute('data-requested-src', 'http://127.0.0.1:7999/')
+  await expect(appPanel(page).getByRole('alert')).toHaveCount(0)
+})
+
+test('a sidecar app explains its separate interface instead of framing its port', async ({ page }) => {
+  await page.goto('/tests/panel-agent-apps.html')
+  await page.waitForFunction(() => typeof (window as any).panelReceive === 'function')
+  await page.evaluate(() => {
+    const w = window as any
+    const apps = w.panelProjects.map((p: any) => p.id === 'calendar' ? { ...p, separateView: true } : p)
+    w.panelReceive({ type: 'agent_app_framework_list', data: { status: 'success', data: { apps, connected: [] } } })
+  })
+  await show(page, 'Calendar')
+  await expect(appPanel(page).getByText(/separate interface address/)).toBeVisible()
+  await expect(page.locator('iframe[title="Calendar"]')).toHaveCount(0)
 })
 
 test('outputs and the browser can take the panel; the app comes back with its state', async ({ page }) => {
@@ -266,21 +293,20 @@ test('a deployment navigates the existing app frame and repeated catalog pushes 
   await expect(page.locator('iframe[title="Notes"]')).toHaveCount(1)
 })
 
-test('a stalled app navigation leaves the timeout and retry controls usable', async ({ page }) => {
+test('a slow app keeps loading for as long as it takes', async ({ page }) => {
   await page.clock.install()
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  let navigations = 0
-  await page.route('http://localhost:7935/tests/fixtures/panel-app.html*', route => {
-    if (++navigations > 1) return route.continue()
-    // Hold the first navigation pending; the browser cancels it on retry.
-  })
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('http://localhost:7935/tests/fixtures/panel-app.html*', async route => { await held; await route.continue() })
   await page.goto('/tests/panel-agent-apps.html')
   await show(page, 'Notes')
   await expect(appPanel(page).getByText(/Loading the app view/)).toBeVisible()
-  await page.clock.fastForward(21_000)
-  await expect(appPanel(page).getByText(/hasn't finished loading/)).toBeVisible()
+  await page.clock.fastForward(120_000)
+  await expect(appPanel(page).getByText(/Loading the app view/)).toBeVisible()
+  await expect(appPanel(page).getByText(/hasn't finished loading/)).toHaveCount(0)
   await expect(page.locator('iframe[title="Notes"]')).toHaveCSS('visibility', 'hidden')
-  await appPanel(page).getByRole('button', { name: 'Retry', exact: true }).click()
+  release()
   await expect(note(page)).toBeVisible()
 })
 

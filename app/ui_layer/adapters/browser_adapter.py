@@ -2352,9 +2352,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "agent_app_list":
             await self._handle_agent_app_list()
 
-        elif msg_type == "agent_app_framework_open":
-            await self._handle_framework_app_open(data, ws)
-
         elif msg_type == "agent_app_framework_request":
             await self._handle_framework_request(data, ws)
 
@@ -3087,28 +3084,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             {
                 "type": "agent_app_framework_response",
                 "data": {"requestId": data.get("requestId"), **response},
-            },
-        )
-
-    async def _handle_framework_app_open(self, data: Dict[str, Any], ws) -> None:
-        from app.agent_app.framework import open_app_view
-
-        if self.client_channel(ws) is None:
-            return
-        request_id = data.get("requestId")
-        if not isinstance(request_id, str) or not request_id or len(request_id) > 128:
-            return
-        try:
-            result = await open_app_view(data.get("path"), data.get("appId"))
-        except Exception as exc:
-            result = {"status": "error", "code": "query_failed", "message": str(exc)}
-        # Opening is a presentation request from one tab, never a broadcast or
-        # a legacy manager action. Late replies cannot navigate another tab.
-        self.send_only_to(
-            ws,
-            {
-                "type": "agent_app_framework_open",
-                "data": {**result, "requestId": request_id},
             },
         )
 
