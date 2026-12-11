@@ -20,6 +20,8 @@
     "adblockOffHint": "Ad blocker is off. Click to turn it on.",
     "adblockUnknown": "Checking the ad blocker…",
     "adblockPending": "Updating the ad blocker…",
+    "humanlike": "Human-like mouse & typing",
+    "humanlikeHint": "Slower, human-like mouse movement and typing for agents. Turn on for sites whose bot checks reject instant input.",
     "passwords": "Saved passwords",
     "more": "More",
     "copyLink": "Copy link",

@@ -1022,3 +1022,61 @@ def test_a_background_sub_agent_with_nothing_running_ends_at_once(tasks_runtime)
     assert task.state == "completed"
     assert task.result["result"] == "Nothing needed starting."
     assert not _parent_events(runtime, EventType.TASK_NOTIFICATION)
+
+
+# ── cheaper types: a reasoning ceiling and their own decision prompt ─────────
+
+
+def test_a_type_runs_every_call_under_its_reasoning_ceiling(runtime, monkeypatch):
+    from agent_core.core.impl.llm import interface as llm_interface
+
+    name = _tiny(monkeypatch, reasoning="low")
+    sub = _spawn(runtime, name)
+    seen = []
+
+    def reply():
+        seen.append(llm_interface._reasoning_ceiling.get())
+        return _end("ok")
+
+    runtime.llm.script(sub.id, reply)
+    _run(runtime, sub)
+    assert seen and seen[0] is not None and seen[0].value == "low"
+    # Outside the run, nothing is capped.
+    assert llm_interface._reasoning_ceiling.get() is None
+
+
+def test_a_type_without_a_ceiling_runs_at_the_chats_level(runtime, monkeypatch):
+    from agent_core.core.impl.llm import interface as llm_interface
+
+    name = _tiny(monkeypatch)
+    sub = _spawn(runtime, name)
+    seen = []
+
+    def reply():
+        seen.append(llm_interface._reasoning_ceiling.get())
+        return _end("ok")
+
+    runtime.llm.script(sub.id, reply)
+    _run(runtime, sub)
+    assert seen == [None]
+
+
+def test_the_browser_agent_decides_on_its_own_lean_prompt(runtime):
+    sub = _spawn(runtime, "browser_agent", query="Find the price of lamp 3.")
+    try:
+        runner = SubAgentRunner(runtime.manager, sub)
+        instructions = runner.router.decision_instructions(sub.id)
+        assert "up to 5 mini_browser_* actions" in instructions  # chains
+        assert "write_file" not in instructions  # nothing it cannot do
+        # Facts go in an optional "notes" line, which stays when Step
+        # reasoning is off (Anthropic's default).
+        assert '"notes"' in instructions
+        from agent_core.core.prompts.action import without_reasoning
+
+        assert '"notes"' in without_reasoning(instructions)
+        assert '"actions": [' in instructions  # the reply keys every parser knows
+        definition = get_subagent_definition("browser_agent")
+        assert definition.reasoning == "low"
+        assert "Close the extra tabs" not in definition.system_prompt
+    finally:
+        runtime.manager.release(sub.id)

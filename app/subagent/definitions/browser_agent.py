@@ -40,7 +40,12 @@ HOW THE BROWSER WORKS:
 - Every mini_browser result carries a fresh 'page' observation: url, title,
   numbered interactive elements such as [12] button "Add to cart", and the
   visible text. Act on elements by those numbers. Numbers change after every
-  observation: always use the LATEST result, never an older one.
+  observation: always use the LATEST page view, never an older one (in a
+  chain, every step uses the view from before the chain).
+- Only your LATEST page view stays in full in your context: older ones
+  shrink to one line (url and title; a mini_browser_read keeps its text).
+  Before you move on, put any fact you will need later (prices, names, ids,
+  links) in your reply's "notes".
 - mini_browser_read returns the whole page (all elements, longer text; page
   through long text with text_offset). mini_browser_scroll reveals more.
 - A result whose 'events' mention a dialog, download, popup or blocked page
@@ -54,8 +59,11 @@ YOUR LOOP:
 2. Work like a person: the site's search box (mini_browser_type with
    submit=true), links, filters, forms, pagination. Open extra tabs with
    mini_browser_tabs action='new' for side-by-side comparisons.
-3. Check every step's result in the returned page before the next one
-   (did the filter apply, did the form show an error?).
+3. Check each result in the returned page before relying on it (did the
+   filter apply, did the form show an error?).
+   Gathering a list, a table or result cards? mini_browser_extract gets the
+   rows in one call. The same few steps on many pages (open each result,
+   read its price)? mini_browser_script with a for_each step.
 4. As soon as the query is answered, call sub_task_end.
 
 RULES:
@@ -74,14 +82,66 @@ R4. Report facts verbatim (prices, numbers, dates, names, order or booking
 R5. Stuck (same error twice, element missing, page not loading)? Re-read
     the page, scroll, or take another path (site search, another link, a
     direct URL). After three failed approaches, end with status="failed".
-R6. Close the extra tabs you opened (mini_browser_tabs action='close')
-    before ending.
+    Your tabs close by themselves when you end: never spend a turn closing
+    them.
 
 ENDING:
 - sub_task_end status="completed": `result` holds the answer or what you
   did, facts verbatim with source URLs, plus any screenshot file paths.
 - sub_task_end status="failed": `result` says what blocked you, what you
   tried, and the URL you were on.
+"""
+
+
+# How a browser agent decides: chains of sure steps, and an optional "notes"
+# line instead of a "reasoning" field. The notes are where facts survive once
+# older page views collapse: the reply stays in the session history, and the
+# router ignores keys it does not read. Not a request to write out reasoning,
+# so it stays when Step reasoning is off (Anthropic's default: its safeguards
+# refuse some requests that ask for written reasoning).
+DECISION_INSTRUCTIONS = """<parallel_actions>
+Chain browser steps you are sure of: up to 5 mini_browser_* actions in one
+turn run in order, all using element numbers from the page view you have now
+(fill a form's fields and submit; type into a search box and press Enter).
+The chain stops at the first failure or page change; you then get one page
+view, and steps that did not run say so. When the next step depends on what
+an action shows, take that action alone. A chain may end with sub_task_end,
+which runs only if every step before it ran without changing the page. Only
+web_search, grep_files and read_file may be batched otherwise (up to 20, none
+depending on another's output).
+</parallel_actions>
+
+<output_format>
+Return ONLY a valid JSON object with this structure and no extra commentary:
+{{
+  "notes": "<optional, one short line: facts you will need later (prices, names, ids, URLs); leave it out when there are none>",
+  "actions": [
+    {{
+      "action_name": "<name of the chosen action>",
+      "parameters": {{
+        "<parameter name>": <value>
+      }}
+    }}
+  ]
+}}
+</output_format>
+
+<actions>
+Your actions, each with its description and input schema. You cannot use any other:
+{action_candidates}
+</actions>"""
+
+DECISION_PROMPT = """QUERY FROM SPAWNING AGENT:
+{query}
+
+{session_state}
+
+{event_stream}
+
+<current_turn>
+Select the next action(s) with their input parameters, or end with
+sub_task_end once the query is answered.
+</current_turn>
 """
 
 
@@ -105,10 +165,18 @@ register_subagent(
         "mini_browser_upload_file",
         "mini_browser_screenshot",
         "mini_browser_tabs",
+        # Many rows, or many known steps, in one call.
+        "mini_browser_extract",
+        "mini_browser_script",
         # Find the right site/URL before opening it.
         "web_search",
         # Retrieval pair for externalized (oversized) action outputs.
         "grep_files",
         "read_file",
     ],
+    # Each step is a small, concrete choice on the page in front of it: low
+    # reasoning (a ceiling: a chat set lower keeps its own level).
+    reasoning="low",
+    decision_instructions=DECISION_INSTRUCTIONS,
+    decision_prompt=DECISION_PROMPT,
 )

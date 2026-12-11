@@ -19,7 +19,7 @@ Scope rules:
 from __future__ import annotations
 
 from contextvars import ContextVar
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Tuple
 
 current_input_data: ContextVar[Optional[Dict[str, Any]]] = ContextVar(
     "current_input_data", default=None
@@ -52,6 +52,14 @@ current_run_carry: ContextVar[Optional[Dict[str, Any]]] = ContextVar(
 # or, for a background sub-agent, run on and wake it).
 task_lifetime_note: ContextVar[Optional[str]] = ContextVar(
     "task_lifetime_note", default=None
+)
+
+# (step index, number of steps) of the chain step executing in this context
+# (ActionManager.execute_action_chain); None outside a chain and for a
+# chain's tail action. A step that is not the last can skip work only the
+# model's next look needs (e.g. the browser's page view).
+current_chain_position: ContextVar[Optional[Tuple[int, int]]] = ContextVar(
+    "current_chain_position", default=None
 )
 
 

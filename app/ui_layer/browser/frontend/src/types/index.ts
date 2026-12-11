@@ -286,6 +286,7 @@ export type WSMessageType =
   | 'mini_browser_view'
   | 'mini_browser_control'
   | 'mini_browser_adblock'
+  | 'mini_browser_humanlike'
   | 'mini_browser_copy'
   | 'mini_browser_vault_add'
   | 'mini_browser_vault_update'

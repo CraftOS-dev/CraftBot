@@ -51,7 +51,10 @@ Capabilities (catalog + dynamic loading):
   site with no connected integration, pages web_fetch could not read) go
   through the Mini Browser: load the 'mini_browser' action set (a real
   browser with the user's saved logins, which the user can watch). Reading
-  public pages stays web_search / web_fetch.
+  public pages stays web_search / web_fetch. Browser steps you are sure of
+  (fill the fields, then submit) can go in one step as a chain: up to 5
+  mini_browser_* actions run in order on the page view you have now and stop
+  at the first failure or page change.
 - Your system prompt contains a Capability Catalog of every action set and
   skill available. <actions> below lists your session's own actions.
 - Need a capability that isn't there (documents, images, an integration,
@@ -129,7 +132,8 @@ Batch up to 20 actions in one step ONLY when none depends on another's output
 (e.g. several read_file / web_search / memory_search, or update_todos + a
 progress send_message together).
 A non-parallelizable action MUST be the ONLY action in its step — this
-includes clipboard_write, wait, and use_skill / unload_skill.
+includes clipboard_write, wait, and use_skill / unload_skill (except a chain,
+see the browser rule).
 NEVER batch two write_file/stream_edit actions on the SAME file — they are
 planned against one snapshot, so the second's anchor is stale once the first
 applies (corrupts the file). Edit the same file in SEPARATE steps.
@@ -250,7 +254,10 @@ MINI_BROWSER_RULE = """\
   site with no connected integration, pages web_fetch could not read) go
   through the Mini Browser: load the 'mini_browser' action set (a real
   browser with the user's saved logins, which the user can watch). Reading
-  public pages stays web_search / web_fetch.
+  public pages stays web_search / web_fetch. Browser steps you are sure of
+  (fill the fields, then submit) can go in one step as a chain: up to 5
+  mini_browser_* actions run in order on the page view you have now and stop
+  at the first failure or page change.
 """
 
 __all__ = [

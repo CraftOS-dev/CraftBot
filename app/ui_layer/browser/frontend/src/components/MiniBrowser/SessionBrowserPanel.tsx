@@ -36,7 +36,7 @@ import { useLatest } from './useLatest'
 import { useTabLabels } from './useTabLabels'
 import styles from './SessionBrowserPanel.module.css'
 
-const DEFAULT_SETTINGS: MiniBrowserSettings = { humanlike: true, showCursor: true }
+const DEFAULT_SETTINGS: MiniBrowserSettings = { humanlike: false, showCursor: true }
 
 /** The session whose run drives a tab: its owner, or a sub-agent's parent. */
 function driverSession(tab: MiniBrowserTab): string | null {
@@ -175,6 +175,10 @@ export function SessionBrowserPanel({ sessionId }: SessionBrowserPanelProps) {
 
   const setAdblock = useCallback((enabled: boolean) => {
     sendAction('mini_browser_adblock', { enabled })
+  }, [])
+
+  const setHumanlike = useCallback((enabled: boolean) => {
+    sendAction('mini_browser_humanlike', { enabled })
   }, [])
 
   const setControl = useCallback((take: boolean) => {
@@ -336,6 +340,7 @@ export function SessionBrowserPanel({ sessionId }: SessionBrowserPanelProps) {
         tab={viewedTab}
         follow={follow}
         adblock={adblock}
+        humanlike={settings.humanlike}
         browserOpen={browserOpen}
         navError={navError}
         stopTarget={stopTarget}
@@ -343,6 +348,7 @@ export function SessionBrowserPanel({ sessionId }: SessionBrowserPanelProps) {
         onHistory={history}
         onFollow={setFollow}
         onAdblock={setAdblock}
+        onHumanlike={setHumanlike}
         onOpenPasswords={() => setPasswordsOpen(true)}
         onCloseBrowser={requestShutdown}
         onStopAgent={stopAgent}

@@ -363,7 +363,7 @@ async def move_mouse(
     page = tab.page
     bounds = viewport_of(core, tab)
     x, y = _clamp_point(float(x), float(y), bounds)
-    if not _setting(core, "humanlike", True):
+    if not _setting(core, "humanlike", False):
         ensure_control(tab)
         await page.mouse.move(x, y)
         tab.mouse_x, tab.mouse_y = x, y
@@ -427,7 +427,7 @@ async def click_at(
     """
     page = tab.page
     r = _rng(rng)
-    humanlike = _setting(core, "humanlike", True)
+    humanlike = _setting(core, "humanlike", False)
     total = max(1, int(click_count))
     if humanlike:
         await asyncio.sleep(r.uniform(*HOVER_PAUSE))
@@ -476,7 +476,7 @@ async def type_text(
         return 0
     page = tab.page
     r = _rng(rng)
-    humanlike = _setting(core, "humanlike", True)
+    humanlike = _setting(core, "humanlike", False)
 
     # ("key", char) | ("plain", run of keys) | ("insert", short non-ASCII
     # run) | ("bulk", the long middle part)
@@ -529,7 +529,7 @@ async def type_text(
 async def wheel(core: Any, tab: Any, delta_y: float, *, rng: Any = None) -> None:
     """Scroll with the mouse wheel at the current pointer position."""
     page = tab.page
-    if not _setting(core, "humanlike", True):
+    if not _setting(core, "humanlike", False):
         ensure_control(tab)
         await page.mouse.wheel(0, float(delta_y))
         return
@@ -549,6 +549,6 @@ def jitter(scale: float, rng: Any = None) -> float:
 
 async def pause(low: float, high: float, *, core: Any = None, rng: Any = None) -> None:
     """Sleep a random human pause (skipped when human-like input is off)."""
-    if core is not None and not _setting(core, "humanlike", True):
+    if core is not None and not _setting(core, "humanlike", False):
         return
     await asyncio.sleep(_rng(rng).uniform(low, high))

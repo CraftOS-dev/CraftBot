@@ -145,7 +145,8 @@ def _get_default_settings() -> Dict[str, Any]:
         "mini_browser": {
             "headless": True,
             "adblock": True,
-            "humanlike": True,
+            # Human-like mouse and typing: slower, for sites with bot checks.
+            "humanlike": False,
             "show_cursor": True,
             "sound": True,  # applies at the browser's next start
             "max_fps": 12,
@@ -159,6 +160,13 @@ def _get_default_settings() -> Dict[str, Any]:
             "max_running_browsers": 4,  # session browsers running at once
             "locale": "",  # "" = the OS locale
             "channel": "chromium",  # "" = Playwright's bundled headless shell
+            # After an action: DOM quiet time that counts as settled, the cap
+            # on that wait, and the cap on waiting for the requests it started.
+            "settle_quiet_ms": 120,
+            "settle_max_ms": 1500,
+            "data_wait_ms": 4000,
+            # Only the newest page view stays in full in an agent's context.
+            "latest_page_view_only": True,
         },
         # Read through get_generative_ui_settings(). Generative UI outputs get
         # their map tiles through CraftBot (app.map_tiles), which fetches them

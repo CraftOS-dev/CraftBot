@@ -186,6 +186,7 @@ _HANDLERS: Dict[str, str] = {
     "mini_browser_view": "_handle_view",
     "mini_browser_control": "_handle_control",
     "mini_browser_adblock": "_handle_adblock",
+    "mini_browser_humanlike": "_handle_humanlike",
     "mini_browser_copy": "_handle_copy",
     "mini_browser_vault_list": "_handle_vault_list",
     "mini_browser_vault_add": "_handle_vault_add",
@@ -1089,7 +1090,7 @@ class MiniBrowserWS:
             "viewport": dict(_DEFAULT_VIEWPORT),
             "tabs": [],
             "settings": {
-                "humanlike": bool(settings.get("humanlike", True)),
+                "humanlike": bool(settings.get("humanlike", False)),
                 "showCursor": bool(settings.get("show_cursor", True)),
             },
         }
@@ -1624,6 +1625,16 @@ class MiniBrowserWS:
             await host.call_fleet(lambda fleet: fleet.set_adblock(enabled))
         else:
             await asyncio.to_thread(_save_setting, "adblock", enabled)
+        await self._publish_watched_states()
+
+    async def _handle_humanlike(self, ws: Any, data: Dict[str, Any]) -> None:
+        """Human-like input on/off: one setting for every session's browser."""
+        enabled = _flag(data.get("enabled"), "enabled")
+        host = _host_if_started()
+        if host is not None:
+            await host.call_fleet(lambda fleet: fleet.set_humanlike(enabled))
+        else:
+            await asyncio.to_thread(_save_setting, "humanlike", enabled)
         await self._publish_watched_states()
 
     async def _handle_copy(self, ws: Any, data: Dict[str, Any]) -> None:
