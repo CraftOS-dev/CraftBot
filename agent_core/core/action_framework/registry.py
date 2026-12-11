@@ -103,6 +103,11 @@ class ActionMetadata:
     # Whether this action can be executed in parallel with other actions.
     # Set to False for: write operations, GUI actions, state changes, send_message, etc.
     parallelizable: bool = True
+    # Actions sharing a chain group may be listed together in one decision
+    # and then run one after another, in order, in that turn (a "chain"),
+    # stopping at the first that fails or changes what the next would act on.
+    # None: never chained (a non-parallelizable action then runs alone).
+    chain_group: Optional[str] = None
     # Whether this action's side effect cannot be undone once it reaches the
     # outside world (send email/message, post publicly). Irreversible actions
     # are guarded by the activity ledger: intent is recorded
@@ -344,6 +349,7 @@ class ActionRegistry:
             "code": main_code_str,
             "platform_overrides": {},
             "parallelizable": meta.parallelizable,
+            "chain_group": meta.chain_group,
             "irreversible": meta.irreversible,
             "background": meta.background,
         }
@@ -509,6 +515,7 @@ def action(
     test_payload: Optional[Dict[str, Any]] = None,
     action_sets: Optional[List[str]] = None,
     parallelizable: bool = True,
+    chain_group: Optional[str] = None,
     irreversible: bool = False,
     display_param: Optional[str] = None,
     icon: Optional[str] = None,
@@ -534,6 +541,11 @@ def action(
                      (e.g., ["file_operations", "core"])
         parallelizable: Whether this action can run in parallel with others.
                         Set to False for write operations, GUI actions, state changes, etc.
+        chain_group: Actions of the same group may be chained: listed
+                     together in one decision and run in order in that turn,
+                     stopping at the first failure or change (see
+                     ActionManager.execute_action_chain). Never set it on an
+                     irreversible action.
         irreversible: Whether the action's side effect cannot be undone once
                       it reaches the outside world (send email/message, post
                       publicly). Guarded by the activity ledger: a completed
@@ -575,6 +587,7 @@ def action(
             test_payload=test_payload,
             action_sets=action_sets or [],
             parallelizable=parallelizable,
+            chain_group=chain_group,
             irreversible=irreversible,
             display_param=display_param,
             icon=icon,

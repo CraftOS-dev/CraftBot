@@ -156,6 +156,13 @@ class StateSession:
         return cls.get_or_none(_bound_session_id.get())
 
     @classmethod
+    def bound_id(cls) -> Optional[str]:
+        """Id of the session the current context works for (bound with
+        :meth:`bind`), even when no state was started for it; None outside
+        any bound session."""
+        return _bound_session_id.get()
+
+    @classmethod
     def get_all_session_ids(cls) -> list[str]:
         """Get all active session IDs."""
         return list(cls._instances.keys())

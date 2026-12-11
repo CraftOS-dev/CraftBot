@@ -11,7 +11,7 @@ action-sets:
 This chat's own real Chromium: its cookies and signed-in sites stay with this
 chat (saved passwords are shared). It starts with your first action, which
 opens your tab, and shows in the chat's browser panel, where the user
-watches and can take control. Sub-agents you spawn get tabs here too.
+watches and can take control.
 
 ## The loop
 
@@ -23,30 +23,30 @@ watches and can take control. Sub-agents you spawn get tabs here too.
    Repeated buttons name their row (`in "Order #1005 ..."`): choose by that,
    never by counting. A frame's elements follow its `[n] frame` line.
 3. Numbers change after every observation: only ever use the LATEST result.
-   Missing something? `mini_browser_scroll`, or `mini_browser_read` for the
-   whole page (continue long text with `text_offset` = `next_text_offset`).
-4. Check each step in the returned page (cart count changed? form error
+   Older page views shrink to one line (a read keeps its text): write down
+   facts you need later. Missing something? `mini_browser_scroll`,
+   or `mini_browser_read` for the whole page (continue long text with
+   `text_offset` = `next_text_offset`). Lists: `mini_browser_extract`; the
+   same steps on many pages: `mini_browser_script`.
+4. Steps you are sure of (form fields, then submit) can go in one reply: up
+   to 5 run in order on the current view and stop at a failure or page change.
+5. Check each step in the returned page (cart count changed? form error
    shown?) and keep going until the task is FULLY done, not just started. If
-   the result says the page is still loading data, `mini_browser_wait` with
-   `text` before concluding.
+   the result says data is still loading, `mini_browser_wait` with `text`.
 
 ## Posts and message boxes
 
-Post and message boxes (Threads, X, Facebook, LinkedIn, chat apps) restyle
-what you type: web addresses become links, a link preview card appears
-under the text, @mentions and #tags are highlighted. That is the site's
-formatting, not your mistake.
-- `mini_browser_type` reads such a box back after typing and says whether it
-  holds your whole text ("Checked: ..."). Trust that: never delete and
-  retype a post because it looks different. (The compact `page` shows only
-  the start of a long box.)
+Post and message boxes (Threads, X, LinkedIn, chat apps) restyle what you
+type (links, preview cards, @mentions): the site's formatting, not your
+mistake.
+- `mini_browser_type` reads the box back and says whether it holds your
+  whole text ("Checked: ..."). Trust that: never retype a post because it
+  looks different (the `page` shows only the start of a long box).
 - Link preview: keep it unless the user asked for none. To remove it, click
-  its close (X) button once, after the text is final; editing the address
-  afterwards can bring it back. If it comes back anyway, leave it and tell
-  the user.
-- Never type the same text into the same box more than twice without
-  sending it. The action refuses a fourth time; if it still looks wrong,
-  stop and ask the user.
+  its close (X) once, after the text is final. If it comes back, leave it
+  and tell the user.
+- Never type the same text into one box more than twice without sending
+  it; if it still looks wrong, ask the user.
 
 ## Work autonomously
 
@@ -119,16 +119,16 @@ confirmation, booking, submitted form).
 - `MINI_BROWSER_CLOSED`: the browser closed (user, idle shutdown, room for
   another chat's browser, or a crash); its pages reopen as user tabs.
   Navigate again only if still needed.
-- `MINI_BROWSER_TOO_MANY_BROWSERS`: other chats' browsers are busy. Retry
-  once later, then tell the user.
+- `MINI_BROWSER_TOO_MANY_BROWSERS`: other chats are browsing. Retry once
+  later, then tell the user.
 - `MINI_BROWSER_CHROMIUM_MISSING` / `MINI_BROWSER_LAUNCH_FAILED`: the browser
   cannot run on this machine (a Docker image has Chromium only when built
   with `python -m playwright install --with-deps chromium`). Tell the user
   and use `web_fetch` where it can do the job; do not retry.
-- Same step failed three times: change approach. Still stuck: tell the user
-  what blocks you; they can take over in the live view.
+- Same step failed three times: change approach, or tell the user what
+  blocks you (they can take over in the live view).
 
 ## Done
 
-Report what you did and the result (URLs, references, screenshot). Plain
-reading of public pages is faster with `web_search` / `web_fetch`.
+Report what you did and the result (URLs, references, screenshot). Public
+pages you only read: `web_fetch` is faster.

@@ -57,6 +57,9 @@ _RANGES: Dict[str, Tuple[int, int]] = {
     "max_agent_tabs": (1, 20),
     "idle_shutdown_minutes": (0, 24 * 60),
     "max_running_browsers": (1, 12),
+    "settle_quiet_ms": (50, 1000),
+    "settle_max_ms": (300, 5000),
+    "data_wait_ms": (0, 10000),
 }
 _LOCALE_RE = re.compile(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*")
 _MAX_SEARCH_URL_CHARS = 2048
@@ -72,7 +75,10 @@ class MiniBrowserSettings:
     # this key itself (see load_settings).
     headless: bool = True
     adblock: bool = True
-    humanlike: bool = True
+    # Human-like mouse paths and typing rhythm. Off by default: it costs
+    # 0.2-0.9 s per click and up to 3 s per typed field. Turn it on for sites
+    # whose bot checks reject instant input.
+    humanlike: bool = False
     show_cursor: bool = True
     sound: bool = True  # False = Chromium starts muted (applies at the next start)
     max_fps: int = 12
@@ -88,6 +94,16 @@ class MiniBrowserSettings:
     max_running_browsers: int = 4
     locale: str = ""  # "" = the OS locale
     channel: str = "chromium"  # "" = Playwright's default headless shell
+    # After an action: the page counts as settled once its DOM has been quiet
+    # this long (or after settle_max_ms), and the action waits at most
+    # data_wait_ms for the XHR / fetch requests it started.
+    settle_quiet_ms: int = 120
+    settle_max_ms: int = 1500
+    data_wait_ms: int = 4000
+    # Only the latest page view stays in full in the agent's context; older
+    # ones collapse to a one-line stub (a read keeps its text). Off: every
+    # result keeps its whole page view, as JSON, for the rest of the run.
+    latest_page_view_only: bool = True
 
     @classmethod
     def from_mapping(cls, data: Optional[Mapping[str, Any]]) -> "MiniBrowserSettings":

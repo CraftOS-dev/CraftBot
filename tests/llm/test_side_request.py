@@ -88,7 +88,9 @@ def test_a_side_request_reads_the_history_and_does_not_join_it(
     assert json.dumps(iface._session_histories, sort_keys=True, default=str) == history
     assert _chain_head(iface) == head
     assert iface.last_request("s1", ACTION) == readout
-    assert records[-1].metadata == {"request": "summary", "on": "history"}
+    metadata = dict(records[-1].metadata)
+    assert metadata.pop("reasoning")  # every record says the level it ran at
+    assert metadata == {"request": "summary", "on": "history"}
 
     # The session goes on as if the side request had never been made.
     iface.generate_response_with_session(

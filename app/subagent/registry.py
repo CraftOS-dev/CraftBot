@@ -54,6 +54,16 @@ class SubAgentDefinition:
             turn) and the loop continues. After MAX_END_REFUSALS refusals
             (runner.py) the end goes through, so the caller must handle a
             result the guard would refuse.
+        reasoning: Optional reasoning ceiling ("low", "medium", ...) for
+            every LLM call of this type. It only ever lowers the chat's own
+            choice (see agent_core ``reasoning_ceiling``); None runs at the
+            chat's choice.
+        decision_instructions: Optional replacement for
+            SUBAGENT_DECISION_INSTRUCTIONS (batching rules, reply format and
+            the ``{action_candidates}`` slot).
+        decision_prompt: Optional replacement for SUBAGENT_DECISION_PROMPT
+            (the first request's user message, with ``{query}``,
+            ``{session_state}`` and ``{event_stream}``).
     """
 
     name: str
@@ -61,6 +71,9 @@ class SubAgentDefinition:
     system_prompt: str
     actions: Tuple[str, ...]
     early_end_guard: Optional[EarlyEndGuard] = None
+    reasoning: Optional[str] = None
+    decision_instructions: Optional[str] = None
+    decision_prompt: Optional[str] = None
 
     @property
     def compiled_actions(self) -> List[str]:
@@ -80,6 +93,9 @@ def register_subagent(
     system_prompt: str,
     actions: Iterable[str],
     early_end_guard: Optional[EarlyEndGuard] = None,
+    reasoning: Optional[str] = None,
+    decision_instructions: Optional[str] = None,
+    decision_prompt: Optional[str] = None,
 ) -> None:
     """Register a sub-agent type.
 
@@ -92,6 +108,10 @@ def register_subagent(
         actions: Action names this type may invoke. ``sub_task_end`` is
             auto-appended; do NOT list it here.
         early_end_guard: Optional veto on premature sub_task_end calls.
+        reasoning: Optional reasoning ceiling for this type's LLM calls.
+        decision_instructions: Optional decision instructions (see
+            :class:`SubAgentDefinition`).
+        decision_prompt: Optional first-request prompt.
 
     Raises:
         ValueError: if ``name`` is already registered, ``description`` is
@@ -139,6 +159,9 @@ def register_subagent(
         system_prompt=system_prompt,
         actions=tuple(cleaned),
         early_end_guard=early_end_guard,
+        reasoning=reasoning,
+        decision_instructions=decision_instructions,
+        decision_prompt=decision_prompt,
     )
     logger.debug(f"[SubAgentRegistry] Registered {name!r} with {len(cleaned)} actions")
 

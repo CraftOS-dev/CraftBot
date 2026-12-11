@@ -14,6 +14,8 @@ import ast
 import sys
 from typing import Callable, Optional, List, Dict, Any, Tuple
 
+from agent_core.core.impl.action.chain import MAX_CHAIN_ACTIONS, split_chain
+
 from agent_core.core.hooks.usage import to_thread_with_usage
 from agent_core.core.state import StateSession, get_state, get_session_or_none
 from agent_core.decorators import profile, OperationCategory
@@ -64,6 +66,29 @@ def _summary_from_reply(raw: Optional[str]) -> Optional[str]:
     if not isinstance(summary, str) or not summary.strip():
         return None
     return summary.strip()
+
+
+CHAIN_OVERFLOW_ERROR = (
+    "Action dropped: a chain runs at most {limit} steps, so this one and the "
+    "ones after it did not run. Nothing about them failed: re-issue what is "
+    "still needed after reading the page view the chain returned."
+)
+
+
+def _chain_of(
+    actions: List[Dict[str, Any]], retrieve: Callable[[str], Any]
+) -> Optional[Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]]:
+    """``(kept, overflow)`` when the decided ``actions`` form a chain (see
+    agent_core.core.impl.action.chain), else None. Module-level, so callers
+    that validate with a bare router (tests) get the same rule."""
+
+    def group_of(decision: Dict[str, Any]) -> Optional[str]:
+        act = retrieve(decision.get("action_name") or "")
+        return getattr(act, "chain_group", None) if act is not None else None
+
+    return split_chain(
+        actions, group_of=group_of, name_of=lambda d: d.get("action_name")
+    )
 
 
 def _first_json_object(text: str) -> Optional[Dict[str, Any]]:
@@ -564,6 +589,21 @@ class ActionRouter:
         self._checkpoint(stream, task_id, call_type)
         return True
 
+    def _redact_superseded(self, stream: Any, task_id: str, call_type: str) -> None:
+        """Bring ``call_type``'s session history in line with the stream:
+        observation blocks the stream collapsed since the last request are
+        collapsed in the history too (LLMInterface.redact_session_history)."""
+        take = getattr(stream, "take_observation_redactions", None)
+        if not callable(take):
+            return
+        stubs = take(call_type)
+        redact = getattr(self.llm_interface, "redact_session_history", None)
+        if stubs and callable(redact):
+            try:
+                redact(task_id, call_type, stubs)
+            except Exception as exc:  # the request goes out regardless
+                logger.warning(f"[SESSION CACHE] Could not collapse old observations: {exc}")
+
     async def _prompt_for_decision(
         self,
         prompt: str,
@@ -689,6 +729,10 @@ class ActionRouter:
                         )
 
                         if has_synced_before:
+                            # Observations the history was sent that a newer
+                            # one superseded since: the history gets the same
+                            # stubs the stream already shows.
+                            self._redact_superseded(stream, current_task_id, call_type)
                             # We've made calls before - send only delta events
                             # CRITICAL: Pass session_id to get delta from the correct stream
                             delta_events, has_delta = (
@@ -1458,10 +1502,23 @@ class ActionRouter:
 
         dropped_actions = []
 
+        # A chain (actions of one chain group, optionally closed by a tail
+        # action like sub_task_end) runs in order in this turn instead of
+        # being cut to its first action.
+        chain = _chain_of(actions, self.action_library.retrieve_action)
+        if chain is not None:
+            actions, overflow = chain
+            for action_dict in overflow:
+                dropped_action = action_dict.copy()
+                dropped_action["_error"] = CHAIN_OVERFLOW_ERROR.format(
+                    limit=MAX_CHAIN_ACTIONS
+                )
+                dropped_actions.append(dropped_action)
+
         # Check for non-parallelizable actions by looking up each action's parallelizable attribute
         # If found, we need to keep the non-parallelizable action (not just the first action)
         non_parallel_action = None
-        for action_dict in actions:
+        for action_dict in actions if chain is None else ():
             action_name = action_dict.get("action_name", "")
             if action_name:
                 act = self.action_library.retrieve_action(action_name)
@@ -1491,7 +1548,9 @@ class ActionRouter:
                         "action per turn, after re-reading any state the "
                         f"'{non_parallel_name}' call just changed. Do not "
                         "re-send the same multi-action batch: it will be cut "
-                        "the same way."
+                        "the same way. (Only actions of one chain group, such "
+                        "as mini_browser_* steps on one page, may be listed "
+                        "together: they run in order.)"
                     )
                     dropped_actions.append(dropped_action)
             actions = [non_parallel_action]
