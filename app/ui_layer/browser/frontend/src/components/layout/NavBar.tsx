@@ -179,6 +179,24 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
     ),
     [chatSessions, pinnedChatSet, unpinnedChatOrder],
   )
+  // A new message from the agent moves its unpinned chat to the top; pinned
+  // chats, Main and Agent Apps keep their place. Only messages that arrive
+  // after the sidebar mounts count.
+  const agentUpdates = useAppSelector(state => state.messages.agentUpdates)
+  const [mountedUpdateSeq] = useState(() => Math.max(0, ...Object.values(agentUpdates)))
+  const movedUpdateSeq = useRef(mountedUpdateSeq)
+  useEffect(() => {
+    const since = movedUpdateSeq.current
+    movedUpdateSeq.current = Math.max(since, ...Object.values(agentUpdates))
+    const moved = unpinnedChats
+      .filter(session => (agentUpdates[session.id] ?? 0) > since)
+      .sort((a, b) => agentUpdates[b.id] - agentUpdates[a.id])
+      .map(session => session.id)
+    if (!moved.length) return
+    const current = unpinnedChats.map(session => session.id)
+    const next = [...moved, ...current.filter(id => !moved.includes(id))]
+    if (next.some((id, i) => id !== current[i])) setUnpinnedChatOrder(next)
+  }, [agentUpdates, unpinnedChats, setUnpinnedChatOrder])
   const lastMessageIdBySession = useAppSelector(selectLastMessageIdBySession)
   const runStateBySession = useAppSelector(state => state.agent.runStateBySession)
   const backgroundTaskCounts = useAppSelector(selectBackgroundTaskCounts)
