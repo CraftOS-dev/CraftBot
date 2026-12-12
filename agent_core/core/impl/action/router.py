@@ -1424,7 +1424,9 @@ class ActionRouter:
 
         Rules:
         - Max 20 actions per batch
-        - If any action is non-parallelizable (action.parallelizable=False), return only first action
+        - A non-parallelizable action (action.parallelizable=False) in a batch
+          with others is dropped with an error and the others run; a batch of
+          only non-parallelizable actions runs its first one
         - Validate each action exists and is visible in current mode
 
         Args:
@@ -1435,7 +1437,7 @@ class ActionRouter:
                 none did.
 
         Returns:
-            Validated list of actions (may be reduced to 1 if non-parallelizable detected).
+            Validated list of actions, then the dropped ones with their errors.
         """
         if not actions:
             return []
@@ -1458,43 +1460,57 @@ class ActionRouter:
 
         dropped_actions = []
 
-        # Check for non-parallelizable actions by looking up each action's parallelizable attribute
-        # If found, we need to keep the non-parallelizable action (not just the first action)
-        non_parallel_action = None
-        for action_dict in actions:
-            action_name = action_dict.get("action_name", "")
-            if action_name:
-                act = self.action_library.retrieve_action(action_name)
-                if act and not getattr(act, "parallelizable", True):
-                    non_parallel_action = action_dict
-                    break
+        # A non-parallelizable action runs alone. In a batch with others, as
+        # in _validate_streamed_actions, the others run and it is dropped
+        # with an error telling the agent to re-issue it alone once it has
+        # their results: an action that ends the run (sub_task_end) never
+        # ends it before the work sent with it has run. Only a batch of
+        # non-parallelizable actions alone runs its first one.
+        def _parallelizable(action_dict):
+            name = action_dict.get("action_name", "")
+            act = self.action_library.retrieve_action(name) if name else None
+            return act is None or getattr(act, "parallelizable", True)
 
-        if non_parallel_action and len(actions) > 1:
-            non_parallel_name = non_parallel_action.get("action_name")
-            logger.warning(
-                f"[PARALLEL] Non-parallelizable action detected in batch of {len(actions)}. "
-                f"Using non-parallelizable action: {non_parallel_name}"
-            )
-            # Mark other actions as dropped with error
-            kept = 0
-            for action_dict in actions:
-                if action_dict is not non_parallel_action:
-                    kept += 1
-            for action_dict in actions:
-                if action_dict is not non_parallel_action:
+        waiting = [a for a in actions if not _parallelizable(a)]
+        if waiting and len(actions) > 1:
+            others = [a for a in actions if _parallelizable(a)]
+            if others:
+                ran = ", ".join(a.get("action_name", "") for a in others)
+                for action_dict in waiting:
+                    name = action_dict.get("action_name")
+                    logger.warning(
+                        f"[PARALLEL] Non-parallelizable '{name}' in a batch with "
+                        f"{ran}; running those and dropping it"
+                    )
+                    dropped_action = action_dict.copy()
+                    dropped_action["_error"] = (
+                        f"Action dropped: '{name}' cannot run in parallel, so it "
+                        f"did not run while {ran} ran. Nothing about it failed: "
+                        "re-issue it ALONE in your next turn, after reading "
+                        "their results."
+                    )
+                    dropped_actions.append(dropped_action)
+                actions = others
+            else:
+                non_parallel_name = waiting[0].get("action_name")
+                logger.warning(
+                    f"[PARALLEL] Batch of {len(actions)} non-parallelizable "
+                    f"actions. Running only: {non_parallel_name}"
+                )
+                for action_dict in waiting[1:]:
                     dropped_action = action_dict.copy()
                     dropped_action["_error"] = (
                         f"Action dropped: '{non_parallel_name}' cannot run in "
-                        f"parallel, so it ran ALONE and the other {kept} "
-                        "action(s) in this batch did not run. Nothing about "
-                        "them failed — re-issue them, ONE non-parallelizable "
-                        "action per turn, after re-reading any state the "
-                        f"'{non_parallel_name}' call just changed. Do not "
-                        "re-send the same multi-action batch: it will be cut "
-                        "the same way."
+                        f"parallel, so it ran ALONE and the other "
+                        f"{len(waiting) - 1} action(s) in this batch did not "
+                        "run. Nothing about them failed: re-issue them, ONE "
+                        "non-parallelizable action per turn, after re-reading "
+                        f"any state the '{non_parallel_name}' call just "
+                        "changed. Do not re-send the same multi-action batch: "
+                        "it will be cut the same way."
                     )
                     dropped_actions.append(dropped_action)
-            actions = [non_parallel_action]
+                actions = waiting[:1]
 
         # Validate each action exists and is visible
         validated = []

@@ -12,7 +12,10 @@ Lifecycle:
 - :meth:`spawn` — register a new ``SubAgent`` and create its event stream.
 - :meth:`run` — drive it until its run ends (SubAgentRunner), then
   :meth:`release` it. Both ``spawn_subagent`` and the Agent-App verifier
-  start sub-agents this way.
+  start sub-agents this way. A sub-agent spawned with worktree isolation
+  gets its git worktree as its run starts; when the run is over an unchanged
+  worktree is removed, and a changed one is named in its result
+  (:mod:`app.subagent.worktree`).
 - :meth:`end` — mark it terminal (status + result + breadcrumb event).
   Called from inside the ``sub_task_end`` action, so the stream stays alive:
   the action's ``action_end`` still has to be logged to it.
@@ -30,6 +33,7 @@ actions that control background tasks (task_list, task_output, ...).
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional
@@ -39,9 +43,13 @@ from agent_core.core.event_stream.event import EventType
 from agent_core.core.impl.action.background import CONTROL_ACTIONS, StopReason
 from agent_core.core.session import MAIN_SESSION_ID
 from app.logger import add_subagent_log_sink, logger, remove_subagent_log_sink
+from app.subagent import worktree
 from app.subagent.registry import get_subagent_definition
 from app.subagent.runner import SubAgentRunner
 from app.subagent.types import SubAgent
+
+# The one isolation a sub-agent can be spawned with: a git worktree of its own.
+WORKTREE_ISOLATION = "worktree"
 
 if TYPE_CHECKING:
     from agent_core.core.impl.action.library import ActionLibrary
@@ -98,6 +106,8 @@ class SubAgentManager:
         agent_type: str,
         query: str,
         parent_session_id: Optional[str] = None,
+        isolation: Optional[str] = None,
+        repository: Optional[str] = None,
     ) -> SubAgent:
         """
         Register a new sub-agent and set up its isolated event stream.
@@ -109,17 +119,34 @@ class SubAgentManager:
                 self-contained — the sub-agent has no access to the
                 parent's context.
             parent_session_id: The session whose turn spawns it.
+            isolation: "worktree": it works in a git worktree of its own of
+                ``repository`` (app.subagent.worktree), created when its run
+                starts.
+            repository: A path inside the git repository to isolate.
 
         Raises:
-            ValueError: for an unknown ``agent_type``.
+            ValueError: for an unknown ``agent_type``, an unknown
+                ``isolation``, or ``isolation`` and ``repository`` given one
+                without the other.
         """
         definition = get_subagent_definition(agent_type)
+        if isolation not in (None, WORKTREE_ISOLATION):
+            raise ValueError(
+                f"Unknown isolation {isolation!r}; the only one is "
+                f"{WORKTREE_ISOLATION!r}."
+            )
+        if bool(isolation) != bool(repository):
+            raise ValueError(
+                "isolation='worktree' and repository (a path in the git "
+                "repository to isolate) go together."
+            )
         sub = SubAgent(
             id=f"sub_{uuid.uuid4().hex[:8]}",
             agent_type=agent_type,
             parent_session_id=parent_session_id,
             query=query,
             compiled_actions=self._with_task_controls(definition.compiled_actions),
+            repository=repository,
         )
         self.subagents[sub.id] = sub
 
@@ -157,17 +184,36 @@ class SubAgentManager:
         try:
             with logger.contextualize(agent=tag, session=log_session):
                 try:
+                    if sub.repository:
+                        sub.worktree = await asyncio.to_thread(
+                            worktree.create,
+                            sub.repository,
+                            sub.id,
+                            self._parent_workspace(sub.parent_session_id) / sub.id,
+                        )
                     await SubAgentRunner(self, sub).run()
+                except worktree.WorktreeError as e:
+                    self.end(sub.id, "error", str(e))
                 except Exception as e:
                     # A bug, not the model: the runner ends runs itself.
                     logger.exception(f"[SubAgentManager] {sub.id} crashed: {e}")
                     self.end(sub.id, "error", f"(sub-agent crashed: {e})")
                 finally:
                     await self._stop_tasks(sub)
+                    await self._finish_worktree(sub)
                     self.release(sub.id)
         finally:
             remove_subagent_log_sink(sink)
         return sub
+
+    async def _finish_worktree(self, sub: SubAgent) -> None:
+        """Remove its worktree when unchanged; otherwise its result names
+        the worktree and branch holding its changes."""
+        if sub.worktree is None:
+            return
+        note = await asyncio.to_thread(worktree.finish, sub.worktree)
+        if note:
+            sub.result = f"{sub.result}\n\n{note}" if sub.result else note
 
     async def _stop_tasks(self, sub: SubAgent) -> None:
         """Stop the background tasks a sub-agent started that still run when

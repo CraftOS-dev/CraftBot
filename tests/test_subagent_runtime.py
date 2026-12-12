@@ -11,6 +11,8 @@ tests pin:
   the next turn, reasoning in the stream referred to (not repeated), folds;
 * its own rules: only its actions run, the early-end guard, the budget
   statement (no turn or time limit), no turn cap;
+* worktree isolation: its own git worktree and branch, no writes to the
+  shared checkout, an unchanged worktree removed, a changed one named;
 * its lifecycle: a workspace inside the spawning session's, Stop cancels it,
   and a finished sub-agent is released and forgotten.
 """
@@ -19,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
 from collections import deque
 from pathlib import Path
 from types import SimpleNamespace
@@ -336,6 +339,33 @@ def test_prose_around_the_reply_costs_no_retry(runtime):
     assert sub.status == "completed"
 
 
+@pytest.mark.parametrize("end_first", [False, True])
+def test_an_end_sent_with_work_waits_for_the_work(runtime, tmp_path, end_first):
+    # Observed 2026-12-12: write_file + sub_task_end in one reply ran only
+    # sub_task_end, and the result named a file that was never written.
+    target = tmp_path / "effects.js"
+    write = ("write_file", {"file_path": str(target), "content": "// effects"})
+    end = ("sub_task_end", {"status": "completed", "result": "wrote effects.js"})
+    sub = _spawn(runtime)
+    runtime.llm.script(
+        sub.id,
+        _reply(*([end, write] if end_first else [write, end])),
+        _end("wrote effects.js"),
+    )
+    _run(runtime, sub)
+
+    assert target.read_text(encoding="utf-8") == "// effects"
+    # The end came back as dropped, so the second reply ended the run.
+    second = runtime.llm.sent[sub.id][1]["user"]
+    assert "'sub_task_end' cannot run in parallel" in second
+    assert "re-issue it ALONE" in second
+    assert (sub.status, sub.result, sub.iterations) == (
+        "completed",
+        "wrote effects.js",
+        2,
+    )
+
+
 def _work(runtime, sub, n=100):
     for i in range(n):
         runtime.events.log("action_end", f"page {i} " + "x " * 50, task_id=sub.id)
@@ -552,6 +582,203 @@ def test_spawn_subagent_runs_on_the_spawning_loop_and_returns_the_result(runtime
     assert output["result"] == "THE RESULT"
     assert output["iterations"] == 1
     assert runtime.manager.get(output["child_task_id"]) is None
+
+
+# ── worktree isolation ───────────────────────────────────────────────────────
+
+
+def _git(cwd, *args):
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True
+    ).stdout
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A git repository with one commit: a.txt, .env ignored and listed in
+    .worktreeinclude."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(root, "init", "-q")
+    _git(root, "config", "user.name", "Test")
+    _git(root, "config", "user.email", "test@example.com")
+    (root / "a.txt").write_text("base", encoding="utf-8")
+    (root / ".gitignore").write_text(".env\nbuild/\n", encoding="utf-8")
+    (root / ".worktreeinclude").write_text(".env\n", encoding="utf-8")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "base")
+    (root / ".env").write_text("SECRET=1", encoding="utf-8")
+    (root / "build").mkdir()
+    (root / "build" / "out.txt").write_text("built", encoding="utf-8")
+    return root
+
+
+def _isolated(runtime, repo, agent_type="coding_agent"):
+    return runtime.manager.spawn(
+        agent_type,
+        "Change a.txt.",
+        parent_session_id="parent",
+        isolation="worktree",
+        repository=str(repo),
+    )
+
+
+def test_an_isolated_sub_agent_works_in_its_own_worktree(runtime, repo):
+    sub = _isolated(runtime, repo)
+    seen = {}
+
+    def write_shared():
+        seen["worktree"] = Path(sub.worktree.path)
+        return _reply(
+            ("write_file", {"file_path": str(repo / "a.txt"), "content": "x"})
+        )
+
+    def write_own():
+        target = seen["worktree"] / "a.txt"
+        return _reply(("write_file", {"file_path": str(target), "content": "changed"}))
+
+    runtime.llm.script(sub.id, write_shared, write_own, _end("changed a.txt"))
+    _run(runtime, sub)
+
+    worktree, branch = seen["worktree"], f"worktree-{sub.id}"
+    first, refused = runtime.llm.sent[sub.id][:2]
+    assert f"You work in your own git worktree: {worktree}" in first["user"]
+    assert "is in the shared checkout" in refused["user"]
+    # Its writes never touched the shared checkout.
+    assert (repo / "a.txt").read_text(encoding="utf-8") == "base"
+    assert (worktree / "a.txt").read_text(encoding="utf-8") == "changed"
+    # Gitignored files are copied only when .worktreeinclude lists them.
+    assert (worktree / ".env").read_text(encoding="utf-8") == "SECRET=1"
+    assert not (worktree / "build").exists()
+    # A changed worktree is kept, and its result names it for the merge.
+    assert sub.status == "completed"
+    assert sub.result.startswith("changed a.txt\n\n")
+    assert f"Worktree: {worktree}" in sub.result
+    assert f"Branch: {branch}" in sub.result
+    assert "uncommitted changes" in sub.result
+    assert branch in _git(repo, "branch", "--list", branch)
+
+
+def test_an_unchanged_worktree_is_removed_with_its_branch(runtime, repo):
+    sub = _isolated(runtime, repo)
+    seen = {}
+
+    def end():
+        seen["worktree"] = Path(sub.worktree.path)
+        return _end("nothing to change")
+
+    runtime.llm.script(sub.id, end)
+    _run(runtime, sub)
+
+    assert (sub.status, sub.result) == ("completed", "nothing to change")
+    assert not seen["worktree"].exists()
+    assert _git(repo, "branch", "--list", f"worktree-{sub.id}") == ""
+    assert str(seen["worktree"]) not in _git(repo, "worktree", "list")
+
+
+def test_a_committed_change_is_kept_on_its_branch(runtime, repo):
+    sub = _isolated(runtime, repo)
+
+    def commit():
+        worktree = Path(sub.worktree.path)
+        (worktree / "a.txt").write_text("committed", encoding="utf-8")
+        _git(worktree, "commit", "-q", "-am", "change a.txt")
+        return _end("committed")
+
+    runtime.llm.script(sub.id, commit)
+    _run(runtime, sub)
+
+    branch = f"worktree-{sub.id}"
+    assert "1 new commit(s))" in sub.result
+    assert _git(repo, "show", f"{branch}:a.txt") == "committed"
+    assert (repo / "a.txt").read_text(encoding="utf-8") == "base"
+
+
+def test_isolation_outside_a_git_repository_is_an_error(runtime, tmp_path):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    sub = _isolated(runtime, plain)
+    _run(runtime, sub)
+
+    assert sub.status == "error"
+    assert "needs a git repository" in sub.result
+    assert runtime.llm.sent.get(sub.id) is None
+
+
+@pytest.mark.parametrize("folder", ["build", "build/new"])
+def test_isolation_of_a_folder_git_ignores_is_an_error(runtime, repo, folder):
+    """A worktree neither holds nor merges back ignored files: the work would
+    be lost, so isolation is refused, for a folder that exists or not yet."""
+    sub = _isolated(runtime, repo / folder)
+    _run(runtime, sub)
+
+    assert sub.status == "error"
+    assert "ignores it" in sub.result
+    assert "give each its own files" in sub.result
+    assert runtime.llm.sent.get(sub.id) is None
+    assert _git(repo, "branch", "--list", f"worktree-{sub.id}") == ""
+
+
+def test_a_folder_still_to_be_created_is_isolated(runtime, repo):
+    sub = _isolated(runtime, repo / "src" / "new_module")
+    runtime.llm.script(sub.id, _end("nothing to change"))
+    _run(runtime, sub)
+
+    assert (sub.status, sub.result) == ("completed", "nothing to change")
+
+
+@pytest.mark.parametrize(
+    "isolation, repository",
+    [("worktree", None), (None, "/some/repo"), ("container", "/some/repo")],
+)
+def test_isolation_and_repository_go_together(runtime, isolation, repository):
+    with pytest.raises(ValueError):
+        runtime.manager.spawn(
+            "coding_agent",
+            "q",
+            parent_session_id="parent",
+            isolation=isolation,
+            repository=repository,
+        )
+
+
+def test_spawn_subagent_passes_the_isolation_on(runtime, repo):
+    from app.data.action.spawn_subagent import spawn_subagent
+
+    def end():
+        (Path(sub_of(runtime).worktree.path) / "new.txt").write_text("n")
+        return _end("added new.txt")
+
+    def sub_of(runtime):
+        return next(iter(runtime.manager.subagents.values()))
+
+    runtime.llm.script(None, end)
+    output = asyncio.run(
+        spawn_subagent(
+            {
+                "agent_type": "coding_agent",
+                "query": "Add new.txt.",
+                "_session_id": "parent",
+                "isolation": "worktree",
+                "repository": str(repo / "a.txt"),
+            }
+        )
+    )
+    assert output["status"] == "completed"
+    assert f"Branch: worktree-{output['child_task_id']}" in output["result"]
+    assert not (repo / "new.txt").exists()
+
+    missing = asyncio.run(
+        spawn_subagent(
+            {
+                "agent_type": "coding_agent",
+                "query": "q",
+                "_session_id": "parent",
+                "isolation": "worktree",
+            }
+        )
+    )
+    assert missing["status"] == "error" and "repository" in missing["message"]
 
 
 # ── background tasks ─────────────────────────────────────────────────────────

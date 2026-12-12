@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import List, Optional
 
+from app.subagent.worktree import Worktree
+
 
 # Terminal statuses. Anything else means the sub-agent is still running.
 SUBAGENT_TERMINAL_STATUSES = frozenset({"completed", "failed", "error"})
@@ -35,6 +37,11 @@ class SubAgent:
     parent_session_id: Optional[str]
     query: str
     compiled_actions: List[str]
+
+    # Isolation (spawn_subagent isolation="worktree"): the repository it
+    # works on in a git worktree of its own, and that worktree once created.
+    repository: Optional[str] = None
+    worktree: Optional[Worktree] = None
 
     # Lifecycle. Allowed statuses: running | completed | failed | error.
     status: str = "running"

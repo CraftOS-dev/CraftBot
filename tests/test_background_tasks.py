@@ -1605,7 +1605,13 @@ def test_a_sub_agents_tasks_stop_when_it_ends_before_its_stream_goes(monkeypatch
         background=SimpleNamespace(stop_session=stop_session)
     )
     manager.release = lambda sub_id: order.append(("release", sub_id))
-    sub = SimpleNamespace(id="sub_1", agent_type="general_agent", parent_session_id="c")
+    sub = SimpleNamespace(
+        id="sub_1",
+        agent_type="general_agent",
+        parent_session_id="c",
+        repository=None,
+        worktree=None,
+    )
     asyncio.run(manager.run(sub))
     assert order == [
         "run",

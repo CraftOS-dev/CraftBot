@@ -57,10 +57,7 @@ ENDING:
 
 register_subagent(
     name="general_agent",
-    description=(
-        "Completes one scoped general task: analysis, file work, code changes "
-        "or commands; assign separate files for parallel writes"
-    ),
+    description="Completes one scoped general task: analysis, documents, data files or commands",
     system_prompt=SYSTEM_PROMPT,
     actions=[
         "list_folder",
