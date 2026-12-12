@@ -47,6 +47,12 @@ class PlatformMessage:
     # marks the cut and gives the agent the message id to fetch the rest;
     # listeners only declare the fact.
     truncated: bool = False
+    # The message this one replies to, when the platform says so. Keys:
+    # message_id, channel_id, sender_id, sender_name, text, attachments
+    # (same shape as above), is_own (sent by this connected account, so
+    # the agent may edit or delete it) and unavailable (deleted or not
+    # readable). The HOST renders it as context; listeners only normalize.
+    reply_to: Optional[Dict[str, Any]] = None
 
 
 MessageCallback = Callable[[PlatformMessage], Awaitable[None]]

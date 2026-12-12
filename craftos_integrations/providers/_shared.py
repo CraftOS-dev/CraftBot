@@ -33,7 +33,7 @@ def platform_message_payload(msg: Any) -> Dict[str, Any]:
     clients emit identical events.
     """
     raw = msg.raw if isinstance(msg.raw, dict) else {}
-    return {
+    payload = {
         "source": msg.platform.replace("_", " ").title(),
         "integrationType": msg.platform,
         "contactId": msg.sender_id,
@@ -47,6 +47,11 @@ def platform_message_payload(msg: Any) -> Dict[str, Any]:
         "attachments": list(getattr(msg, "attachments", None) or []),
         "truncated": bool(getattr(msg, "truncated", False)),
     }
+    # Only replies carry it, so every other payload stays unchanged.
+    reply_to = getattr(msg, "reply_to", None)
+    if isinstance(reply_to, dict) and reply_to:
+        payload["replyTo"] = reply_to
+    return payload
 
 
 def emit_callback(emit: EmitFn) -> Callable[[Any], Awaitable[None]]:

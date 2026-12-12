@@ -3051,6 +3051,23 @@ class AgentBase:
                 from app.telegram_feedback import format_reply_context
 
                 reply_context = format_reply_context(message)
+            elif payload.get("replyTo"):
+                from app.integrations import format_reply_to
+
+                reply_context = format_reply_to(
+                    integration_type, payload.get("replyTo")
+                )
+
+            # Discord actions take bare channel and message IDs. Give them
+            # to the agent so it can reply, edit or react without first
+            # listing the channel to find them.
+            ids_block = ""
+            reply_how = ""
+            if integration_type == "discord" and channel_id:
+                ids_block = f"Channel ID: {channel_id}\n"
+                if message_id:
+                    ids_block += f"Message ID: {message_id}\n"
+                reply_how = f" (send_discord_message with channel_id: '{channel_id}')"
 
             # Multi-account: which connected account received this message
             # (attached by CraftBotEventSink). Replies MUST go out through
@@ -3137,9 +3154,11 @@ class AgentBase:
                 # Self-message = user is directly talking to the agent via their own platform.
                 event_content = (
                     f"[USER SELF-MESSAGE via {source}]\n"
-                    f"{message_body}\n"
+                    f"{ids_block}"
+                    f"{reply_context}{message_body}\n"
                     f"{truncation_note}\n"
                     f"INSTRUCTIONS: Reply to the message to the user on {source}"
+                    f"{reply_how}"
                     f"{account_note}"
                 )
             elif auto_reply_allowed:
@@ -3177,6 +3196,7 @@ class AgentBase:
                     f"From: {contact_name} ({contact_id}){location_str}\n"
                     f"Platform: {source}\n"
                     f"{received_on}"
+                    f"{ids_block}"
                     f"{reply_context}"
                     f'Message: "{message_body}"\n'
                     f"{truncation_note}\n"
