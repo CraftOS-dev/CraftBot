@@ -26,11 +26,10 @@ from app.subagent import list_subagent_names, get_subagent_definition
             "sees no parent context). PARALLELIZABLE: emit one spawn_subagent "
             "call PER FOCUSED OBJECTIVE in the SAME decision batch. "
             "A single sub-agent covering 2+ objectives returns shallow results. "
-            "With run_in_background=true it runs while you continue: you are "
+            "It runs while you continue: you are "
             "notified with its result, task_message sends it an instruction, "
             "task_stop stops it. Background tasks a sub-agent starts that "
-            "still run when it ends are stopped then, and its result names "
-            "them. With run_in_background=true they keep running instead: you "
+            "still run when it ends keep running: you "
             "are notified with its result when it ends, and it continues "
             "(you are notified again) when one of them ends or you send it a "
             "message.",
@@ -149,7 +148,7 @@ from app.subagent import list_subagent_names, get_subagent_definition
         "query": "What is the capital of France?",
         "simulated_mode": True,
     },
-    background="optional",
+    background="always",
     display_param="query",
     icon="Bot",
 )

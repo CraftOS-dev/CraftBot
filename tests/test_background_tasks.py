@@ -702,12 +702,13 @@ def test_the_shell_and_sub_agent_actions_may_run_in_the_background():
     import app.data.action.spawn_subagent  # noqa: F401
     from agent_core.core.action_framework.registry import registry_instance
 
-    for name in ("run_shell", "spawn_subagent"):
-        found = registry_instance.find_action_by_name(name)
-        assert found["background"] == "optional"
-        assert "run_in_background" in found["input_schema"]
-        # The old flag is gone, not aliased.
-        assert "background" not in found["input_schema"]
+    found = registry_instance.find_action_by_name("run_shell")
+    assert found["background"] == "optional"
+    assert "run_in_background" in found["input_schema"]
+    # The old flag is gone, not aliased.
+    assert "background" not in found["input_schema"]
+    spawn = registry_instance.find_action_by_name("spawn_subagent")
+    assert spawn["background"] == "always"
 
 
 # ───────────────────────────── the event stream ─────────────────────────────
