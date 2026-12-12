@@ -349,11 +349,13 @@ On any turn you can delegate a self-contained chunk of work to a sub-agent with 
 Online research (search the web, fetch pages, gather facts)  → spawn_subagent("research_agent", ...)
 Interactive web task, e.g. one per shop when comparing       → spawn_subagent("browser_agent", ...)
 Agent App browser verification                               → agent_app_framework_workflow(activity='verify')
-Independent analysis, file/code work or commands            → spawn_subagent("general_agent", ...)
+Independent analysis, documents, data files or commands     → spawn_subagent("general_agent", ...)
+Larger code work, or one part of a split build              → spawn_subagent("coding_agent", ...)
+Small code edit                                             → do it yourself
 Quick local lookup or work needing your conversation/memory → do it yourself
 ```
 
-Registered types today: `research_agent` (gathers source-cited facts and returns a brief — it does not interpret or make decisions), `general_agent` (reasons, analyses files, edits assigned files and runs commands for one scoped objective), `browser_agent` (drives its own Mini Browser tab for one interactive web task; it cannot sign in with saved passwords, so do logins yourself first) and `framework_walk_verify` (uses the installed framework walk-verify skill in an independent browser subagent). The `agent_type` enum is built dynamically from the registry; if a type is rejected, it isn't registered — do the work yourself or ask the user. Sub-agents have no turn or time cap: they end themselves via their own `sub_task_end` action.
+Registered types today: `research_agent` (gathers source-cited facts and returns a brief — it does not interpret or make decisions), `general_agent` (reasons, analyses files, edits assigned files and runs commands for one scoped objective), `coding_agent` (implements and verifies one code change; in a worktree it commits the change on its branch), `browser_agent` (drives its own Mini Browser tab for one interactive web task; it cannot sign in with saved passwords, so do logins yourself first) and `framework_walk_verify` (uses the installed framework walk-verify skill in an independent browser subagent). The `agent_type` enum is built dynamically from the registry; if a type is rejected, it isn't registered — do the work yourself or ask the user. Sub-agents have no turn or time cap: they end themselves via their own `sub_task_end` action.
 
 ### How to write a good `query`
 
@@ -361,18 +363,30 @@ The sub-agent starts BLANK. It cannot see your conversation, the user, memory, t
 - State every fact, URL, name, and constraint it needs — do not reference "the file above" or "the user's request".
 - Say exactly what shape you want back (a list? a table? a one-paragraph summary with sources?).
 - For `general_agent`, include the objective, absolute input/output paths, relevant project instructions, constraints, allowed changes and checks. Explicitly assign which files it may modify, or state that the task is read-only. Skills and the parent's permissions/instructions are not automatically copied into the child's prompt; pass the relevant requirements yourself.
+- For `coding_agent`, include the repository's absolute path, the objective and acceptance criteria, the files or area it owns, the project's conventions you know of, and the commands that verify the change (tests, type checks, build).
 
 A vague query gets a vague brief. Be specific.
 
 ### Fan out for breadth
 
-For independent objectives, emit one `spawn_subagent` call per objective in the SAME decision batch. Use `research_agent` for source gathering and `general_agent` for analysis, file/code work or commands; both can be in the same batch. Keep batches small and delegate only when the work justifies the overhead. Do NOT ask a single agent to cover many unrelated topics; it returns shallow results (and may refuse).
+For independent objectives, emit one `spawn_subagent` call per objective in the SAME decision batch. Use `research_agent` for source gathering, `general_agent` for analysis, documents, data files or commands, and `coding_agent` for code; they can be in the same batch. Keep batches small and delegate only when the work justifies the overhead. Do NOT ask a single agent to cover many unrelated topics; it returns shallow results (and may refuse).
 
-Workers have isolated conversation contexts but share the filesystem. Give parallel writers separate files/output locations, and do not edit their assigned files yourself while they run. Tasks needing the same file or another worker's output must run sequentially. Workers cannot spawn more agents. Review the returned changes and checks before integrating their work. See `docs/general-purpose-subagent.md` in the source checkout for examples and limits.
+Workers have isolated conversation contexts but share the filesystem. Give parallel writers separate files/output locations, and do not edit their assigned files yourself while they run. Tasks needing the same file must run sequentially unless each gets a worktree (below); a task needing another worker's output runs after it. Workers cannot spawn more agents. Review the returned changes and checks before integrating their work. See `docs/general-purpose-subagent.md` in the source checkout for examples and limits.
+
+### Parallel coding
+
+Split a large coding project into parts that can be built independently (one module, one feature, one layer each) and spawn one `coding_agent` per part in the SAME decision batch. Parts that can each own their files work on them in place, as above. Parts that must change the same files of a git repository each get `isolation="worktree"` and `repository=<absolute path in the repository>`:
+
+- Each works in a git worktree of its own (inside its folder of your session workspace), on a new branch `worktree-<sub-agent id>` from the repository's HEAD, so none overwrites another's files or yours. Commit first what they must build on: uncommitted changes of your checkout are not in their worktrees. Untracked files git ignores (`.env`, local config) are copied in only when the repository's `.worktreeinclude` (gitignore syntax) lists them.
+- Its writes to the repository itself are refused; paths you give under the repository map to the same relative paths in its worktree.
+- When it ends, a worktree without changes is removed with its branch. Otherwise its result ends with the worktree's path and branch. Merge each branch into the repository yourself (`git merge`), resolve conflicts, run the checks on the merged code, then remove the worktree (`git worktree remove <path>`) and the branch (`git branch -d <branch>`).
+- Isolation needs a git repository with at least one commit and a folder it does not ignore; otherwise `spawn_subagent` returns `error`. Then run the parts one after another, or give each sub-agent separate files.
+
+Without isolation, a sub-agent works on the files in place, as above.
 
 ### Reading the result
 
-`spawn_subagent` returns `{status, result, ...}`. Check `status` before using `result`; the remaining fields are metadata. If `status` is `failed` or `error`, do not treat the result as completed work. A general worker may already have changed files: inspect its report and those files before retrying; failures do not roll changes back. Re-scope the query (narrow it, split it) and try once more if appropriate. Do not spawn the same failing query in a loop.
+`spawn_subagent` returns `{status, result, ...}`. Check `status` before using `result`; the remaining fields are metadata. If `status` is `failed` or `error`, do not treat the result as completed work. A general or coding worker may already have changed files: inspect its report and those files before retrying; failures do not roll changes back. Re-scope the query (narrow it, split it) and try once more if appropriate. Do not spawn the same failing query in a loop.
 
 ### When a sub-agent misbehaves
 

@@ -20,6 +20,7 @@ class BackgroundMode(str, Enum):
 
     NEVER = "never"
     OPTIONAL = "optional"
+    ALWAYS = "always"
 
 
 # The inputs the runtime adds to the schema of a BackgroundMode.OPTIONAL

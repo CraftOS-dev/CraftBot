@@ -735,7 +735,7 @@ class ActionManager:
         """Whether this call goes on as a background task: None when it runs
         in its turn, else whether its run waits for it."""
         mode = getattr(action, "background", BackgroundMode.NEVER.value)
-        if (
+        if mode != BackgroundMode.ALWAYS.value and (
             mode != BackgroundMode.OPTIONAL.value
             or input_data.get(RUN_IN_BACKGROUND_INPUT) is not True
         ):

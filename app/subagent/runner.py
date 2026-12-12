@@ -8,8 +8,9 @@ ActionRouter (requests, retries, folds, session caching), the same AgentStep
 ActionManager.execute_actions_parallel. What is its own:
 
 - its context (SubAgentContextEngine) and the two decision templates;
-- the check on every chosen action: only the definition's actions run, and
-  the definition's early_end_guard may refuse a sub_task_end (up to
+- the check on every chosen action: only the definition's actions run, a
+  sub-agent with worktree isolation writes files only inside its worktree,
+  and the definition's early_end_guard may refuse a sub_task_end (up to
   MAX_END_REFUSALS times; then the end goes through);
 - how the run ends: sub_task_end (the action ends it), an error (failed),
   or the spawning run being stopped (failed, and the cancellation
@@ -35,6 +36,7 @@ stops the sub-agent. SubAgentManager.run wraps it (log sink, release).
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from agent_core.core.event_stream.event import EventType
@@ -63,6 +65,10 @@ _CALL_TYPE = LLMCallType.ACTION_SELECTION
 # How many sub_task_end calls a definition's early_end_guard may refuse; the
 # next end goes through.
 MAX_END_REFUSALS = 3
+
+# The file writes a sub-agent with worktree isolation may make only inside its
+# worktree (their target is ``file_path``).
+_FILE_WRITE_ACTIONS = frozenset({"write_file", "stream_edit"})
 
 # What the handles of its background tasks say about their lifetime.
 _STOPS_WHEN_YOU_END = (
@@ -252,6 +258,9 @@ class SubAgentRunner:
                 f"'{action_name}' is not one of your actions. You can only use: "
                 f"{', '.join(sub.compiled_actions)}."
             )
+        outside = self._write_outside_worktree(action_name, parameters)
+        if outside:
+            return outside
         guard = definition.early_end_guard
         if action_name == SUB_TASK_END_ACTION and guard is not None:
             try:
@@ -274,6 +283,27 @@ class SubAgentRunner:
                     f"{MAX_END_REFUSALS} ends; allowing this one"
                 )
         return None
+
+    def _write_outside_worktree(
+        self, action_name: str, parameters: Dict[str, Any]
+    ) -> Optional[str]:
+        """With worktree isolation: why a file write into the shared checkout
+        may not run (the same file in its worktree is the one to edit), or
+        None."""
+        if action_name not in _FILE_WRITE_ACTIONS:
+            return None
+        worktree = self.sub.worktree
+        if worktree is None:
+            return None
+        target = Path(str(parameters.get("file_path") or "")).resolve()
+        repository = Path(worktree.repository).resolve()
+        own = Path(worktree.path).resolve()
+        if not target.is_relative_to(repository) or target.is_relative_to(own):
+            return None
+        return (
+            f"{target} is in the shared checkout {repository}; you work in your "
+            f"worktree. Write {own / target.relative_to(repository)} instead."
+        )
 
     def _fail(self, cause: str) -> None:
         sub = self.sub

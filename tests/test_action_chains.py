@@ -2,8 +2,9 @@
 
 * The router keeps a chain whole (up to MAX_CHAIN_ACTIONS steps, plus an
   optional sub_task_end tail) instead of cutting a batch with
-  non-parallelizable actions down to its first action. Mixed batches are
-  cut exactly as before.
+  non-parallelizable actions down to its first action. In a mixed batch,
+  the actions that can run together run and one that must run alone is
+  dropped with a reason.
 * AgentStep never lets a chain run with a gap: once a step is refused, the
   steps after it do not run either.
 * ActionManager runs the steps one after another, telling each one where it
@@ -139,11 +140,13 @@ def test_the_router_drops_steps_past_the_cap_with_a_reason():
     assert "chain runs at most" in dropped[0]["_error"]
 
 
-def test_a_mixed_batch_is_cut_as_before():
+def test_a_mixed_batch_runs_the_rest_and_drops_what_must_run_alone():
     decisions = [_decision("mini_browser_click", element_id=1), _decision("web_search", query="q")]
     validated = _validate(decisions)
-    assert validated[0]["action_name"] == "mini_browser_click"
+    assert validated[0]["action_name"] == "web_search" and "_error" not in validated[0]
+    assert validated[1]["action_name"] == "mini_browser_click"
     assert "cannot run in parallel" in validated[1]["_error"]
+    assert "chain group" in validated[1]["_error"]
 
 
 # ── preparing a chain ───────────────────────────────────────────────────────

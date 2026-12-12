@@ -1,8 +1,9 @@
 # General-purpose subagent
 
-`general_agent` handles one self-contained objective: analysis, local file
-work, a scoped code change, or command execution. Use `research_agent` for
-source-cited fact gathering, `browser_agent` for interactive websites, and
+`general_agent` handles one self-contained objective: analysis, local
+documents and data files, or command execution. Use `research_agent` for source-cited fact
+gathering, `coding_agent` for code changes, `browser_agent` for interactive
+websites, and
 the existing `walk_verify` flow for Agent App browser verification.
 
 ## Invocation and parallel work

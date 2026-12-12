@@ -702,12 +702,13 @@ def test_the_shell_and_sub_agent_actions_may_run_in_the_background():
     import app.data.action.spawn_subagent  # noqa: F401
     from agent_core.core.action_framework.registry import registry_instance
 
-    for name in ("run_shell", "spawn_subagent"):
-        found = registry_instance.find_action_by_name(name)
-        assert found["background"] == "optional"
-        assert "run_in_background" in found["input_schema"]
-        # The old flag is gone, not aliased.
-        assert "background" not in found["input_schema"]
+    found = registry_instance.find_action_by_name("run_shell")
+    assert found["background"] == "optional"
+    assert "run_in_background" in found["input_schema"]
+    # The old flag is gone, not aliased.
+    assert "background" not in found["input_schema"]
+    spawn = registry_instance.find_action_by_name("spawn_subagent")
+    assert spawn["background"] == "always"
 
 
 # ───────────────────────────── the event stream ─────────────────────────────
@@ -1605,7 +1606,13 @@ def test_a_sub_agents_tasks_stop_when_it_ends_before_its_stream_goes(monkeypatch
         background=SimpleNamespace(stop_session=stop_session)
     )
     manager.release = lambda sub_id: order.append(("release", sub_id))
-    sub = SimpleNamespace(id="sub_1", agent_type="general_agent", parent_session_id="c")
+    sub = SimpleNamespace(
+        id="sub_1",
+        agent_type="general_agent",
+        parent_session_id="c",
+        repository=None,
+        worktree=None,
+    )
     asyncio.run(manager.run(sub))
     assert order == [
         "run",

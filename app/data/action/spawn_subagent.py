@@ -26,14 +26,36 @@ from app.subagent import list_subagent_names, get_subagent_definition
             "sees no parent context). PARALLELIZABLE: emit one spawn_subagent "
             "call PER FOCUSED OBJECTIVE in the SAME decision batch. "
             "A single sub-agent covering 2+ objectives returns shallow results. "
-            "With run_in_background=true it runs while you continue: you are "
+            "It runs while you continue: you are "
             "notified with its result, task_message sends it an instruction, "
             "task_stop stops it. Background tasks a sub-agent starts that "
-            "still run when it ends are stopped then, and its result names "
-            "them. With run_in_background=true they keep running instead: you "
+            "still run when it ends keep running: you "
             "are notified with its result when it ends, and it continues "
             "(you are notified again) when one of them ends or you send it a "
             "message.",
+            "",
+            "CODE: make a small code edit yourself; delegate larger code work "
+            "to coding_agent, one per independent part in the same batch.",
+            "",
+            "PARALLEL WRITERS: two sub-agents never write the same file at the "
+            "same time.",
+            "- Parts that can each own their files, in any folder: name in each "
+            "query the files it owns, and give each shared file (entry page, "
+            "config, package manifest) to one of them or keep it yourself. "
+            "They work on the files in place and see each other's files. When "
+            "they end, integrate their parts and check the whole.",
+            "- Parts that must change the same files, in a git repository with "
+            "a commit: each gets isolation='worktree' with repository=<a path "
+            "in it>. It works in a git worktree of its own, on a new branch "
+            "from the repository's HEAD (uncommitted changes, files git "
+            "ignores and the other parts' changes are not in it), so none "
+            "overwrites another's files or yours. A worktree left unchanged is "
+            "removed; otherwise the result names its path and branch. Merge "
+            "each branch into the repository yourself, resolve conflicts, "
+            "check the merged code, then remove the worktree (git worktree "
+            "remove) and the branch.",
+            "- Parts that must change the same files anywhere else (no git "
+            "repository, or a folder git ignores): run them one after another.",
             "",
             "Available agent_types:",
             *(
@@ -68,6 +90,24 @@ from app.subagent import list_subagent_names, get_subagent_definition
                 "context from your task carries over — include every file "
                 "path, URL, identifier, criterion, and output-shape "
                 "requirement the sub-agent needs."
+            ),
+        },
+        "isolation": {
+            "type": "string",
+            "required": False,
+            "enum": ["worktree"],
+            "description": (
+                "'worktree': the sub-agent works in a git worktree of its own "
+                "of `repository`, so parallel writers never overwrite each "
+                "other. Omit to let it work on the files in place."
+            ),
+        },
+        "repository": {
+            "type": "string",
+            "required": False,
+            "description": (
+                "With isolation='worktree': an absolute path inside the git "
+                "repository the sub-agent works on."
             ),
         },
     },
@@ -108,7 +148,7 @@ from app.subagent import list_subagent_names, get_subagent_definition
         "query": "What is the capital of France?",
         "simulated_mode": True,
     },
-    background="optional",
+    background="always",
     display_param="query",
     icon="Bot",
 )
@@ -148,7 +188,11 @@ async def spawn_subagent(input_data: dict) -> dict:
     try:
         # ActionManager injects _session_id: the spawning session's id.
         sub = manager.spawn(
-            agent_type, query, parent_session_id=input_data.get("_session_id")
+            agent_type,
+            query,
+            parent_session_id=input_data.get("_session_id"),
+            isolation=(input_data.get("isolation") or "").strip() or None,
+            repository=(input_data.get("repository") or "").strip() or None,
         )
     except ValueError as e:
         return {"status": "error", "result": "", "message": str(e)}
