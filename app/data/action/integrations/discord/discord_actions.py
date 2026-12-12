@@ -239,8 +239,48 @@ def crosspost_discord_message(input_data: dict) -> dict:
 
 
 @action(
+    name="get_discord_message",
+    description=(
+        "Get one Discord message by its ID. Use this instead of "
+        "get_discord_messages when you already know the message ID."
+    ),
+    action_sets=["discord_messages", "discord"],
+    input_schema={
+        "channel_id": {
+            "type": "string",
+            "required": True,
+            "description": "Discord channel ID the message is in.",
+            "example": "123456789012345678",
+        },
+        "message_id": {
+            "type": "string",
+            "required": True,
+            "description": "Message ID.",
+            "example": "123456789012345678",
+        },
+    },
+    output_schema={"status": {"type": "string", "example": "success"}},
+    display_param="message_id",
+    integration="discord",
+)
+def get_discord_message(input_data: dict) -> dict:
+    from app.data.action.integrations._helpers import run_client_sync
+
+    return run_client_sync(
+        "discord",
+        "get_message",
+        channel_id=input_data["channel_id"],
+        message_id=input_data["message_id"],
+    )
+
+
+@action(
     name="get_discord_messages",
-    description="Get messages from a Discord channel.",
+    description=(
+        "Get recent messages from a Discord channel. Incoming Discord "
+        "messages already include their channel ID, message ID and the "
+        "message they reply to, so don't call this just to find those."
+    ),
     action_sets=["discord_messages", "discord"],
     input_schema={
         "channel_id": {
