@@ -397,6 +397,7 @@ class EventStreamManager:
         schema_actions: Optional[List[str]] = None,
         skill_name: Optional[str] = None,
         action_status: Optional[str] = None,
+        observation: Optional[dict] = None,
         task_id: str | None = None,
         to_memory: bool = True,
     ) -> int:
@@ -459,6 +460,7 @@ class EventStreamManager:
             skill_name=skill_name,
             action_status=action_status,
             on_logged=logged.append,
+            observation=observation,
         )
 
         # Also log to the writing session's markdown files for persistence.

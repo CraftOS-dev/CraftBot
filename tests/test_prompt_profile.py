@@ -227,3 +227,76 @@ def test_reset_report_groups_requests_by_kind_and_reason(tmp_path):
     assert rows[("full", "first (with feedback)")]["calls"] == 1
     assert rows[("correction", "")]["uncached_tokens"] == 10
     assert rows[("(unlabeled)", "")]["calls"] == 1
+
+
+# ── per-task report (--tasks) ────────────────────────────────────────────────
+
+
+def test_task_report_sums_each_run_and_joins_action_durations(tmp_path):
+    import sqlite3
+    from datetime import datetime, timedelta
+
+    db = os.path.join(tmp_path, "llm_calls.db")
+    s = LLMCallStorage(db_path=db)
+    t0 = datetime(2026, 12, 1, 10, 0, 0)
+
+    def call(task, at_s, inp, cached, out, latency, metadata=None, session="chat-1"):
+        s.insert(
+            LLMCallRow(
+                provider="anthropic",
+                model="claude-sonnet-5-5",
+                system_prompt="s",
+                user_prompt="u",
+                response="r",
+                status="success",
+                input_tokens=inp,
+                output_tokens=out,
+                cached_tokens=cached,
+                cache_creation_tokens=10,
+                latency_ms=latency,
+                prompt_name="SUBAGENT_BROWSER_AGENT",
+                task_id=task,
+                session_id=session,
+                metadata=metadata or {},
+                timestamp=t0 + timedelta(seconds=at_s),
+            )
+        )
+
+    call("sub_aaa", 2, 1000, 0, 50, 2000, {"request": "full", "reasoning": "low"})
+    call("sub_aaa", 6, 1500, 900, 40, 1000, {"request": "delta", "reasoning": "low"})
+    call("sub_aaa", 9, 1600, 1400, 30, 1000, {"request": "correction"})
+    call("sub_bbb", 20, 500, 0, 20, 500)
+
+    actions_db = os.path.join(tmp_path, "actions.db")
+    with sqlite3.connect(actions_db) as conn:
+        conn.execute(
+            "CREATE TABLE action_items (id TEXT, name TEXT, status TEXT, "
+            "item_type TEXT, session_id TEXT, created_at REAL, completed_at REAL)"
+        )
+        conn.executemany(
+            "INSERT INTO action_items VALUES (?, ?, 'completed', ?, ?, ?, ?)",
+            [
+                ("1", "Mini browser click", "action", "sub_aaa", 100.0, 101.2),
+                ("2", "Mini browser click", "action", "sub_aaa", 102.0, 102.8),
+                ("3", "Reasoning", "reasoning", "sub_aaa", 103.0, 104.0),
+            ],
+        )
+
+    report = {r["task_id"]: r for r in profiler.task_report(db, None, actions_db)}
+    a = report["sub_aaa"]
+    assert a["calls"] == 3
+    assert a["corrections"] == 1 and a["full_requests"] == 1
+    assert a["input_tokens"] == 4100
+    assert a["uncached_input_tokens"] == 4100 - 2300
+    assert a["cache_write_tokens"] == 30
+    assert a["output_tokens"] == 120
+    assert a["max_input_tokens"] == 1600
+    assert a["llm_ms"] == 4000
+    # From the first call's start (2 s - 2 s) to the last call's end (9 s).
+    assert a["wall_ms"] == 9000
+    assert a["non_llm_ms"] == 5000
+    assert a["session_id"] == "chat-1"
+    assert a["reasoning"] == {"low": 2}
+    assert a["actions"] == {"Mini browser click": {"count": 2, "avg_ms": 1000}}
+    assert report["sub_bbb"]["calls"] == 1
+    assert report["sub_bbb"]["actions"] == {}

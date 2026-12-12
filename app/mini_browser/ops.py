@@ -34,9 +34,11 @@ operation, it fails with MINI_BROWSER_CLOSED instead of reporting success.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import functools
 import hashlib
 import ipaddress
+import json
 import math
 import os
 import re
@@ -59,6 +61,7 @@ from urllib.parse import urlsplit
 from app.logger import logger
 from app.mini_browser import human
 from app.mini_browser import types as mb_types
+from app.mini_browser.timing import timed
 from app.mini_browser.errors import (
     ERROR_SPECS,
     MiniBrowserError,
@@ -88,8 +91,19 @@ NAV_WAIT_S = 15.0
 # Page "settled" = no DOM mutation for SETTLE_QUIET_MS, or SETTLE_MAX_MS.
 SETTLE_QUIET_MS = 400
 SETTLE_MAX_MS = 2500
+# The same, right after an action (after_action), when the core's settings do
+# not say otherwise (settle_quiet_ms / settle_max_ms): an action's own
+# requests are waited for separately (data_wait_ms), so the DOM only needs to
+# be quiet briefly.
+AFTER_ACTION_QUIET_MS = 120
+AFTER_ACTION_MAX_MS = 1500
 # How long an action waits for the data requests (XHR / fetch) it started.
 DATA_WAIT_S = 4.0
+# False while an operation runs as a chain step that another step follows:
+# its result then carries no page view (set by BrowserCore.agent_op).
+OBSERVE_AFTER: "contextvars.ContextVar[bool]" = contextvars.ContextVar(
+    "mini_browser_observe_after", default=True
+)
 # How long an action waits for a new tab it opened to be registered.
 POPUP_ADOPT_S = 2.0
 EVALUATE_TIMEOUT_S = 10.0
@@ -582,7 +596,15 @@ def _setting(core: Any, name: str, default: Any) -> Any:
 
 
 def humanlike_enabled(core: Any) -> bool:
-    return bool(_setting(core, "humanlike", True))
+    return bool(_setting(core, "humanlike", False))
+
+
+def _number_setting(core: Any, name: str, default: float) -> float:
+    """A numeric setting of the core, or ``default`` when it has none."""
+    value = _setting(core, name, None)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return float(default)
+    return float(value)
 
 
 def _short(text: str, limit: int = 80) -> str:
@@ -837,27 +859,37 @@ async def after_action(
 
     Waits for the DOM to settle; if the action started a navigation, waits
     for the new document (DOMContentLoaded) and lets it settle too. Then
-    waits (at most DATA_WAIT_S) for the XHR / fetch requests the action set
+    waits (at most data_wait_ms) for the XHR / fetch requests the action set
     off, so results that arrive a moment later are in the observation; if
     they are still loading, the note says so. ``baseline`` = commits that
     happened before the action's own effects. With ``core``, new tabs the
     action opened are given a moment to be registered.
     """
-    interrupted = await settle(page)
+    quiet_ms = int(_number_setting(core, "settle_quiet_ms", AFTER_ACTION_QUIET_MS))
+    max_ms = int(_number_setting(core, "settle_max_ms", AFTER_ACTION_MAX_MS))
+    data_wait_s = _number_setting(core, "data_wait_ms", DATA_WAIT_S * 1000) / 1000.0
+    with timed("settle"):
+        interrupted = await settle(page, quiet_ms=quiet_ms, max_ms=max_ms)
     if watch.pending:
-        if not await watch.wait_finished(nav_timeout_s):
+        with timed("nav"):
+            finished = await watch.wait_finished(nav_timeout_s)
+        if not finished:
             return " The next page is still loading."
     if interrupted or watch.commits > baseline:
-        if not await _dom_ready(page, nav_timeout_s):
+        with timed("nav"):
+            ready = await _dom_ready(page, nav_timeout_s)
+        if not ready:
             return " The page is still loading."
-        await settle(page)
+        with timed("settle"):
+            await settle(page, quiet_ms=quiet_ms, max_ms=max_ms)
     note = ""
-    deadline = time.monotonic() + DATA_WAIT_S
-    while watch.busy:
-        if not await watch.wait_data(deadline - time.monotonic()):
-            note = DATA_NOTE
-            break
-        await settle(page, quiet_ms=300, max_ms=1500)
+    deadline = time.monotonic() + data_wait_s
+    with timed("data"):
+        while watch.busy:
+            if not await watch.wait_data(deadline - time.monotonic()):
+                note = DATA_NOTE
+                break
+            await settle(page, quiet_ms=quiet_ms, max_ms=max_ms)
     if watch.popups:
         # Once the core has the new tab, it reports it itself (and shows it
         # as the result's page); otherwise say so here.
@@ -899,9 +931,20 @@ def _success(message: str, page: Dict[str, Any], **extra: Any) -> Dict[str, Any]
 
 async def _done(core: Any, tab: Any, message: str, **extra: Any) -> Dict[str, Any]:
     """Success result with a fresh observation; a tab that went away while the
-    operation ran fails it with MINI_BROWSER_CLOSED instead."""
+    operation ran fails it with MINI_BROWSER_CLOSED instead.
+
+    Without the observation when ``OBSERVE_AFTER`` is off (a chain step that
+    another step follows: BrowserCore.agent_op decides whether the page
+    changed enough to need one anyway)."""
     if tab_gone(core, tab):
         raise closed_error(core, tab)
+    if not OBSERVE_AFTER.get():
+        result: Dict[str, Any] = {
+            "status": "success",
+            "message": scrub(message, _secrets(tab)),
+        }
+        result.update(extra)
+        return result
     page = await page_observation(core, tab)
     if tab_gone(core, tab):
         raise closed_error(core, tab)
@@ -2875,6 +2918,323 @@ def _reporting_closes(fn: Op) -> Op:
     return op
 
 
+# ── extract and script (declarative; the model never writes page code) ───
+
+EXTRACT_MAX_ROWS = 200
+EXTRACT_INLINE_CHARS = 12000
+SCRIPT_MAX_STEPS = 25
+FOR_EACH_MAX = 20
+
+# Rows of data from the page, by a fixed function: ``items`` (a CSS selector,
+# "auto" for the page's main repeated group, or "page" for one row of the
+# whole page) and ``fields`` ({name: {selector?, take}}, take = text | href |
+# value | attr:<name>). The values of password and secret-looking fields are
+# never read (SECRET_RULES_JS), event-handler attributes neither.
+EXTRACT_JS = (
+    "({items, fields, limit, within}) => {\n"
+    + SECRET_RULES_JS
+    + r"""
+  const root = within ? document.querySelector(within) : document;
+  if (!root) return {error: 'no element matches within=' + within};
+  const line = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
+  const shown = (el) => {
+    if (!(el instanceof Element)) return false;
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return (r.width > 0 || r.height > 0) && cs.visibility !== 'hidden' && cs.display !== 'none';
+  };
+  const autoItems = (scope) => {
+    let best = [], bestScore = 0;
+    for (const parent of scope.querySelectorAll('*')) {
+      const groups = new Map();
+      for (const child of parent.children) {
+        if (/^(SCRIPT|STYLE|BR|OPTION|META|LINK|TEMPLATE)$/.test(child.tagName)) continue;
+        const key = child.tagName + '.' + (typeof child.className === 'string' ? child.className : '');
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(child);
+      }
+      for (const group of groups.values()) {
+        if (group.length < 3) continue;
+        const text = group.reduce((n, el) => n + line(el.innerText, 400).length, 0) / group.length;
+        if (text < 15) continue;
+        const score = group.length * Math.min(text, 200);
+        if (score > bestScore) { bestScore = score; best = group; }
+      }
+    }
+    return best;
+  };
+  let list;
+  if (items === 'page') list = [document.body];
+  else if (items === 'auto') list = autoItems(root.body || root);
+  else list = Array.from(root.querySelectorAll(items));
+  list = list.filter(shown);
+  const take = (el, spec) => {
+    const target = spec.selector ? el.querySelector(spec.selector) : el;
+    if (!target) return null;
+    const how = spec.take || 'text';
+    if (how === 'text') return line(target.innerText || target.textContent, 500);
+    if (how === 'href') {
+      const a = target.closest('a[href]') || target.querySelector('a[href]');
+      return a ? a.href : null;
+    }
+    const secret = (t) => ('value' in t) && (secretField(t) || maskedField(t));
+    if (how === 'value') return ('value' in target) && !secret(target) ? line(target.value, 500) : null;
+    if (how.startsWith('attr:')) {
+      const name = how.slice(5);
+      if (/^on/i.test(name) || (name.toLowerCase() === 'value' && secret(target))) return null;
+      const v = target.getAttribute(name);
+      return v == null ? null : line(v, 500);
+    }
+    return null;
+  };
+  const rows = list.slice(0, limit).map((el) => {
+    const row = {};
+    for (const [name, spec] of Object.entries(fields)) row[name] = take(el, spec);
+    return row;
+  });
+  return {rows, total: list.length};
+}"""
+)
+
+DEFAULT_EXTRACT_FIELDS: Dict[str, Dict[str, str]] = {
+    "text": {"take": "text"},
+    "link": {"take": "href"},
+}
+
+
+def _extracts_dir(owner: Optional[str]) -> Path:
+    from app.mini_browser import config as mb_config
+
+    return Path(mb_config.workspace_dir(owner)) / "extracts"
+
+
+def save_rows(owner: Optional[str], rows: List[Dict[str, Any]]) -> str:
+    """Write rows as JSON to a new file in the owner's workspace (thread)."""
+    directory = _extracts_dir(owner)
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+    path = directory / f"extract_{stamp}.json"
+    path.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    return str(path)
+
+
+async def _rows_from_page(
+    tab: Any,
+    *,
+    items: str,
+    fields: Optional[Dict[str, Dict[str, str]]],
+    limit: int,
+    within: Optional[str] = None,
+) -> Tuple[List[Dict[str, Any]], int]:
+    raw = await _evaluate(
+        tab.page,
+        EXTRACT_JS,
+        {
+            "items": items,
+            "fields": fields or DEFAULT_EXTRACT_FIELDS,
+            "limit": limit,
+            "within": within,
+        },
+    )
+    if not isinstance(raw, dict):
+        raise MiniBrowserError("MINI_BROWSER_INTERNAL", detail="the page returned no data")
+    if raw.get("error"):
+        raise MiniBrowserError("MINI_BROWSER_INVALID_INPUT", detail=str(raw["error"])[:200])
+    secrets = _secrets(tab)
+    rows = [
+        {
+            str(k): scrub(v, secrets) if isinstance(v, str) else v
+            for k, v in row.items()
+        }
+        for row in (raw.get("rows") or [])
+        if isinstance(row, dict)
+    ]
+    total = raw.get("total") if isinstance(raw.get("total"), int) else len(rows)
+    return rows, total
+
+
+async def _deliver_rows(tab: Any, rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Rows inline when they fit, else the first ones inline and every row in
+    a file (``file_path``)."""
+    out: Dict[str, Any] = {"rows": rows, "count": len(rows)}
+    if len(json.dumps(rows, ensure_ascii=False)) <= EXTRACT_INLINE_CHARS:
+        return out
+    path = await asyncio.to_thread(save_rows, tab.owner, rows)
+    shown: List[Dict[str, Any]] = []
+    size = 2
+    for row in rows:
+        size += len(json.dumps(row, ensure_ascii=False)) + 1
+        if size > EXTRACT_INLINE_CHARS:
+            break
+        shown.append(row)
+    out.update(rows=shown, rows_in_file=len(rows), file_path=path)
+    return out
+
+
+async def extract(
+    core: Any,
+    tab: Any,
+    *,
+    items: str = "auto",
+    fields: Optional[Dict[str, Dict[str, str]]] = None,
+    limit: int = 50,
+    within: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Rows of data from the page in one call (lists, tables, result cards).
+    Read-only: no page view, so element numbers stay as they are."""
+    human.ensure_control(tab)
+    rows, total = await _rows_from_page(
+        tab, items=items, fields=fields, limit=limit, within=within
+    )
+    if tab_gone(core, tab):
+        raise closed_error(core, tab)
+    url = scrub(_page_url(tab), _secrets(tab))
+    result: Dict[str, Any] = {
+        "status": "success",
+        "message": (
+            f"Extracted {len(rows)} of {total} item(s) from {url}."
+            + ("" if rows else " Nothing matched: try another `items` selector or mini_browser_read.")
+        ),
+        "url": url,
+        "total": total,
+    }
+    result.update(await _deliver_rows(tab, rows))
+    return result
+
+
+def _origin_of(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}".lower()
+
+
+async def script(
+    core: Any,
+    tab: Any,
+    *,
+    steps: List[Dict[str, Any]],
+    allow_cross_origin: bool = False,
+) -> Dict[str, Any]:
+    """Run ``steps`` (validated by actions_api) one after another in this tab.
+
+    Steps act on the element numbers of the page view the agent had before
+    the script; after a step that changes the page, a step that needs an
+    element number stops the script (those numbers are gone). ``extract`` and
+    ``for_each`` (open each matched link, extract fields from it, come back)
+    collect rows. Navigation stays on the starting site unless
+    ``allow_cross_origin``. The user taking control stops it at once. One
+    page view, at the end."""
+    start_url = _page_url(tab)
+    origin = _origin_of(start_url)
+    report: List[Dict[str, Any]] = []
+    collected: List[Dict[str, Any]] = []
+    page_changed_at: Optional[int] = None
+    stopped: Optional[str] = None
+    token = OBSERVE_AFTER.set(False)
+    try:
+        for index, step in enumerate(steps, start=1):
+            human.ensure_control(tab)
+            op = step["op"]
+            params = dict(step.get("params") or {})
+            if "element_id" in params and page_changed_at is not None:
+                stopped = (
+                    f"step {index} ({op}) needs an element number, but the page "
+                    f"changed at step {page_changed_at}"
+                )
+                break
+            if op == "navigate" and not allow_cross_origin:
+                if _origin_of(params.get("url", "")) != origin:
+                    stopped = f"step {index} would leave {origin} (allow_cross_origin is off)"
+                    break
+            before = _page_url(tab)
+            try:
+                if op == "back":
+                    outcome = await OPS["navigate"](core, tab, url="back")
+                elif op == "extract":
+                    rows, _ = await _rows_from_page(
+                        tab,
+                        items=params.get("items", "auto"),
+                        fields=params.get("fields"),
+                        limit=params.get("limit", 50),
+                        within=params.get("within"),
+                    )
+                    collected.extend(rows)
+                    outcome = {"status": "success", "message": f"Extracted {len(rows)} row(s)."}
+                elif op == "for_each":
+                    outcome = await _for_each(core, tab, params, origin, allow_cross_origin, collected)
+                else:
+                    outcome = await OPS[op](core, tab, **params)
+            except MiniBrowserError as exc:
+                if exc.code == "MINI_BROWSER_USER_IN_CONTROL":
+                    raise
+                report.append({"step": index, "op": op, "status": "error", "message": first_line(exc, 200)})
+                stopped = f"step {index} ({op}) failed: {exc.code}"
+                break
+            message = outcome.get("message") if isinstance(outcome, dict) else ""
+            report.append({"step": index, "op": op, "status": "success", "message": _short(message or "", 160)})
+            if _page_url(tab) != before or op in ("navigate", "back", "for_each"):
+                page_changed_at = page_changed_at or index
+    finally:
+        OBSERVE_AFTER.reset(token)
+    ran = sum(1 for r in report if r["status"] == "success")
+    result: Dict[str, Any] = {
+        "status": "error" if stopped else "success",
+        "message": (
+            f"Ran {ran} of {len(steps)} step(s)."
+            + (f" Stopped: {stopped}." if stopped else "")
+        ),
+        "steps": report,
+    }
+    if collected:
+        delivered = await _deliver_rows(tab, collected)
+        result["collected"] = delivered.pop("rows")
+        result.update({k: v for k, v in delivered.items() if k != "count"})
+        result["collected_count"] = len(collected)
+    if tab_gone(core, tab):
+        raise closed_error(core, tab)
+    result["page"] = await page_observation(core, tab)
+    return result
+
+
+async def _for_each(
+    core: Any,
+    tab: Any,
+    params: Dict[str, Any],
+    origin: str,
+    allow_cross_origin: bool,
+    collected: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Open each link ``links`` matches (at most ``max``), extract ``fields``
+    from the page it opens, then return to where it started."""
+    start = _page_url(tab)
+    found, _ = await _rows_from_page(
+        tab,
+        items=params.get("links", "auto"),
+        fields={"url": {"take": "href"}},
+        limit=params.get("max", 10),
+        within=params.get("within"),
+    )
+    urls: List[str] = []
+    for row in found:
+        url = row.get("url")
+        if isinstance(url, str) and url.startswith(("http://", "https://")) and url not in urls:
+            if allow_cross_origin or _origin_of(url) == origin:
+                urls.append(url)
+    visited = 0
+    for url in urls:
+        human.ensure_control(tab)
+        await OPS["navigate"](core, tab, url=url)
+        rows, _ = await _rows_from_page(
+            tab, items="page", fields=params.get("fields"), limit=1
+        )
+        for row in rows:
+            collected.append({"url": scrub(_page_url(tab), _secrets(tab)), **row})
+        visited += 1
+    if visited and _page_url(tab) != start:
+        human.ensure_control(tab)
+        await OPS["navigate"](core, tab, url=start)
+    return {"status": "success", "message": f"Visited {visited} of {len(found)} link(s)."}
+
+
 OPS: Dict[str, Op] = {
     name: _reporting_closes(fn)
     for name, fn in {
@@ -2890,5 +3250,7 @@ OPS: Dict[str, Op] = {
         "upload_file": upload_file,
         "login": login,
         "screenshot": screenshot,
+        "extract": extract,
+        "script": script,
     }.items()
 }

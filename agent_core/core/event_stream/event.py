@@ -195,6 +195,11 @@ class Event:
         action_status: For ACTION_END events: how the run ended (an
             ``ActionStatus`` value). None for every other event, and for
             action_end events written before the field existed.
+        observation: For an action_end whose message ends with an
+            observation block (e.g. a browser page view): ``{"channel",
+            "ref", "kind", "stub", "superseded"}``. The event stream replaces
+            the block with ``stub`` once a newer observation on the same
+            channel is logged (see agent_core.core.impl.llm.redaction).
     """
 
     message: str
@@ -215,6 +220,7 @@ class Event:
     schema_actions: Optional[List[str]] = None
     skill_name: Optional[str] = None
     action_status: Optional[str] = None
+    observation: Optional[Dict[str, Any]] = None
 
     def display_text(self) -> Optional[str]:
         """
@@ -252,6 +258,7 @@ class Event:
             "schema_actions": self.schema_actions,
             "skill_name": self.skill_name,
             "action_status": self.action_status,
+            "observation": self.observation,
         }
 
     @classmethod
@@ -296,6 +303,7 @@ class Event:
             schema_actions=data.get("schema_actions"),
             skill_name=data.get("skill_name"),
             action_status=data.get("action_status"),
+            observation=data.get("observation"),
         )
 
     @property

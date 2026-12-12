@@ -42,7 +42,10 @@ SUBAGENT_DECISION_INSTRUCTIONS = """<parallel_actions>
 Batch up to 20 actions in one turn ONLY when none depends on another's output
 (e.g. several read_file / grep_files / web_search / web_fetch calls).
 A non-parallelizable action MUST be the ONLY action in its turn; sub_task_end
-is one.
+is one. Exception, a browser chain: up to 5 mini_browser_* actions in one turn
+run in order, all using element numbers from the page view you have now; it
+stops at the first failure or page change, and you get one page view at the
+end.
 NEVER batch two write_file/stream_edit actions on the SAME file — they are
 planned against one snapshot, so the second's anchor is stale once the first
 applies (corrupts the file). Edit the same file in SEPARATE turns.

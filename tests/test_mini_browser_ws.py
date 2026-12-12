@@ -215,6 +215,9 @@ class FakeFleet:
     async def set_adblock(self, enabled):
         self.calls.append(("set_adblock", enabled))
 
+    async def set_humanlike(self, enabled):
+        self.calls.append(("set_humanlike", enabled))
+
 
 class FakeHost:
     """The host contract: call(key) awaits fn(that session's core),
@@ -585,7 +588,7 @@ def test_passive_messages_never_start_the_browser(env):
         assert state["sessionId"] == SID and state["status"] == "stopped"
         assert state["tabs"] == [] and state["viewedTabId"] is None
         assert state["viewport"] == {"width": 1280, "height": 800}
-        assert state["settings"] == {"humanlike": True, "showCursor": True}
+        assert state["settings"] == {"humanlike": False, "showCursor": True}
         assert channel.data("mini_browser_activity") == [
             {"sessions": [], "snapshot": True}
         ]
@@ -609,6 +612,26 @@ def test_adblock_toggle_with_and_without_a_browser(env):
         await drain(env)
         await env.mb.handle(ws, "mini_browser_adblock", {"enabled": False})
         assert env.fleet.calls == [("set_adblock", False)]  # every browser at once
+
+    run(go)
+
+
+def test_humanlike_toggle_with_and_without_a_browser(env):
+    """Human-like input is one setting for every session's browser, like ad
+    blocking: saved without a browser, applied to every browser with one."""
+
+    async def go():
+        env.host_started = False
+        ws, _ = connect(env)
+        await env.mb.handle(ws, "mini_browser_humanlike", {"enabled": True})
+        assert env.saved == [("humanlike", True)]
+        assert not env.host_started
+
+        env.host_started = True
+        await env.mb.handle(ws, "mini_browser_subscribe", {})
+        await drain(env)
+        await env.mb.handle(ws, "mini_browser_humanlike", {"enabled": False})
+        assert env.fleet.calls == [("set_humanlike", False)]
 
     run(go)
 
@@ -2257,7 +2280,8 @@ def test_settings_defaults_when_absent(monkeypatch):
     assert app_config.get_mini_browser_settings() == {
         "headless": True,
         "adblock": True,
-        "humanlike": True,
+        # Instant agent input unless the user turns human-like input on.
+        "humanlike": False,
         "show_cursor": True,
         "sound": True,
         "max_fps": 12,
@@ -2269,6 +2293,10 @@ def test_settings_defaults_when_absent(monkeypatch):
         "max_running_browsers": 4,
         "locale": "",
         "channel": "chromium",
+        "settle_quiet_ms": 120,
+        "settle_max_ms": 1500,
+        "data_wait_ms": 4000,
+        "latest_page_view_only": True,
     }
 
 

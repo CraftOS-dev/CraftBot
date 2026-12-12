@@ -488,8 +488,9 @@ The harness already handles certain failures so you do not have to. Recognizing 
 - **Implication:** if you see the error event `[REACT] LLMConsecutiveFailureError: ...` ("Aborted after consecutive failures." / "This error can't be fixed by retrying."), the run has halted and is waiting on the user's next message. Do NOT try to keep working.
 
 **Parallel constraint violations**
-- If a batch contains a non-parallelizable action (e.g. `end_turn`, `wait`, `use_skill`, `render_ui`, `credential_api_request`, every `mini_browser_*` action), ONLY that action runs. Every other action in the batch is dropped with an `"action_error"` event: "Action dropped: '<name>' cannot run in parallel, so it ran ALONE and the other N action(s) in this batch did not run...".
+- If a batch contains a non-parallelizable action (e.g. `end_turn`, `wait`, `use_skill`, `render_ui`, `credential_api_request`), ONLY that action runs. Every other action in the batch is dropped with an `"action_error"` event: "Action dropped: '<name>' cannot run in parallel, so it ran ALONE and the other N action(s) in this batch did not run...".
 - Recovery: re-issue the dropped actions in the next turn, one non-parallelizable action per turn.
+- Exception, browser chains: up to 5 `mini_browser_*` actions in one batch (navigate, read, click, type, press_key, select_option, hover, scroll, wait) run in order, all on the element numbers of the page view you have now. The chain stops at the first failure or page change (`chain_break` in the result says why); steps after it are reported as not run, and you get one page view at the end. A `sub_task_end` may close a sub-agent's chain.
 
 ### LLM error classes (from `classify_llm_error`)
 
@@ -1224,6 +1225,7 @@ requirement      list  pip packages auto-installed in sandbox before execution.
 test_payload     dict  test input for diagnostic harness. The "simulated_mode" key bypasses real execution.
 action_sets      list  set names this action belongs to. Determines when it's loaded.
 parallelizable   bool  default True. False = action runs alone in its turn (e.g. skill changes, end_turn).
+chain_group      str   default None. Actions of one group may be listed together and run in order as a chain (e.g. "mini_browser").
 irreversible     bool  default False. True = outward-facing side effect (send email/message,
                        public post). Guarded by an activity ledger: intent recorded before
                        execution, completed runs never silently re-executed.

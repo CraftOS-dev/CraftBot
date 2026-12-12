@@ -30,6 +30,7 @@ from agent_core.core.event_stream.event import (
     EventType,
 )
 from agent_core.core.protocols.llm import LLMInterfaceProtocol
+from agent_core.core.impl.llm.redaction import redact_text
 from agent_core.core.prompts import EVENT_STREAM_SUMMARIZATION_PROMPT
 from agent_core.core.impl.event_stream._stop_words import ENGLISH_STOP_WORDS
 from agent_core.utils.logger import logger
@@ -171,6 +172,9 @@ class EventStream:
         # (set_reply_in_history). A delta refers to what the model wrote there
         # instead of sending it a second time (get_delta_events).
         self._replies_in_history: dict[str, _ReplyInHistory] = {}
+        # Per call type: {ref: stub} of observations its session history was
+        # sent that have been superseded since (take_observation_redactions).
+        self._observation_redactions: dict[str, Dict[str, str]] = {}
 
         # The latest fold that shrank the stream (None: none since it was
         # created, restored or cleared). Until the next request reports its
@@ -365,6 +369,7 @@ class EventStream:
         skill_name: Optional[str] = None,
         action_status: Optional[str] = None,
         on_logged: Optional[Callable[[EventRecord], None]] = None,
+        observation: Optional[dict] = None,
     ) -> int:
         """
         Append a new event to the stream and trigger summarization if needed.
@@ -406,6 +411,10 @@ class EventStream:
                 (``ActionStatus``).
             on_logged: Called with the stored record (its message is a pointer
                 when ``message`` was externalized).
+            observation: For an action_end whose message ends with an
+                observation block: ``{"channel", "ref", "kind", "stub"}``.
+                Logging it supersedes the channel's previous observation
+                (see _supersede_previous_observation).
 
         Returns:
             The zero-based index of the event within ``tail_events``.
@@ -438,6 +447,7 @@ class EventStream:
             schema_actions=schema_actions,
             skill_name=skill_name,
             action_status=action_status,
+            observation=dict(observation) if isinstance(observation, dict) else None,
         )
         rec = EventRecord(event=ev)
 
@@ -446,8 +456,20 @@ class EventStream:
             # every 30 min). Skips datetime markers themselves to avoid recursion.
             if kind != "datetime":
                 self._maybe_push_datetime()
+            if ev.observation and ev.observation.get("ref") and msg != message.strip():
+                # Externalized: the block went to a file with the rest of the
+                # message, so there is nothing inline to supersede later.
+                ev.observation["superseded"] = True
+            elif ev.observation and ev.observation.get("channel"):
+                self._show_once(ev)
             self.tail_events.append(rec)
             self._total_tokens += get_cached_token_count(rec)
+            if (
+                ev.observation
+                and ev.observation.get("channel")
+                and not ev.observation.get("same_as")
+            ):
+                self._supersede_previous_observation(rec)
             if on_logged is not None:
                 on_logged(rec)
             # Summarization runs inside the lock - blocks other log() calls
@@ -463,6 +485,104 @@ class EventStream:
         if extra:
             msg += f" ({extra})"
         return self.log("action_end", msg)
+
+    # ───────────────────── superseded observations ────────────────────────
+
+    def _live_observation(self, channel: str) -> Optional[EventRecord]:
+        """The channel's observation still shown in full, if any. Caller
+        holds the lock."""
+        for rec in reversed(self.tail_events):
+            observation = rec.event.observation
+            if not observation or observation.get("channel") != channel:
+                continue
+            if observation.get("same_as"):
+                continue  # a "same as" line; the live one is further back
+            return None if observation.get("superseded") else rec
+        return None
+
+    def _show_once(self, event: Event) -> None:
+        """A new observation identical to the live one (same ``signature``)
+        is shown as its one-line ``same`` text instead of in full, and the
+        live one stays. Caller holds the lock."""
+        observation = event.observation
+        signature, same, ref = (
+            observation.get("signature"),
+            observation.get("same"),
+            observation.get("ref"),
+        )
+        if not (signature and isinstance(same, str) and ref):
+            return
+        live = self._live_observation(observation["channel"])
+        if live is None or live.event.observation.get("signature") != signature:
+            return
+        previous = live.event.observation.get("ref")
+        line = same.replace("{previous}", str(previous))
+        message = redact_text(event.message, {ref: line})
+        if message != event.message:
+            event.message = message
+            observation["same_as"] = previous
+            observation["superseded"] = True
+
+    def _supersede_previous_observation(self, newest: EventRecord) -> None:
+        """Collapse the channel's previous observation to its stub, now that
+        ``newest`` describes the world after it. Caller holds the lock.
+
+        Only the latest observation is ever live: walking back from the
+        newest event, the first one on the same channel is the previous one,
+        and everything before it was superseded when it was logged.
+        """
+        channel = newest.event.observation.get("channel")
+        for rec in reversed(self.tail_events):
+            if rec is newest:
+                continue
+            observation = rec.event.observation
+            if not observation or observation.get("channel") != channel:
+                continue
+            if observation.get("same_as"):
+                continue  # only a "same as" line: the live one is further back
+            if not observation.get("superseded"):
+                self._supersede(rec)
+            return
+
+    def _supersede(self, rec: EventRecord) -> None:
+        """Replace ``rec``'s observation block with its stub. Caller holds the lock."""
+        observation = rec.event.observation or {}
+        observation["superseded"] = True
+        ref, stub = observation.get("ref"), observation.get("stub")
+        if not ref or not isinstance(stub, str):
+            return
+        message = redact_text(rec.event.message, {ref: stub})
+        if message != rec.event.message:
+            self._total_tokens -= get_cached_token_count(rec)
+            rec.event.message = message
+            rec._cached_tokens = None
+            self._total_tokens += get_cached_token_count(rec)
+            # Session histories that were sent the block get the same edit
+            # before their next request (take_observation_redactions).
+            for call_type in self._session_sync_points:
+                self._observation_redactions.setdefault(call_type, {})[ref] = stub
+        output = rec.event.action_output
+        if isinstance(output, dict):
+            # The UI reads status and error only; the stale view need not be
+            # stored (and serialized on every save) any longer. A new dict:
+            # the action's caller may still hold the original.
+            if isinstance(output.get("page"), dict):
+                page = output["page"]
+                rec.event.action_output = {
+                    **output,
+                    "page": {"url": page.get("url"), "title": page.get("title")},
+                }
+            elif observation.get("kind") == "read" and "elements" in output:
+                rec.event.action_output = {
+                    k: v for k, v in output.items() if k != "elements"
+                }
+
+    def take_observation_redactions(self, call_type: str) -> Dict[str, str]:
+        """The ``{ref: stub}`` edits ``call_type``'s session history needs
+        before its next request (observations it was sent that have been
+        superseded since), and forget them."""
+        with self._lock:
+            return self._observation_redactions.pop(call_type, {})
 
     # ───────────────────── summarization & pruning ───────────────────────
 
@@ -1216,6 +1336,8 @@ class EventStream:
         with self._lock:
             self._session_sync_points.pop(call_type, None)
             self._replies_in_history.pop(call_type, None)
+            # The next history starts from the stream, already collapsed.
+            self._observation_redactions.pop(call_type, None)
             self._unsynced_reasons[call_type] = reason
             logger.debug(f"[EventStream] Reset session sync for {call_type} ({reason})")
 
@@ -1225,6 +1347,7 @@ class EventStream:
             self._unsynced_reasons[call_type] = reason
         self._session_sync_points.clear()
         self._replies_in_history.clear()
+        self._observation_redactions.clear()
 
     def unsynced_reason(self, call_type: str) -> str:
         """Why the next ``call_type`` request carries the whole stream: the

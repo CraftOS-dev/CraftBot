@@ -154,3 +154,6 @@ agent_file_system/*.local-backup
 /craftbot.log
 /service-env.json
 /.update-keep/
+
+# Browser-agent benchmark runs (the baseline lives in tests/bench/baselines/)
+tests/bench/results/

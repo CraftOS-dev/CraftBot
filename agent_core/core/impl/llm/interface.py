@@ -13,11 +13,12 @@ Hooks allow runtime-specific behavior:
 from __future__ import annotations
 
 from agent_core.core.hooks.usage import dispatch_usage, to_thread_with_usage
+import contextlib
 import contextvars
 import re
 import time
 from dataclasses import asdict, dataclass
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 
 from agent_core.decorators import profile, OperationCategory
@@ -42,6 +43,7 @@ from agent_core.core.hooks import (
 )
 from agent_core.core.impl.llm import transports as _transports
 from agent_core.core.impl.llm.streaming import LLMStreamAborted
+from agent_core.core.impl.llm.redaction import redact_messages
 from agent_core.core.impl.llm.types import LLMCallType
 from agent_core.core.models.catalog import (
     CacheLifetime,
@@ -49,6 +51,7 @@ from agent_core.core.models.catalog import (
     reports_cached_tokens as _reports_cached_tokens,
 )
 from agent_core.core.models.reasoning import (
+    CHOICE_LADDER,
     ReasoningChoice,
     ReasoningDecision,
     ReasoningOptions,
@@ -75,6 +78,36 @@ from agent_core.utils.token import count_tokens
 _llm_call_ctx: contextvars.ContextVar[dict] = contextvars.ContextVar(
     "_llm_call_ctx", default={}
 )
+
+# The strongest reasoning level calls in the current context may run at
+# (None: no limit). Set around a sub-agent's run by reasoning_ceiling(); it
+# travels into the tasks and threads the run's calls are made from.
+_reasoning_ceiling: contextvars.ContextVar[Optional[ReasoningChoice]] = (
+    contextvars.ContextVar("_reasoning_ceiling", default=None)
+)
+
+
+@contextlib.contextmanager
+def reasoning_ceiling(level: Optional[str]) -> Iterator[None]:
+    """Cap the reasoning of every LLM call made in this context at ``level``
+    ("low", "medium", ...). It only ever lowers: a chat that asked for less
+    keeps its choice. ``None`` sets no cap."""
+    choice = ReasoningChoice(level) if level else None
+    token = _reasoning_ceiling.set(choice)
+    try:
+        yield
+    finally:
+        _reasoning_ceiling.reset(token)
+
+
+def _capped(choice: ReasoningChoice, ceiling: ReasoningChoice) -> ReasoningChoice:
+    """The weaker of ``choice`` and ``ceiling`` on the choice ladder. A
+    provider default (strength unknown here) gives way to the ceiling."""
+    if ceiling not in CHOICE_LADDER:
+        return choice
+    if choice not in CHOICE_LADDER:
+        return ceiling
+    return min(choice, ceiling, key=CHOICE_LADDER.index)
 
 
 # Session key of the session call in flight. Set by the public session entry
@@ -680,6 +713,13 @@ class LLMInterface:
                 ctx = _llm_call_ctx.get() or {}
                 start = ctx.get("start")
                 latency_ms = int((time.perf_counter() - start) * 1000) if start else 0
+                metadata = dict(ctx.get("metadata") or {})
+                try:
+                    # The level this call ran at, so a profile can tell a
+                    # cheap sub-agent call from a full-strength one.
+                    metadata.setdefault("reasoning", self.reasoning_choice().value)
+                except Exception:
+                    pass
                 self._record_llm_call(
                     LLMCallRecord(
                         provider=self.provider or "",
@@ -696,7 +736,10 @@ class LLMInterface:
                         prompt_name=ctx.get("prompt_name"),
                         call_type=ctx.get("call_type"),
                         task_id=ctx.get("task_id"),
-                        metadata=dict(ctx.get("metadata") or {}),
+                        # The chat the call works for: for a sub-agent
+                        # (task_id sub_…) that is its parent session.
+                        session_id=StateSession.bound_id(),
+                        metadata=metadata,
                     )
                 )
             except Exception as e:
@@ -1039,7 +1082,16 @@ class LLMInterface:
         return default_choice(self.provider, self.model, self._auth_mode)
 
     def reasoning_choice(self) -> ReasoningChoice:
-        """The reasoning choice that applies to the call in flight.
+        """The reasoning choice that applies to the call in flight: the
+        requested one (``_requested_reasoning_choice``), lowered to the
+        context's ``reasoning_ceiling`` if one is set (a sub-agent type that
+        runs cheaper than its chat)."""
+        choice = self._requested_reasoning_choice()
+        ceiling = _reasoning_ceiling.get()
+        return choice if ceiling is None else _capped(choice, ceiling)
+
+    def _requested_reasoning_choice(self) -> ReasoningChoice:
+        """The reasoning choice requested for the call in flight.
 
         A choice passed for this call wins (work for a chat that has no
         session yet: the draft view); otherwise the choice of the session
@@ -1432,6 +1484,31 @@ class LLMInterface:
         elif self.provider == "gemini" and self._gemini_cache_manager and system_prompt:
             # Invalidate the explicit cache for this system prompt + call_type
             self._gemini_cache_manager.invalidate_cache(system_prompt, call_type)
+
+    def redact_session_history(
+        self, task_id: str, call_type: str, stubs: Dict[str, str]
+    ) -> int:
+        """Collapse superseded observation blocks (``{ref: stub}``) in the
+        session's accumulated history, as the event stream already did in its
+        own copy (see agent_core.core.impl.llm.redaction). Returns how many
+        message parts changed.
+
+        Called right before the next request. The blocks sit in the newest
+        user messages, after the cached prefix, so only the turns from there
+        on are cached again. BytePlus keeps the history server-side, so
+        nothing can change there.
+        """
+        if not stubs or self.provider == "byteplus":
+            return 0
+        key = f"{task_id}:{call_type}"
+        history = self._session_histories.get(key)
+        if not history:
+            return 0
+        changed = redact_messages(history, stubs)
+        if changed and self._last_input_tokens.get(key):
+            removed = sum(count_tokens(old) - count_tokens(new) for old, new in changed)
+            self._last_input_tokens[key] = max(0, self._last_input_tokens[key] - removed)
+        return len(changed)
 
     def reset_session_history(self, task_id: str, call_type: str) -> None:
         """Drop the accumulated turns for a session after its event stream folded.

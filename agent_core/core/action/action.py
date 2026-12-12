@@ -104,6 +104,7 @@ class Action:
         parallelizable: bool = True,
         irreversible: bool = False,
         background: str = BackgroundMode.NEVER.value,
+        chain_group: Optional[str] = None,
     ):
         """
         Initialize a new Action definition.
@@ -174,6 +175,9 @@ class Action:
         self.parallelizable = parallelizable
         self.irreversible = irreversible
         self.background = BackgroundMode(background).value
+        # Actions of one chain group may run in order in one turn (a chain).
+        # Never for an irreversible action.
+        self.chain_group = None if irreversible else chain_group
 
     @property
     def display_name(self) -> str:
@@ -218,6 +222,7 @@ class Action:
             "parallelizable": self.parallelizable,
             "irreversible": self.irreversible,
             "background": self.background,
+            "chain_group": self.chain_group,
         }
 
     @classmethod
@@ -260,6 +265,7 @@ class Action:
             parallelizable=data.get("parallelizable", True),
             irreversible=data.get("irreversible", False),
             background=data.get("background", BackgroundMode.NEVER.value),
+            chain_group=data.get("chain_group"),
         )
 
         return data_to_return

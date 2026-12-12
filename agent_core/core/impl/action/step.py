@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from agent_core.core.event_stream.event import EventType
+from agent_core.core.impl.action.chain import split_chain
 from agent_core.utils.logger import logger
 
 # A loop's check of one chosen action: (action_name, parameters) → why it
@@ -133,15 +134,47 @@ class AgentStep:
         check: Optional[ActionCheck] = None,
     ) -> Tuple[List[Tuple[Any, Dict[str, Any]]], List[Optional[str]]]:
         """prepare, plus the run id each prepared action carries (the id of
-        its row while the reply streamed; None when it did not stream)."""
+        its row while the reply streamed; None when it did not stream).
+
+        A chain (see agent_core.core.impl.action.chain) never runs with a
+        gap: once one of its steps is refused, the steps after it do not run
+        either (each gets an action error saying so)."""
         prepared = []
         run_ids: List[Optional[str]] = []
+        chained = self._is_chain([d for d in decisions if d.get("_error") is None])
+        broken: Optional[str] = None
         for decision in decisions:
+            refusable = decision.get("_error") is None
+            if broken is not None and refusable:
+                decision = {
+                    **decision,
+                    "_error": (
+                        f"Not run: {broken}, so the rest of its chain did not "
+                        "run either. Re-issue it if it is still needed."
+                    ),
+                }
             ready = self.prepare_one(decision, session_id, check)
             if ready is not None:
                 prepared.append(ready)
                 run_ids.append(decision.get("_run_id"))
+            elif chained and broken is None and refusable:
+                broken = f"{decision.get('action_name')} (an earlier step) was refused"
         return prepared, run_ids
+
+    def _is_chain(self, decisions: List[Dict[str, Any]]) -> bool:
+        def group_of(decision: Dict[str, Any]) -> Optional[str]:
+            act = self.action_library.retrieve_action(decision.get("action_name") or "")
+            return getattr(act, "chain_group", None) if act is not None else None
+
+        return (
+            split_chain(
+                decisions,
+                group_of=group_of,
+                name_of=lambda d: d.get("action_name"),
+                limit=max(1, len(decisions)),
+            )
+            is not None
+        )
 
 
 __all__ = ["ActionCheck", "AgentStep"]

@@ -39,8 +39,10 @@ from agent_core.core.impl.action.background import (
     bind_task,
     unbind_task,
 )
+from agent_core.core.impl.action.chain import chain_stop_reason, split_chain
 from agent_core.core.impl.action.context import (
     current_action_run_id,
+    current_chain_position,
     current_run_carry,
     task_lifetime_note,
 )
@@ -154,6 +156,52 @@ try:
 except Exception as _compat_ct_exc:
     logger.warning(f"[compat-shim] current_task rebinding skipped: {_compat_ct_exc!r}")
 # ============================================================================
+
+
+def _is_chain(actions: List[Tuple[Action, Dict]]) -> bool:
+    """Whether prepared ``actions`` form a chain (run in order, see
+    agent_core.core.impl.action.chain) rather than a parallel batch."""
+    return (
+        split_chain(
+            actions,
+            group_of=lambda item: getattr(item[0], "chain_group", None),
+            name_of=lambda item: item[0].name,
+            limit=len(actions),
+        )
+        is not None
+    )
+
+
+def _split_observation(outputs: Any) -> Tuple[str, str, Optional[Dict[str, Any]]]:
+    """An action result as its event shows it: the compact JSON, the
+    observation block that follows it (if any), and the block's metadata.
+
+    An action may return ``_observation``: ``{"channel", "ref", "kind",
+    "text", "stub", "replaces"}``. ``text`` is a delimited block (e.g. a
+    browser page view, see agent_core.core.impl.llm.redaction) shown after
+    the JSON in place of the ``replaces`` keys; once a newer observation on
+    the same channel is logged, the event stream collapses it to ``stub``.
+    The key is removed from ``outputs`` (it is no part of the result).
+    """
+    observation = outputs.pop("_observation", None) if isinstance(outputs, dict) else None
+    if not (
+        isinstance(observation, dict)
+        and isinstance(observation.get("text"), str)
+        and observation.get("ref")
+    ):
+        return _to_json(outputs, compact=True), "", None
+    hidden = set(observation.get("replaces") or ())
+    shown = {k: v for k, v in outputs.items() if k not in hidden}
+    meta = {
+        "channel": str(observation.get("channel") or "default"),
+        "ref": str(observation["ref"]),
+        "kind": observation.get("kind"),
+        "stub": observation.get("stub") if isinstance(observation.get("stub"), str) else "",
+    }
+    for optional in ("signature", "same"):
+        if isinstance(observation.get(optional), str):
+            meta[optional] = observation[optional]
+    return _to_json(shown, compact=True), observation["text"], meta
 
 
 def _to_json(value: Any, *, compact: bool = False) -> str:
@@ -613,13 +661,21 @@ class ActionManager:
 
         logger.info(f"Action {action.name} completed with status: {status}.")
 
-        rendered_output = _to_json(outputs, compact=True)
+        # A result may end with an observation block (a browser page view)
+        # that newer ones supersede; see _split_observation.
+        rendered_output, observation_text, observation = _split_observation(outputs)
+        event_text = message or (
+            f"Action {action.name} completed with output: {rendered_output}."
+        )
+        if observation_text and not message:
+            event_text += f"\n{observation_text}"
+        else:
+            observation = None
         self._log_event_stream(
             is_gui_task=is_gui_task,
             event_kind="action_end",
             event_type=EventType.ACTION_END,
-            event=message
-            or f"Action {action.name} completed with output: {rendered_output}.",
+            event=event_text,
             display_message=display_message
             or f"{action.display_name} → {_DISPLAY_STATUS[action_status]}",
             action_name=action.name,
@@ -627,6 +683,7 @@ class ActionManager:
             action_id=run_id,
             action_output=outputs,
             action_status=action_status.value,
+            observation=observation,
             # Always pass session_id when present so the event_stream_manager can route
             # to the correct task stream OR fall back to main_stream for transient
             # sessions (e.g. third-party email notification). Previously this gated on
@@ -926,6 +983,18 @@ class ActionManager:
         ids = list(run_ids or [])
         ids += [None] * (len(actions) - len(ids))
 
+        if len(actions) > 1 and _is_chain(actions):
+            return await self.execute_action_chain(
+                actions,
+                context=context,
+                event_stream=event_stream,
+                parent_id=parent_id,
+                session_id=session_id,
+                is_running_task=is_running_task,
+                is_gui_task=is_gui_task,
+                run_ids=ids,
+            )
+
         if len(actions) == 1:
             # Single action - use existing method
             action, input_data = actions[0]
@@ -1015,6 +1084,108 @@ class ActionManager:
 
         return processed
 
+    async def execute_action_chain(
+        self,
+        actions: List[Tuple[Action, Dict]],
+        *,
+        context: str,
+        event_stream: str,
+        parent_id: Optional[str] = None,
+        session_id: Optional[str] = None,
+        is_running_task: bool = False,
+        is_gui_task: bool = False,
+        run_ids: Optional[List[Optional[str]]] = None,
+    ) -> List[Dict]:
+        """Run a chain (see agent_core.core.impl.action.chain): its steps one
+        after another, in order, then its tail action if every step ran
+        cleanly.
+
+        Each step runs like a single action (its own start/end events and
+        run id). ``current_chain_position`` tells a step whether another
+        follows (so it may skip work only the model's next look needs). The
+        chain stops at the first step that fails or sets ``chain_break``;
+        each step it did not reach gets an action_end saying so, with its
+        run id, so its row settles. A Stop (CancelledError) is never caught
+        between steps: the next step must not start after it.
+        """
+        ids = list(run_ids or [])
+        ids += [None] * (len(actions) - len(ids))
+        steps = sum(1 for action, _ in actions if getattr(action, "chain_group", None))
+        results: List[Dict] = []
+        stop: Optional[str] = None
+        index = 0
+        try:
+            for index, ((action, input_data), run_id) in enumerate(zip(actions, ids)):
+                if stop is not None:
+                    results.append(
+                        self._log_chain_step_not_run(
+                            action, run_id, session_id, is_gui_task, stop
+                        )
+                    )
+                    continue
+                token = current_chain_position.set(
+                    (index, steps) if index < steps else None
+                )
+                try:
+                    result = await self.execute_action(
+                        action=action,
+                        context=context,
+                        event_stream=event_stream,
+                        parent_id=parent_id,
+                        session_id=session_id,
+                        is_running_task=is_running_task,
+                        is_gui_task=is_gui_task,
+                        input_data=input_data,
+                        run_id=run_id,
+                    )
+                finally:
+                    current_chain_position.reset(token)
+                results.append(result)
+                if index < len(actions) - 1:
+                    stop = chain_stop_reason(result, index + 1, action.name)
+        except asyncio.CancelledError:
+            for (action, _), run_id in list(zip(actions, ids))[index + 1 :]:
+                self._log_chain_step_not_run(
+                    action, run_id, session_id, is_gui_task, "the run was stopped"
+                )
+            raise
+        logger.info(
+            f"[CHAIN] {len(results)} step(s): "
+            + ", ".join(a.name for a, _ in actions)
+            + (f" (stopped: {stop})" if stop else "")
+        )
+        return results
+
+    def _log_chain_step_not_run(
+        self,
+        action: Action,
+        run_id: Optional[str],
+        session_id: Optional[str],
+        is_gui_task: bool,
+        reason: str,
+    ) -> Dict[str, Any]:
+        error = (
+            f"Not run: the chain stopped ({reason}). Nothing about this step "
+            "failed; re-issue it if it is still needed, using the latest page "
+            "view."
+        )
+        output = {"status": "error", "error": error, "not_run": True}
+        self._log_event_stream(
+            is_gui_task=is_gui_task,
+            event_kind="action_end",
+            event_type=EventType.ACTION_END,
+            event=f"Action {action.name} was not run. {error}",
+            display_message=f"{action.display_name} → not run",
+            action_name=action.name,
+            action_display_name=action.display_name,
+            action_id=run_id,
+            action_output=output,
+            # It never started: shown like a run that was stopped, not failed.
+            action_status=ActionStatus.STOPPED.value,
+            session_id=session_id,
+        )
+        return output
+
     # ------------------------------------------------------------------
     # In-flight inspection
     # ------------------------------------------------------------------
@@ -1055,6 +1226,7 @@ class ActionManager:
         action_input: Optional[Dict] = None,
         action_output: Optional[Dict] = None,
         action_status: Optional[str] = None,
+        observation: Optional[Dict] = None,
     ) -> None:
         """Log action events to the unified event stream.
 
@@ -1076,6 +1248,8 @@ class ActionManager:
             action_input: Structured input dict for action_start events.
             action_output: Structured output dict for action_end events.
             action_status: How the run ended, for action_end events.
+            observation: The observation block's metadata (see
+                _split_observation), for action_end events that carry one.
         """
         if not self.event_stream_manager:
             logger.warning(
@@ -1104,6 +1278,7 @@ class ActionManager:
             action_output=action_output,
             action_status=action_status,
             task_id=session_id,
+            **({"observation": observation} if observation else {}),
         )
 
     # ------------------------------------------------------------------

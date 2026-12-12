@@ -51,6 +51,8 @@ ACTION_OPS: Dict[str, str] = {
     "mini_browser_login": "login",
     "mini_browser_screenshot": "screenshot",
     "mini_browser_tabs": "tabs",
+    "mini_browser_extract": "extract",
+    "mini_browser_script": "script",
 }
 
 # Parameters the LLM must see as REQUIRED; every other one must read as
@@ -70,6 +72,8 @@ REQUIRED_PARAMS: Dict[str, set] = {
     "mini_browser_login": set(),
     "mini_browser_screenshot": set(),
     "mini_browser_tabs": set(),  # action defaults to 'list'
+    "mini_browser_extract": set(),  # items defaults to 'auto'
+    "mini_browser_script": {"steps"},
 }
 
 OLD_PROTOTYPE_ACTIONS = (
@@ -139,6 +143,13 @@ def test_every_mini_browser_action_is_registered_in_its_set(registry):
         assert meta.execution_mode == "internal", name
         assert meta.mode == "ALL", name
         assert meta.parallelizable is False, name
+        # Steps on the page may run as a chain; logins, tabs, uploads,
+        # screenshots and the multi-step actions never do.
+        chained = ACTION_OPS[name] in {
+            "navigate", "read", "click", "type", "press_key",
+            "select_option", "hover", "scroll", "wait",
+        }
+        assert meta.chain_group == ("mini_browser" if chained else None), name
         assert meta.irreversible is False, name
         assert meta.requirements == [], name  # no JIT pip install on the loop
         assert meta.test_payload and meta.test_payload.get("simulated_mode") is True

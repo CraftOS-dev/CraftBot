@@ -44,6 +44,7 @@ from agent_core.core.impl.action import ActionRouter, AgentStep
 from agent_core.core.impl.action.background import current_task
 from agent_core.core.impl.action.context import task_lifetime_note
 from agent_core.core.impl.llm import LLMCallType, LLMConsecutiveFailureError
+from agent_core.core.impl.llm.interface import reasoning_ceiling
 from agent_core.core.prompts import decision_system_prompt
 from app.logger import logger
 from app.subagent.context_engine import (
@@ -92,8 +93,9 @@ class SubAgentRunner:
             manager.action_library,
             manager.llm_interface,
             self.context,
-            instructions=SUBAGENT_DECISION_INSTRUCTIONS,
-            user_prompt=SUBAGENT_DECISION_PROMPT,
+            instructions=self.definition.decision_instructions
+            or SUBAGENT_DECISION_INSTRUCTIONS,
+            user_prompt=self.definition.decision_prompt or SUBAGENT_DECISION_PROMPT,
             prompt_name=f"SUBAGENT_{sub.agent_type.upper()}",
             decision_reasoning=self._decision_reasoning_enabled,
         )
@@ -126,9 +128,13 @@ class SubAgentRunner:
             ),
         )
         try:
-            await self._turns()
-            while await self._sleep_until_woken():
+            # Every call this run makes (decisions, folds) runs at most at the
+            # type's reasoning level; the ceiling travels with the context
+            # into the tasks and threads the calls run in.
+            with reasoning_ceiling(self.definition.reasoning):
                 await self._turns()
+                while await self._sleep_until_woken():
+                    await self._turns()
         except asyncio.CancelledError:
             self.manager.end(
                 sub.id, "failed", "(sub-agent stopped with the run that spawned it)"

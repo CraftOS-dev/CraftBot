@@ -29,10 +29,17 @@ interface SessionMessages {
 
 interface MessagesState {
   bySession: Record<string, SessionMessages>
+  // sessionId → sequence number of the last new agent-side message that
+  // arrived live (not from init or history). The sidebar moves the chat to
+  // the top when it rises. Never reset, so numbers only grow.
+  agentUpdates: Record<string, number>
+  agentUpdateSeq: number
 }
 
 const initialState: MessagesState = {
   bySession: {},
+  agentUpdates: {},
+  agentUpdateSeq: 0,
 }
 
 function bucketFor(state: MessagesState, sessionId: string): SessionMessages {
@@ -51,8 +58,8 @@ function sortBucket(bucket: SessionMessages) {
 // Upsert by messageId, preserving timestamp order. Works on a plain array
 // (`current` is O(1) for an untouched draft) with an ordered insert instead of
 // re-sorting the draft, which read every message through an Immer proxy per
-// event (see draftSearch.ts).
-function upsertMessage(bucket: SessionMessages, message: ChatMessage) {
+// event (see draftSearch.ts). Returns true when the message is new.
+function upsertMessage(bucket: SessionMessages, message: ChatMessage): boolean {
   const items = isDraft(bucket.items) ? current(bucket.items) : bucket.items
   const next = items.slice()
   const idx = next.findIndex(m => m.messageId === message.messageId)
@@ -60,7 +67,7 @@ function upsertMessage(bucket: SessionMessages, message: ChatMessage) {
     if (next[idx].timestamp === message.timestamp) {
       next[idx] = message
       bucket.items = next
-      return
+      return false
     }
     next.splice(idx, 1)
   }
@@ -70,6 +77,7 @@ function upsertMessage(bucket: SessionMessages, message: ChatMessage) {
   while (at > 0 && next[at - 1].timestamp > message.timestamp) at--
   next.splice(at, 0, message)
   bucket.items = next
+  return idx === -1
 }
 
 const messagesSlice = createSlice({
@@ -130,7 +138,10 @@ const messagesSlice = createSlice({
           bucket.items.splice(tempIdx, 1)
         }
       }
-      upsertMessage(bucket, { ...incoming, timestamp, pending: false })
+      const added = upsertMessage(bucket, { ...incoming, timestamp, pending: false })
+      if (added && incoming.style !== 'user') {
+        state.agentUpdates[incoming.sessionId] = ++state.agentUpdateSeq
+      }
     },
     addOptimistic(state, action: PayloadAction<ChatMessage>) {
       if (!action.payload.sessionId) return
