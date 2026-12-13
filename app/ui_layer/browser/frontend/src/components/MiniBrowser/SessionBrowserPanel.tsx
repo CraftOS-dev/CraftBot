@@ -384,11 +384,10 @@ export function SessionBrowserPanel({ sessionId }: SessionBrowserPanelProps) {
             installLines={install.lines}
             onStart={start}
             onInstall={installBrowser}
-            onOpenSite={focusAddress}
             onExample={onExample}
           />
         ))}
-        {blankTab && <StartPage onOpenSite={focusAddress} onExample={onExample} />}
+        {blankTab && <StartPage onExample={onExample} />}
         {viewedTab?.loading && panelState === null && <div className={styles.loadingBar} aria-hidden="true" />}
         {!connected && (
           <div className={styles.disconnected} role="status">
