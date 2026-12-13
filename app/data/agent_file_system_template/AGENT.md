@@ -1800,7 +1800,7 @@ mini_browser:                    (hot-reloaded: applies at once, except headless
   headless: bool                 (default true; false opens a visible window)
   adblock / humanlike / show_cursor / allow_file_urls: bool   (defaults true / true / true / false)
   sound: bool                    (default true; false starts the browser muted)
-  max_fps: int                   (default 12, 1-30)     jpeg_quality: int (default 70, 30-95)
+  max_fps: int                   (default 30, 1-30)     jpeg_quality: int (default 90, 30-95)
   search_url: string             (default "https://duckduckgo.com/?q={query}")
   max_agent_tabs: int            (default 6 per agent, 1-20)
   idle_shutdown_minutes: int     (default 60: a session's browser closes this long after its

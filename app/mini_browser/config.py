@@ -81,8 +81,8 @@ class MiniBrowserSettings:
     humanlike: bool = False
     show_cursor: bool = True
     sound: bool = True  # False = Chromium starts muted (applies at the next start)
-    max_fps: int = 12
-    jpeg_quality: int = 70
+    max_fps: int = 30
+    jpeg_quality: int = 90
     search_url: str = DEFAULT_SEARCH_URL
     allow_file_urls: bool = False
     max_agent_tabs: int = 6

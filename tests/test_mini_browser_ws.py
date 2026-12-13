@@ -2284,8 +2284,8 @@ def test_settings_defaults_when_absent(monkeypatch):
         "humanlike": False,
         "show_cursor": True,
         "sound": True,
-        "max_fps": 12,
-        "jpeg_quality": 70,
+        "max_fps": 30,
+        "jpeg_quality": 90,
         "search_url": "https://duckduckgo.com/?q={query}",
         "allow_file_urls": False,
         "max_agent_tabs": 6,
@@ -2434,7 +2434,7 @@ def test_settings_never_raise(monkeypatch, broken):
     monkeypatch.setattr(
         app_config, "get_settings", lambda reload=False: {"mini_browser": broken}
     )
-    assert app_config.get_mini_browser_settings()["max_fps"] == 12
+    assert app_config.get_mini_browser_settings()["max_fps"] == 30
 
     def explode(reload=False):
         raise OSError("disk gone")
