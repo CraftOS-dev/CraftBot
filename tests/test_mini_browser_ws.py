@@ -2289,7 +2289,7 @@ def test_settings_defaults_when_absent(monkeypatch):
         "search_url": "https://duckduckgo.com/?q={query}",
         "allow_file_urls": False,
         "max_agent_tabs": 6,
-        "idle_shutdown_minutes": 3,
+        "idle_shutdown_minutes": 60,
         "max_running_browsers": 4,
         "locale": "",
         "channel": "chromium",
@@ -2329,7 +2329,7 @@ def test_settings_are_validated_and_clamped(monkeypatch):
     assert settings["search_url"] == "https://duckduckgo.com/?q={query}"
     assert settings["allow_file_urls"] is True
     assert settings["max_agent_tabs"] == 6
-    assert settings["idle_shutdown_minutes"] == 3
+    assert settings["idle_shutdown_minutes"] == 60
     assert settings["max_running_browsers"] == 1  # clamped to at least one
     assert settings["locale"] == "ja-JP"
     assert settings["channel"] == "msedge"

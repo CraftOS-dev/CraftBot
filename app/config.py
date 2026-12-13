@@ -156,7 +156,7 @@ def _get_default_settings() -> Dict[str, Any]:
             "max_agent_tabs": 6,
             # A session's browser closes this long after its panel was closed
             # and its agent's run ended (0 = never).
-            "idle_shutdown_minutes": 3,
+            "idle_shutdown_minutes": 60,
             "max_running_browsers": 4,  # session browsers running at once
             "locale": "",  # "" = the OS locale
             "channel": "chromium",  # "" = Playwright's bundled headless shell

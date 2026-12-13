@@ -1803,7 +1803,7 @@ mini_browser:                    (hot-reloaded: applies at once, except headless
   max_fps: int                   (default 12, 1-30)     jpeg_quality: int (default 70, 30-95)
   search_url: string             (default "https://duckduckgo.com/?q={query}")
   max_agent_tabs: int            (default 6 per agent, 1-20)
-  idle_shutdown_minutes: int     (default 3: a session's browser closes this long after its
+  idle_shutdown_minutes: int     (default 60: a session's browser closes this long after its
                                   panel closed and its run ended; 0 = never)
   max_running_browsers: int      (default 4, 1-12: session browsers running at once)
   locale: string                 ("" = the OS locale)

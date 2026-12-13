@@ -88,7 +88,7 @@ class MiniBrowserSettings:
     max_agent_tabs: int = 6
     # A session's browser closes this long after its panel was closed and its
     # agent's run ended (0 = never).
-    idle_shutdown_minutes: int = 3
+    idle_shutdown_minutes: int = 60
     # Session browsers running at once; opening one more closes the one idle
     # the longest (each is a Chromium of its own).
     max_running_browsers: int = 4
