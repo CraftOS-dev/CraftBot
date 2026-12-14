@@ -1064,10 +1064,15 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
             headers=self._headers(),
             json=payload,
             expected=(200,),
+            # The recipients are computed here (Reply-To, reply all, self
+            # removed), so the result tells the agent who actually got it.
             transform=lambda d: {
                 "id": d.get("id"),
                 "threadId": d.get("threadId"),
                 "replied_to": message_id,
+                "to": to_header,
+                **({"cc": cc_header} if cc_header else {}),
+                **({"bcc": bcc} if bcc else {}),
             },
         )
 

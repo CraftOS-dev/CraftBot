@@ -210,7 +210,9 @@ def sent(monkeypatch):
         payload = kwargs["json"]
         raw = (payload.get("message") or payload)["raw"]
         captured.append(email.message_from_bytes(base64.urlsafe_b64decode(raw)))
-        return {"ok": True, "result": {"id": "m1", "threadId": "t1"}}
+        data = {"id": "m1", "threadId": "t1"}
+        transform = kwargs.get("transform")  # applied as helpers.http does
+        return {"ok": True, "result": transform(data) if transform else data}
 
     monkeypatch.setattr(gmail_client_mod, "http_request", fake_http)
     return captured
@@ -486,6 +488,32 @@ def test_reply_recipients(system, sent, monkeypatch, original, inputs, to, cc):
     assert result["status"] == "success"
     assert _addresses(sent[0], "To") == to
     assert _addresses(sent[0], "Cc") == cc
+    # The agent is told exactly who the reply went to.
+    assert result["result"]["to"] == sent[0]["To"]
+    assert result["result"].get("cc") == sent[0]["Cc"]
+
+
+def test_reply_result_reports_recipients(system, sent, monkeypatch):
+    _stub_original(monkeypatch, {"From": SENDER, "To": "a@x.com", "Subject": "Hi"})
+    result = run(
+        system.execute(
+            "gmail",
+            "reply_gmail",
+            {"message_id": "m0", "body": "b", "cc": "boss@z.com", "bcc": "log@z.com"},
+            account="a@x.com",
+        )
+    )
+    assert result == {
+        "status": "success",
+        "result": {
+            "id": "m1",
+            "threadId": "t1",
+            "replied_to": "m0",
+            "to": "Alice <alice@z.com>",
+            "cc": "boss@z.com",
+            "bcc": "log@z.com",
+        },
+    }
 
 
 def test_reply_keeps_comma_display_names_intact(system, sent, monkeypatch):

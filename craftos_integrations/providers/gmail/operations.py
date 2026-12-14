@@ -385,13 +385,14 @@ def build_operations() -> List[Operation]:
             description=(
                 "Reply to a Gmail message (keeps the thread). The reply goes to "
                 "the message's Reply-To or From address; reply_all also "
-                "includes its To and Cc recipients. Use cc/bcc to add people."
+                "includes its To and Cc recipients. Use cc/bcc to add people. "
+                "Returns {id, threadId, replied_to, to, cc, bcc}: the "
+                "recipients the reply was actually sent to."
             ),
             destructive=True,
             parallelizable=False,
             tags=("gmail_mail", "gmail"),
             unwrap_envelope=True,
-            success_message="Reply sent.",
             fail_message="Failed to send reply.",
             input_schema={
                 "message_id": {
