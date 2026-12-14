@@ -9,21 +9,21 @@
  * rejected message.
  */
 import type { Key } from 'ink'
-import type { ActionItem, ChatMessage } from '../../../browser/frontend/src/types'
+import type { ActionItem, ChatMessage, QuestionAnswer } from '../../../browser/frontend/src/types'
 import { useAppSelector } from '../state/hooks'
-import { selectPendingQuestions, selectSessionMessages } from '../../../browser/frontend/src/store/selectors/messages'
+import { selectOpenQuestionSets, selectSessionMessages } from '../../../browser/frontend/src/store/selectors/messages'
 import { selectSessionActivity, sessionBackgroundTasks } from '../../../browser/frontend/src/store/selectors/activity'
 import { selectSessionRunState, selectSessionWaitingOn } from '../../../browser/frontend/src/store/selectors/agent'
 import { selectSessionStatus, selectSessionStream } from '../../../browser/frontend/src/store/slices/streamSlice'
 import { buildUnits, isOpenChoice, liveChunk, type Unit } from './timeline'
-import { answerQuestion, clickOption, dismissQuestion, editSubmission, retrySubmission, type Reference } from './intents'
+import { answerQuestions, clickOption, editSubmission, retrySubmission, type Reference } from './intents'
 import type { SubagentRow } from './WorkingBlock'
 
 export function useSessionLive(sessionId: string) {
   const messages = useAppSelector(s => selectSessionMessages(s, sessionId))
   const activity = useAppSelector(s => selectSessionActivity(s, sessionId))
   const runState = useAppSelector(s => selectSessionRunState(s, sessionId))
-  const pending = useAppSelector(s => selectPendingQuestions(s, sessionId))
+  const pending = useAppSelector(s => selectOpenQuestionSets(s, sessionId))
   const subagentLinks = useAppSelector(s => s.tui.subagents)
   const activityBySession = useAppSelector(s => s.activity.bySession)
   const busy = runState !== 'idle'
@@ -34,8 +34,7 @@ export function useSessionLive(sessionId: string) {
 
   const units: Unit[] = buildUnits(messages, activity, busy)
   const running = liveChunk(units)
-  const choice: ChatMessage | undefined = pending[0] ?? [...messages].reverse().find(m => !m.isQuestion && isOpenChoice(m))
-  const choiceCount = pending.length || (choice ? 1 : 0)
+  const choice: ChatMessage | undefined = pending[0] ?? [...messages].reverse().find(m => !m.questions?.length && isOpenChoice(m))
   const runStart = (() => {
     if (!busy) return Date.now()
     const lastUser = [...messages].reverse().find(m => m.style === 'user')
@@ -87,7 +86,6 @@ export function useSessionLive(sessionId: string) {
     units,
     running,
     choice,
-    choiceCount,
     runStart,
     subagents,
     stepStatus,
@@ -116,32 +114,51 @@ export type ChoiceKeyResult =
   | { kind: 'blur' }
   /** Select another option. */
   | { kind: 'move'; index: number }
-  /** Answered or dismissed; focus goes back to typing. */
+  /** Tick or untick an option of a checklist question. */
+  | { kind: 'tick'; ticked: number[] }
+  /** This question of the set is answered (or skipped); the next one shows. */
+  | { kind: 'next'; answers: QuestionAnswer[] }
+  /** Answered; focus goes back to typing. */
   | { kind: 'done' }
+
+/** The options the box offers: the current question's, or the choice's own. */
+export function choiceOptions(choice: ChatMessage, step: number): string[] {
+  const question = choice.questions?.[step]
+  return question ? question.options : (choice.options ?? []).map(o => o.label)
+}
 
 /**
  * A key while the pinned question box has focus: arrows or digits pick,
- * Enter answers, x dismisses a question (it stops the task), Esc or Tab gives
- * focus back to typing.
+ * Space ticks an option of a checklist question, Enter answers (a checklist
+ * with its ticked options, or the one picked when none is ticked), s skips a
+ * question of a set, Esc or Tab gives focus back to typing. A set's
+ * questions are answered in order (`answers` holds those answered so far);
+ * its answers are sent together after the last one.
  */
-export function choiceKey(choice: ChatMessage, selected: number, input: string, key: Key): ChoiceKeyResult {
-  const options = choice.options ?? []
+export function choiceKey(choice: ChatMessage, selected: number, input: string, key: Key, answers: QuestionAnswer[] = [], ticked: number[] = []): ChoiceKeyResult {
+  const questions = choice.questions ?? []
+  const options = choiceOptions(choice, answers.length)
+  const checklist = !!questions[answers.length]?.multiSelect
   if (key.escape || key.tab) return { kind: 'blur' }
   if (key.leftArrow || key.upArrow) return { kind: 'move', index: Math.max(0, selected - 1) }
   if (key.rightArrow || key.downArrow) return { kind: 'move', index: Math.min(options.length - 1, selected + 1) }
   const digit = Number(input)
   if (Number.isInteger(digit) && digit >= 1 && digit <= options.length) return { kind: 'move', index: digit - 1 }
-  if (key.return && options[selected]) {
-    const option = options[selected]
-    if (choice.isQuestion) answerQuestion(choice, option.value)
-    else clickOption(choice, option.value)
+  if (input === ' ' && checklist && options[selected]) {
+    return { kind: 'tick', ticked: ticked.includes(selected) ? ticked.filter(i => i !== selected) : [...ticked, selected] }
+  }
+  const picked = checklist && ticked.length ? options.filter((_, i) => ticked.includes(i)) : [options[selected]]
+  const answer: QuestionAnswer | undefined = key.return && options[selected] ? picked : input === 's' && questions.length > 1 ? null : undefined
+  if (answer === undefined) return { kind: 'none' }
+  if (!questions.length) {
+    const option = (choice.options ?? [])[selected]
+    if (option) clickOption(choice, option.value)
     return { kind: 'done' }
   }
-  if (input === 'x' && choice.isQuestion) {
-    dismissQuestion(choice)
-    return { kind: 'done' }
-  }
-  return { kind: 'none' }
+  const next = [...answers, answer]
+  if (next.length < questions.length) return { kind: 'next', answers: next }
+  answerQuestions(choice, next)
+  return { kind: 'done' }
 }
 
 export type RejectedKeyResult =

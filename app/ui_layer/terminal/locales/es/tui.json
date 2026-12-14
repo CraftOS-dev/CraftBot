@@ -81,14 +81,18 @@
     "waitingTasks_other": "Esperando {{count}} tareas en segundo plano"
   },
   "question": {
-    "title": "{{name}} pregunta · {{index}} de {{total}}",
+    "title": "{{name}} pregunta",
+    "titleStep": "{{name}} pregunta · {{index}} de {{total}}",
     "choiceTitle": "Elige cómo continuar",
-    "recommended": "recomendado",
-    "hint": "Escribe una respuesta o pulsa Tab para elegir una opción",
+    "hint": "Tab para responder · Un mensaje escrito cierra las preguntas",
     "choiceHint": "Tab para elegir",
-    "focusedHint": "1-9 o flechas eligen · Enter envía · x descarta (detiene la tarea) · Esc vuelve a escribir",
+    "focusedHint": "1-9 o flechas eligen · Enter responde · Esc vuelve a escribir",
+    "focusedStepHint": "1-9 o flechas eligen · Enter responde · s omite · Esc vuelve a escribir",
+    "focusedCheckHint": "1-9 o flechas mueven · Espacio marca · Enter responde · Esc vuelve a escribir",
+    "focusedCheckStepHint": "1-9 o flechas mueven · Espacio marca · Enter responde · s omite · Esc vuelve a escribir",
     "focusedChoiceHint": "1-9 o flechas eligen · Enter confirma · Esc vuelve a escribir",
-    "dismissed": "Pregunta descartada"
+    "skipped": "Omitida",
+    "notAnswered": "Sin responder"
   },
   "notify": {
     "question": "{{session}} necesita tu respuesta",

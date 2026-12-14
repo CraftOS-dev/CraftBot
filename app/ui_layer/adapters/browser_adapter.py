@@ -131,7 +131,6 @@ from app.ui_layer.components.types import (
     ChatMessage,
     ActionItem,
     Attachment,
-    QUESTION_DISMISSED_VALUE,
 )
 from app.ui_layer.events import UIEvent, UIEventType
 from app.ui_layer.commands.executor import CommandExecutor
@@ -370,9 +369,8 @@ class BrowserChatComponent(ChatComponentProtocol):
             options=options,
             option_selected=stored.option_selected,
             continue_work=stored.continue_work,
-            is_question=stored.is_question,
-            allow_free_text=stored.allow_free_text,
-            requires_choice=not stored.is_question,
+            questions=stored.questions,
+            question_response=stored.question_response,
             details=stored.details,
             ui_artifact=stored.ui_artifact,
             references=stored.references,
@@ -421,8 +419,8 @@ class BrowserChatComponent(ChatComponentProtocol):
                     session_id=message.session_id,
                     options=options_data,
                     continue_work=message.continue_work,
-                    is_question=message.is_question,
-                    allow_free_text=message.allow_free_text,
+                    questions=message.questions,
+                    question_response=message.question_response,
                     details=message.details,
                     ui_artifact=message.ui_artifact,
                     references=message.references,
@@ -501,13 +499,12 @@ class BrowserChatComponent(ChatComponentProtocol):
 
     @staticmethod
     def _capped(messages: List[ChatMessage]) -> List[ChatMessage]:
-        # Unanswered questions stay: the UI pins them until answered, and
-        # _handle_question_response reads their text from this buffer.
+        # Open question sets stay: their cards wait for the user's answers.
         return trim_per_session(
             messages,
             SESSION_BUFFER_LIMIT,
             session_of=lambda m: m.session_id,
-            keep=lambda m: m.is_question and not m.option_selected,
+            keep=lambda m: bool(m.questions) and not m.question_response,
         )
 
     def _trim_buffer(self) -> None:
@@ -1101,9 +1098,8 @@ class BrowserAdapter(InterfaceAdapter):
         """
         Submit a message from the user.
 
-        A message that reaches the agent (not a slash command) is also the
-        user's reply to the pinned question the box is showing, exactly as
-        if typed into the box's answer field.
+        A message that reaches the agent (not a slash command) closes the
+        session's open question sets: the user wrote instead of answering.
 
         Args:
             message: The user's input message
@@ -1112,8 +1108,8 @@ class BrowserAdapter(InterfaceAdapter):
         """
         agent_text = None
         if not CommandExecutor.handles(message):
-            agent_text = await self._answer_shown_question(
-                session_id or "main", message, message
+            agent_text = await self._close_open_questions(
+                session_id or "main", message
             )
         await self._controller.submit_message(
             message,
@@ -1879,12 +1875,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             await self._handle_option_click(value, message_id)
 
         elif msg_type == "question_response":
-            value = data.get("value", "")
-            session_id = data.get("sessionId", "")
-            message_id = data.get("messageId", "")
-            dismissed = bool(data.get("dismissed", False))
             await self._handle_question_response(
-                value, session_id, message_id, dismissed
+                data.get("sessionId", ""),
+                data.get("messageId", ""),
+                data.get("answers"),
             )
 
         # Settings operations
@@ -3612,53 +3606,56 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
 
     async def _handle_question_response(
-        self, value: str, session_id: str, message_id: str, dismissed: bool
+        self, session_id: str, message_id: str, answers
     ) -> None:
-        """Handle the user answering (or dismissing) a pinned agent question.
+        """The user answered an open set of agent questions: one answer (or
+        skip) per question, sent together from the question card.
 
-        Marks the question message answered (which un-pins it everywhere),
-        then feeds the answer back into the agent as a regular user message
-        so the normal trigger queue/merge behavior applies.
+        Records the answers while the set is still open (a repeated or late
+        submit changes nothing), shows them on every client, then hands them
+        to the agent as one user message, so the normal trigger queue/merge
+        behavior applies.
         """
+        from app.chat_questions import checked_answers
+
+        storage = self._chat._storage if self._chat else None
+        if storage is None or not message_id:
+            return
+
+        def _record() -> tuple:
+            stored = storage.get_message_by_id(session_id, message_id)
+            if stored is None or not stored.questions:
+                return None, None
+            checked = checked_answers(stored.questions, answers)
+            if checked is None:
+                return stored, None
+            response = {"answers": checked}
+            if not storage.record_question_response(message_id, response):
+                # Answered or closed already: the set keeps what it has.
+                return storage.get_message_by_id(session_id, message_id), None
+            return stored, response
+
         try:
-            question_text = ""
-            recorded = QUESTION_DISMISSED_VALUE if dismissed else value
-            pending_questions: list = []
-            if self._chat and message_id:
-                question_text = next(
-                    (
-                        m.content
-                        for m in self._chat._messages
-                        if m.message_id == message_id
-                    ),
-                    "",
+            stored, response = await self._chat.run_storage(_record)
+            if stored is None:
+                return
+            if response is None:
+                logger.warning(
+                    f"[QUESTION_RESPONSE] Answers for {message_id} not recorded "
+                    "(the set is no longer open, or the answers do not fit it)"
                 )
-                storage = self._chat._storage
-                if storage:
-
-                    def _record_answer() -> list:
-                        storage.update_option_selected(message_id, recorded)
-                        # After marking this one, whatever question messages
-                        # remain unanswered are still pinned in the user's UI.
-                        return [
-                            content
-                            for _, content in storage.get_pending_questions(session_id)
-                        ]
-
-                    try:
-                        pending_questions = await self._chat.run_storage(_record_answer)
-                    except Exception:
-                        pass
-
-            await self._close_question(session_id, message_id, recorded)
-
+                # Show every client what the set actually holds.
+                if stored.question_response:
+                    await self._close_question(
+                        session_id, message_id, stored.question_response
+                    )
+                return
+            await self._close_question(session_id, message_id, response)
             await self._controller.submit_question_answer(
-                value,
-                question_text,
+                stored.questions,
+                response["answers"],
                 session_id,
-                dismissed,
                 adapter_id=self._adapter_id,
-                pending_questions=pending_questions,
             )
         except Exception as e:
             logger.error(
@@ -3666,55 +3663,48 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 exc_info=True,
             )
 
-    async def _answer_shown_question(
-        self, session_id: str, reply: str, agent_message: str
-    ) -> Optional[str]:
-        """Record a chat-input message as the answer to the pinned question.
-
-        The chat input works like the question box's answer field: the
-        message answers the question the box is showing (the session's
-        oldest unanswered one) and un-pins it, so the next queued question
-        moves up. Returns the agent-facing copy of `agent_message` marked as
-        that answer, or None when no question is pinned.
+    async def _close_open_questions(self, session_id: str, agent_message: str) -> str:
+        """A message from the chat input closes the session's open question
+        sets: the user wrote instead of answering. Their cards turn inactive
+        on every client. Returns the agent-facing copy of `agent_message`,
+        which names the closed questions when there were any.
         """
         storage = self._chat._storage if self._chat else None
-        if storage is None or not reply.strip():
-            return None
+        if storage is None:
+            return agent_message
 
-        def _claim() -> Optional[tuple]:
-            # Read and record in one storage-worker call, so back-to-back
-            # sends answer successive questions instead of the same one.
-            pending = storage.get_pending_questions(session_id)
-            if not pending:
-                return None
-            message_id, question = pending[0]
-            storage.update_option_selected(message_id, reply)
-            return message_id, question, [content for _, content in pending[1:]]
+        def _close() -> list:
+            # Read and record in one storage-worker call.
+            closed = []
+            for message_id, questions in storage.get_open_question_sets(session_id):
+                response = {"answers": [None] * len(questions), "closed": True}
+                if storage.record_question_response(message_id, response):
+                    closed.append((message_id, questions, response))
+            return closed
 
         try:
-            claimed = await self._chat.run_storage(_claim)
+            closed = await self._chat.run_storage(_close)
         except Exception:
             logger.warning(
-                "[QUESTION_RESPONSE] Failed to record chat-input answer",
-                exc_info=True,
+                "[QUESTION_RESPONSE] Failed to close open questions", exc_info=True
             )
-            return None
-        if claimed is None:
-            return None
-        message_id, question, remaining = claimed
-        await self._close_question(session_id, message_id, reply)
-        return self._controller.question_answer_text(question, agent_message, remaining)
+            return agent_message
+        for message_id, _, response in closed:
+            await self._close_question(session_id, message_id, response)
+        questions = [q for _, asked, _ in closed for q in asked]
+        if not questions:
+            return agent_message
+        return self._controller.closed_questions_text(questions, agent_message)
 
     async def _close_question(
-        self, session_id: str, message_id: str, recorded: str
+        self, session_id: str, message_id: str, response: dict
     ) -> None:
-        """Un-pin a resolved question in the live buffer and on every
-        connected client (the answering client already marked the selection
-        optimistically)."""
+        """Record a set's response in the live buffer and on every connected
+        client (the answering client already showed it optimistically)."""
         if self._chat and message_id:
             for m in self._chat._messages:
                 if m.message_id == message_id:
-                    m.option_selected = recorded
+                    m.question_response = response
                     break
         await self._broadcast(
             {
@@ -3722,7 +3712,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 "data": {
                     "sessionId": session_id,
                     "messageId": message_id,
-                    "value": recorded,
+                    "response": response,
                 },
             }
         )
@@ -8857,12 +8847,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             if not agent_context.strip():
                 return
 
-            # Also the reply to the pinned question, as in submit_message.
-            reply = content.strip() or ", ".join(a.name for a in processed_attachments)
-            agent_context = (
-                await self._answer_shown_question(session_id, reply, agent_context)
-                or agent_context
-            )
+            # It also closes the session's open questions, as in submit_message.
+            agent_context = await self._close_open_questions(session_id, agent_context)
 
             # Update state and route to agent directly
             # (Skip submit_message to avoid duplicate chat message)

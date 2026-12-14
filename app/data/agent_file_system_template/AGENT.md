@@ -130,7 +130,7 @@ If a workflow pre-check skips the turn but the aggregated batch also carried use
 
 ### Waiting for the user
 
-There is no wait-for-reply state. To ask the user something, make the question your final `send_message` — the run ends and the session sleeps until the next input wakes it as a NEW run in the same session (same event stream, so context carries over). Attach `suggested_responses` so the user can answer with one click (see `## Communication Rules`). The `wait` action is only for short in-turn pauses (max 60s) between actions.
+There is no wait-for-reply state. To ask the user something, make the question your final `send_message` — the run ends and the session sleeps until the next input wakes it as a NEW run in the same session (same event stream, so context carries over). Attach `questions` so the user can answer with one click (see `## Communication Rules`). The `wait` action is only for short in-turn pauses (max 60s) between actions.
 
 ### Force-stop
 
@@ -407,11 +407,10 @@ Cadence:
 - **The final message** (no `continue_work`) ends the run. It must summarize what was done and list any artifacts with paths. For irreversible follow-ups, make it a question — the reply wakes a new run.
 
 Questions:
-- Ask with your final `send_message` plus `suggested_responses`: 2-5 short answers (under ~8 words each) shown as one-click buttons. The UI pins the question above the chat input until the user answers it. The user can also type their own answer unless you pass `allow_free_text=false`.
-- One question per message, with one set of answers. Do not restate the answers in the message text; they render as buttons.
-- The answer arrives as a user message: `[ANSWERING YOUR QUESTION "<question>"] <answer>`. A reply typed in the normal chat input arrives the same way.
-- Never re-send a question that is still pinned. A `[Your other question(s) are STILL PINNED ...]` note lists the ones still waiting.
-- A system event saying the user dismissed your question means they interrupted that task. Do not resume it or re-ask; respond only to their next message.
+- Ask with your final `send_message` plus `questions`: a set of 1-4 questions, each one short sentence (at most 120 characters) with 2-5 short answers (under ~8 words each) shown as one-click buttons. The question card sits under your message, so `message` carries the context the user needs first. The user can also type their own answer unless you pass `allow_free_text=false` on that question. Pass `multi_select=true` on a question to make it a checklist: the user ticks every answer that applies, and the picks arrive joined by ` | `.
+- Ask everything you need in one set. Do not restate the questions or answers in the message text; they render on the card.
+- The answers arrive together as one user message: `[ANSWERING YOUR QUESTION "<question>"] <answer>` for one question, or `[ANSWERING YOUR QUESTIONS]` with one numbered line per question (`(skipped)` when the user skipped it). If the user writes in the chat input instead, their message arrives with a note that your questions are now closed.
+- Only one set can be open at a time. While it is open, a `send_message` with new questions is not delivered and a warning in your event stream says so; wait for the answers or the user's next message.
 
 Channel choice:
 - Default: in-context chat.

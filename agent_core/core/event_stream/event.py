@@ -180,12 +180,11 @@ class Event:
             uses it to keep the run's "Working…" indicator up across the
             bubble instead of treating every agent bubble as a run-ending
             reply. None/False for final replies and non-chat events.
-        question: For AGENT_MESSAGE events only: set when the message is a
-            question to the user with suggested responses (send_message with
-            suggested_responses). Shape:
-            ``{"options": ["Yes", "No"], "allow_free_text": true}``. The UI
-            renders it as answer chips plus a pinned question box above the
-            chat composer. None for ordinary messages.
+        questions: For AGENT_MESSAGE events only: the set of questions the
+            message asks the user (send_message's questions), each
+            ``{"question": "Which plan?", "options": ["Starter", "Pro"],
+            "allowFreeText": true}``. The chat shows them as a question card
+            under the message. None for ordinary messages.
         schema_actions: For ACTION_SCHEMAS events only: the names of the
             actions whose schemas the message carries. The event stream keeps
             the event across a fold while any of these actions appears in the
@@ -215,7 +214,7 @@ class Event:
     action_output: Optional[Dict[str, Any]] = None
     platform: Optional[str] = None
     continue_work: Optional[bool] = None
-    question: Optional[Dict[str, Any]] = None
+    questions: Optional[List[Dict[str, Any]]] = None
     ui_artifact: Optional[Dict[str, Any]] = None
     schema_actions: Optional[List[str]] = None
     skill_name: Optional[str] = None
@@ -253,7 +252,7 @@ class Event:
             "action_output": self.action_output,
             "platform": self.platform,
             "continue_work": self.continue_work,
-            "question": self.question,
+            "questions": self.questions,
             "ui_artifact": self.ui_artifact,
             "schema_actions": self.schema_actions,
             "skill_name": self.skill_name,
@@ -298,7 +297,7 @@ class Event:
             action_output=data.get("action_output"),
             platform=data.get("platform"),
             continue_work=data.get("continue_work"),
-            question=data.get("question"),
+            questions=data.get("questions"),
             ui_artifact=data.get("ui_artifact"),
             schema_actions=data.get("schema_actions"),
             skill_name=data.get("skill_name"),

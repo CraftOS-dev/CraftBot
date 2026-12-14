@@ -30,6 +30,7 @@ import { glyphs, ink } from '../theme/theme'
 import { truncate } from '../text/width'
 import { groupOf, renderUnit, type Group } from '../render/transcript'
 import type { Unit } from './timeline'
+import type { QuestionAnswer } from '../../../browser/frontend/src/types'
 import { choiceKey, rejectedKey, useSessionLive } from './sessionLive'
 import { RejectedBlock, REJECTED_ROWS } from './RejectedBlock'
 import { markSeen, requestHistory, sendChat, stopSession } from './intents'
@@ -77,7 +78,7 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
   const dispatch = useAppDispatch()
   const g = glyphs()
   const live = useSessionLive(sessionId)
-  const { busy, runState, running, choice, choiceCount, runStart, subagents, units, stepStatus, drafts, preparing, rejected, backgroundTasks, waitingTasks } = live
+  const { busy, runState, running, choice, runStart, subagents, units, stepStatus, drafts, preparing, rejected, backgroundTasks, waitingTasks } = live
   const historyStatus = useAppSelector(s => selectSessionHistoryStatus(s, sessionId))
   const lastMessageId = useAppSelector(s => selectLastMessageIdBySession(s)[sessionId])
   const inner = Math.max(16, divider === 'left' ? columns - 2 : columns - 1)
@@ -125,11 +126,17 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
   const [questionFocus, setQuestionFocus] = useState(false)
   const [rejectedFocus, setRejectedFocus] = useState(false)
   const [optionIndex, setOptionIndex] = useState(0)
+  // The open question set's answers so far: its questions go in order.
+  const [stepAnswers, setStepAnswers] = useState<QuestionAnswer[]>([])
+  // The options ticked on the checklist question on show.
+  const [ticked, setTicked] = useState<number[]>([])
   const [offset, setOffset] = useState(0)
 
   useEffect(() => {
     if (!choice) setQuestionFocus(false)
     setOptionIndex(0)
+    setStepAnswers([])
+    setTicked([])
   }, [choice?.messageId])
   useEffect(() => {
     if (!rejected) setRejectedFocus(false)
@@ -180,8 +187,14 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
 
   keysRef.current = (input, key) => {
     if (questionFocus && choice) {
-      const result = choiceKey(choice, optionIndex, input, key)
+      const result = choiceKey(choice, optionIndex, input, key, stepAnswers, ticked)
       if (result.kind === 'move') setOptionIndex(result.index)
+      else if (result.kind === 'tick') setTicked(result.ticked)
+      else if (result.kind === 'next') {
+        setStepAnswers(result.answers)
+        setOptionIndex(0)
+        setTicked([])
+      }
       else if (result.kind === 'blur' || result.kind === 'done') setQuestionFocus(false)
       return true
     }
@@ -267,8 +280,8 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
       {choice ? (
         <ChoiceBox
           message={choice}
-          index={0}
-          total={choiceCount}
+          step={stepAnswers.length}
+          ticked={ticked}
           focused={questionFocus}
           selected={optionIndex}
           columns={inner}

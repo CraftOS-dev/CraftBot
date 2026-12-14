@@ -81,14 +81,18 @@
     "waitingTasks_other": "백그라운드 작업 {{count}}개를 기다리는 중"
   },
   "question": {
-    "title": "{{name}}의 질문 · {{total}}개 중 {{index}}번째",
+    "title": "{{name}}의 질문",
+    "titleStep": "{{name}}의 질문 · {{total}}개 중 {{index}}번째",
     "choiceTitle": "계속할 방법을 선택하세요",
-    "recommended": "권장",
-    "hint": "답변을 입력하거나 Tab으로 옵션을 선택하세요",
+    "hint": "Tab으로 답변 · 메시지를 입력하면 질문이 닫힙니다",
     "choiceHint": "Tab으로 선택",
-    "focusedHint": "1-9 또는 화살표로 선택 · Enter 보내기 · x 닫기(작업 중단) · Esc 입력으로 돌아가기",
+    "focusedHint": "1-9 또는 화살표로 선택 · Enter 답변 · Esc 입력으로 돌아가기",
+    "focusedStepHint": "1-9 또는 화살표로 선택 · Enter 답변 · s 건너뛰기 · Esc 입력으로 돌아가기",
+    "focusedCheckHint": "1-9 또는 화살표로 이동 · Space 체크 · Enter 답변 · Esc 입력으로 돌아가기",
+    "focusedCheckStepHint": "1-9 또는 화살표로 이동 · Space 체크 · Enter 답변 · s 건너뛰기 · Esc 입력으로 돌아가기",
     "focusedChoiceHint": "1-9 또는 화살표로 선택 · Enter 확인 · Esc 입력으로 돌아가기",
-    "dismissed": "질문을 닫았습니다"
+    "skipped": "건너뜀",
+    "notAnswered": "답변하지 않음"
   },
   "notify": {
     "question": "{{session}}에서 답변이 필요합니다",

@@ -26,7 +26,7 @@ export function shouldNotify(m: ChatMessage, focused: boolean): boolean {
   if (m.style !== 'agent' && m.style !== 'error') return false
   // A draft still being written, or a progress note in the middle of a run
   // (the run goes on): wait for what the agent actually hands back.
-  if (m.streaming || (m.continueWork && !m.isQuestion)) return false
+  if (m.streaming || (m.continueWork && !m.questions?.length)) return false
   return !!m.messageId && !!preview(m.content || '')
 }
 

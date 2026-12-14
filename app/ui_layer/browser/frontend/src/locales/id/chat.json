@@ -106,12 +106,16 @@
   },
   "question": {
     "aria": "Pertanyaan dari agen",
-    "asking": "{{sender}} sedang bertanya",
-    "queuePosition": "1 dari {{total}}",
-    "dismissHint": "Tutup dan hentikan tugas. Agen berhenti sampai pesan Anda berikutnya.",
-    "dismissAria": "Tutup pertanyaan",
-    "recommended": "(disarankan)",
-    "freeTextPlaceholder": "Atau ketik jawaban Anda sendiri...",
+    "selectAll": "Pilih semua yang sesuai",
+    "somethingElse": "Jawaban lain",
+    "skip": "Lewati",
+    "next": "Berikutnya",
+    "send": "Kirim",
+    "previous": "Pertanyaan sebelumnya",
+    "nextQuestion": "Pertanyaan berikutnya",
+    "step": "Pertanyaan {{index}} dari {{total}}",
+    "skipped": "Dilewati",
+    "notAnswered": "Tidak dijawab",
     "sendAnswer": "Kirim jawaban"
   },
   "message": {

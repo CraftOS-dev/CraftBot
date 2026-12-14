@@ -27,10 +27,12 @@ export type Unit =
 
 const LIVE: ReadonlySet<string> = new Set(['running', 'waiting', 'paused', 'pending'])
 
-/** An agent question or blocking choice the user has not answered yet. */
+/** An agent's open set of questions, or a blocking choice the user has not answered yet. */
 export function isOpenChoice(message: ChatMessage): boolean {
-  if (message.style === 'user' || !message.options?.length || message.optionSelected) return false
-  return !!message.isQuestion || message.requiresChoice !== false
+  if (message.style === 'user') return false
+  if (message.questions?.length) return !message.questionResponse
+  if (!message.options?.length || message.optionSelected) return false
+  return message.requiresChoice !== false
 }
 
 export function buildUnits(messages: ChatMessage[], activity: ActionItem[], busy: boolean): Unit[] {
@@ -62,8 +64,8 @@ export function buildUnits(messages: ChatMessage[], activity: ActionItem[], busy
       // Optimistic bubbles wait for the server's echo before they count; a
       // rejected one never counts (it shows above the composer to retry).
       if (entry.message.pending || entry.message.submissionError) continue
-      // A question or choice still waiting on the user lives in the pinned
-      // box; it joins the transcript, with its answer, once answered.
+      // Questions or a choice still waiting on the user live in the pinned
+      // box; they join the transcript, with the answers, once answered.
       if (isOpenChoice(entry.message)) {
         units.push({ kind: 'message', key: `msg:${entry.message.messageId}`, ts: entry.ts, message: entry.message, open: true })
         continue

@@ -588,8 +588,7 @@ class InternalActionInterface:
         platform: Optional[str] = None,
         session_id: Optional[str] = None,
         continue_work: bool = False,
-        suggested_responses: Optional[List[str]] = None,
-        allow_free_text: bool = True,
+        questions: Optional[List[dict]] = None,
         ui_artifact: Optional[dict] = None,
     ) -> None:
         """Record an agent-authored chat message to the event stream.
@@ -602,11 +601,9 @@ class InternalActionInterface:
             session_id: Optional task/session ID for multi-task isolation.
             continue_work: True when this is a mid-run progress update and
                 the agent keeps working after sending it.
-            suggested_responses: When the message is a question, the one-click
-                answers to offer. A non-empty list marks the message as a
-                question the UI pins above the chat composer.
-            allow_free_text: Whether the pinned question also accepts a typed
-                custom answer (only meaningful with suggested_responses).
+            questions: The set of questions the message asks the user
+                (app.chat_questions.normalize_questions shape), shown as a
+                question card under the message.
         """
         if InternalActionInterface.state_manager is None:
             raise RuntimeError(
@@ -620,8 +617,7 @@ class InternalActionInterface:
             session_id=session_id,
             platform=resolved_platform,
             continue_work=continue_work,
-            suggested_responses=suggested_responses,
-            allow_free_text=allow_free_text,
+            questions=questions,
             ui_artifact=ui_artifact,
         )
 

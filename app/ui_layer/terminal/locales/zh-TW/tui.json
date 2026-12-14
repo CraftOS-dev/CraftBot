@@ -81,14 +81,18 @@
     "waitingTasks_other": "正在等待 {{count}} 個背景任務"
   },
   "question": {
-    "title": "{{name}} 正在詢問 · 第 {{index}} 個，共 {{total}} 個",
+    "title": "{{name}} 正在詢問",
+    "titleStep": "{{name}} 正在詢問 · 第 {{index}} 題，共 {{total}} 題",
     "choiceTitle": "選擇如何繼續",
-    "recommended": "建議",
-    "hint": "輸入回答，或按 Tab 選擇選項",
+    "hint": "按 Tab 回答 · 輸入訊息會關閉這些問題",
     "choiceHint": "按 Tab 選擇",
-    "focusedHint": "1-9 或方向鍵選擇 · Enter 傳送 · x 關閉（停止任務） · Esc 返回輸入",
+    "focusedHint": "1-9 或方向鍵選擇 · Enter 回答 · Esc 返回輸入",
+    "focusedStepHint": "1-9 或方向鍵選擇 · Enter 回答 · s 略過 · Esc 返回輸入",
+    "focusedCheckHint": "1-9 或方向鍵移動 · 空白鍵勾選 · Enter 回答 · Esc 返回輸入",
+    "focusedCheckStepHint": "1-9 或方向鍵移動 · 空白鍵勾選 · Enter 回答 · s 略過 · Esc 返回輸入",
     "focusedChoiceHint": "1-9 或方向鍵選擇 · Enter 確認 · Esc 返回輸入",
-    "dismissed": "已關閉問題"
+    "skipped": "已略過",
+    "notAnswered": "未回答"
   },
   "notify": {
     "question": "{{session}} 需要你回答",

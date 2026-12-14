@@ -363,7 +363,7 @@ class EventStream:
         action_output: Optional[dict] = None,
         platform: Optional[str] = None,
         continue_work: Optional[bool] = None,
-        question: Optional[dict] = None,
+        questions: Optional[List[dict]] = None,
         ui_artifact: Optional[dict] = None,
         schema_actions: Optional[List[str]] = None,
         skill_name: Optional[str] = None,
@@ -402,9 +402,9 @@ class EventStream:
             continue_work: For AGENT_MESSAGE events: True when this is a
                 mid-run progress update and the agent keeps working after
                 sending it (drives the UI's persistent "Working…" row).
-            question: For AGENT_MESSAGE events: suggested-response payload
-                (``{"options": [...], "allow_free_text": bool}``) when the
-                message is a question the UI should pin above the composer.
+            questions: For AGENT_MESSAGE events: the set of questions the
+                message asks (``[{"question", "options", "allowFreeText"}]``),
+                shown as a question card under the message.
             schema_actions: For ACTION_SCHEMAS events: the action names whose
                 schemas ``message`` carries (drives the fold rule).
             action_status: For ACTION_END events: how the run ended
@@ -442,7 +442,7 @@ class EventStream:
             action_output=action_output,
             platform=platform,
             continue_work=continue_work,
-            question=question,
+            questions=questions,
             ui_artifact=ui_artifact,
             schema_actions=schema_actions,
             skill_name=skill_name,

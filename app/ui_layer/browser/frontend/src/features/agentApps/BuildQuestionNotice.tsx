@@ -15,7 +15,7 @@ const selectWaitingBuilds = createSelector(
   [(state: RootState) => state.sessions.sessions, (state: RootState) => state.messages.bySession],
   (sessions, bySession): WaitingBuild[] => sessions.flatMap(session => {
     if (session.type !== 'agent_app' || !(session.agentAppFrameworkPending || session.agentAppBuild?.building)) return []
-    const question = bySession[session.id]?.items.find(m => m.isQuestion && !m.optionSelected)
+    const question = bySession[session.id]?.items.find(m => !!m.questions?.length && !m.questionResponse)
     return question ? [{ sessionId: session.id, messageId: question.messageId, name: session.title }] : []
   }),
 )

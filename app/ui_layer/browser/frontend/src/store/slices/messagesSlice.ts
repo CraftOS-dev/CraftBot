@@ -1,5 +1,5 @@
 import { createSlice, current, isDraft, PayloadAction } from '@reduxjs/toolkit'
-import type { ChatMessage } from '../../types'
+import type { ChatMessage, QuestionResponse } from '../../types'
 import type { AppDispatch, RootState } from '../index'
 import { register } from '../socket/messageRegistry'
 import { UI_STATE } from '../uiState'
@@ -217,6 +217,23 @@ const messagesSlice = createSlice({
         entry.optionSelected = action.payload.value
       }
     },
+    /** What the user did with a set of agent questions. An optimistic
+     *  update (this client's answer or send) applies only to an open set;
+     *  the server's broadcast is authoritative and always applies. */
+    questionResponded(state, action: PayloadAction<{
+      sessionId: string
+      messageId: string
+      response: QuestionResponse
+      authoritative?: boolean
+    }>) {
+      const bucket = state.bySession[action.payload.sessionId]
+      if (!bucket) return
+      const idx = findIndexInDraft(bucket.items, m => m.messageId === action.payload.messageId)
+      const entry = idx === -1 ? undefined : bucket.items[idx]
+      if (entry?.questions && (action.payload.authoritative || !entry.questionResponse)) {
+        entry.questionResponse = action.payload.response
+      }
+    },
   },
 })
 
@@ -235,6 +252,7 @@ export const {
   setLoadingOlder,
   uiArtifactClosed,
   markOptionSelected,
+  questionResponded,
 } = messagesSlice.actions
 
 export default messagesSlice.reducer
@@ -309,12 +327,12 @@ register('generative_ui_closed', (data, dispatch) => {
   }
 })
 
-// A pinned question was answered/dismissed (possibly on another client):
-// recording the selection un-pins it and locks the bubble's chips.
+// A set of agent questions was answered, or closed by a chat-input message
+// (possibly on another client): the server's record locks its card.
 register('question_answered', (data, dispatch) => {
-  const d = data as { sessionId?: string; messageId?: string; value?: string } | undefined
-  if (d?.sessionId && d.messageId && d.value) {
-    dispatch(markOptionSelected({ sessionId: d.sessionId, messageId: d.messageId, value: d.value }))
+  const d = data as { sessionId?: string; messageId?: string; response?: QuestionResponse } | undefined
+  if (d?.sessionId && d.messageId && Array.isArray(d.response?.answers)) {
+    dispatch(questionResponded({ sessionId: d.sessionId, messageId: d.messageId, response: d.response, authoritative: true }))
   }
 })
 

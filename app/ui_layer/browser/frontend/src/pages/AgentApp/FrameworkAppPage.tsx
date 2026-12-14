@@ -16,7 +16,7 @@ import { BuildCheckpoints, waitingForPerson } from '../../features/agentApps/Bui
 import { AgentAppWorkspace } from './AgentAppWorkspace'
 import { ConstructionDock } from './ConstructionDock'
 import { frameworkSessionIdentity } from '../../features/agentApps/frameworkIdentity'
-import { selectPendingQuestions } from '../../store/selectors/messages'
+import { selectOpenQuestionSets } from '../../store/selectors/messages'
 import type { AgentAppBuildEvent, BuildSnapshot, FrameworkRegistryApp } from '../../types'
 import surface from '../../features/agentApps/AgentAppSurface.module.css'
 import styles from './FrameworkAppPage.module.css'
@@ -141,7 +141,7 @@ function FrameworkWorkspace({ path, appId, knownSessionId }: { path: string; app
   // A build also stops for the person with a question in its chat (the
   // importer asks there which route to take). That question is what the build
   // waits on, so the build view says so and opens the chat on it.
-  const question = useAppSelector(state => (sessionId ? selectPendingQuestions(state, sessionId)[0] : undefined))
+  const question = useAppSelector(state => (sessionId ? selectOpenQuestionSets(state, sessionId)[0] : undefined))
   const asking = building ? question?.messageId : undefined
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)

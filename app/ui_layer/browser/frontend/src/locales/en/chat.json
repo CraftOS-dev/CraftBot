@@ -140,12 +140,16 @@
   },
   "question": {
     "aria": "Question from agent",
-    "asking": "{{sender}} is asking",
-    "queuePosition": "1 of {{total}}",
-    "dismissHint": "Dismiss and interrupt the task. The agent stops until your next message.",
-    "dismissAria": "Dismiss question",
-    "recommended": "(recommended)",
-    "freeTextPlaceholder": "Or type your own answer...",
+    "selectAll": "Select all that apply",
+    "somethingElse": "Something else",
+    "skip": "Skip",
+    "next": "Next",
+    "send": "Send",
+    "previous": "Previous question",
+    "nextQuestion": "Next question",
+    "step": "Question {{index}} of {{total}}",
+    "skipped": "Skipped",
+    "notAnswered": "Not answered",
     "sendAnswer": "Send answer"
   },
   "message": {

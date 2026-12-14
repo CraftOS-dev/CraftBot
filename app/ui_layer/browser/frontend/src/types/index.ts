@@ -62,8 +62,8 @@ export interface ChatMessage {
   errorCode?: string  // Stable error code (e.g. "LLM_AUTH", "CONFIG_NO_API_KEY")
   errorSeverity?: 'info' | 'warning' | 'error' | 'critical'
   continueWork?: boolean  // True for a mid-run agent progress update (send_message continue_work=true): the run keeps going after this bubble, so it must NOT hide the "Working…" live row
-  isQuestion?: boolean  // True for an agent question with suggested responses: pinned above the composer until optionSelected is set (answer or dismissal)
-  allowFreeText?: boolean  // Question only: whether the pinned box also offers a free-text answer field
+  questions?: AgentQuestion[]  // The set of questions this agent message asks: a question card under the bubble, open until questionResponse is set
+  questionResponse?: QuestionResponse  // What the user did with the questions; absent while the set is open
   details?: string  // Expandable payload behind a disclosure (e.g. the raw body of an incoming integration message on the "📩 Incoming …" system stub)
 }
 
@@ -90,9 +90,27 @@ export interface ClosedGenerativeUIArtifact {
   closed: true
 }
 
-// Recorded as optionSelected when the user dismisses a pinned question
-// instead of answering. Mirrors QUESTION_DISMISSED_VALUE on the backend.
-export const QUESTION_DISMISSED = '__dismissed__'
+/** One question of a set the agent asks (send_message's questions). */
+export interface AgentQuestion {
+  question: string
+  options: string[]
+  /** Whether the user can also type their own answer. */
+  allowFreeText: boolean
+  /** A checklist: the user ticks every answer that applies. */
+  multiSelect?: boolean
+}
+
+/** One question's answer: the options picked (several on a checklist) and
+ *  at most one typed answer; null = skipped. */
+export type QuestionAnswer = string[] | null
+
+/** What the user did with a set of questions. */
+export interface QuestionResponse {
+  /** One per question. */
+  answers: QuestionAnswer[]
+  /** True when the user wrote in the chat input instead of answering. */
+  closed?: boolean
+}
 
 // ─────────────────────────────────────────────────────────────────────
 // Session Types

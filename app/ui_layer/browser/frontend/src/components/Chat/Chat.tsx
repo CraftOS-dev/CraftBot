@@ -49,9 +49,7 @@ import {
   selectSessionHistoryStatus,
   selectSessionLoadingOlderMessages,
   selectSessionOldestMessageTimestamp,
-  selectPendingQuestions,
 } from '../../store/selectors/messages'
-import { QuestionBox } from './QuestionBox'
 import { BackgroundTasksButton } from './BackgroundTasksButton'
 import { ContextButton } from './ContextButton'
 import { ReasoningPicker } from './ReasoningPicker'
@@ -63,7 +61,7 @@ import {
   selectSessionWaitingOn,
 } from '../../store/selectors/agent'
 import { selectConnected } from '../../store/selectors/connection'
-import type { ActionItem, ChatMessage } from '../../types'
+import type { ActionItem, ChatMessage, QuestionAnswer } from '../../types'
 import { tourAnchorProps } from '../../tour'
 import styles from './Chat.module.css'
 
@@ -228,9 +226,6 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const liveStream = useAppSelector(state => selectSessionStream(state, sessionId))
   // What the run's current step is doing, shown in place of "Working".
   const stepStatus = useAppSelector(state => selectSessionStatus(state, sessionId))
-  // Unanswered agent questions (oldest first). The first one is pinned in a
-  // QuestionBox above the composer; answering/dismissing advances the queue.
-  const pendingQuestions = useAppSelector(state => selectPendingQuestions(state, sessionId))
   const hasMoreMessages = useAppSelector(state => selectSessionHasMoreMessages(state, sessionId))
   const historyStatus = useAppSelector(state => selectSessionHistoryStatus(state, sessionId))
   const loadingOlderMessages = useAppSelector(state => selectSessionLoadingOlderMessages(state, sessionId))
@@ -1180,15 +1175,9 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     sendOptionClick(value, messageId, sessionId)
   }, [navigate, sendOptionClick, sessionId])
 
-  const handleQuestionAnswer = useCallback((value: string) => {
-    const q = pendingQuestions[0]
-    if (q) sendQuestionAnswer(q.messageId, value, sessionId)
-  }, [pendingQuestions, sendQuestionAnswer, sessionId])
-
-  const handleQuestionDismiss = useCallback(() => {
-    const q = pendingQuestions[0]
-    if (q) sendQuestionAnswer(q.messageId, '', sessionId, true)
-  }, [pendingQuestions, sendQuestionAnswer, sessionId])
+  const handleQuestionSend = useCallback((messageId: string, answers: QuestionAnswer[]) => {
+    sendQuestionAnswer(messageId, answers, sessionId)
+  }, [sendQuestionAnswer, sessionId])
 
   // Reply action from an agent bubble — arm the reply bar and focus the
   // input so the user can type straight away.
@@ -1680,6 +1669,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         onOpenFile={openFile}
                         onOpenFolder={openFolder}
                         onOptionClick={handleOptionClick}
+                        onQuestionSend={handleQuestionSend}
                         onReply={handleChatReply}
                       />
                     ) : entry.kind === 'chunkHeader' ? (
@@ -1730,19 +1720,6 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
           row inside it ("+" menu on the left, mic/lang + send on the
           right). The area is width-capped and centered like the timeline. */}
       <div className={styles.inputArea}>
-        {/* Pinned agent question — above the composer, outside the scrolling
-            timeline, so it stays put while the agent keeps working and the
-            chat updates. Keyed by messageId so per-question state resets
-            when the queue advances to the next question. */}
-        {pendingQuestions.length > 0 && (
-          <QuestionBox
-            key={pendingQuestions[0].messageId}
-            question={pendingQuestions[0]}
-            queueTotal={pendingQuestions.length}
-            onAnswer={handleQuestionAnswer}
-            onDismiss={handleQuestionDismiss}
-          />
-        )}
         <input ref={fileInputRef} type="file" multiple className={styles.hiddenFileInput} onChange={handleFileSelect} />
         <div
           ref={inputShellRef}

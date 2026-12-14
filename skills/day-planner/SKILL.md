@@ -34,7 +34,7 @@ This skill runs on its own in the user's main chat, not in reply to a user messa
 
 **Suggesting New Tasks:**
 When you want to suggest a new cron job or scheduled task:
-1. Put the suggestion at the end of the morning brief as ONE question, with `suggested_responses`
+1. Put the suggestion at the end of the morning brief as ONE question in `questions` (the brief stays in `message`)
 2. The user's reply arrives as a new run: add the task if they approve
 3. Do not add the task yourself in this run; if no answer ever comes, nothing is added
 

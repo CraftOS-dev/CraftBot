@@ -20,7 +20,6 @@
  * screen (Ctrl+O).
  */
 import type { ActionItem, ChatMessage } from '../../../browser/frontend/src/types'
-import { QUESTION_DISMISSED } from '../../../browser/frontend/src/types'
 import i18n from '../platform/i18n'
 import { actionPreview, displayActionName, formatDuration, inBackground } from '../chat/activity'
 import type { Unit } from '../chat/timeline'
@@ -112,13 +111,23 @@ export function renderMessage(message: ChatMessage, columns: number): string[] {
         (attachment.path ? tone.dim(`  ${attachment.path}`) : ''),
     )
   }
+  // The agent's questions, each with what became of it.
+  const response = message.questionResponse
+  ;(message.questions ?? []).forEach((question, i) => {
+    extra.push(tone.muted(stripEmoji(question.question)))
+    const answer = response?.answers[i] ?? null
+    if (answer) extra.push(`${tone.success(g.done)} ${stripEmoji(answer.join(', '))}`)
+    else if (response) {
+      extra.push(tone.muted(`${g.failed} ${i18n.t(response.closed ? 'tui:question.notAnswered' : 'tui:question.skipped')}`))
+    } else {
+      question.options.forEach((option, n) => extra.push(`${tone.muted(`${n + 1}.`)} ${stripEmoji(option)}`))
+    }
+  })
   if (message.options?.length) {
     const chosen = message.optionSelected
-    if (chosen && chosen !== QUESTION_DISMISSED) {
+    if (chosen) {
       const label = stripEmoji(message.options.find(o => o.value === chosen)?.label ?? chosen)
       extra.push(`${tone.success(g.done)} ${label}`)
-    } else if (chosen === QUESTION_DISMISSED) {
-      extra.push(tone.muted(`${g.failed} ${i18n.t('tui:question.dismissed')}`))
     } else if (message.requiresChoice === false) {
       // Convenience links rather than a blocking choice: list them.
       message.options.forEach((o, i) => extra.push(`${tone.muted(`${i + 1}.`)} ${stripEmoji(o.label)}${o.url ? tone.dim(`  ${o.url}`) : ''}`))

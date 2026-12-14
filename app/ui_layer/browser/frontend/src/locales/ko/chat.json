@@ -106,12 +106,16 @@
   },
   "question": {
     "aria": "에이전트의 질문",
-    "asking": "{{sender}}이(가) 묻습니다",
-    "queuePosition": "{{total}}개 중 1번째",
-    "dismissHint": "닫고 작업을 중단합니다. 다음 메시지를 보낼 때까지 에이전트가 멈춥니다.",
-    "dismissAria": "질문 닫기",
-    "recommended": "(권장)",
-    "freeTextPlaceholder": "또는 직접 답변을 입력하세요...",
+    "selectAll": "해당하는 항목을 모두 선택하세요",
+    "somethingElse": "기타",
+    "skip": "건너뛰기",
+    "next": "다음",
+    "send": "보내기",
+    "previous": "이전 질문",
+    "nextQuestion": "다음 질문",
+    "step": "질문 {{index}}/{{total}}",
+    "skipped": "건너뜀",
+    "notAnswered": "답변하지 않음",
     "sendAnswer": "답변 보내기"
   },
   "message": {

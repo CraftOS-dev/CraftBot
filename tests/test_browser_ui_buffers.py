@@ -59,9 +59,11 @@ def _message(i, session="a", **kwargs):
     )
 
 
-def test_chat_buffer_is_bounded_per_session_and_keeps_pending_questions():
+def test_chat_buffer_is_bounded_per_session_and_keeps_open_questions():
     chat = _chat_component()
-    question = _message(0, is_question=True)
+    question = _message(
+        0, questions=[{"question": "Q?", "options": ["a", "b"], "allowFreeText": True}]
+    )
 
     async def run():
         await chat.append_message(question)
@@ -74,7 +76,7 @@ def test_chat_buffer_is_bounded_per_session_and_keeps_pending_questions():
     assert len(chat.get_messages()) <= SESSION_BUFFER_LIMIT + SESSION_BUFFER_SLACK + 2
     recent = chat.get_recent_messages()
     session_a = [m for m in recent if m.session_id == "a"]
-    assert len(session_a) == SESSION_BUFFER_LIMIT + 1  # the cap + the pinned question
+    assert len(session_a) == SESSION_BUFFER_LIMIT + 1  # the cap + the open question set
     assert session_a[0] is question
     assert session_a[-1].message_id == "a-599"
     assert [m.message_id for m in recent if m.session_id == "b"] == ["b-0"]

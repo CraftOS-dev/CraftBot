@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
-from agent_core.core.event_stream.event import EventType
 from agent_core.core.models.reasoning import ReasoningChoice
 from agent_core.utils.logger import logger
 from app.i18n import tui
@@ -271,7 +270,7 @@ class UIController:
             session_id: The session the message was typed in (main if omitted)
             client_id: Optional originating client id (echo suppression)
             agent_text: What the agent receives instead of `message` (e.g.
-                the message marked as the answer to a pinned question). The
+                the message with a note that it closed open questions). The
                 user bubble always shows `message`.
         """
         if not message.strip():
@@ -388,65 +387,28 @@ class UIController:
 
     async def submit_question_answer(
         self,
-        value: str,
-        question: str,
+        questions: List[dict],
+        answers: List[Optional[List[str]]],
         session_id: Optional[str] = None,
-        dismissed: bool = False,
         adapter_id: str = "",
-        pending_questions: Optional[list] = None,
     ) -> None:
         """
-        Handle the user's response to a pinned agent question (suggested
-        responses UI).
+        Hand the user's answers to a set of agent questions to the agent.
 
-        Paints the answer as a normal user bubble, then hands the agent a
-        marker-prefixed copy that names the question being answered — the
-        answer rides the regular user-message trigger, so it queues/merges
-        like any other message when the agent is mid-run.
+        Paints the answers as a normal user bubble, then hands the agent a
+        copy that names each question with its answer. It rides the regular
+        user-message trigger, so it queues/merges like any other message
+        when the agent is mid-run.
 
         Args:
-            value: The chosen suggestion or typed free-text answer. Ignored
-                when dismissed.
-            question: The question message's text (for the agent-side marker).
-            session_id: The session the question belongs to.
-            dismissed: True when the user closed the question unanswered —
-                the user is interrupting the task, so nothing wakes the
-                agent; a system bubble records the interruption.
+            questions: The set's questions (app.chat_questions shape).
+            answers: One per question: the options picked and/or the typed
+                answer, or None when the user skipped it.
+            session_id: The session the questions belong to.
             adapter_id: ID of the adapter that sent the response.
-            pending_questions: Contents of the session's OTHER still-
-                unanswered questions. Appended as a reminder so the agent
-                doesn't re-ask questions that are still pinned in the UI.
         """
-        if dismissed:
-            # Share the stop button's cancellation and continuation cleanup,
-            # including runs parked between turns rather than actively busy.
-            await self.stop_run(session_id)
-            # One event, two audiences (as with the stop button): the SYSTEM
-            # bubble tells the user the interruption landed; the stream copy
-            # tells the agent's next run why its question went unanswered.
-            try:
-                self._agent.event_stream_manager.log(
-                    "system",
-                    f"The user dismissed your question "
-                    f'("{self._question_excerpt(question)}") and interrupted '
-                    f"the task. Do NOT continue it or re-ask the question; "
-                    f"wait for the user's next message.",
-                    event_type=EventType.SYSTEM,
-                    display_message=tui("question_dismissed"),
-                    task_id=session_id or "main",
-                )
-                self._agent.state_manager.bump_event_stream()
-            except Exception:
-                logger.warning(
-                    "[UI] Failed to log question-dismissed event", exc_info=True
-                )
-            return
-
-        if not value.strip():
-            return
-
-        # Paint the answer as a user bubble (and persist it) — only the
-        # answer text; the marker is agent-facing context.
+        # Paint the answers as a user bubble (and persist it); the marked
+        # copy is agent-facing context.
         self._event_bus.emit(
             UIEvent(
                 type=UIEventType.AGENT_STATE_CHANGED,
@@ -462,7 +424,7 @@ class UIController:
             UIEvent(
                 type=UIEventType.USER_MESSAGE,
                 data={
-                    "message": value,
+                    "message": self.answers_bubble_text(questions, answers),
                     "adapter_id": adapter_id,
                     "session_id": session_id,
                 },
@@ -472,49 +434,68 @@ class UIController:
 
         await self._agent._handle_chat_message(
             {
-                "text": self.question_answer_text(question, value, pending_questions),
+                "text": self.question_answer_text(questions, answers),
                 "sender": {"id": adapter_id or "user", "type": "user"},
                 "session_id": session_id,
             }
         )
 
     @staticmethod
-    def _question_excerpt(question: str) -> str:
-        excerpt = " ".join(question.split())
-        if len(excerpt) > 200:
-            excerpt = excerpt[:200] + "..."
-        return excerpt
+    def answers_bubble_text(
+        questions: List[dict], answers: List[Optional[List[str]]]
+    ) -> str:
+        """The user's bubble for their answers: the answer alone for one
+        question; one line per answered question for a set."""
+        if len(questions) == 1:
+            return ", ".join(answers[0] or []) or tui("questions_skipped")
+        lines = [
+            f"{question['question']} **{', '.join(answer)}**"
+            for question, answer in zip(questions, answers)
+            if answer
+        ]
+        return "\n".join(lines) or tui("questions_skipped")
 
     @staticmethod
     def question_answer_text(
-        question: str, answer: str, pending_questions: Optional[list] = None
+        questions: List[dict], answers: List[Optional[List[str]]]
     ) -> str:
         """
-        The agent-facing copy of an answer to a pinned question.
-
-        Names the question being answered, then lists the session's other
-        still-pinned questions so the agent doesn't re-ask them. Shared by
-        answers from the question box and replies typed in the chat input.
+        The agent-facing copy of the user's answers to a set of questions:
+        each question with its answer (a checklist's picks joined by " | "),
+        or marked skipped.
 
         Args:
-            question: The answered question message's text.
-            answer: What the agent should read as the answer.
-            pending_questions: Contents of the session's OTHER still-
-                unanswered questions.
+            questions: The set's questions.
+            answers: One per question; None when the user skipped it.
         """
-        text = (
-            f'[ANSWERING YOUR QUESTION "{UIController._question_excerpt(question)}"] '
-            f"{answer}"
+        if len(questions) == 1:
+            question, answer = questions[0]["question"], answers[0]
+            if answer:
+                return f'[ANSWERING YOUR QUESTION "{question}"] {" | ".join(answer)}'
+            return f'[The user skipped your question "{question}".]'
+        lines = ["[ANSWERING YOUR QUESTIONS]"]
+        for number, (question, answer) in enumerate(zip(questions, answers), 1):
+            lines.append(
+                f'{number}. "{question["question"]}": '
+                f"{' | '.join(answer) if answer else '(skipped)'}"
+            )
+        return "\n".join(lines)
+
+    @staticmethod
+    def closed_questions_text(questions: List[dict], message: str) -> str:
+        """
+        The agent-facing copy of a chat-input message that closed open
+        questions: the user wrote it instead of answering them.
+
+        Args:
+            questions: The questions the message closed.
+            message: What the user wrote (as the agent would receive it).
+        """
+        listed = " | ".join(f'"{question["question"]}"' for question in questions)
+        return (
+            f"[The user did not answer your questions ({listed}) and wrote "
+            f"this instead. Those questions are now closed.]\n{message}"
         )
-        if pending_questions:
-            listed = " | ".join(
-                f'"{" ".join(q.split())[:120]}"' for q in pending_questions
-            )
-            text += (
-                f"\n[Your other question(s) are STILL PINNED in the user's UI "
-                f"awaiting their response — do NOT re-send them: {listed}]"
-            )
-        return text
 
     async def handle_prompt_enhance(
         self,

@@ -3,10 +3,9 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useCal
 import { useNavigate } from 'react-router-dom'
 import { useStore } from 'react-redux'
 import type {
-  ChatMessage, SessionInfo, WSMessage, MetricsTimePeriod,
+  ChatMessage, QuestionAnswer, SessionInfo, WSMessage, MetricsTimePeriod,
   ReasoningChoice,
 } from '../types'
-import { QUESTION_DISMISSED } from '../types'
 import i18n from '../i18n/config'
 import { useToast } from './ToastContext'
 import type { AppDispatch, RootState } from '../store'
@@ -22,10 +21,11 @@ import {
   setLoadingOlder as messagesSetLoadingOlder,
   historyRequested as messagesHistoryRequested,
   markOptionSelected as messagesMarkOptionSelected,
+  questionResponded as messagesQuestionResponded,
   transferSession as messagesTransferSession,
 } from '../store/slices/messagesSlice'
 import { restoreSubmission, transferDraft as chatInputTransferDraft } from '../store/slices/chatInputSlice'
-import { selectLastMessageIdBySession, selectPendingQuestions } from '../store/selectors/messages'
+import { selectLastMessageIdBySession, selectOpenQuestionSets } from '../store/selectors/messages'
 import { setLoading as onboardingSetLoading } from '../store/slices/onboardingSlice'
 import {
   markChecking as localLlmMarkChecking,
@@ -160,7 +160,7 @@ interface WebSocketContextType extends WebSocketState {
   // Option click (interactive buttons in chat)
   sendOptionClick: (value: string, messageId: string, sessionId: string) => void
   // Pinned agent question: answer with a suggestion/free text, or dismiss
-  sendQuestionAnswer: (messageId: string, value: string, sessionId: string, dismissed?: boolean) => void
+  sendQuestionAnswer: (messageId: string, answers: QuestionAnswer[], sessionId: string) => void
   // Agent profile picture
   uploadAgentProfilePicture: (name: string, mimeType: string, contentBase64: string) => void
   removeAgentProfilePicture: () => void
@@ -416,16 +416,14 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
       }
       dispatch(messagesAddOptimistic(optimistic))
 
-      // The chat input works like the question box's answer field: this
-      // message answers the pinned question the box is showing, so un-pin
-      // it now and let the next queued one move up. The server records the
-      // same answer and broadcasts question_answered to every client.
-      const shown = selectPendingQuestions(store.getState(), sessionId)[0]
-      if (shown && !references?.length) {
-        dispatch(messagesMarkOptionSelected({
+      // Writing in the chat input instead of answering closes the session's
+      // open questions: their cards turn inactive now. The server records
+      // the same close and broadcasts question_answered to every client.
+      for (const open of selectOpenQuestionSets(store.getState(), sessionId)) {
+        dispatch(messagesQuestionResponded({
           sessionId,
-          messageId: shown.messageId,
-          value: content.trim() || [...(attachments || []).map(att => att.name), ...(references || []).map(r => r.label)].join(', '),
+          messageId: open.messageId,
+          response: { answers: (open.questions ?? []).map(() => null), closed: true },
         }))
       }
     }
@@ -570,28 +568,20 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     sendOrQueue(JSON.stringify({ type: 'option_click', messageId, value, sessionId }))
   }, [sendOrQueue, dispatch])
 
-  // Answer (or dismiss) a pinned agent question. Optimistically records the
-  // selection — which un-pins the box instantly — then round-trips through
-  // the backend, which paints the answer as a user bubble and hands it to
-  // the agent as a regular user-message trigger. A dismissal interrupts the
-  // task instead: the backend posts a system message and wakes no one.
+  // Answer a set of agent questions: one answer per question (null =
+  // skipped), all together. Optimistically locks the card, then round-trips
+  // through the backend, which paints the answers as a user bubble and hands
+  // them to the agent as a regular user-message trigger.
   const sendQuestionAnswer = useCallback((
     messageId: string,
-    value: string,
+    answers: QuestionAnswer[],
     sessionId: string,
-    dismissed = false,
   ) => {
-    dispatch(messagesMarkOptionSelected({
-      sessionId,
-      messageId,
-      value: dismissed ? QUESTION_DISMISSED : value,
-    }))
-    if (!dismissed) {
-      // The answer wakes/feeds the agent — show the typing indicator now,
-      // exactly like a normal send. The server's session_busy takes over.
-      dispatch(setSessionRunState({ sessionId, state: 'running' }))
-    }
-    sendOrQueue(JSON.stringify({ type: 'question_response', messageId, value, sessionId, dismissed }))
+    dispatch(messagesQuestionResponded({ sessionId, messageId, response: { answers } }))
+    // The answers wake/feed the agent: show the typing indicator now,
+    // exactly like a normal send. The server's session_busy takes over.
+    dispatch(setSessionRunState({ sessionId, state: 'running' }))
+    sendOrQueue(JSON.stringify({ type: 'question_response', messageId, answers, sessionId }))
   }, [sendOrQueue, dispatch])
 
   const uploadAgentProfilePicture = useCallback(

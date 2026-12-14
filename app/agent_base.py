@@ -1681,14 +1681,12 @@ class AgentBase:
             host = get_host()
             if host:
                 for action, params in prepared_actions:
-                    if action.name == "send_message" and params.get(
-                        "suggested_responses"
-                    ):
+                    if action.name == "send_message" and params.get("questions"):
                         run = host.bridge.current_run(session_id)
                         if run:
                             run["ask"] = {
                                 "message": params.get("message"),
-                                "options": params["suggested_responses"],
+                                "questions": params["questions"],
                             }
 
         from app.telegram_feedback import (
