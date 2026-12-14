@@ -70,6 +70,16 @@
   align-items: flex-start;
 }
 
+/* An agent message that asks questions takes the full message width, so its
+   question card has room for the answers however short the context is. */
+.messageWrapper.questionWrapper {
+  width: 100%;
+}
+
+.questionWrapper .messageBubbleContainer {
+  flex: 1;
+}
+
 .messageWrapper.systemWrapper {
   /* Block centered in the panel, but its text stays left-aligned. */
   margin: 0 auto;

@@ -104,6 +104,7 @@ def _get_default_settings() -> Dict[str, Any]:
             "video_gen_model": None,
             "slow_mode": False,
             "slow_mode_tpm_limit": 30000,
+            "decision_reasoning": {},
         },
         "api_keys": {
             "openai": "",
@@ -144,20 +145,28 @@ def _get_default_settings() -> Dict[str, Any]:
         "mini_browser": {
             "headless": True,
             "adblock": True,
-            "humanlike": True,
+            # Human-like mouse and typing: slower, for sites with bot checks.
+            "humanlike": False,
             "show_cursor": True,
             "sound": True,  # applies at the browser's next start
-            "max_fps": 12,
-            "jpeg_quality": 70,
+            "max_fps": 30,
+            "jpeg_quality": 90,
             "search_url": "https://duckduckgo.com/?q={query}",
             "allow_file_urls": False,
             "max_agent_tabs": 6,
             # A session's browser closes this long after its panel was closed
             # and its agent's run ended (0 = never).
-            "idle_shutdown_minutes": 3,
+            "idle_shutdown_minutes": 60,
             "max_running_browsers": 4,  # session browsers running at once
             "locale": "",  # "" = the OS locale
             "channel": "chromium",  # "" = Playwright's bundled headless shell
+            # After an action: DOM quiet time that counts as settled, the cap
+            # on that wait, and the cap on waiting for the requests it started.
+            "settle_quiet_ms": 120,
+            "settle_max_ms": 1500,
+            "data_wait_ms": 4000,
+            # Only the newest page view stays in full in an agent's context.
+            "latest_page_view_only": True,
         },
         # Read through get_generative_ui_settings(). Generative UI outputs get
         # their map tiles through CraftBot (app.map_tiles), which fetches them
@@ -682,6 +691,28 @@ def get_slow_mode_tpm_limit() -> int:
     return settings.get("model", {}).get("slow_mode_tpm_limit", 30000)
 
 
+def decision_reasoning_enabled(
+    model_settings: Dict[str, Any], provider: Optional[str]
+) -> bool:
+    """Settings > Model > Step reasoning: whether each decision asks the model
+    for a short "reasoning" line. Each provider has its own setting
+    (``decision_reasoning``: provider id -> bool); a provider without one is
+    on, except Anthropic, whose safeguards refuse some requests that ask
+    Claude to write out its reasoning ("[reasoning_extraction]")."""
+    saved = model_settings.get("decision_reasoning")
+    value = saved.get(provider) if isinstance(saved, dict) else None
+    if isinstance(value, bool):
+        return value
+    return provider != "anthropic"
+
+
+def get_decision_reasoning(provider: Optional[str] = None) -> bool:
+    """Step reasoning for ``provider`` (the configured LLM provider when None)."""
+    return decision_reasoning_enabled(
+        get_settings().get("model", {}), provider or get_llm_provider()
+    )
+
+
 @settings_transaction
 def save_settings(settings: Dict[str, Any]) -> None:
     """Save settings to settings.json.
@@ -751,9 +782,6 @@ def detect_and_save_os_language() -> str:
     return lang_code
 
 
-MAX_ACTIONS_PER_TASK: int = 500
-MAX_TOKEN_PER_TASK: int = 12000000  # of tokens
-
 # Memory processing configuration
 PROCESS_MEMORY_AT_STARTUP: bool = (
     False  # Process EVENT_UNPROCESSED.md into MEMORY.md at startup
@@ -822,4 +850,20 @@ SUPABASE_SHARED_CLIENT_ID: str = get_credential(
 )
 SUPABASE_SHARED_CLIENT_SECRET: str = get_credential(
     "supabase", "client_secret", "SUPABASE_SHARED_CLIENT_SECRET"
+)
+
+# Dropbox (PKCE public client: the app key is all OAuth needs; empty until
+# CraftBot's Dropbox app is registered, in which case users connect with the
+# App key of their own Dropbox app)
+DROPBOX_SHARED_APP_KEY: str = get_credential(
+    "dropbox", "app_key", "DROPBOX_SHARED_APP_KEY"
+)
+
+# monday.com (OAuth 2.1 confidential app: one-click sign-in once both are
+# set; until then users connect with their personal API token)
+MONDAY_SHARED_CLIENT_ID: str = get_credential(
+    "monday", "client_id", "MONDAY_SHARED_CLIENT_ID"
+)
+MONDAY_SHARED_CLIENT_SECRET: str = get_credential(
+    "monday", "client_secret", "MONDAY_SHARED_CLIENT_SECRET"
 )

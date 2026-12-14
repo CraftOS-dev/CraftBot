@@ -67,6 +67,28 @@ export function actionPreview(item: ActionItem): string {
   return ''
 }
 
+/** A run that went on as a background task and is still running. */
+export function inBackground(item: ActionItem): boolean {
+  return item.status === 'running' && !!item.background
+}
+
+/**
+ * What a running background task is doing now: the newest action of the
+ * session it drives (a sub-agent's) as "Name · input", else its own status
+ * line (its newest output line). Empty when it has said nothing yet.
+ */
+export function backgroundDetail(item: ActionItem, activityBySession: Record<string, ActionItem[]>): string {
+  const child = item.background?.childSessionId
+  const steps = child ? activityBySession[child] ?? [] : []
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const step = steps[i]
+    if (step.itemType !== 'action') continue
+    const input = actionPreview(step)
+    return input ? `${displayActionName(step.name)} · ${input}` : displayActionName(step.name)
+  }
+  return firstLine(item.background?.detail ?? '')
+}
+
 export interface TodoRow {
   content: string
   status: string

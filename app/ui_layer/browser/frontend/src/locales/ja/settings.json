@@ -84,9 +84,11 @@
       "loading": "{{file}} を読み込み中...",
       "badgeUserProfile": "ユーザープロフィール",
       "badgePersonality": "性格",
+      "badgeRole": "役割",
       "badgeAgentManual": "エージェントマニュアル",
       "userDescription": "このファイルには、エージェントがあなたとの接し方を理解するのに役立つ、あなたの個人情報と設定が含まれています。このファイルを編集すると、エージェントがあなたをどう呼び、あなたの好みに合わせて応答を調整する方法が変わります。",
       "soulDescription": "このファイルは、エージェントの性格、口調、行動特性を定義します。システムプロンプトに直接注入され、エージェントのコミュニケーション方法を形作ります。これを編集して、エージェントに独自の個性を与えましょう。",
+      "roleDescription": "このファイルは、エージェントの役割を定義します。担当する仕事と、そのためのプレイブック、テンプレート、ツールを記載します。SOUL.md の後にシステムプロンプトへ直接注入されます。含まれるのは先頭の 40,000 文字までで、それ以降は切り捨てられます。",
       "agentDescription": "このファイルはエージェントの取扱説明書です。ファイル処理、エラー処理、自己改善プロトコル、タスク実行のガイドラインなど、エージェントの動作方法を記述します。エージェントは自身の仕組みを理解する必要があるときに、必要に応じてこれを読みます。編集は慎重に行ってください。",
       "restoreConfirmTitle": "{{file}} を復元",
       "restoreConfirmMessage": "{{file}} をデフォルトのテンプレートに復元してもよろしいですか？現在のカスタマイズ内容が上書きされます。",
@@ -108,6 +110,8 @@
     "title": "モデル設定",
     "subtitle": "AI プロバイダーと API キーを設定します",
     "provider": "プロバイダー",
+    "providerSearch": "プロバイダーを検索...",
+    "providerNoMatch": "一致なし",
     "llmModel": "LLM モデル",
     "vlmModel": "VLM モデル",
     "modelLabel": "モデル",
@@ -125,6 +129,9 @@
       "slowModeEnabled": "スローモードを有効にしました",
       "slowModeDisabled": "スローモードを無効にしました",
       "slowModeFailed": "スローモードの更新に失敗しました",
+      "decisionReasoningEnabled": "ステップの理由を有効にしました",
+      "decisionReasoningDisabled": "ステップの理由を無効にしました",
+      "decisionReasoningFailed": "ステップの理由の更新に失敗しました",
       "installFailed": "インストールに失敗しました",
       "openingBrowser": "{{provider}} でサインインするためブラウザを開いています…",
       "apiKeyRemoved": "API キーを削除しました",
@@ -207,6 +214,10 @@
     "slowMode": {
       "label": "スローモード",
       "desc": "API のレート制限内に収まるようトークン使用量を制限します。プロバイダーからレート制限エラーが発生する場合は有効にしてください。"
+    },
+    "decisionReasoning": {
+      "label": "ステップの理由",
+      "desc": "エージェントが各ステップを選んだ理由を短く書きます。Anthropic ではこのメモを求めるリクエストを安全機能が拒否することがあるため、初期設定でオフです。"
     },
     "testResult": {
       "successConfig": "接続と設定に成功しました",
@@ -544,12 +555,6 @@
     "validation": {
       "nameRequired": "設定には「name」フィールドが必要です",
       "invalidJson": "JSON 形式が無効です"
-    },
-    "env": {
-      "title": "{{name}} を設定",
-      "desc": "この MCP サーバーに必要な環境変数を設定します。",
-      "none": "設定する環境変数はありません。",
-      "placeholder": "{{key}} を入力..."
     }
   },
   "integrations": {
@@ -585,6 +590,7 @@
       "settingsFailed": "設定の保存に失敗しました",
       "qrFailed": "QR コードの取得に失敗しました",
       "whatsappConnected": "WhatsApp に接続しました",
+      "wechatConnected": "WeChat に接続しました",
       "qrExpired": "QR コードの有効期限が切れました — もう一度お試しください。",
       "sessionFailed": "セッションに失敗しました"
     },
@@ -617,6 +623,29 @@
       "tryAgain": "もう一度試す",
       "idleDesc": "下のボタンをクリックして WhatsApp Web の QR コードを生成します。",
       "generateQr": "QR コードを生成"
+    },
+    "wechat": {
+      "starting": "WeChat の QR コードを取得中...",
+      "scanDesc": "スマートフォンの WeChat でこの QR コードをスキャンして接続します。",
+      "qrAlt": "WeChat QR コード",
+      "linkHint": "WeChat を開く → + をタップ → スキャン",
+      "accountNote": "中国本土（+86）の電話番号で登録された WeChat アカウントが必要です。それ以外のアカウントでは、スキャン後にこの機能は利用できないと表示されます。",
+      "refreshIn": "コードは {{time}} 後に更新されます",
+      "refreshing": "コードを更新中…",
+      "scanned": "QR をスキャンしました。スマートフォンの WeChat で接続を確認してください。",
+      "promoting": "もうすぐ完了。接続を仕上げています…",
+      "expired": "スキャンされる前に QR コードの有効期限が切れました。",
+      "startAgain": "もう一度開始",
+      "connectFailed": "WeChat への接続に失敗しました",
+      "tryAgain": "もう一度試す",
+      "idleDesc": "下のボタンをクリックして WeChat の QR コードを生成します。",
+      "generateQr": "QR コードを生成"
+    },
+    "qrCode": {
+      "label": "番号",
+      "desc": "{{name}} がスマートフォンに番号を表示しています。続行するにはここに入力してください。",
+      "rejected": "番号が一致しません。スマートフォンに表示された番号をもう一度入力してください。",
+      "submit": "続行"
     },
     "manage": {
       "state": {

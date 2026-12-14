@@ -4,7 +4,9 @@
     "hideSteps": "Ocultar pasos",
     "showSteps": "Mostrar pasos",
     "actionsExecuted_one": "{{count}} acción ejecutada",
-    "actionsExecuted_other": "{{count}} acciones ejecutadas"
+    "actionsExecuted_other": "{{count}} acciones ejecutadas",
+    "background_one": "{{count}} en ejecución en segundo plano",
+    "background_other": "{{count}} en ejecución en segundo plano"
   },
   "reasoning": {
     "thinking": "Pensando…"
@@ -161,5 +163,8 @@
     "completed": "{{name}} completada",
     "failed": "{{name}} falló",
     "cancelled": "{{name}} cancelada"
+  },
+  "row": {
+    "background": "Segundo plano"
   }
 }

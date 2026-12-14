@@ -63,6 +63,11 @@ class SessionTriggerQueue:
         approximate answer is fine for the liveness checks that call this."""
         return len(self._heap)
 
+    def pending_triggers(self) -> List[Trigger]:
+        """A snapshot of the triggers queued (due or future), from any
+        thread. Read-only, no locking, like pending_count."""
+        return [trig for _fire_at, _seq, trig in list(self._heap)]
+
     def _notify_evicted(self, evicted: List[Trigger]) -> None:
         if not self._lifecycle_listener or not evicted:
             return

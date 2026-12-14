@@ -34,6 +34,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import json
+import re
 import threading
 import time
 import uuid
@@ -68,6 +69,35 @@ def status_line(value: Any) -> Optional[str]:
         return None
     line = value.strip().split("\n", 1)[0].strip()
     return line or None
+
+
+_FENCE = re.compile(r"```[A-Za-z]*")
+_THINK = re.compile(r"<think>.*?</think>", re.S)
+#: A bare markup tag, such as the </invoke> or <br> a model leaves around
+#: its JSON object.
+_TAG = re.compile(r"</?[A-Za-z_][\w:.-]*(?:\s[^<>]*)?/?>")
+
+
+def stray_before(text: str) -> Optional[str]:
+    """Text written to be read in front of a decision reply's JSON object,
+    or None when there is none.
+
+    Nothing outside the object is shown to anyone or run, so such text would
+    be lost without a word. Allowed in front: a code fence, a <think> block,
+    bare markup tags, and a tool call the model began in its own format
+    (``<invoke``) and then wrote again as the decision that follows.
+    """
+    head = _FENCE.sub("", _THINK.sub("", text))
+    if "<invoke" in head:
+        return None
+    return _TAG.sub("", head).strip() or None
+
+
+def stray_after(text: str) -> Optional[str]:
+    """Text written to be read after a decision reply's JSON object (a
+    second decision included), or None when only a code fence, a <think>
+    block or bare markup tags follow it."""
+    return _TAG.sub("", _FENCE.sub("", _THINK.sub("", text))).strip() or None
 
 
 def _partial(text: str, mode: str) -> Any:
@@ -113,7 +143,9 @@ class ReplyParser:
 
     Text before the object (a code fence, a <think> block) is skipped, and
     reading stops when the top-level object closes: a chained second object
-    is never read, as the reply's own parse takes only the first.
+    is never read. A reply that opens with text written to be read
+    (``stray_before``) is not read at all: its parse refuses it and the
+    router asks again, so nothing of it may be shown or started.
     """
 
     def __init__(self) -> None:
@@ -121,6 +153,8 @@ class ReplyParser:
         self._pos = 0
         self._began = False
         self.closed = False
+        #: The reply opened with text written to be read (see the class doc).
+        self.stray = False
         self._stack: List[_Frame] = []
         self._in_str = False
         self._esc = False
@@ -138,7 +172,7 @@ class ReplyParser:
 
     def feed(self, delta: str) -> List[int]:
         self.text += delta
-        if self.closed:
+        if self.closed or self.stray:
             return []
         if not self._began and not self._find_start():
             return []
@@ -197,6 +231,9 @@ class ReplyParser:
             if brace == -1:
                 # Keep a tail that may be the start of "<think".
                 self._pos = max(i, len(text) - len("<think"))
+                return False
+            if stray_before(text[:brace]):
+                self.stray = True
                 return False
             self._began = True
             self._pos = brace

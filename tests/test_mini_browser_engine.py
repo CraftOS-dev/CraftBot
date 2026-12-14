@@ -98,7 +98,7 @@ def test_settings_are_validated_and_clamped():
     assert settings.channel == "msedge"
     assert MiniBrowserSettings.from_mapping(None) == MiniBrowserSettings()
     defaults = MiniBrowserSettings()
-    assert (defaults.idle_shutdown_minutes, defaults.max_running_browsers) == (3, 4)
+    assert (defaults.idle_shutdown_minutes, defaults.max_running_browsers) == (60, 4)
     assert (
         MiniBrowserSettings.from_mapping({"channel": "firefox"}).channel == "chromium"
     )

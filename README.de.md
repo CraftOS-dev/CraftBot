@@ -23,7 +23,7 @@ Darüber hinaus bringt CraftBot alle Kernfunktionen eines universellen Agent-Fra
   </a>
 
   <a href="https://deepwiki.com/CraftOS-dev/CraftBot">
-    <img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki">
+    <img src="https://img.shields.io/badge/Ask-DeepWiki-1F6FEB" alt="Ask DeepWiki">
   </a>
 </p>
 
@@ -35,6 +35,23 @@ Darüber hinaus bringt CraftBot alle Kernfunktionen eines universellen Agent-Fra
 <p align="center">
   <a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.cn.md">简体中文</a> | <a href="README.zh-TW.md">繁體中文</a> | <a href="README.ko.md">한국어</a> | <a href="README.es.md">Español</a> | <a href="README.pt-BR.md">Português</a> | <a href="README.fr.md">Français</a>
 </p>
+
+**Mit npm installieren**
+
+```bash
+npm install -g craftbot
+craftbot
+```
+
+**Oder die Desktop-App herunterladen**
+
+<p align="center">
+  <a href="https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-windows-setup.exe"><img src="https://img.shields.io/badge/Download%20f%C3%BCr-Windows-0078D4?style=for-the-badge&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMy40NSA5LjgyIDIuMXY5LjQ3SDB6bTExLjAzLTEuNTJMMjQgMHYxMS40NUgxMS4wM3pNMCAxMi41NWg5LjgydjkuNDhMMCAyMC42OHptMTEuMDMuMTNIMjRWMjRsLTEyLjk3LTEuODN6Ii8+PC9zdmc+" alt="Download für Windows"></a>
+  <a href="https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-macos.dmg"><img src="https://img.shields.io/badge/Download%20f%C3%BCr-macOS-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download für macOS"></a>
+  <a href="https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Download%20f%C3%BCr-Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download für Linux"></a>
+</p>
+
+<p align="center">Linux ARM64, .deb- und .rpm-Pakete, den Installer und weitere Optionen findest du unter <a href="#-installation">Installation</a>.</p>
 
 ## ✨ Wichtigste Funktionen
 
@@ -53,85 +70,6 @@ Darüber hinaus bringt CraftBot alle Kernfunktionen eines universellen Agent-Fra
 
 ---
 
-
-## 🧰 Erste Schritte
-
-**Voraussetzungen**
-
-- Windows 10 oder 11 (x64), macOS 12 oder neuer (Apple Silicon oder Intel) oder Linux (x86_64 oder ARM64)
-- Mindestens 5 GB freier Speicherplatz
-- Ein API-Schlüssel eines LLM-Anbieters wie OpenAI, Anthropic, Google Gemini oder OpenRouter, oder ein lokales Modell über Ollama
-- Nur für die Installation aus dem Quellcode: Python 3.8 oder neuer. Node.js wird nicht benötigt.
-
-### Option 1: Installer (empfohlen, ohne Python oder Git)
-
-Lade die passende Datei für dein System vom [neuesten Release](https://github.com/CraftOS-dev/CraftBot/releases/latest) herunter:
-
-| System | Datei |
-|---|---|
-| Windows (x64) | `CraftBotInstaller-windows.exe` |
-| macOS (Apple Silicon und Intel) | `CraftBotInstaller-macos.zip` |
-| Linux (x86_64) | `CraftBotInstaller-linux-x86_64` |
-| Linux (ARM64) | `CraftBotInstaller-linux-aarch64` |
-
-Öffne die Datei und klicke auf **Install CraftBot**. Der Installer lädt alles herunter, was CraftBot braucht, startet CraftBot und öffnet es im Browser.
-
-Die Installer sind noch nicht codesigniert, daher ist beim ersten Start ein zusätzlicher Schritt nötig:
-
-- **Windows:** Wenn SmartScreen „Der Computer wurde durch Windows geschützt“ anzeigt, klicke auf **Weitere Informationen** (More info) und dann auf **Trotzdem ausführen** (Run anyway).
-- **macOS:** Entpacke die Datei und öffne `CraftBotInstaller.app`. Ab macOS 15 wird der erste Start blockiert: Öffne **Systemeinstellungen > Datenschutz & Sicherheit**, klicke neben dem Hinweis zu CraftBotInstaller auf **Dennoch öffnen** (Open Anyway) und bestätige. Unter macOS 12 bis 14 klickst du stattdessen mit der rechten Maustaste auf die App und wählst **Öffnen** (Open).
-- **Linux:** Mache die Datei ausführbar und starte sie in einer Desktop-Sitzung (auf einem Server ohne Desktop nutzt du die Installation aus dem Quellcode):
-  ```bash
-  chmod +x CraftBotInstaller-linux-x86_64
-  ./CraftBotInstaller-linux-x86_64
-  ```
-
-### Option 2: Installation aus dem Quellcode
-
-Jedes Python ab Version 3.8, das bereits auf deinem Rechner ist, reicht aus. CraftBot lädt ein eigenes, privates Python 3.10 und Node.js 24 herunter und verändert das auf deinem System installierte Python oder Node.js nicht.
-
-```bash
-git clone --depth 1 https://github.com/CraftOS-dev/CraftBot.git
-cd CraftBot
-```
-
-Führe dann den Installationsbefehl für dein System aus:
-
-```bash
-# Windows
-python craftbot.py install        # oder: py craftbot.py install
-
-# macOS und Linux
-python3 craftbot.py install
-```
-
-- **Kein Git?** Klicke auf der [Repository-Seite](https://github.com/CraftOS-dev/CraftBot) auf **Code > Download ZIP**, entpacke die Datei, öffne ein Terminal im entpackten Ordner und führe denselben Befehl aus.
-- **Kein Python oder älter als 3.8?** Nutze den Installer (Option 1).
-
-Die erste Installation lädt etwa 1 GB herunter und dauert bei einer üblichen Verbindung einige Minuten. Danach läuft CraftBot im Hintergrund, öffnet http://localhost:7925 im Browser und legt eine Desktop-Verknüpfung an. Ist Port 7925 oder 7926 bereits belegt, wählt CraftBot die nächsten freien Ports und gibt die Adresse aus, die du öffnen musst.
-
-Beim ersten Start fragt das Onboarding im Browser nach deinem LLM-API-Schlüssel. CraftBot speichert ihn in `app/config/settings.json` (änderbar später unter Einstellungen) und liest keine API-Schlüssel aus einer `.env`-Datei.
-
-### CraftBot verwalten
-
-Verwende denselben Befehl `python` oder `python3` wie bei der Installation:
-
-```bash
-python craftbot.py start      # CraftBot im Hintergrund starten
-python craftbot.py stop       # CraftBot stoppen
-python craftbot.py restart    # CraftBot neu starten
-python craftbot.py status     # Prüfen, ob CraftBot läuft und ob Autostart aktiv ist
-python craftbot.py logs       # Die letzten 50 Logzeilen anzeigen (mehr mit logs -n 200)
-python craftbot.py uninstall  # Stoppen, Autostart entfernen und Pakete deinstallieren
-python run.py --tui           # Im Terminal statt im Browser ausführen
-```
-
-Mit dem Installer erledigst du dasselbe im Installer-Fenster (**Start**, **Stop**, **Repair**, **Uninstall**).
-
-> [!TIP]
-> Nach `install` oder `start` wird automatisch eine **CraftBot-Desktop-Verknüpfung** erstellt. Wenn du den Browser geschlossen hast, öffnest du ihn per Doppelklick auf die Verknüpfung erneut.
-
----
 
 ## 🌱 Agent App
 
@@ -195,106 +133,117 @@ Baue, passe an und entwickle deine eigene Agent App weiter und reduziere deine A
 
 ---
 
-## 🔧 Fehlerbehebung & häufige Probleme
+## 🧰 Installation
 
-**Beginne mit dem Log.** `python craftbot.py logs` zeigt die letzten 50 Zeilen (mehr mit `logs -n 200`). Schlägt `install` oder `start` fehl, gibt der Befehl das Ende des Logs aus und beendet sich mit einem Fehler. `python craftbot.py doctor` prüft jeden Installationsschritt, ohne etwas zu verändern. Im Installer klickst du auf **Open log**.
+**Voraussetzungen**
 
-**Die Installation erneut auszuführen ist sicher.** `python craftbot.py install` überspringt bereits erfolgreiche Schritte und wiederholt nur den Rest. Im Installer klickst du auf **Repair**.
+- Windows 10 oder 11 (x64), macOS 12 oder neuer (Apple Silicon oder Intel) oder Linux (x86_64 oder ARM64)
+- Mindestens 5 GB freier Speicherplatz
+- Ein API-Schlüssel eines LLM-Anbieters wie OpenAI, Anthropic, Google Gemini oder OpenRouter, oder ein lokales Modell über Ollama
+- Nur für die Installation mit npm: Node.js 18.17 oder neuer, nur zum Ausführen des Befehls `craftbot`
+- Nur für die Installation aus dem Quellcode: Python 3.8 oder neuer. Node.js wird nicht benötigt.
 
-### Port 7925 oder 7926 ist belegt
-
-CraftBot weicht auf die nächsten freien Ports aus und gibt die Adresse aus, die du öffnen musst. So legst du die Ports selbst fest:
+### Option 1: npm (empfohlen)
 
 ```bash
-python craftbot.py start --frontend-port 8925 --backend-port 8926
+npm install -g craftbot
+craftbot
 ```
 
-### Proxy oder Firmennetzwerk
+Beim ersten Aufruf installiert der Befehl CraftBot, startet es und öffnet es: in der Desktop-App, falls sie installiert ist, sonst im Browser. Danach öffnest du es einfach wieder mit `craftbot`. Wenn du es nur einmal ausführen willst, ohne den Befehl zu installieren, nimm `npx craftbot`.
 
-Alle Downloads (Python, pip, npm, Node.js) verwenden die üblichen Proxy-Variablen. Setze sie vor der Installation im selben Terminal:
+CraftBot bringt sein eigenes Python und Node.js mit und verändert nie die Versionen, die auf deinem System installiert sind. Es wird nur für deinen Benutzer installiert und braucht keine Administratorrechte.
 
 ```bash
+craftbot                                            # Bei Bedarf installieren, starten und öffnen
+craftbot uninstall                                  # CraftBot entfernen (Daten und Einstellungen bleiben erhalten)
+npm install -g craftbot@latest && craftbot update   # CraftBot auf das neueste Release aktualisieren
+```
+
+### Option 2: Desktop-App
+
+CraftBot im eigenen Fenster, mit Symbol im Infobereich. Die App installiert CraftBot beim ersten Öffnen, startet es, wenn es nicht läuft, und lässt es im Hintergrund weiterlaufen, wenn du das Fenster schließt.
+
+| System | Download |
+|---|---|
+| Windows 10 oder 11 (x64) | [CraftBot-windows-setup.exe](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-windows-setup.exe) |
+| macOS 12 oder neuer (Apple Silicon und Intel) | [CraftBot-macos.dmg](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-macos.dmg) |
+| Linux (x86_64) | [AppImage](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-x86_64.AppImage) · [.deb](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-x86_64.deb) · [.rpm](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-x86_64.rpm) |
+| Linux (ARM64) | [AppImage](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-aarch64.AppImage) · [.deb](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-aarch64.deb) · [.rpm](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-aarch64.rpm) |
+
+Falls Windows SmartScreen oder macOS den ersten Start blockiert, sieh unter [Fehlerbehebung](docs/TROUBLESHOOTING.de.md) nach.
+
+### Option 3: Installer (ohne Python oder Git)
+
+Lade die passende Datei für dein System vom [neuesten Release](https://github.com/CraftOS-dev/CraftBot/releases/latest) herunter:
+
+| System | Datei |
+|---|---|
+| Windows (x64) | `CraftBotInstaller-windows.exe` |
+| macOS (Apple Silicon und Intel) | `CraftBotInstaller-macos.zip` |
+| Linux (x86_64) | `CraftBotInstaller-linux-x86_64` |
+| Linux (ARM64) | `CraftBotInstaller-linux-aarch64` |
+
+Öffne die Datei und klicke auf **Install CraftBot**. Der Installer lädt alles herunter, was CraftBot braucht, startet CraftBot und öffnet es im Browser.
+
+Die Installer sind noch nicht codesigniert, daher ist beim ersten Start ein zusätzlicher Schritt nötig:
+
+- **Windows:** Wenn SmartScreen „Der Computer wurde durch Windows geschützt“ anzeigt, klicke auf **Weitere Informationen** (More info) und dann auf **Trotzdem ausführen** (Run anyway).
+- **macOS:** Entpacke die Datei und öffne `CraftBotInstaller.app`. Ab macOS 15 wird der erste Start blockiert: Öffne **Systemeinstellungen > Datenschutz & Sicherheit**, klicke neben dem Hinweis zu CraftBotInstaller auf **Dennoch öffnen** (Open Anyway) und bestätige. Unter macOS 12 bis 14 klickst du stattdessen mit der rechten Maustaste auf die App und wählst **Öffnen** (Open).
+- **Linux:** Mache die Datei ausführbar und starte sie in einer Desktop-Sitzung (auf einem Server ohne Desktop nutzt du die Installation aus dem Quellcode):
+  ```bash
+  chmod +x CraftBotInstaller-linux-x86_64
+  ./CraftBotInstaller-linux-x86_64
+  ```
+
+### Option 4: Installation aus dem Quellcode
+
+Jedes Python ab Version 3.8, das bereits auf deinem Rechner ist, reicht aus. CraftBot lädt ein eigenes, privates Python 3.10 und Node.js 24 herunter und verändert das auf deinem System installierte Python oder Node.js nicht.
+
+```bash
+git clone --depth 1 https://github.com/CraftOS-dev/CraftBot.git
+cd CraftBot
+```
+
+Führe dann den Installationsbefehl für dein System aus:
+
+```bash
+# Windows
+python craftbot.py install        # oder: py craftbot.py install
+
 # macOS und Linux
-export HTTPS_PROXY=http://proxy.example.com:8080
-export HTTP_PROXY=http://proxy.example.com:8080
-export NO_PROXY=localhost,127.0.0.1
 python3 craftbot.py install
 ```
 
-```powershell
-# Windows PowerShell
-$env:HTTPS_PROXY = "http://proxy.example.com:8080"
-$env:HTTP_PROXY = "http://proxy.example.com:8080"
-$env:NO_PROXY = "localhost,127.0.0.1"
-python craftbot.py install
-```
+- **Kein Git?** Klicke auf der [Repository-Seite](https://github.com/CraftOS-dev/CraftBot) auf **Code > Download ZIP**, entpacke die Datei, öffne ein Terminal im entpackten Ordner und führe denselben Befehl aus.
+- **Kein Python oder älter als 3.8?** Nutze npm (Option 1), die Desktop-App (Option 2) oder den Installer (Option 3).
 
-Netzwerke, die TLS-Verkehr prüfen, brauchen keinen zusätzlichen Schritt: CraftBot vertraut den Zertifikaten im Zertifikatsspeicher deines Betriebssystems.
+Die erste Installation lädt etwa 1 GB herunter und dauert bei einer üblichen Verbindung einige Minuten. Danach läuft CraftBot im Hintergrund, öffnet http://localhost:7925 im Browser und legt eine Desktop-Verknüpfung an. Ist Port 7925 oder 7926 bereits belegt, wählt CraftBot die nächsten freien Ports und gibt die Adresse aus, die du öffnen musst.
 
-### Langsame oder blockierte Downloads (zum Beispiel in Festlandchina)
+Beim ersten Start fragt das Onboarding im Browser nach deinem LLM-API-Schlüssel. CraftBot speichert ihn in `app/config/settings.json` (änderbar später unter Einstellungen) und liest keine API-Schlüssel aus einer `.env`-Datei.
 
-Leite die Downloads vor der Installation auf Mirrors um:
+### CraftBot verwalten
 
-| Variable | Wofür | Beispiel |
-|---|---|---|
-| `PIP_INDEX_URL` | Python-Pakete | `https://pypi.tuna.tsinghua.edu.cn/simple` |
-| `npm_config_registry` | npm-Pakete | `https://registry.npmmirror.com` |
-| `HF_ENDPOINT` | Embedding-Modell | `https://hf-mirror.com` |
-| `CRAFTBOT_MIRRORS` | Downloads von Python, Node.js, PocketBase und Embedding-Modell | siehe unten |
-
-`CRAFTBOT_MIRRORS` ist eine durch Semikolons getrennte Liste von URL-Umschreibungen im Format `prefix=replacement` (Präfix=Ersatz):
+Verwende denselben Befehl `python` oder `python3` wie bei der Installation:
 
 ```bash
-export CRAFTBOT_MIRRORS="https://github.com/=https://<your-github-proxy>/https://github.com/;https://nodejs.org/dist/=https://npmmirror.com/mirrors/node/"
+python craftbot.py start      # CraftBot im Hintergrund starten
+python craftbot.py stop       # CraftBot stoppen
+python craftbot.py restart    # CraftBot neu starten
+python craftbot.py status     # Prüfen, ob CraftBot läuft und ob Autostart aktiv ist
+python craftbot.py logs       # Die letzten 50 Logzeilen anzeigen (mehr mit logs -n 200)
+python craftbot.py uninstall  # Stoppen, Autostart entfernen und Pakete deinstallieren
+python run.py --tui           # Im Terminal statt im Browser ausführen
 ```
 
-Python-Pakete und das Embedding-Modell für den Speicher werden weiterhin gegen fest hinterlegte SHA-256-Prüfsummen geprüft, ein Mirror kann sie also nicht verändern. Die Python- und Node.js-Laufzeiten sind nicht fest hinterlegt, verwende dafür nur einen Mirror, dem du vertraust. In Windows PowerShell setzt du Variablen mit `$env:NAME = "value"` statt `export`.
+Wenn du mit npm installiert hast, verwende stattdessen `craftbot <befehl>`, zum Beispiel `craftbot stop` oder `craftbot tui`.
 
-### Server ohne Desktop
+Mit dem Installer erledigst du dasselbe im Installer-Fenster (**Start**, **Stop**, **Repair**, **Uninstall**).
 
-Installiere CraftBot auf dem Server aus dem Quellcode, ohne einen Browser zu öffnen:
+> [!TIP]
+> Nach `install` oder `start` wird automatisch eine **CraftBot-Desktop-Verknüpfung** erstellt. Wenn du den Browser geschlossen hast, öffnest du ihn per Doppelklick auf die Verknüpfung erneut.
 
-```bash
-python3 craftbot.py install --no-open-browser
-```
-
-CraftBot lauscht auf `localhost` und nimmt nur Browserverbindungen an, die an `localhost` gerichtet sind. Um CraftBot von deinem eigenen Rechner aus zu nutzen, öffne einen SSH-Tunnel, der beide Ports mit denselben Nummern weiterleitet, und öffne dann http://localhost:7925 auf deinem Rechner:
-
-```bash
-ssh -L 7925:localhost:7925 -L 7926:localhost:7926 user@server
-```
-
-`CRAFTBOT_BIND_HOST` lässt CraftBot auf einer anderen Netzwerkschnittstelle lauschen (das Docker-Image verwendet `0.0.0.0`). Für den Fernzugriff bleibt der SSH-Tunnel der vorgesehene Weg.
-
-### Linux: CraftBot startet nach einem Neustart nicht
-
-Der Autostart ist ein systemd-Benutzerdienst und braucht daher eine systemd-Benutzersitzung. Damit CraftBot beim Booten ohne Anmeldung startet und nach dem Abmelden weiterläuft, aktiviere einmalig Lingering:
-
-```bash
-loginctl enable-linger $USER
-```
-
-Ohne systemd (zum Beispiel unter WSL ohne aktiviertes systemd) startest du CraftBot nach jedem Booten mit `python3 craftbot.py start`.
-
-### macOS: Der Installer wird blockiert
-
-Der Installer ist noch nicht codesigniert. Ab macOS 15 versuchst du einmal, ihn zu öffnen, öffnest dann **Systemeinstellungen > Datenschutz & Sicherheit** und klickst auf **Dennoch öffnen** (Open Anyway). Unter macOS 12 bis 14 klickst du mit der rechten Maustaste auf die App und wählst **Öffnen** (Open).
-
-### Windows: SmartScreen blockiert den Installer
-
-Klicke auf **Weitere Informationen** (More info) und dann auf **Trotzdem ausführen** (Run anyway). Die Warnung erscheint, weil der Installer noch nicht codesigniert ist.
-
-### Windows: `python` öffnet den Microsoft Store
-
-Python ist nicht installiert. Nutze den Installer oder installiere Python von [python.org](https://www.python.org/downloads/) und führe `py craftbot.py install` aus.
-
-### CraftBot-Daten an einem anderen Ort speichern
-
-Setze vor der Installation `CRAFTBOT_HOME` auf einen Ordner, damit alle CraftBot-Daten und heruntergeladenen Laufzeitumgebungen dort liegen, zum Beispiel auf einem größeren Laufwerk. Der Autostart übernimmt diese Einstellung.
-
-### Browser-Funktionen (Playwright)
-
-Der Mini Browser und die Browser-Automatisierung verwenden Playwrights Chromium. Schlägt dieser Download fehl, funktioniert der Rest von CraftBot trotzdem. Führe später `python craftbot.py install` erneut aus, um es nochmals zu versuchen.
+Probleme? Sieh unter [Fehlerbehebung & häufige Probleme](docs/TROUBLESHOOTING.de.md) nach.
 
 ---
 
@@ -319,7 +268,7 @@ docker compose down                          # Stoppen (das Daten-Volume bleibt 
 git pull && docker compose up -d --build     # Auf die neueste Version aktualisieren
 ```
 
-- Die Ports werden nur auf `127.0.0.1` veröffentlicht, weil die CraftBot-Oberfläche keine eigene Anmeldung hat. Belasse es auf einem entfernten Server dabei und verbinde dich über den SSH-Tunnel, der unter Fehlerbehebung beschrieben ist. Behalte die Host-Ports 7925 und 7926 bei: CraftBot nimmt auf diesen Ports nur Browserverbindungen an, die an `localhost` gerichtet sind.
+- Die Ports werden nur auf `127.0.0.1` veröffentlicht, weil die CraftBot-Oberfläche keine eigene Anmeldung hat. Belasse es auf einem entfernten Server dabei und verbinde dich über den SSH-Tunnel, der unter [Fehlerbehebung](docs/TROUBLESHOOTING.de.md#server-ohne-desktop) beschrieben ist. Behalte die Host-Ports 7925 und 7926 bei: CraftBot nimmt auf diesen Ports nur Browserverbindungen an, die an `localhost` gerichtet sind.
 - Proxy- und Mirror-Einstellungen (`HTTPS_PROXY`, `PIP_INDEX_URL`, `HF_ENDPOINT`, `CRAFTBOT_MIRRORS` und die übrigen in `.env.example`) werden an den Container übergeben, wenn sie in deiner Shell oder in einer `.env`-Datei neben `docker-compose.yml` gesetzt sind.
 - Agent Apps laufen im Container auf den Ports 3100 bis 3199 und lassen sich noch nicht im Browser des Hosts öffnen. Für Agent Apps nutzt du den Installer oder die Installation aus dem Quellcode.
 - Ohne Compose:

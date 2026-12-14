@@ -49,16 +49,19 @@ import {
   selectSessionHistoryStatus,
   selectSessionLoadingOlderMessages,
   selectSessionOldestMessageTimestamp,
-  selectPendingQuestions,
 } from '../../store/selectors/messages'
-import { QuestionBox } from './QuestionBox'
+import { BackgroundTasksButton } from './BackgroundTasksButton'
 import { ContextButton } from './ContextButton'
 import { ReasoningPicker } from './ReasoningPicker'
 import { mergeTimeline, type TimelineEntry } from './timeline'
 import { selectSessionActivity } from '../../store/selectors/activity'
-import { selectSessionBusy, selectSessionRunState } from '../../store/selectors/agent'
+import {
+  selectSessionBusy,
+  selectSessionRunState,
+  selectSessionWaitingOn,
+} from '../../store/selectors/agent'
 import { selectConnected } from '../../store/selectors/connection'
-import type { ActionItem, ChatMessage } from '../../types'
+import type { ActionItem, ChatMessage, QuestionAnswer } from '../../types'
 import { tourAnchorProps } from '../../tour'
 import styles from './Chat.module.css'
 
@@ -89,6 +92,9 @@ interface ChatProps {
   /** The panel offers installed Agent Apps. Off in an Agent App's own chat:
    *  its panel holds only outputs and the browser. */
   showAgentApps?: boolean
+  /** Shown centered in the timeline while the session has no messages, once
+   *  its history has loaded (so it never flashes before them). */
+  emptyState?: React.ReactNode
 }
 
 // One RENDERED row. Activity entries are grouped into chunks (consecutive
@@ -106,6 +112,8 @@ type DisplayRow =
        *  the one a busy run is currently appending to. */
       tail: boolean
       startTs: number
+      /** Its actions that still run as background tasks. */
+      background: number
     }
   | { kind: 'activity'; ts: number; item: ActionItem }
 
@@ -181,13 +189,14 @@ const formatDateDivider = (tsMs: number): string => {
   return formatDate(date, { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
-export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisible = true, showAgentApps = true }: ChatProps) {
+export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisible = true, showAgentApps = true, emptyState }: ChatProps) {
   const { t } = useTranslation(['chat', 'common'])
   const navigate = useNavigate()
   const {
     sendMessage,
     sendCommand,
     stopSession,
+    stopBackgroundTask,
     sendOptionClick,
     sendQuestionAnswer,
     openFile,
@@ -217,9 +226,6 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const liveStream = useAppSelector(state => selectSessionStream(state, sessionId))
   // What the run's current step is doing, shown in place of "Working".
   const stepStatus = useAppSelector(state => selectSessionStatus(state, sessionId))
-  // Unanswered agent questions (oldest first). The first one is pinned in a
-  // QuestionBox above the composer; answering/dismissing advances the queue.
-  const pendingQuestions = useAppSelector(state => selectPendingQuestions(state, sessionId))
   const hasMoreMessages = useAppSelector(state => selectSessionHasMoreMessages(state, sessionId))
   const historyStatus = useAppSelector(state => selectSessionHistoryStatus(state, sessionId))
   const loadingOlderMessages = useAppSelector(state => selectSessionLoadingOlderMessages(state, sessionId))
@@ -252,6 +258,13 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const busy = useAppSelector(state => selectSessionBusy(state, sessionId))
   const runState = useAppSelector(state => selectSessionRunState(state, sessionId))
   const showLiveRow = busy && connected && (!isDraft || messages.length > 0)
+  // A run between turns, waiting for its background tasks: the in-progress
+  // row says so in place of "Working" (and of a step's status line).
+  const waitingOn = useAppSelector(state => selectSessionWaitingOn(state, sessionId))
+  const waitingForTasks = waitingOn.length > 0
+  const liveStatus = waitingForTasks
+    ? t('chat:working.waitingTasks', { count: waitingOn.length })
+    : stepStatus
   const { showToast } = useToast()
 
   // ONE linear timeline: chat messages + inline activity (reasoning blocks,
@@ -358,6 +371,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
         expanded,
         tail: isTail,
         startTs,
+        background: visible.filter(i => i.status === 'running' && i.background).length,
       })
       if (expanded) {
         for (const item of visible) {
@@ -660,11 +674,14 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     if (graceTimerRef.current) clearTimeout(graceTimerRef.current)
   }, [])
 
+  // A run waiting for its background tasks keeps the row after its reply
+  // bubble too: the run is not over, it waits ("Waiting for N background
+  // tasks").
   const showLiveRowEffective =
     connected &&
     (!isDraft || messages.length > 0) &&
     (busy || (tailIsUserMessage && liveRowGrace)) &&
-    !tailIsFinalAgentBubble &&
+    (waitingForTasks || !tailIsFinalAgentBubble) &&
     (!tailChunk || tailChunk.expanded)
   const rowCount = displayRows.length + (showLiveRowEffective ? 1 : 0)
 
@@ -1158,15 +1175,9 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     sendOptionClick(value, messageId, sessionId)
   }, [navigate, sendOptionClick, sessionId])
 
-  const handleQuestionAnswer = useCallback((value: string) => {
-    const q = pendingQuestions[0]
-    if (q) sendQuestionAnswer(q.messageId, value, sessionId)
-  }, [pendingQuestions, sendQuestionAnswer, sessionId])
-
-  const handleQuestionDismiss = useCallback(() => {
-    const q = pendingQuestions[0]
-    if (q) sendQuestionAnswer(q.messageId, '', sessionId, true)
-  }, [pendingQuestions, sendQuestionAnswer, sessionId])
+  const handleQuestionSend = useCallback((messageId: string, answers: QuestionAnswer[]) => {
+    sendQuestionAnswer(messageId, answers, sessionId)
+  }, [sendQuestionAnswer, sessionId])
 
   // Reply action from an agent bubble — arm the reply bar and focus the
   // input so the user can type straight away.
@@ -1529,7 +1540,9 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
               <Loader2 size={14} style={{ display: 'inline', animation: 'spin 1s linear infinite' }} /> {t('chat:history.loadingOlder')}
             </div>
           )}
-          {rowCount === 0 ? null : (
+          {rowCount === 0 ? (
+            emptyState && historyReady ? <div className={styles.emptyState}>{emptyState}</div> : null
+          ) : (
             <div
               className={styles.timelineColumn}
               style={{ height: `${virtualizer.getTotalSize()}px` }}
@@ -1566,7 +1579,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                           connected={lastDisplayRow?.kind === 'activity'}
                         />
                       ) : (
-                        <TypingIndicatorRow status={stepStatus} />
+                        <TypingIndicatorRow status={liveStatus} />
                       )}
                     </div>
                   )
@@ -1656,6 +1669,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         onOpenFile={openFile}
                         onOpenFolder={openFolder}
                         onOptionClick={handleOptionClick}
+                        onQuestionSend={handleQuestionSend}
                         onReply={handleChatReply}
                       />
                     ) : entry.kind === 'chunkHeader' ? (
@@ -1663,8 +1677,9 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         count={entry.count}
                         expanded={entry.expanded}
                         working={entry.tail && showLiveRow}
-                        status={stepStatus}
+                        status={liveStatus}
                         startedAt={entry.tail && showLiveRow ? entry.startTs : undefined}
+                        background={entry.background}
                         onToggle={() => toggleChunk(entry.chunkId)}
                         rail={rail}
                       />
@@ -1705,19 +1720,6 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
           row inside it ("+" menu on the left, mic/lang + send on the
           right). The area is width-capped and centered like the timeline. */}
       <div className={styles.inputArea}>
-        {/* Pinned agent question — above the composer, outside the scrolling
-            timeline, so it stays put while the agent keeps working and the
-            chat updates. Keyed by messageId so per-question state resets
-            when the queue advances to the next question. */}
-        {pendingQuestions.length > 0 && (
-          <QuestionBox
-            key={pendingQuestions[0].messageId}
-            question={pendingQuestions[0]}
-            queueTotal={pendingQuestions.length}
-            onAnswer={handleQuestionAnswer}
-            onDismiss={handleQuestionDismiss}
-          />
-        )}
         <input ref={fileInputRef} type="file" multiple className={styles.hiddenFileInput} onChange={handleFileSelect} />
         <div
           ref={inputShellRef}
@@ -1871,6 +1873,13 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                 )}
               </div>
               <ReasoningPicker sessionId={sessionId} compact={composerCompact} />
+              {!isDraft && (
+                <BackgroundTasksButton
+                  sessionId={sessionId}
+                  compact={composerCompact}
+                  onStop={stopBackgroundTask}
+                />
+              )}
             </div>
 
             <div className={styles.controlsRight}>
@@ -1933,7 +1942,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                   title={t('chat:composer.send')}
                   aria-label={t('chat:composer.sendMessage')}
                 >
-                  <Send size={16} />
+                  <Send size={16} className={styles.sendIcon} />
                 </button>
               )}
             </div>

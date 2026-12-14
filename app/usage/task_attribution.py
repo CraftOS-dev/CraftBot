@@ -2,10 +2,11 @@
 """
 app.usage.task_attribution
 
-Shared helper for attributing LLM/VLM usage to the currently-active session.
+Shared helper for attributing LLM/VLM usage to the session the call was made
+for.
 
 Called from the `_report_usage` hooks in both `app.llm.interface` and
-`app.vlm_interface`. It bumps cumulative token counters on the active Session
+`app.vlm_interface`. It bumps cumulative token counters on that Session
 object and emits a `TASK_TOKEN_UPDATE` UI event so the browser can tick its
 display while the run progresses.
 """
@@ -18,18 +19,26 @@ from agent_core.core.hooks.types import UsageEventData
 def attribute_usage_to_current_task(event: UsageEventData) -> None:
     """Bump per-session token counters and emit a UI tick.
 
+    The session is the one the call's context is bound to
+    (StateSession.bind: each session's loop, and titling); sub-agents and
+    background tasks inherit their spawner's binding, and LLM worker threads
+    inherit the caller's. Not the global STATE mirror, which holds the most
+    recent turn's session: another chat's while chats run at once.
+
     Best-effort: any failure here is swallowed so that token tracking can
-    never break an in-flight LLM/VLM call. If no session is active, this
-    is a no-op.
+    never break an in-flight LLM/VLM call. A call made for no session is not
+    attributed.
     """
     try:
+        from agent_core.core.state.session import StateSession
         from app.state.agent_state import STATE
         from app.logger import logger
 
-        session = STATE.current_session
+        bound = StateSession.bound()
+        session = bound.current_session if bound is not None else None
         if session is None:
             logger.debug(
-                f"[TOKEN_ATTR] skipped — no current session "
+                f"[TOKEN_ATTR] skipped: the call was made for no session "
                 f"(event: in={event.input_tokens} out={event.output_tokens} cached={event.cached_tokens})"
             )
             return

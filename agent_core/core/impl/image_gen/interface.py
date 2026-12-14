@@ -2,7 +2,7 @@
 """
 Image generation interface for agent_core.
 
-Supports OpenAI (gpt-image-2) and Gemini (gemini-*-image-preview) providers.
+Supports OpenAI (GPT Image) and Gemini (Nano Banana) providers.
 Provider logic lives here; the action (generate_image.py) just delegates.
 
 Mirrors VLMInterface structure — constructor, hooks, dispatch. Unlike VLM there
@@ -29,9 +29,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from agent_core.core.hooks import (
-    GetTokenCountHook,
     ReportUsageHook,
-    SetTokenCountHook,
     UsageEventData,
 )
 from agent_core.utils.logger import logger
@@ -123,7 +121,7 @@ def _to_pil_image(img_data: Any) -> Any:
 class ImageGenInterface:
     """Image generation interface with multi-provider support.
 
-    Supports OpenAI (gpt-image-2) and Gemini image generation models.
+    Supports OpenAI (GPT Image) and Gemini image generation models.
     Uses hooks for state access and usage reporting, mirroring VLMInterface.
 
     Args:
@@ -132,8 +130,6 @@ class ImageGenInterface:
         api_key: API key (required for openai/gemini).
         base_url: Base URL override (unused by image providers currently).
         deferred: If True, allow deferred initialization without raising.
-        get_token_count: Hook to read current token count from state.
-        set_token_count: Hook to write token count to state.
         report_usage: Optional hook to report usage for cost tracking.
     """
 
@@ -145,8 +141,6 @@ class ImageGenInterface:
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
         deferred: bool = False,
-        get_token_count: Optional[GetTokenCountHook] = None,
-        set_token_count: Optional[SetTokenCountHook] = None,
         report_usage: Optional[ReportUsageHook] = None,
     ) -> None:
         self.provider = provider
@@ -155,8 +149,6 @@ class ImageGenInterface:
         self._init_api_key = api_key
         self._init_base_url = base_url
 
-        self._get_token_count = get_token_count or (lambda: 0)
-        self._set_token_count = set_token_count or (lambda x: None)
         self._report_usage = report_usage
 
         # Defer import to avoid circular dependency (same pattern as VLMInterface)

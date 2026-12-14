@@ -1,5 +1,8 @@
-import { MascotDisplay } from '@mascot'
+import { MascotDisplay, useMascotAgent } from '@mascot'
+import { useMascotNarration } from '../../../features/mascot'
 
 export function MascotWidget() {
-  return <MascotDisplay />
+  const { state } = useMascotAgent()
+  const { bubble } = useMascotNarration({ mascotState: state })
+  return <MascotDisplay bubble={bubble} />
 }

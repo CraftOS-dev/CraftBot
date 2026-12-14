@@ -11,7 +11,6 @@ prose is compacted to maximize information density.
 To tweak this agent's behaviour, edit:
 - :data:`SYSTEM_PROMPT` — what the model is told to do.
 - ``actions=`` — which actions the model is allowed to call.
-- ``max_iterations`` / ``max_wall_seconds`` — runtime caps.
 
 ``sub_task_end`` is added automatically by the registry — do not list it.
 """
@@ -107,11 +106,4 @@ register_subagent(
         "grep_files",
         "read_file",
     ],
-    # Externalized outputs turn "read whole page inline" into
-    # "pointer → grep → (maybe) read_file", costing 1-2 extra turns per
-    # large source — budgets sized accordingly. The time cap cancels a call
-    # in flight, and writing the final brief alone took ~150 s (2026-11-16),
-    # so it leaves room for that last turn.
-    max_iterations=30,
-    max_wall_seconds=900,
 )

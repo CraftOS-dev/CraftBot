@@ -12,7 +12,9 @@
   },
   "working": {
     "label": "Trabajando",
-    "aria": "El agente está trabajando"
+    "aria": "El agente está trabajando",
+    "waitingTasks_one": "Esperando {{count}} tarea en segundo plano",
+    "waitingTasks_other": "Esperando {{count}} tareas en segundo plano"
   },
   "composer": {
     "placeholder": "¿Qué puedo hacer por ti?",
@@ -104,12 +106,16 @@
   },
   "question": {
     "aria": "Pregunta del agente",
-    "asking": "{{sender}} está preguntando",
-    "queuePosition": "1 de {{total}}",
-    "dismissHint": "Descartar e interrumpir la tarea. El agente se detiene hasta tu próximo mensaje.",
-    "dismissAria": "Descartar pregunta",
-    "recommended": "(recomendado)",
-    "freeTextPlaceholder": "O escribe tu propia respuesta...",
+    "selectAll": "Selecciona todas las que correspondan",
+    "somethingElse": "Otra respuesta",
+    "skip": "Omitir",
+    "next": "Siguiente",
+    "send": "Enviar",
+    "previous": "Pregunta anterior",
+    "nextQuestion": "Pregunta siguiente",
+    "step": "Pregunta {{index}} de {{total}}",
+    "skipped": "Omitida",
+    "notAnswered": "Sin responder",
     "sendAnswer": "Enviar respuesta"
   },
   "message": {
@@ -165,5 +171,13 @@
     "title": "Agent Apps",
     "noInstalled": "No hay aplicaciones instaladas.",
     "close": "Cerrar"
+  },
+  "backgroundTasks": {
+    "summary_one": "{{count}} tarea en segundo plano",
+    "summary_other": "{{count}} tareas en segundo plano",
+    "button_one": "{{count}} tarea",
+    "button_other": "{{count}} tareas",
+    "stop": "Detener tarea",
+    "stopAria": "Detener {{name}}"
   }
 }

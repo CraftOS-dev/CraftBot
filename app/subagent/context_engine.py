@@ -11,7 +11,8 @@ what make that router a sub-agent's. The router gets from it:
   environment with the current DATE. Built once per run, so the cached
   prefix never moves. The router appends SUBAGENT_DECISION_INSTRUCTIONS
   (batching rules, reply format, <actions>).
-- the session state: the type and its budget, shown in the first user
+- the session state: the type, that it has no turn or time limit, and
+  with worktree isolation the worktree it works in, shown in the first user
   message after the query (SUBAGENT_DECISION_PROMPT).
 - the actions: the definition's list (sub_task_end included).
 - the event stream: the sub-agent's own (EventStreamContext).
@@ -41,7 +42,10 @@ SUBAGENT_DECISION_INSTRUCTIONS = """<parallel_actions>
 Batch up to 20 actions in one turn ONLY when none depends on another's output
 (e.g. several read_file / grep_files / web_search / web_fetch calls).
 A non-parallelizable action MUST be the ONLY action in its turn; sub_task_end
-is one.
+is one. Exception, a browser chain: up to 5 mini_browser_* actions in one turn
+run in order, all using element numbers from the page view you have now; it
+stops at the first failure or page change, and you get one page view at the
+end.
 NEVER batch two write_file/stream_edit actions on the SAME file — they are
 planned against one snapshot, so the second's anchor is stale once the first
 applies (corrupts the file). Edit the same file in SEPARATE turns.
@@ -71,8 +75,8 @@ Your actions, each with its description and input schema. You cannot use any oth
 </actions>"""
 
 # The first user message of a sub-agent's session history (ActionRouter
-# ``user_prompt``). KV CACHING: the query and the budget are static, the
-# event stream is append-only; later turns send only new events.
+# ``user_prompt``). KV CACHING: the query and the session state are static,
+# the event stream is append-only; later turns send only new events.
 SUBAGENT_DECISION_PROMPT = """QUERY FROM SPAWNING AGENT:
 {query}
 
@@ -156,18 +160,36 @@ class SubAgentContextEngine(EventStreamContext):
         return self._system_prompt, ""
 
     def get_session_state(self, session_id: Optional[str] = None) -> str:
-        """The type and its budget. Models without a stated budget invent
-        scarcity: a verifier with 50 turns concluded at turn 8 citing
-        'limited turns' (observed 2026-08-05)."""
-        definition = self.definition
-        return (
+        """The type, and that it has no turn or time limit. Models without a
+        stated budget invent scarcity: a verifier with 50 turns concluded at
+        turn 8 citing 'limited turns' (observed 2026-08-05). With worktree
+        isolation, also where it works."""
+        state = (
             "<subagent>\n"
-            f"Type: {definition.name}\n"
-            f"Budget: up to {definition.max_iterations} turns and "
-            f"{definition.max_wall_seconds // 60} minutes. A turn can batch "
-            "several independent actions. Pace yourself by these numbers, not "
-            "by guesswork.\n"
+            f"Type: {self.definition.name}\n"
+            "Budget: no turn or time limit; take the turns the query needs. A "
+            "turn can batch several independent actions.\n"
             "</subagent>"
+        )
+        worktree = self.sub.worktree
+        if worktree is None:
+            return state
+        return (
+            f"{state}\n\n<worktree>\n"
+            f"You work in your own git worktree: {worktree.path}\n"
+            f"It is a checkout of the repository {worktree.repository} on the "
+            f"new branch {worktree.branch}, from its commit "
+            f"{worktree.base[:12]}. Other agents work in their own copies, so "
+            "your changes never overwrite theirs.\n"
+            f"- Paths the query gives under {worktree.repository} are the same "
+            f"relative paths under {worktree.path}. Read, edit and run commands "
+            f"only there; writes to {worktree.repository} itself are refused.\n"
+            "- Uncommitted changes of the main checkout are not in it, nor are "
+            "files git ignores or does not track (dependencies, .env, build "
+            "output) unless the repository's .worktreeinclude lists them.\n"
+            "- When you end, a worktree without changes is removed; otherwise "
+            "its path and branch go to the spawning agent with your result.\n"
+            "</worktree>"
         )
 
     def get_compiled_actions(self, session_id: Optional[str] = None) -> List[str]:

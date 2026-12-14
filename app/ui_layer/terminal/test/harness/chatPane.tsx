@@ -125,8 +125,11 @@ show('typing')
 // The turn ends with a question.
 store.dispatch(addOrUpdate(act('a4', 'run_op', 'completed', 3, 1500, { op: 'calendar.list', day: 'tomorrow' })))
 store.dispatch(prependMany({ sessionId: session, hasMore: false, messages: [
-  msg('m7', 'agent', 'Tomorrow morning: 09:15 dentist, 10:30 deep work. Should I move deep work to the afternoon?', 1, {
-    isQuestion: true, options: [{ label: 'Move it', value: 'move' }, { label: 'Keep it', value: 'keep' }],
+  msg('m7', 'agent', 'Tomorrow morning: 09:15 dentist, 10:30 deep work.', 1, {
+    questions: [
+      { question: 'What should stay in the morning?', options: ['Dentist', 'Deep work', 'Email'], allowFreeText: true, multiSelect: true },
+      { question: 'Should I move deep work to the afternoon?', options: ['Move it', 'Keep it'], allowFreeText: true },
+    ],
   }),
 ] }))
 store.dispatch(setSessionRunState({ sessionId: session, state: 'idle' }))
@@ -135,6 +138,16 @@ show('question')
 press('', { tab: true })
 await wait(200)
 show('question focused')
+// Tick the first two options of the checklist, then answer it.
+press(' ')
+press('', { downArrow: true })
+await wait(100)
+press(' ')
+await wait(200)
+show('checklist ticked')
+press('', { return: true })
+await wait(200)
+show('next question')
 press('', { pageUp: true })
 await wait(200)
 app.unmount()

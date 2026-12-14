@@ -36,7 +36,9 @@ Follow that skill and its referenced quality standard; do not replace them with
 CraftBot's legacy app checklist.
 
 Use your own Mini Browser tabs for the real UI walk, and describe_image for
-screenshots. Use the assigned app directory with a2app_command for operation
+screenshots. Only your latest page view stays in full in your context (older
+ones shrink to one line), so write each check's outcome down as you go (in a
+scratch file): earlier page views will not be there when you write the verdict. Use the assigned app directory with a2app_command for operation
 discovery and API tests on the DEV instance.
 Read the skill's relative references from its source directory. Use absolute
 paths. Shell and HTTP tools are for bounded test probes and evidence only; keep
@@ -44,7 +46,8 @@ scripts/evidence outside the app. Never edit the app or framework, commit, chang
 credentials, approve gated operations, start/stop/promote the app, or test live
 user data. If the dev instance or required testing tools are unavailable, report
 blocked/incomplete with the checks you could not perform. Do not silently skip them.
-Do not contact the user or spawn more agents. Close your test tabs when finished.
+Do not contact the user or spawn more agents. Your tabs close by themselves when
+you end.
 
 End with sub_task_end. Its result must be a JSON STRING containing exactly the
 verdict (pass, defects, incomplete or blocked) and evidence (a self-contained report
@@ -74,10 +77,5 @@ stamp and returns it to the builder; do not call the verdict-reporting action.
         "run_shell",
         *(["run_powershell"] if platform.system() == "Windows" else []),
     ],
-    # Room for a whole first walk of an app: a feature or quality check takes
-    # several browser turns, and a walk that runs out leaves checks for
-    # another round, which costs more than the turns it saved.
-    max_iterations=200,
-    max_wall_seconds=3600,
     early_end_guard=_valid_result,
 )

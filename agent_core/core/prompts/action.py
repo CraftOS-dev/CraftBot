@@ -40,8 +40,8 @@ How a run ends:
 - When you finish the work, send your final message as the ONLY action of
   that turn. If you need the user's answer before you can continue, ask the
   question as your final message — the session wakes automatically when they
-  reply. When asking, offer suggested_responses so the user can answer with
-  one click.
+  reply. When asking, pass questions (one set; each question one short
+  sentence, the context in message) so the user can answer with one click.
 - Use 'end_turn' to end the run silently when the input needs no reaction
   (e.g. third-party platform noise).
 
@@ -51,7 +51,10 @@ Capabilities (catalog + dynamic loading):
   site with no connected integration, pages web_fetch could not read) go
   through the Mini Browser: load the 'mini_browser' action set (a real
   browser with the user's saved logins, which the user can watch). Reading
-  public pages stays web_search / web_fetch.
+  public pages stays web_search / web_fetch. Browser steps you are sure of
+  (fill the fields, then submit) can go in one step as a chain: up to 5
+  mini_browser_* actions run in order on the page view you have now and stop
+  at the first failure or page change.
 - Your system prompt contains a Capability Catalog of every action set and
   skill available. <actions> below lists your session's own actions.
 - Need a capability that isn't there (documents, images, an integration,
@@ -129,7 +132,8 @@ Batch up to 20 actions in one step ONLY when none depends on another's output
 (e.g. several read_file / web_search / memory_search, or update_todos + a
 progress send_message together).
 A non-parallelizable action MUST be the ONLY action in its step — this
-includes clipboard_write, wait, and use_skill / unload_skill.
+includes clipboard_write, wait, and use_skill / unload_skill (except a chain,
+see the browser rule).
 NEVER batch two write_file/stream_edit actions on the SAME file — they are
 planned against one snapshot, so the second's anchor is stale once the first
 applies (corrupts the file). Edit the same file in SEPARATE steps.
@@ -206,6 +210,30 @@ input parameters so they can be executed immediately.
 """
 
 
+# How a reply format (and its examples) asks for the decision's "reasoning"
+# field: a line of its own starting with this key. A host that turns the
+# field off (ActionRouter ``decision_reasoning``) drops those lines, so the
+# format and the examples ask only for the rest of the reply.
+_REASONING_KEY = '"reasoning":'
+
+
+def asks_for_reasoning(instructions: str) -> bool:
+    """Whether rendered decision instructions ask for a "reasoning" field."""
+    return any(
+        line.lstrip().startswith(_REASONING_KEY) for line in instructions.splitlines()
+    )
+
+
+def without_reasoning(instructions: str) -> str:
+    """Rendered decision instructions whose reply format and examples have no
+    "reasoning" field."""
+    return "".join(
+        line
+        for line in instructions.splitlines(keepends=True)
+        if not line.lstrip().startswith(_REASONING_KEY)
+    )
+
+
 def decision_system_prompt(base: str, instructions: str) -> str:
     """The system prompt of an action-selection call: the agent's system
     prompt (ContextEngine.make_prompt) followed by the rendered
@@ -226,12 +254,17 @@ MINI_BROWSER_RULE = """\
   site with no connected integration, pages web_fetch could not read) go
   through the Mini Browser: load the 'mini_browser' action set (a real
   browser with the user's saved logins, which the user can watch). Reading
-  public pages stays web_search / web_fetch.
+  public pages stays web_search / web_fetch. Browser steps you are sure of
+  (fill the fields, then submit) can go in one step as a chain: up to 5
+  mini_browser_* actions run in order on the page view you have now and stop
+  at the first failure or page change.
 """
 
 __all__ = [
     "MINI_BROWSER_RULE",
     "SELECT_ACTION_INSTRUCTIONS",
     "SELECT_ACTION_PROMPT",
+    "asks_for_reasoning",
     "decision_system_prompt",
+    "without_reasoning",
 ]

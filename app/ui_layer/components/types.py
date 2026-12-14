@@ -3,15 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional, List
+from typing import Any, Dict, List, Optional
 import time
-
-# Sentinel recorded as a question message's `option_selected` when the user
-# dismissed the pinned question instead of answering it. Any non-empty
-# option_selected un-pins the question; this value additionally tells the
-# frontend not to highlight an answer chip. Mirrored in the frontend as the
-# QUESTION_DISMISSED constant.
-QUESTION_DISMISSED_VALUE = "__dismissed__"
 
 
 @dataclass
@@ -43,7 +36,7 @@ class ChatMessageOption:
 
     Attributes:
         label: Button text displayed to the user (e.g. "Continue")
-        value: Machine-readable value sent back on click (e.g. "continue_limit")
+        value: Machine-readable value sent back on click
         style: Visual style - "primary", "danger", or "default"
         url: If set, clicking the button also opens this URL in a new tab
             (e.g. a billing/top-up link from a classified error's actions),
@@ -79,9 +72,8 @@ class ChatMessage:
         error_code: Stable error code (e.g. "LLM_AUTH", "CONFIG_NO_API_KEY").
         error_severity: Severity value ("info"/"warning"/"error"/"critical").
         requires_choice: Whether `options` represents a blocking decision the
-            run is waiting on (e.g. the action/token limit Continue/Stop
-            prompt) — the frontend only shows "Please select a response to
-            continue" when this is true. Defaults to True to match every
+            run is waiting on — the frontend only shows "Please select a
+            response to continue" when this is true. Defaults to True to match every
             pre-existing options-bearing message (all genuine choice
             prompts); `build_error_chat_message` explicitly sets it False,
             since its options are convenience shortcuts alongside a
@@ -110,15 +102,15 @@ class ChatMessage:
     # frontend must NOT treat it as the run-ending reply that hides the
     # "Working…" indicator.
     continue_work: bool = False
-    # True when this message is a question with suggested responses
-    # (send_message's suggested_responses): the frontend pins it above the
-    # chat composer until the user answers or dismisses it. `options` holds
-    # the suggested answers; `option_selected` records the answer (or the
-    # typed free-text / dismissal sentinel), which is what un-pins it.
-    is_question: bool = False
-    # Only meaningful when is_question: whether the pinned box also offers
-    # a free-text answer field alongside the suggestion chips.
-    allow_free_text: bool = True
+    # The set of questions this message asks the user (send_message's
+    # questions, app.chat_questions shape): a question card under the
+    # bubble. Open until `question_response` is set.
+    questions: Optional[List[dict]] = None
+    # What the user did with the questions: {"answers": [list[str] | None,
+    # ...]} once answered (the picks of each question; None = skipped), plus
+    # "closed": True when they wrote in the chat input instead. None while
+    # the set is open.
+    question_response: Optional[dict] = None
     # Expandable payload rendered behind a disclosure under the bubble —
     # e.g. the raw body of an incoming integration message on the
     # "📩 Incoming …" system stub (PR #419).
@@ -180,9 +172,10 @@ class ChatMessage:
             data["requiresChoice"] = self.requires_choice
         if self.continue_work:
             data["continueWork"] = True
-        if self.is_question:
-            data["isQuestion"] = True
-            data["allowFreeText"] = self.allow_free_text
+        if self.questions:
+            data["questions"] = self.questions
+        if self.question_response:
+            data["questionResponse"] = self.question_response
         if self.details:
             data["details"] = self.details
         if self.ui_artifact:
@@ -221,6 +214,10 @@ class ActionItem:
     input_data: Optional[str] = None
     output_data: Optional[str] = None
     error_message: Optional[str] = None
+    # The background task this action run went on as: its live state, for
+    # the row and the chat input's task list. In memory only (a task does
+    # not outlive the process that runs it).
+    background: Optional[Dict[str, Any]] = None
 
     @property
     def is_action(self) -> bool:

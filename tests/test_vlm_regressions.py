@@ -86,11 +86,7 @@ def test_openai_compatible_vision_routing_and_cache_accounting(
     vision, image_bytes, provider
 ):
     vision.provider = provider
-    counter = [7]
-    vision._get_token_count = lambda: counter[0]
-    vision._set_token_count = lambda value: counter.__setitem__(0, value)
     vision.describe_image_bytes(image_bytes("PNG"), log_response=False)
-    assert counter[0] == 47  # 7 + 100 prompt + 20 output - 80 cached
     vision._report_usage_async.assert_called_once_with(
         f"vlm_{provider}", provider, vision.model, 100, 20, 80
     )

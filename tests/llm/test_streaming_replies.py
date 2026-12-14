@@ -511,6 +511,23 @@ def test_the_parser_skips_a_fence_and_think_block_and_stops_at_the_first_object(
     ]
 
 
+def test_the_parser_starts_nothing_of_a_reply_that_opens_with_text_to_read():
+    # Its parse refuses it and the router asks again: an action started from
+    # it (a send_message) could not be taken back.
+    parser = ReplyParser()
+    for piece in _chunks("Here is the answer you asked for.\n\n" + REPLY, 5):
+        assert parser.feed(piece) == []
+    assert parser.stray and parser.actions == [] and parser.reasoning() is None
+
+
+def test_the_parser_reads_the_decision_after_an_abandoned_tool_call():
+    parser = ReplyParser()
+    text = '<invoke name="web_search">\n</invoke>\n\nWait, JSON only.\n\n' + REPLY
+    for piece in _chunks(text, 5):
+        parser.feed(piece)
+    assert not parser.stray and len(parser.actions) == 3
+
+
 # ─────────────────────────── early starts ───────────────────────────
 
 
@@ -820,10 +837,31 @@ def test_without_early_starts_the_batch_is_validated_as_before(monkeypatch):
     router, _ = _router(monkeypatch, llm, {"wait": False})
     started = []
     decisions, _ = _select(router, started)
-    assert started == []  # "wait" came first and must run alone
+    assert started == []  # nothing starts once a must-run-alone action came
+    # As after started actions: the others run, "wait" is dropped with a reason.
     kept = [d for d in decisions if "_error" not in d]
-    assert [d["action_name"] for d in kept] == ["wait"]
+    assert [d["action_name"] for d in kept] == ["web_search"]
+    dropped = [d for d in decisions if "_error" in d]
+    assert [d["action_name"] for d in dropped] == ["wait"]
+    assert "re-issue it ALONE" in dropped[0]["_error"]
     assert all(d.get("_run_id") for d in decisions)
+
+
+def test_a_batch_of_must_run_alone_actions_runs_only_its_first():
+    router = SimpleNamespace(
+        action_library=SimpleNamespace(
+            retrieve_action=lambda name: SimpleNamespace(
+                name=name, parallelizable=False, mode="ALL"
+            )
+        )
+    )
+    first = {"action_name": "wait", "parameters": {}}
+    second = {"action_name": "end_turn", "parameters": {}}
+    ran, dropped = router_module.ActionRouter._validate_parallel_actions(
+        router, [first, second], GUI_mode=False
+    )
+    assert ran is first and "_error" not in ran
+    assert dropped["action_name"] == "end_turn" and "ran ALONE" in dropped["_error"]
 
 
 def test_every_decided_action_carries_the_reply_status_line(monkeypatch):

@@ -57,6 +57,14 @@ def _thinking_config(
     return None
 
 
+#: Seconds a request may wait for its response. A non-streaming
+#: generateContent call answers only when the whole reply is done, and Gemini
+#: 4 can think for several minutes on a hard prompt; Google asks for a client
+#: timeout of at least 15 minutes
+#: (https://ai.google.dev/gemini-api/docs/whats-new-gemini-4-carbon#migration-checklist).
+DEFAULT_TIMEOUT_SECONDS = 900
+
+
 class GeminiClient:
     """Lightweight REST client for Gemini models.
 
@@ -79,7 +87,7 @@ class GeminiClient:
         *,
         api_base: Optional[str] = None,
         api_version: Optional[str] = None,
-        timeout: int = 120,
+        timeout: int = DEFAULT_TIMEOUT_SECONDS,
     ) -> None:
         """Initialize the Gemini client.
 
@@ -87,7 +95,8 @@ class GeminiClient:
             api_key: Google API key for authentication
             api_base: Base URL override (default: generativelanguage.googleapis.com)
             api_version: API version override (default: v1beta)
-            timeout: Request timeout in seconds (default: 120)
+            timeout: Request timeout in seconds (default:
+                DEFAULT_TIMEOUT_SECONDS)
 
         Raises:
             ValueError: If api_key is empty

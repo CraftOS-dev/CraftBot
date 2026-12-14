@@ -23,7 +23,7 @@
   </a>
 
   <a href="https://deepwiki.com/CraftOS-dev/CraftBot">
-    <img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki">
+    <img src="https://img.shields.io/badge/Ask-DeepWiki-1F6FEB" alt="Ask DeepWiki">
   </a>
 </p>
 
@@ -35,6 +35,23 @@
 <p align="center">
   <a href="README.md">English</a> | <a href="README.cn.md">简体中文</a> | <a href="README.zh-TW.md">繁體中文</a> | <a href="README.ko.md">한국어</a> | <a href="README.es.md">Español</a> | <a href="README.pt-BR.md">Português</a> | <a href="README.fr.md">Français</a> | <a href="README.de.md">Deutsch</a>
 </p>
+
+**npm でインストール**
+
+```bash
+npm install -g craftbot
+craftbot
+```
+
+**またはデスクトップアプリをダウンロード**
+
+<p align="center">
+  <a href="https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-windows-setup.exe"><img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Windows-0078D4?style=for-the-badge&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMy40NSA5LjgyIDIuMXY5LjQ3SDB6bTExLjAzLTEuNTJMMjQgMHYxMS40NUgxMS4wM3pNMCAxMi41NWg5LjgydjkuNDhMMCAyMC42OHptMTEuMDMuMTNIMjRWMjRsLTEyLjk3LTEuODN6Ii8+PC9zdmc+" alt="Windows 版をダウンロード"></a>
+  <a href="https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-macos.dmg"><img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-macOS-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 版をダウンロード"></a>
+  <a href="https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-x86_64.AppImage"><img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 版をダウンロード"></a>
+</p>
+
+<p align="center">Linux(ARM64)版、.deb・.rpm パッケージ、インストーラーなどは <a href="#-インストール">インストール</a> をご覧ください。</p>
 
 ## ✨ 主な特徴
 
@@ -53,85 +70,6 @@
 
 ---
 
-
-## 🧰 はじめに
-
-**必要条件**
-
-- Windows 10 または 11(x64)、macOS 12 以降(Apple Silicon または Intel)、または Linux(x86_64 または ARM64)
-- 5 GB 以上の空きディスク容量
-- LLM プロバイダー(OpenAI、Anthropic、Google Gemini、OpenRouter など)の API キー、または Ollama で動かすローカルモデル
-- ソースからインストールする場合のみ: Python 3.8 以降。Node.js は不要です。
-
-### 方法 1: インストーラー(推奨、Python や Git は不要)
-
-[最新リリース](https://github.com/CraftOS-dev/CraftBot/releases/latest)から、お使いのシステム用のファイルをダウンロードしてください。
-
-| システム | ファイル |
-|---|---|
-| Windows(x64) | `CraftBotInstaller-windows.exe` |
-| macOS(Apple Silicon と Intel) | `CraftBotInstaller-macos.zip` |
-| Linux(x86_64) | `CraftBotInstaller-linux-x86_64` |
-| Linux(ARM64) | `CraftBotInstaller-linux-aarch64` |
-
-ファイルを開いて **Install CraftBot** をクリックします。インストーラーが CraftBot に必要なものをすべてダウンロードし、CraftBot を起動してブラウザで開きます。
-
-インストーラーはまだコード署名されていないため、初回の起動時に次の操作が 1 つ必要です。
-
-- **Windows:** SmartScreen に「Windows によって PC が保護されました」と表示されたら、**詳細情報**(More info)をクリックし、**実行**(Run anyway)をクリックします。
-- **macOS:** ファイルを解凍して `CraftBotInstaller.app` を開きます。macOS 15 以降では最初の起動がブロックされます。**システム設定 > プライバシーとセキュリティ** を開き、CraftBotInstaller に関するメッセージの横にある **このまま開く**(Open Anyway)をクリックして確認します。macOS 12 から 14 では、アプリを右クリックして **開く**(Open)を選びます。
-- **Linux:** ファイルに実行権限を付け、デスクトップセッションから実行します(デスクトップのないサーバーではソースからインストールしてください)。
-  ```bash
-  chmod +x CraftBotInstaller-linux-x86_64
-  ./CraftBotInstaller-linux-x86_64
-  ```
-
-### 方法 2: ソースからインストール
-
-コンピューターにすでにある Python 3.8 以降であれば、どのバージョンでも使えます。CraftBot は専用の Python 3.10 と Node.js 24 を自分でダウンロードし、システムにインストールされている Python や Node.js は変更しません。
-
-```bash
-git clone --depth 1 https://github.com/CraftOS-dev/CraftBot.git
-cd CraftBot
-```
-
-続いて、お使いのシステムに合わせてインストールコマンドを実行します。
-
-```bash
-# Windows
-python craftbot.py install        # または: py craftbot.py install
-
-# macOS と Linux
-python3 craftbot.py install
-```
-
-- **Git がない場合:** [リポジトリのページ](https://github.com/CraftOS-dev/CraftBot)で **Code > Download ZIP** をクリックし、解凍したフォルダーでターミナルを開いて同じコマンドを実行します。
-- **Python がない、または 3.8 より古い場合:** インストーラー(方法 1)を使ってください。
-
-初回のインストールでは約 1 GB をダウンロードするため、一般的な回線で数分かかります。完了すると CraftBot はバックグラウンドで動作し、ブラウザで http://localhost:7925 を開き、デスクトップショートカットを作成します。ポート 7925 または 7926 が使用中の場合は、次に空いているポートを使い、開くべきアドレスを表示します。
-
-初回起動時には、ブラウザのオンボーディングで LLM の API キーを入力します。キーは `app/config/settings.json` に保存され(後から設定画面で変更できます)、CraftBot が `.env` ファイルから API キーを読み込むことはありません。
-
-### CraftBot の管理
-
-インストール時と同じ `python` または `python3` コマンドを使います。
-
-```bash
-python craftbot.py start      # CraftBot をバックグラウンドで起動
-python craftbot.py stop       # CraftBot を停止
-python craftbot.py restart    # CraftBot を再起動
-python craftbot.py status     # 稼働状況と自動起動の有無を確認
-python craftbot.py logs       # 直近 50 行のログを表示(さらに見るには logs -n 200)
-python craftbot.py uninstall  # 停止し、自動起動を解除し、パッケージをアンインストール
-python run.py --tui           # ブラウザではなくターミナルで実行
-```
-
-インストーラーを使っている場合は、インストーラーのウィンドウから同じ操作ができます(**Start**、**Stop**、**Repair**、**Uninstall**)。
-
-> [!TIP]
-> `install`や`start`の後には、**CraftBotのデスクトップショートカット**が自動で作成されます。ブラウザを閉じてしまった場合は、このショートカットをダブルクリックすると再び開けます。
-
----
 
 ## 🌱 Agent App
 
@@ -195,106 +133,117 @@ CraftBotはすべてのAgent Appに組み込まれており、**状態を常に�
 
 ---
 
-## 🔧 トラブルシューティングとよくある問題
+## 🧰 インストール
 
-**まずログを確認してください。** `python craftbot.py logs` で直近 50 行を表示できます(さらに見るには `logs -n 200`)。`install` や `start` が失敗した場合は、ログの末尾を表示してエラーで終了します。`python craftbot.py doctor` は何も変更せずに各インストール手順を確認します。インストーラーでは **Open log** をクリックします。
+**必要条件**
 
-**インストールは何度実行しても安全です。** `python craftbot.py install` は成功済みの手順を飛ばし、残りだけを再試行します。インストーラーでは **Repair** をクリックします。
+- Windows 10 または 11(x64)、macOS 12 以降(Apple Silicon または Intel)、または Linux(x86_64 または ARM64)
+- 5 GB 以上の空きディスク容量
+- LLM プロバイダー(OpenAI、Anthropic、Google Gemini、OpenRouter など)の API キー、または Ollama で動かすローカルモデル
+- npm でインストールする場合のみ: Node.js 18.17 以降(`craftbot` コマンドの実行にだけ使います)
+- ソースからインストールする場合のみ: Python 3.8 以降。Node.js は不要です。
 
-### ポート 7925 または 7926 が使用中
-
-CraftBot は次に空いているポートに切り替え、開くべきアドレスを表示します。ポートを自分で指定するには次のようにします。
+### 方法 1: npm(推奨)
 
 ```bash
-python craftbot.py start --frontend-port 8925 --backend-port 8926
+npm install -g craftbot
+craftbot
 ```
 
-### プロキシや社内ネットワーク
+初回の実行で CraftBot をインストールして起動し、デスクトップアプリがあればアプリで、なければブラウザで開きます。2 回目以降も `craftbot` を実行するだけで開けます。コマンドをインストールせずに一度だけ使うなら `npx craftbot` を実行してください。
 
-すべてのダウンロード(Python、pip、npm、Node.js)は標準のプロキシ環境変数を使います。インストールの前に、同じターミナルで設定してください。
+CraftBot は専用の Python と Node.js を自分で用意するので、システムにインストールされているものには手を加えません。インストールはユーザー単位で、管理者権限は不要です。
 
 ```bash
+craftbot                                            # 必要ならインストールし、起動して開く
+craftbot uninstall                                  # CraftBot を削除(データと設定は残ります)
+npm install -g craftbot@latest && craftbot update   # CraftBot を最新リリースに更新
+```
+
+### 方法 2: デスクトップアプリ
+
+CraftBot を専用のウィンドウで使えるアプリで、トレイアイコンも備えています。初めて開いたときに CraftBot をインストールし、止まっていれば起動し、ウィンドウを閉じてもバックグラウンドで動かし続けます。
+
+| システム | ダウンロード |
+|---|---|
+| Windows 10 または 11(x64) | [CraftBot-windows-setup.exe](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-windows-setup.exe) |
+| macOS 12 以降(Apple Silicon と Intel) | [CraftBot-macos.dmg](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-macos.dmg) |
+| Linux(x86_64) | [AppImage](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-x86_64.AppImage) · [.deb](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-x86_64.deb) · [.rpm](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-x86_64.rpm) |
+| Linux(ARM64) | [AppImage](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-aarch64.AppImage) · [.deb](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-aarch64.deb) · [.rpm](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-aarch64.rpm) |
+
+Windows の SmartScreen や macOS に初回の起動をブロックされた場合は、[トラブルシューティング](docs/TROUBLESHOOTING.ja.md)をご覧ください。
+
+### 方法 3: インストーラー(Python や Git は不要)
+
+[最新リリース](https://github.com/CraftOS-dev/CraftBot/releases/latest)から、お使いのシステム用のファイルをダウンロードしてください。
+
+| システム | ファイル |
+|---|---|
+| Windows(x64) | `CraftBotInstaller-windows.exe` |
+| macOS(Apple Silicon と Intel) | `CraftBotInstaller-macos.zip` |
+| Linux(x86_64) | `CraftBotInstaller-linux-x86_64` |
+| Linux(ARM64) | `CraftBotInstaller-linux-aarch64` |
+
+ファイルを開いて **Install CraftBot** をクリックします。インストーラーが CraftBot に必要なものをすべてダウンロードし、CraftBot を起動してブラウザで開きます。
+
+インストーラーはまだコード署名されていないため、初回の起動時に次の操作が 1 つ必要です。
+
+- **Windows:** SmartScreen に「Windows によって PC が保護されました」と表示されたら、**詳細情報**(More info)をクリックし、**実行**(Run anyway)をクリックします。
+- **macOS:** ファイルを解凍して `CraftBotInstaller.app` を開きます。macOS 15 以降では最初の起動がブロックされます。**システム設定 > プライバシーとセキュリティ** を開き、CraftBotInstaller に関するメッセージの横にある **このまま開く**(Open Anyway)をクリックして確認します。macOS 12 から 14 では、アプリを右クリックして **開く**(Open)を選びます。
+- **Linux:** ファイルに実行権限を付け、デスクトップセッションから実行します(デスクトップのないサーバーではソースからインストールしてください)。
+  ```bash
+  chmod +x CraftBotInstaller-linux-x86_64
+  ./CraftBotInstaller-linux-x86_64
+  ```
+
+### 方法 4: ソースからインストール
+
+コンピューターにすでにある Python 3.8 以降であれば、どのバージョンでも使えます。CraftBot は専用の Python 3.10 と Node.js 24 を自分でダウンロードし、システムにインストールされている Python や Node.js は変更しません。
+
+```bash
+git clone --depth 1 https://github.com/CraftOS-dev/CraftBot.git
+cd CraftBot
+```
+
+続いて、お使いのシステムに合わせてインストールコマンドを実行します。
+
+```bash
+# Windows
+python craftbot.py install        # または: py craftbot.py install
+
 # macOS と Linux
-export HTTPS_PROXY=http://proxy.example.com:8080
-export HTTP_PROXY=http://proxy.example.com:8080
-export NO_PROXY=localhost,127.0.0.1
 python3 craftbot.py install
 ```
 
-```powershell
-# Windows PowerShell
-$env:HTTPS_PROXY = "http://proxy.example.com:8080"
-$env:HTTP_PROXY = "http://proxy.example.com:8080"
-$env:NO_PROXY = "localhost,127.0.0.1"
-python craftbot.py install
-```
+- **Git がない場合:** [リポジトリのページ](https://github.com/CraftOS-dev/CraftBot)で **Code > Download ZIP** をクリックし、解凍したフォルダーでターミナルを開いて同じコマンドを実行します。
+- **Python がない、または 3.8 より古い場合:** npm(方法 1)、デスクトップアプリ(方法 2)、またはインストーラー(方法 3)を使ってください。
 
-TLS 通信を検査するネットワークでも追加の設定は不要です。CraftBot は OS の証明書ストアにある証明書を信頼します。
+初回のインストールでは約 1 GB をダウンロードするため、一般的な回線で数分かかります。完了すると CraftBot はバックグラウンドで動作し、ブラウザで http://localhost:7925 を開き、デスクトップショートカットを作成します。ポート 7925 または 7926 が使用中の場合は、次に空いているポートを使い、開くべきアドレスを表示します。
 
-### ダウンロードが遅い、またはつながらない(中国本土など)
+初回起動時には、ブラウザのオンボーディングで LLM の API キーを入力します。キーは `app/config/settings.json` に保存され(後から設定画面で変更できます)、CraftBot が `.env` ファイルから API キーを読み込むことはありません。
 
-インストールの前に、ダウンロード先をミラーに向けてください。
+### CraftBot の管理
 
-| 変数 | 用途 | 例 |
-|---|---|---|
-| `PIP_INDEX_URL` | Python パッケージ | `https://pypi.tuna.tsinghua.edu.cn/simple` |
-| `npm_config_registry` | npm パッケージ | `https://registry.npmmirror.com` |
-| `HF_ENDPOINT` | 埋め込みモデル | `https://hf-mirror.com` |
-| `CRAFTBOT_MIRRORS` | Python、Node.js、PocketBase、埋め込みモデルのダウンロード | 下記参照 |
-
-`CRAFTBOT_MIRRORS` は、`prefix=replacement`(プレフィックス=置き換え先)形式の URL 書き換えルールをセミコロンで区切って並べたものです。
+インストール時と同じ `python` または `python3` コマンドを使います。
 
 ```bash
-export CRAFTBOT_MIRRORS="https://github.com/=https://<your-github-proxy>/https://github.com/;https://nodejs.org/dist/=https://npmmirror.com/mirrors/node/"
+python craftbot.py start      # CraftBot をバックグラウンドで起動
+python craftbot.py stop       # CraftBot を停止
+python craftbot.py restart    # CraftBot を再起動
+python craftbot.py status     # 稼働状況と自動起動の有無を確認
+python craftbot.py logs       # 直近 50 行のログを表示(さらに見るには logs -n 200)
+python craftbot.py uninstall  # 停止し、自動起動を解除し、パッケージをアンインストール
+python run.py --tui           # ブラウザではなくターミナルで実行
 ```
 
-Python パッケージとメモリ用の埋め込みモデルは、ミラーを使っても固定された SHA-256 チェックサムで検証されるため、ミラーがそれらを変えることはできません。Python と Node.js のランタイムはチェックサムが固定されていないため、信頼できるミラーだけを使ってください。Windows PowerShell では `export` の代わりに `$env:NAME = "value"` で変数を設定します。
+npm でインストールした場合は、代わりに `craftbot <コマンド>` を使います(例: `craftbot stop`、`craftbot tui`)。
 
-### デスクトップのないサーバー
+インストーラーを使っている場合は、インストーラーのウィンドウから同じ操作ができます(**Start**、**Stop**、**Repair**、**Uninstall**)。
 
-サーバーでソースからインストールし、ブラウザは開かないようにします。
+> [!TIP]
+> `install`や`start`の後には、**CraftBotのデスクトップショートカット**が自動で作成されます。ブラウザを閉じてしまった場合は、このショートカットをダブルクリックすると再び開けます。
 
-```bash
-python3 craftbot.py install --no-open-browser
-```
-
-CraftBot は `localhost` で待ち受け、`localhost` 宛てのブラウザ接続だけを受け付けます。自分のコンピューターから使うには、両方のポートを同じ番号で転送する SSH トンネルを作成し、自分のコンピューターで http://localhost:7925 を開きます。
-
-```bash
-ssh -L 7925:localhost:7925 -L 7926:localhost:7926 user@server
-```
-
-`CRAFTBOT_BIND_HOST` を設定すると、CraftBot は別のネットワークインターフェースで待ち受けます(Docker イメージでは `0.0.0.0`)。リモートからのアクセスには、引き続き SSH トンネルを使ってください。
-
-### Linux: 再起動後に CraftBot が起動しない
-
-自動起動は systemd のユーザーサービスなので、systemd のユーザーセッションが必要です。ログインしなくても起動時に CraftBot を開始し、ログアウト後も動かし続けるには、次のコマンドを一度実行します。
-
-```bash
-loginctl enable-linger $USER
-```
-
-systemd がない環境(systemd を有効にしていない WSL など)では、起動のたびに `python3 craftbot.py start` を実行してください。
-
-### macOS: インストーラーがブロックされる
-
-インストーラーはまだコード署名されていません。macOS 15 以降では、一度開こうとした後に **システム設定 > プライバシーとセキュリティ** を開き、**このまま開く**(Open Anyway)をクリックします。macOS 12 から 14 では、アプリを右クリックして **開く**(Open)を選びます。
-
-### Windows: SmartScreen がインストーラーをブロックする
-
-**詳細情報**(More info)をクリックし、**実行**(Run anyway)をクリックします。この警告は、インストーラーがまだコード署名されていないために表示されます。
-
-### Windows: `python` を実行すると Microsoft Store が開く
-
-Python がインストールされていません。インストーラーを使うか、[python.org](https://www.python.org/downloads/) から Python をインストールして `py craftbot.py install` を実行してください。
-
-### CraftBot のデータを別の場所に置く
-
-インストールの前に `CRAFTBOT_HOME` にフォルダーを指定すると、CraftBot のデータとダウンロードしたランタイムがすべてそこに保存されます(容量の大きいドライブなど)。自動起動でもこの設定が引き継がれます。
-
-### ブラウザ機能(Playwright)
-
-Mini Browser とブラウザ自動化は Playwright の Chromium を使います。このダウンロードに失敗しても、CraftBot のほかの機能はそのまま使えます。後で `python craftbot.py install` をもう一度実行すると再試行します。
+うまくいかない場合は、[トラブルシューティングとよくある問題](docs/TROUBLESHOOTING.ja.md)をご覧ください。
 
 ---
 
@@ -319,7 +268,7 @@ docker compose down                          # 停止(データボリューム�
 git pull && docker compose up -d --build     # 最新バージョンに更新
 ```
 
-- CraftBot の UI には独自のログイン機能がないため、ポートは `127.0.0.1` にのみ公開されます。リモートサーバーでもこの設定のままにし、トラブルシューティングで説明している SSH トンネルで接続してください。ホスト側のポートは 7925 と 7926 のままにしてください。CraftBot は、これらのポートへの `localhost` 宛てのブラウザ接続だけを受け付けます。
+- CraftBot の UI には独自のログイン機能がないため、ポートは `127.0.0.1` にのみ公開されます。リモートサーバーでもこの設定のままにし、[トラブルシューティング](docs/TROUBLESHOOTING.ja.md#デスクトップのないサーバー)で説明している SSH トンネルで接続してください。ホスト側のポートは 7925 と 7926 のままにしてください。CraftBot は、これらのポートへの `localhost` 宛てのブラウザ接続だけを受け付けます。
 - シェル、または `docker-compose.yml` と同じフォルダーの `.env` ファイルで設定したプロキシとミラーの変数(`HTTPS_PROXY`、`PIP_INDEX_URL`、`HF_ENDPOINT`、`CRAFTBOT_MIRRORS` と、`.env.example` に記載のその他の変数)は、コンテナに渡されます。
 - Agent App はコンテナ内のポート 3100 から 3199 で動作し、現時点ではホストのブラウザから開けません。Agent App を使う場合は、インストーラーまたはソースからのインストールを使ってください。
 - Compose を使わない場合:

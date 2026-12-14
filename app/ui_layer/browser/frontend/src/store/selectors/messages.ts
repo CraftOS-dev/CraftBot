@@ -26,13 +26,14 @@ export const selectSessionOldestMessageTimestamp = (
 ): number | undefined =>
   state.messages.bySession[sessionId]?.items[0]?.timestamp
 
-// Unanswered agent questions of one session, oldest first — the pinned
-// question queue. Derived entirely from the messages bucket: a question is
-// pending until markOptionSelected records an answer (or dismissal), so it
-// survives reloads via chat history with no extra state.
-export const selectPendingQuestions = createSelector(
+// Open sets of agent questions in one session, oldest first (normally at
+// most one: the agent cannot ask a new set while one is open). Derived from
+// the messages bucket: a set is open until questionResponded records the
+// user's answers, or the close by a chat-input message, so it survives
+// reloads via chat history with no extra state.
+export const selectOpenQuestionSets = createSelector(
   [selectSessionMessages],
-  (items): ChatMessage[] => items.filter(m => m.isQuestion && !m.optionSelected),
+  (items): ChatMessage[] => items.filter(m => !!m.questions?.length && !m.questionResponse),
 )
 
 // The newest message across every session, for global consumers (mascot,

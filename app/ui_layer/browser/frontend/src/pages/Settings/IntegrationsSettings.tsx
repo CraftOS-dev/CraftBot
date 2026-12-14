@@ -191,6 +191,20 @@ const ConfigFields = ({
 // (stageAlias / stagePrimary / stageListen / stageDisconnect) live on the
 // parent and are committed as one ``integration_apply_account_changes``.
 
+// Connect-panel copy for each QR-login integration lives under
+// settings:integrations.<namespace>.*; add a namespace (in every locale)
+// when adding a QR-login integration.
+const QR_COPY_NS = { whatsapp_web: 'whatsapp', wechat: 'wechat' } as const
+type QrCopyNs = (typeof QR_COPY_NS)[keyof typeof QR_COPY_NS]
+function qrCopyNs(id: string | null | undefined): QrCopyNs {
+  return id && id in QR_COPY_NS ? QR_COPY_NS[id as keyof typeof QR_COPY_NS] : 'whatsapp'
+}
+// Account requirements the phone would otherwise reveal only after the scan
+// (WeChat refuses accounts not registered with a mainland China number).
+const QR_ACCOUNT_NOTE: Partial<Record<QrCopyNs, 'settings:integrations.wechat.accountNote'>> = {
+  wechat: 'settings:integrations.wechat.accountNote',
+}
+
 export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: boolean } = {}) {
   const { t } = useTranslation(['settings', 'common'])
   const { send, onMessage } = useSettingsWebSocket()
@@ -357,16 +371,24 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
   const [managePage, setManagePage] = useState<'list' | 'account'>('list')
   const [selectedAccountIdentity, setSelectedAccountIdentity] = useState<string | null>(null)
 
-  // WhatsApp QR code state — states mirror the backend LinkFlow verbatim:
-  // qr_ready → scanned → promoting → connected, plus timeout/error.
-  const [whatsappQrCode, setWhatsappQrCode] = useState<string | null>(null)
-  const [whatsappSessionId, setWhatsappSessionId] = useState<string | null>(null)
-  const [whatsappStatus, setWhatsappStatus] = useState<'idle' | 'loading' | 'qr_ready' | 'scanned' | 'promoting' | 'connected' | 'timeout' | 'error'>('idle')
-  const [whatsappError, setWhatsappError] = useState<string | null>(null)
+  // QR login state (whatsapp_web, wechat) — states mirror the backend
+  // login flow verbatim: qr_ready → scanned → promoting → connected, plus
+  // code_required (the phone shows a number to type here) and timeout/error.
+  const [qrImage, setQrImage] = useState<string | null>(null)
+  const [qrSessionId, setQrSessionId] = useState<string | null>(null)
+  const [qrStatus, setQrStatus] = useState<'idle' | 'loading' | 'qr_ready' | 'scanned' | 'promoting' | 'code_required' | 'connected' | 'timeout' | 'error'>('idle')
+  const [qrError, setQrError] = useState<string | null>(null)
   // Seconds left in the current QR window (the backend refreshes the code
   // in cycles); updated on every poll result.
-  const [whatsappExpiresIn, setWhatsappExpiresIn] = useState<number | null>(null)
-  const whatsappPollRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
+  const [qrExpiresIn, setQrExpiresIn] = useState<number | null>(null)
+  // The number typed for code_required, and whether the last one was wrong.
+  const [qrPin, setQrPin] = useState('')
+  const [qrPinRejected, setQrPinRejected] = useState(false)
+  // The integration the live QR flow belongs to; results carry its id.
+  const qrIntegrationRef = React.useRef<string | null>(null)
+  const qrPollRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
+  // Copy namespace of the integration whose connect modal is open.
+  const qrNs = qrCopyNs(selectedIntegration?.id)
 
   // Confirm modal
   const { modalProps: confirmModalProps, confirm } = useConfirmModal()
@@ -591,37 +613,41 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
           showToast('error', d.error || d.message || t('settings:integrations.toast.settingsFailed'))
         }
       }),
-      // WhatsApp QR code handlers
-      onMessage('whatsapp_qr_result', (data: unknown) => {
-        const d = data as { success: boolean; session_id?: string; qr_code?: string; status?: string; message?: string; expires_in?: number }
+      // QR login handlers (whatsapp_web, wechat). Results carry the
+      // integration id; a result for a flow this page is not running is
+      // ignored.
+      onMessage('integration_qr_result', (data: unknown) => {
+        const d = data as { id?: string; success: boolean; session_id?: string; qr_code?: string; status?: string; message?: string; expires_in?: number }
+        if (d.id !== qrIntegrationRef.current) return
         if (d.success && d.qr_code) {
-          setWhatsappQrCode(d.qr_code)
-          setWhatsappSessionId(d.session_id || null)
-          setWhatsappStatus('qr_ready')
-          setWhatsappError(null)
-          setWhatsappExpiresIn(typeof d.expires_in === 'number' ? d.expires_in : null)
+          setQrImage(d.qr_code)
+          setQrSessionId(d.session_id || null)
+          setQrStatus('qr_ready')
+          setQrError(null)
+          setQrExpiresIn(typeof d.expires_in === 'number' ? d.expires_in : null)
         } else {
-          setWhatsappStatus('error')
-          setWhatsappError(d.message || t('settings:integrations.toast.qrFailed'))
+          setQrStatus('error')
+          setQrError(d.message || t('settings:integrations.toast.qrFailed'))
         }
       }),
-      onMessage('whatsapp_status_result', (data: unknown) => {
-        const d = data as { success: boolean; status?: string; connected?: boolean; message?: string; qr_code?: string; expires_in?: number }
+      onMessage('integration_qr_status_result', (data: unknown) => {
+        const d = data as { id?: string; success: boolean; status?: string; connected?: boolean; message?: string; qr_code?: string; expires_in?: number; code_rejected?: boolean }
+        if (d.id !== qrIntegrationRef.current) return
         const stopPolling = () => {
-          if (whatsappPollRef.current) {
-            clearInterval(whatsappPollRef.current)
-            whatsappPollRef.current = null
+          if (qrPollRef.current) {
+            clearInterval(qrPollRef.current)
+            qrPollRef.current = null
           }
         }
         if (d.connected) {
-          setWhatsappStatus('connected')
+          setQrStatus('connected')
           setShowConnectModal(false)
-          showToast('success', d.message || t('settings:integrations.toast.whatsappConnected'))
+          showToast('success', d.message || t(`settings:integrations.toast.${qrCopyNs(d.id)}Connected` as const))
           stopPolling()
-          setWhatsappQrCode(null)
-          setWhatsappSessionId(null)
-          setWhatsappStatus('idle')
-          setWhatsappExpiresIn(null)
+          setQrImage(null)
+          setQrSessionId(null)
+          setQrStatus('idle')
+          setQrExpiresIn(null)
           const just = selectedIntegrationRef.current
           if (just && just.has_config && (just.config_fields?.length ?? 0) > 0) {
             // Deliberate modal open: follow-up to the user's own connect.
@@ -631,46 +657,53 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
         } else if (d.status === 'qr_ready') {
           // The backend recycles the QR in cycles — always show the newest
           // code and window.
-          if (d.qr_code) setWhatsappQrCode(d.qr_code)
-          if (typeof d.expires_in === 'number') setWhatsappExpiresIn(d.expires_in)
-          setWhatsappStatus('qr_ready')
+          if (d.qr_code) setQrImage(d.qr_code)
+          if (typeof d.expires_in === 'number') setQrExpiresIn(d.expires_in)
+          setQrStatus('qr_ready')
         } else if (d.status === 'scanned' || d.status === 'promoting') {
           // Keep polling — completion arrives as `connected`.
-          setWhatsappStatus(d.status)
+          setQrStatus(d.status)
+        } else if (d.status === 'code_required') {
+          // Keep polling — the typed number moves the flow on.
+          setQrStatus('code_required')
+          setQrPinRejected(d.code_rejected === true)
         } else if (d.status === 'timeout' || d.status === 'cancelled') {
-          setWhatsappStatus('timeout')
-          setWhatsappError(d.message || t('settings:integrations.toast.qrExpired'))
+          setQrStatus('timeout')
+          setQrError(d.message || t('settings:integrations.toast.qrExpired'))
           stopPolling()
         } else if (d.status === 'error' || d.status === 'disconnected') {
-          setWhatsappStatus('error')
-          setWhatsappError(d.message || t('settings:integrations.toast.sessionFailed'))
+          setQrStatus('error')
+          setQrError(d.message || t('settings:integrations.toast.sessionFailed'))
           stopPolling()
         }
       }),
-      onMessage('whatsapp_cancel_result', (_data: unknown) => {
-        setWhatsappQrCode(null)
-        setWhatsappSessionId(null)
-        setWhatsappStatus('idle')
-        setWhatsappError(null)
+      onMessage('integration_qr_cancel_result', (data: unknown) => {
+        const d = data as { id?: string }
+        if (d.id !== qrIntegrationRef.current) return
+        setQrImage(null)
+        setQrSessionId(null)
+        setQrStatus('idle')
+        setQrError(null)
       }),
     ]
 
     return () => cleanups.forEach(c => c())
   }, [send, onMessage, showToast, closeManageModal, pruneStagedFor, refreshManagedAccounts])
 
-  // Poll while a link flow is live (QR pending, scanned, or promoting).
+  // Poll while a login flow is live (QR pending, scanned, promoting, or
+  // waiting for the phone's number).
   useEffect(() => {
-    const live = whatsappStatus === 'qr_ready' || whatsappStatus === 'scanned' || whatsappStatus === 'promoting'
-    if (live && whatsappSessionId) {
-      startWhatsAppPolling(whatsappSessionId)
+    const live = qrStatus === 'qr_ready' || qrStatus === 'scanned' || qrStatus === 'promoting' || qrStatus === 'code_required'
+    if (live && qrSessionId) {
+      startQrPolling(qrSessionId)
     }
     return () => {
-      if (whatsappPollRef.current) {
-        clearInterval(whatsappPollRef.current)
-        whatsappPollRef.current = null
+      if (qrPollRef.current) {
+        clearInterval(qrPollRef.current)
+        qrPollRef.current = null
       }
     }
-  }, [whatsappStatus, whatsappSessionId])
+  }, [qrStatus, qrSessionId])
 
   // Handlers
   const handleReload = () => {
@@ -686,44 +719,58 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
     setShowConnectHelp(false)
     setShowConnectModal(true)
 
-    if (integration.auth_type === 'interactive' && integration.id === 'whatsapp_web') {
-      handleStartWhatsAppQR()
+    if (integration.auth_type === 'interactive' && integration.qr_login) {
+      startQr(integration.id)
     }
   }
 
-  const handleStartWhatsAppQR = () => {
-    setWhatsappStatus('loading')
-    setWhatsappQrCode(null)
-    setWhatsappSessionId(null)
-    setWhatsappError(null)
-    setWhatsappExpiresIn(null)
+  const startQr = (integrationId: string | null) => {
+    if (!integrationId) return
+    qrIntegrationRef.current = integrationId
+    setQrStatus('loading')
+    setQrImage(null)
+    setQrSessionId(null)
+    setQrError(null)
+    setQrExpiresIn(null)
+    setQrPin('')
+    setQrPinRejected(false)
     // force: an explicit user click may always start a flow — the backend
     // guard only blocks non-user-initiated (ghost) starts after a connect.
-    send('whatsapp_start_qr', { force: true })
+    send('integration_qr_start', { id: integrationId, force: true })
   }
 
-  const startWhatsAppPolling = (sessionId: string) => {
-    if (whatsappPollRef.current) {
-      clearInterval(whatsappPollRef.current)
+  const handleRestartQr = () => startQr(qrIntegrationRef.current)
+
+  const startQrPolling = (sessionId: string) => {
+    if (qrPollRef.current) {
+      clearInterval(qrPollRef.current)
     }
-    whatsappPollRef.current = setInterval(() => {
-      send('whatsapp_check_status', { session_id: sessionId })
+    qrPollRef.current = setInterval(() => {
+      send('integration_qr_status', { id: qrIntegrationRef.current, session_id: sessionId })
     }, 2000)
   }
 
-  const handleCancelWhatsApp = () => {
-    if (whatsappPollRef.current) {
-      clearInterval(whatsappPollRef.current)
-      whatsappPollRef.current = null
+  const handleSubmitQrPin = () => {
+    const code = qrPin.trim()
+    if (!code || !qrSessionId) return
+    send('integration_qr_code', { id: qrIntegrationRef.current, session_id: qrSessionId, code })
+    setQrPin('')
+    setQrStatus('scanned')
+  }
+
+  const handleCancelQr = () => {
+    if (qrPollRef.current) {
+      clearInterval(qrPollRef.current)
+      qrPollRef.current = null
     }
-    if (whatsappSessionId) {
-      send('whatsapp_cancel', { session_id: whatsappSessionId })
+    if (qrSessionId) {
+      send('integration_qr_cancel', { id: qrIntegrationRef.current, session_id: qrSessionId })
     }
-    setWhatsappQrCode(null)
-    setWhatsappSessionId(null)
-    setWhatsappStatus('idle')
-    setWhatsappError(null)
-    setWhatsappExpiresIn(null)
+    setQrImage(null)
+    setQrSessionId(null)
+    setQrStatus('idle')
+    setQrError(null)
+    setQrExpiresIn(null)
     setShowConnectModal(false)
   }
 
@@ -1240,8 +1287,8 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                 </div>
               )}
 
-              {/* Interactive integrations: generic dispatcher for non-WhatsApp */}
-              {selectedIntegration.auth_type === 'interactive' && selectedIntegration.id !== 'whatsapp_web' && (
+              {/* Interactive integrations: generic dispatcher for non-QR logins */}
+              {selectedIntegration.auth_type === 'interactive' && !selectedIntegration.qr_login && (
                 <div className={styles.connectForm}>
                   <p className={styles.connectDesc}>
                     {selectedIntegration.description}
@@ -1263,81 +1310,110 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                 </div>
               )}
 
-              {/* WhatsApp Web QR-specific interactive flow */}
-              {selectedIntegration.auth_type === 'interactive' && selectedIntegration.id === 'whatsapp_web' && (
+              {/* QR login (whatsapp_web, wechat) */}
+              {selectedIntegration.auth_type === 'interactive' && selectedIntegration.qr_login && (
                 <div className={styles.connectForm}>
-                  {whatsappStatus === 'loading' && (
+                  {qrStatus === 'loading' && (
                     <div className={styles.whatsappLoading}>
                       <Loader2 size={32} className={styles.spinning} />
-                      <p>{t('settings:integrations.whatsapp.starting')}</p>
+                      <p>{t(`settings:integrations.${qrNs}.starting` as const)}</p>
                     </div>
                   )}
 
-                  {whatsappStatus === 'qr_ready' && whatsappQrCode && (
+                  {qrStatus === 'qr_ready' && qrImage && (
                     <div className={styles.whatsappQrContainer}>
                       <p className={styles.connectDesc}>
-                        {t('settings:integrations.whatsapp.scanDesc')}
+                        {t(`settings:integrations.${qrNs}.scanDesc` as const)}
                       </p>
                       <div className={styles.whatsappQrCode}>
-                        <img src={whatsappQrCode} alt={t('settings:integrations.whatsapp.qrAlt')} />
+                        <img src={qrImage} alt={t(`settings:integrations.${qrNs}.qrAlt` as const)} />
                       </div>
                       <p className={styles.whatsappQrHint}>
-                        {t('settings:integrations.whatsapp.linkHint')}
+                        {t(`settings:integrations.${qrNs}.linkHint` as const)}
                       </p>
-                      {whatsappExpiresIn !== null && (
+                      {QR_ACCOUNT_NOTE[qrNs] && (
+                        <p className={styles.whatsappQrHint}>{t(QR_ACCOUNT_NOTE[qrNs]!)}</p>
+                      )}
+                      {qrExpiresIn !== null && (
                         <p className={styles.whatsappQrHint}>
-                          {whatsappExpiresIn > 0
-                            ? t('settings:integrations.whatsapp.refreshIn', { time: `${Math.floor(whatsappExpiresIn / 60)}:${String(whatsappExpiresIn % 60).padStart(2, '0')}` })
-                            : t('settings:integrations.whatsapp.refreshing')}
+                          {qrExpiresIn > 0
+                            ? t(`settings:integrations.${qrNs}.refreshIn` as const, { time: `${Math.floor(qrExpiresIn / 60)}:${String(qrExpiresIn % 60).padStart(2, '0')}` })
+                            : t(`settings:integrations.${qrNs}.refreshing` as const)}
                         </p>
                       )}
                     </div>
                   )}
 
-                  {(whatsappStatus === 'scanned' || whatsappStatus === 'promoting') && (
+                  {(qrStatus === 'scanned' || qrStatus === 'promoting') && (
                     <div className={styles.whatsappLoading}>
                       <Loader2 size={32} className={styles.spinning} />
                       <p>
-                        {whatsappStatus === 'scanned'
-                          ? t('settings:integrations.whatsapp.scanned')
-                          : t('settings:integrations.whatsapp.promoting')}
+                        {qrStatus === 'scanned'
+                          ? t(`settings:integrations.${qrNs}.scanned` as const)
+                          : t(`settings:integrations.${qrNs}.promoting` as const)}
                       </p>
                     </div>
                   )}
 
-                  {whatsappStatus === 'timeout' && (
-                    <div className={styles.whatsappError}>
-                      <AlertTriangle size={24} />
-                      <p>{whatsappError || t('settings:integrations.whatsapp.expired')}</p>
-                      <Button variant="primary" onClick={handleStartWhatsAppQR}>
-                        {t('settings:integrations.whatsapp.startAgain')}
+                  {qrStatus === 'code_required' && (
+                    <div className={styles.whatsappQrContainer}>
+                      <p className={styles.connectDesc}>
+                        {qrPinRejected
+                          ? t('settings:integrations.qrCode.rejected')
+                          : t('settings:integrations.qrCode.desc', { name: selectedIntegration.name })}
+                      </p>
+                      <div className={styles.formGroup}>
+                        <label className={styles.formLabel}>{t('settings:integrations.qrCode.label')}</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          autoFocus
+                          className={styles.formInput}
+                          value={qrPin}
+                          onChange={(e) => setQrPin(e.target.value.replace(/\D/g, ''))}
+                          onKeyDown={(e) => { if (e.key === 'Enter') handleSubmitQrPin() }}
+                        />
+                      </div>
+                      <Button variant="primary" onClick={handleSubmitQrPin} disabled={!qrPin}>
+                        {t('settings:integrations.qrCode.submit')}
                       </Button>
                     </div>
                   )}
 
-                  {whatsappStatus === 'error' && (
+                  {qrStatus === 'timeout' && (
                     <div className={styles.whatsappError}>
                       <AlertTriangle size={24} />
-                      <p>{whatsappError || t('settings:integrations.whatsapp.connectFailed')}</p>
-                      <Button variant="primary" onClick={handleStartWhatsAppQR}>
-                        {t('settings:integrations.whatsapp.tryAgain')}
+                      <p>{qrError || t(`settings:integrations.${qrNs}.expired` as const)}</p>
+                      <Button variant="primary" onClick={handleRestartQr}>
+                        {t(`settings:integrations.${qrNs}.startAgain` as const)}
                       </Button>
                     </div>
                   )}
 
-                  {whatsappStatus === 'idle' && (
+                  {qrStatus === 'error' && (
+                    <div className={styles.whatsappError}>
+                      <AlertTriangle size={24} />
+                      <p>{qrError || t(`settings:integrations.${qrNs}.connectFailed` as const)}</p>
+                      <Button variant="primary" onClick={handleRestartQr}>
+                        {t(`settings:integrations.${qrNs}.tryAgain` as const)}
+                      </Button>
+                    </div>
+                  )}
+
+                  {qrStatus === 'idle' && (
                     <div className={styles.whatsappIdle}>
                       <p className={styles.connectDesc}>
-                        {t('settings:integrations.whatsapp.idleDesc')}
+                        {t(`settings:integrations.${qrNs}.idleDesc` as const)}
                       </p>
-                      <Button variant="primary" onClick={handleStartWhatsAppQR}>
-                        {t('settings:integrations.whatsapp.generateQr')}
+                      <Button variant="primary" onClick={() => startQr(selectedIntegration.id)}>
+                        {t(`settings:integrations.${qrNs}.generateQr` as const)}
                       </Button>
                     </div>
                   )}
 
-                  {(whatsappStatus === 'loading' || whatsappStatus === 'qr_ready' || whatsappStatus === 'scanned') && (
-                    <Button variant="secondary" onClick={handleCancelWhatsApp}>
+                  {(qrStatus === 'loading' || qrStatus === 'qr_ready' || qrStatus === 'scanned' || qrStatus === 'code_required') && (
+                    <Button variant="secondary" onClick={handleCancelQr}>
                       {t('common:actions.cancel')}
                     </Button>
                   )}

@@ -539,6 +539,16 @@ _OPENAI_GPT61_SOL = replace(
     provider_default="medium",
     source=f"{_OPENAI_DOCS}/gpt-6.1-sol",
 )
+#: GPT-6.2 Sol and Astra reject "none" and always reason. The docs name
+#: low, medium and high ("Start with medium") but not whether xhigh or max
+#: pass on Chat Completions, so only those three are offered.
+_OPENAI_GPT62 = ReasoningRule(
+    wire=ReasoningWire.EFFORT,
+    levels=("low", "medium", "high"),
+    provider_default=None,
+    source="https://developers.openai.com/api/docs/guides/latest-model/gpt-6.2-astra",
+    output_tokens=_EFFORT_OUTPUT_TOKENS,
+)
 
 # ── ChatGPT subscription (Codex backend ``reasoning.effort``) ──
 # The translator always sends a reasoning block and drops output caps and
@@ -688,6 +698,27 @@ _GEMINI_3_WITH_MINIMAL = ReasoningRule(
 _GEMINI_3_WITHOUT_MINIMAL = replace(
     _GEMINI_3_WITH_MINIMAL, levels=("low", "medium", "high")
 )
+# Gemini 4 (same thinking page; .../whats-new-gemini-4-carbon, -neon,
+# -hydrogen): Carbon and Argon take low/medium/high and default to medium;
+# Neon and Hydrogen add xhigh and default to high. None takes "minimal" or
+# stops thinking. A non-streaming call returns at most 32,768 tokens on
+# Carbon and Argon and 65,536 on Neon and Hydrogen. Gemini 4 drops sampling
+# parameters (ignored in range, a 400 out of range), so no temperature is
+# sent.
+_GEMINI_4_CARBON = ReasoningRule(
+    wire=ReasoningWire.GEMINI_LEVEL,
+    levels=("low", "medium", "high"),
+    provider_default="medium",
+    source=_GEMINI_THINKING_DOCS,
+    output_tokens=32_768,
+    temperature=TemperaturePolicy.OMIT_ALWAYS,
+)
+_GEMINI_4_NEON = replace(
+    _GEMINI_4_CARBON,
+    levels=("low", "medium", "high", "xhigh"),
+    provider_default="high",
+    extended_output_tokens=65_536,
+)
 
 # ── xAI (Chat Completions ``reasoning_effort``) ──
 # https://docs.x.ai/developers/models/<id>. No Grok model accepts "max";
@@ -739,7 +770,8 @@ _DEEPSEEK_V4 = ReasoningRule(
 
 # ── Z.ai GLM (``reasoning_effort``, standard route) ──
 # https://docs.z.ai/api-reference/llm/chat-completion, default max, 128K
-# output. glm-5.3 accepts only low/high/max and cannot stop thinking;
+# output. glm-5.4 and glm-5.3 accept only low/high/max and cannot stop
+# thinking;
 # glm-5.2 maps low/medium to high and xhigh to max (distinct levels: high and
 # max), and "none" skips thinking.
 
@@ -776,8 +808,9 @@ _KIMI_K3 = ReasoningRule(
 )
 
 # ── MiniMax (``reasoning_effort``) ──
-# https://platform.minimax.io/docs/api-reference/text-openai-api: M3.1 Flash
-# takes low/medium/high/xhigh/max, defaults to max, and cannot stop thinking.
+# https://platform.minimax.io/docs/api-reference/text-openai-api: M4 and
+# M3.1 Flash take low/medium/high/xhigh/max, default to max, and cannot stop
+# thinking.
 
 _MINIMAX_M31_FLASH = ReasoningRule(
     wire=ReasoningWire.EFFORT,
@@ -786,6 +819,20 @@ _MINIMAX_M31_FLASH = ReasoningRule(
     source="https://platform.minimax.io/docs/api-reference/text-openai-api",
     output_tokens=_EFFORT_OUTPUT_TOKENS,
     extended_output_tokens=_EFFORT_EXTENDED_OUTPUT_TOKENS,
+)
+
+# ── Mistral (``reasoning_effort``) ──
+# https://docs.mistral.ai/llms/inference/conversations/reasoning/llms.txt:
+# Large 4 takes low/medium/high, uses high when omitted, and cannot stop
+# reasoning ("none" is a 400). While it reasons, message.content is a list of
+# thinking and text chunks (chat_completions.message_text unwraps it).
+
+_MISTRAL_LARGE_4 = ReasoningRule(
+    wire=ReasoningWire.EFFORT,
+    levels=("low", "medium", "high"),
+    provider_default="high",
+    source="https://docs.mistral.ai/llms/inference/conversations/reasoning/llms.txt",
+    output_tokens=_EFFORT_OUTPUT_TOKENS,
 )
 
 # ── gpt-oss on Groq / Cerebras (``reasoning_effort``) ──
@@ -806,9 +853,9 @@ _GPT_OSS_CEREBRAS = replace(
 
 # ── Anthropic Claude (Messages API) ──
 # https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting:
-# Claude 4.5/4.6/4.7/4.8 do not think unless asked; Sonnet 5 and Opus 5 think
-# by default and accept {"type": "disabled"}; Sonnet 5.5, Opus 5.5, Fable,
-# and Mythos always think. Temperature is incompatible with thinking on 4.5
+# Claude 4.5/4.6/4.7/4.8 do not think unless asked; Sonnet 5, Opus 5 and
+# Haiku 5.5 think by default and accept {"type": "disabled"}; Sonnet 5.5,
+# Opus 5.5, Fable, and Mythos always think. Temperature is incompatible with thinking on 4.5
 # and 4.6 and rejected outright from 4.7 on.
 
 _CLAUDE_DOCS = "https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking"
@@ -843,6 +890,10 @@ _CLAUDE_5 = replace(_CLAUDE_47_48, provider_default="high", off=ReasoningOff.EXP
 _CLAUDE_ALWAYS_THINKING = replace(_CLAUDE_47_48, provider_default="high", off=None)
 #: Claude Opus 5.5: always thinks; its effort default is medium.
 _CLAUDE_OPUS_55 = replace(_CLAUDE_ALWAYS_THINKING, provider_default="medium")
+#: Claude Haiku 5.5: adaptive by default at effort medium; disabling is
+#: accepted at effort high or below
+#: (https://platform.claude.com/docs/en/models/haiku-5-5/overview).
+_CLAUDE_HAIKU_55 = replace(_CLAUDE_5, provider_default="medium")
 #: Claude 4.5 generation: manual budget thinking only (adaptive is a 400,
 #: and effort is a 400 on Sonnet 4.5 / Haiku 4.5, so it is never sent).
 #: budget_tokens must be >= 1024 and < max_tokens.
@@ -871,6 +922,7 @@ _BEDROCK_CLAUDE_47_48 = replace(_CLAUDE_47_48, source=_BEDROCK_DOCS)
 _BEDROCK_CLAUDE_5 = replace(_CLAUDE_5, source=_BEDROCK_DOCS)
 _BEDROCK_CLAUDE_ALWAYS_THINKING = replace(_CLAUDE_ALWAYS_THINKING, source=_BEDROCK_DOCS)
 _BEDROCK_CLAUDE_OPUS_55 = replace(_CLAUDE_OPUS_55, source=_BEDROCK_DOCS)
+_BEDROCK_CLAUDE_HAIKU_55 = replace(_CLAUDE_HAIKU_55, source=_BEDROCK_DOCS)
 _BEDROCK_CLAUDE_45_BUDGET = replace(
     _CLAUDE_45_BUDGET,
     source=(
@@ -924,6 +976,11 @@ REASONING_RULES: Mapping[str, Mapping[str, ReasoningRule]] = {
         ),
         _models(_OPENAI_GPT6_ALWAYS_REASONING, "gpt-6-astra"),
         _models(_OPENAI_GPT61_SOL, "gpt-6.1-sol"),
+        _models(
+            replace(_OPENAI_GPT56_PLUS, source=f"{_OPENAI_DOCS}/gpt-6.1-terra"),
+            "gpt-6.1-terra",
+        ),
+        _models(_OPENAI_GPT62, "gpt-6.2-sol", "gpt-6.2-astra"),
     ),
     "openai_subscription": _surface(
         _models(_CODEX_GPT55, "gpt-5.5"),
@@ -997,6 +1054,8 @@ REASONING_RULES: Mapping[str, Mapping[str, ReasoningRule]] = {
             "gemini-3.1-flash-lite",
             "gemini-3.5-flash-lite",
         ),
+        _models(_GEMINI_4_CARBON, "gemini-4-carbon", "gemini-4-argon"),
+        _models(_GEMINI_4_NEON, "gemini-4-neon", "gemini-4-hydrogen"),
     ),
     "grok": _surface(
         _models(_XAI_GROK_43, "grok-4.3", "grok-4.3-latest"),
@@ -1013,14 +1072,17 @@ REASONING_RULES: Mapping[str, Mapping[str, ReasoningRule]] = {
         ),
     ),
     "glm": _surface(
-        _models(_GLM_53, "glm-5.3", "glm-5.3-flash"),
+        _models(_GLM_53, "glm-5.4", "glm-5.3", "glm-5.3-flash"),
         _models(_GLM_52, "glm-5.2"),
     ),
     "moonshot": _surface(
-        _models(_KIMI_K3, "kimi-k3"),
+        _models(_KIMI_K3, "kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"),
     ),
     "minimax": _surface(
-        _models(_MINIMAX_M31_FLASH, "MiniMax-M3.1-Flash"),
+        _models(_MINIMAX_M31_FLASH, "MiniMax-M3.1-Flash", "MiniMax-M4"),
+    ),
+    "mistral": _surface(
+        _models(_MISTRAL_LARGE_4, "mistral-large-4", "mistral-large-4-0"),
     ),
     "groq": _surface(
         _models(
@@ -1042,10 +1104,12 @@ REASONING_RULES: Mapping[str, Mapping[str, ReasoningRule]] = {
             "claude-sonnet-5-5",
             "claude-fable-5",
             "claude-fable-5-1",
+            "claude-fable-5-2",
             "claude-mythos-5",
             "claude-mythos-5-1",
         ),
         _models(_CLAUDE_OPUS_55, "claude-opus-5-5"),
+        _models(_CLAUDE_HAIKU_55, "claude-haiku-5-5"),
         _models(
             _CLAUDE_45_BUDGET,
             "claude-haiku-4-5",
@@ -1107,12 +1171,21 @@ REASONING_RULES: Mapping[str, Mapping[str, ReasoningRule]] = {
             _BEDROCK_CLAUDE_ALWAYS_THINKING,
             *_bedrock_ids("anthropic.claude-fable-5", "us", "global"),
             *_bedrock_ids("anthropic.claude-fable-5-1", "us", "global"),
-            *_bedrock_ids("anthropic.claude-sonnet-5-5", "us", "eu", "au", "global"),
+            *_bedrock_ids("anthropic.claude-fable-5-2", "us", "global"),
+            *_bedrock_ids(
+                "anthropic.claude-sonnet-5-5", "us", "ca", "eu", "au", "jp", "global"
+            ),
         ),
         _models(
             _BEDROCK_CLAUDE_OPUS_55,
             *_bedrock_ids(
                 "anthropic.claude-opus-5-5", "us", "eu", "au", "jp", "global"
+            ),
+        ),
+        _models(
+            _BEDROCK_CLAUDE_HAIKU_55,
+            *_bedrock_ids(
+                "anthropic.claude-haiku-5-5", "us", "ca", "eu", "au", "jp", "global"
             ),
         ),
     ),

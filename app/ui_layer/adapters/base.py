@@ -226,6 +226,9 @@ class InterfaceAdapter(ABC):
             bus.subscribe(UIEventType.ACTION_END, self._handle_action_end)
         )
         self._unsubscribers.append(
+            bus.subscribe(UIEventType.ACTION_UPDATE, self._handle_action_update)
+        )
+        self._unsubscribers.append(
             bus.subscribe(UIEventType.REASONING, self._handle_reasoning)
         )
 
@@ -289,19 +292,9 @@ class InterfaceAdapter(ABC):
                 )
                 for o in raw_options
             ]
-        # A question with suggested responses: the suggestions become the
-        # message's options (label == value, i.e. the answer text itself),
-        # and the question flags make the frontend pin it above the composer.
-        question = event.data.get("question")
-        is_question = False
-        allow_free_text = True
-        if isinstance(question, dict) and question.get("options"):
-            is_question = True
-            allow_free_text = bool(question.get("allow_free_text", True))
-            options = [
-                ChatMessageOption(label=str(o), value=str(o))
-                for o in question["options"]
-            ]
+        # A set of questions: the chat shows them as a question card under
+        # the message.
+        questions = event.data.get("questions") or None
         return asyncio.create_task(
             self._display_chat_message(
                 agent_name,
@@ -311,8 +304,7 @@ class InterfaceAdapter(ABC):
                 options=options,
                 client_id=event.data.get("client_id"),
                 continue_work=bool(event.data.get("continue_work", False)),
-                is_question=is_question,
-                allow_free_text=allow_free_text,
+                questions=questions,
                 ui_artifact=event.data.get("ui_artifact"),
             )
         )
@@ -371,7 +363,9 @@ class InterfaceAdapter(ABC):
     def _handle_action_end(self, event: UIEvent) -> Optional[asyncio.Task]:
         """Handle action end event."""
         if self.action_panel:
-            status = "error" if event.data.get("error") else "completed"
+            status = event.data.get("status") or (
+                "error" if event.data.get("error") else "completed"
+            )
             # Try to match by action_id first, then fall back to name + session
             action_id = event.data.get("action_id", "")
             action_name = event.data.get("action_name", "")
@@ -389,6 +383,14 @@ class InterfaceAdapter(ABC):
                     error=error_message,
                 )
             )
+
+    def _handle_action_update(self, event: UIEvent) -> Optional[asyncio.Task]:
+        """A running action's row learns more: its background task's state."""
+        update = getattr(self.action_panel, "update_item_background", None)
+        background = event.data.get("background")
+        if update is None or not background:
+            return None
+        return asyncio.create_task(update(event.data.get("action_id", ""), background))
 
     def _handle_reasoning(self, event: UIEvent) -> None:
         """Handle reasoning event. Override in browser adapter to broadcast
@@ -446,8 +448,7 @@ class InterfaceAdapter(ABC):
         options: Optional[List[ChatMessageOption]] = None,
         client_id: Optional[str] = None,
         continue_work: bool = False,
-        is_question: bool = False,
-        allow_free_text: bool = True,
+        questions: Optional[List[dict]] = None,
         details: Optional[str] = None,
         ui_artifact: Optional[dict] = None,
     ) -> None:
@@ -463,10 +464,8 @@ class InterfaceAdapter(ABC):
             client_id: Optional client-generated UUID for reconciling with optimistic UI
             continue_work: True when this is a mid-run agent progress update
                 (the run keeps going after this message)
-            is_question: True when this is a question with suggested
-                responses — pinned above the composer until answered
-            allow_free_text: Whether the pinned question also accepts a
-                typed custom answer
+            questions: The set of questions the message asks the user,
+                shown as a question card under it
             details: Optional expandable payload rendered behind a disclosure
                 (e.g. the raw body of an incoming integration message)
         """
@@ -482,11 +481,7 @@ class InterfaceAdapter(ABC):
                 options=options,
                 client_id=client_id,
                 continue_work=continue_work,
-                is_question=is_question,
-                allow_free_text=allow_free_text,
-                # The pinned box / chips are the affordance for questions; the
-                # bubble must not add the "Please select a response" banner.
-                requires_choice=not is_question,
+                questions=questions,
                 details=details,
                 ui_artifact=ui_artifact,
             )
