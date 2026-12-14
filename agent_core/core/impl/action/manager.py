@@ -190,7 +190,9 @@ def _split_observation(outputs: Any) -> Tuple[str, str, Optional[Dict[str, Any]]
     the same channel is logged, the event stream collapses it to ``stub``.
     The key is removed from ``outputs`` (it is no part of the result).
     """
-    observation = outputs.pop("_observation", None) if isinstance(outputs, dict) else None
+    observation = (
+        outputs.pop("_observation", None) if isinstance(outputs, dict) else None
+    )
     if not (
         isinstance(observation, dict)
         and isinstance(observation.get("text"), str)
@@ -203,7 +205,9 @@ def _split_observation(outputs: Any) -> Tuple[str, str, Optional[Dict[str, Any]]
         "channel": str(observation.get("channel") or "default"),
         "ref": str(observation["ref"]),
         "kind": observation.get("kind"),
-        "stub": observation.get("stub") if isinstance(observation.get("stub"), str) else "",
+        "stub": observation.get("stub")
+        if isinstance(observation.get("stub"), str)
+        else "",
     }
     for optional in ("signature", "same"):
         if isinstance(observation.get(optional), str):

@@ -56,8 +56,11 @@ def test_a_page_view_renders_as_plain_text_between_ref_tags():
     assert text.startswith('<page ref="p1:abc123">\nurl: https://shop.example/a')
     assert text.endswith('</page ref="p1:abc123">')
     assert '[2] button "Add to cart"' in text  # no JSON escaping
-    assert "\\\"" not in text
-    assert stub == '<page ref="p1:abc123" superseded url="https://shop.example/a" title="A"/>'
+    assert '\\"' not in text
+    assert (
+        stub
+        == '<page ref="p1:abc123" superseded url="https://shop.example/a" title="A"/>'
+    )
 
 
 def test_a_reads_stub_keeps_its_text_and_points_to_the_rest():
@@ -100,12 +103,16 @@ def test_a_read_is_tagged_with_its_top_level_view():
     result = {"status": "success", "message": "Read.", **_page(), "note": "n"}
     observation = actions_api.with_page_view("read", result, _core())["_observation"]
     assert observation["kind"] == "read"
-    assert "note" not in observation["replaces"] and "elements" in observation["replaces"]
+    assert (
+        "note" not in observation["replaces"] and "elements" in observation["replaces"]
+    )
 
 
 def test_refs_are_unique():
     refs = {
-        actions_api.with_page_view("click", {"page": _page()}, _core())["_observation"]["ref"]
+        actions_api.with_page_view("click", {"page": _page()}, _core())["_observation"][
+            "ref"
+        ]
         for _ in range(50)
     }
     assert len(refs) == 50
@@ -178,12 +185,21 @@ def test_a_newer_view_collapses_the_older_one():
     first_ref, first = _log_view(stream, _page(url="https://shop.example/1"))
     before = stream._total_tokens
     second_ref, second = _log_view(stream, _page(url="https://shop.example/2"))
-    assert f'<page ref="{first_ref}" superseded url="https://shop.example/1"' in first.event.message
+    assert (
+        f'<page ref="{first_ref}" superseded url="https://shop.example/1"'
+        in first.event.message
+    )
     assert '[2] button "Add to cart"' not in first.event.message
-    assert first.event.message.startswith("Action mini_browser_click completed with output:")
+    assert first.event.message.startswith(
+        "Action mini_browser_click completed with output:"
+    )
     assert first.event.observation["superseded"] is True
-    assert f'<page ref="{second_ref}">' in second.event.message  # the newest stays whole
-    assert stream._total_tokens < before + second._cached_tokens  # the old block was refunded
+    assert (
+        f'<page ref="{second_ref}">' in second.event.message
+    )  # the newest stays whole
+    assert (
+        stream._total_tokens < before + second._cached_tokens
+    )  # the old block was refunded
     assert "superseded" not in second.event.observation
 
 
@@ -192,7 +208,10 @@ def test_the_stored_output_drops_the_stale_page_but_not_the_callers_dict():
     _, first = _log_view(stream, _page())
     original = first.event.action_output
     _log_view(stream, _page(url="https://shop.example/2"))
-    assert first.event.action_output["page"] == {"url": "https://shop.example/a", "title": "A"}
+    assert first.event.action_output["page"] == {
+        "url": "https://shop.example/a",
+        "title": "A",
+    }
     assert original["page"]["elements"]  # what the action returned is untouched
 
 
@@ -236,7 +255,12 @@ def test_the_observation_survives_persistence():
         message="m",
         kind="action_end",
         severity="INFO",
-        observation={"channel": "mini_browser", "ref": "p1:abc", "stub": "s", "superseded": True},
+        observation={
+            "channel": "mini_browser",
+            "ref": "p1:abc",
+            "stub": "s",
+            "superseded": True,
+        },
     )
     assert Event.from_dict(event.to_dict()).observation == event.observation
 
@@ -245,7 +269,9 @@ def test_after_a_restore_the_next_view_still_supersedes_the_last_one():
     stream = EventStream(llm=Mock(), temp_dir=None)
     ref, first = _log_view(stream, _page())
     restored = EventStream(llm=Mock(), temp_dir=None)
-    restored.tail_events.append(type(first)(event=Event.from_dict(first.event.to_dict())))
+    restored.tail_events.append(
+        type(first)(event=Event.from_dict(first.event.to_dict()))
+    )
     _log_view(restored, _page(url="https://shop.example/2"))
     assert f'<page ref="{ref}" superseded' in restored.tail_events[0].event.message
 
@@ -327,20 +353,34 @@ def test_the_router_tolerates_an_interface_without_redaction():
 def test_elements_new_since_the_last_view_of_the_same_page_are_marked():
     core = SimpleNamespace(key="chat-marks", settings=MiniBrowserSettings())
     actions_api.with_page_view("click", {"page": _page()}, core, "agent-1")
-    after = _page(elements=['[1] link "Home" → /', '[2] button "Add to cart"', '[3] link "Cart (1)"'])
-    text = actions_api.with_page_view("click", {"page": after}, core, "agent-1")["_observation"]["text"]
-    assert '*[3] link "Cart (1)"' in text and '*[1]' not in text
+    after = _page(
+        elements=[
+            '[1] link "Home" → /',
+            '[2] button "Add to cart"',
+            '[3] link "Cart (1)"',
+        ]
+    )
+    text = actions_api.with_page_view("click", {"page": after}, core, "agent-1")[
+        "_observation"
+    ]["text"]
+    assert '*[3] link "Cart (1)"' in text and "*[1]" not in text
     assert "* = new since your last look" in text
 
 
 def test_nothing_is_marked_on_a_new_page_or_for_another_agent():
     core = SimpleNamespace(key="chat-marks-2", settings=MiniBrowserSettings())
     actions_api.with_page_view("click", {"page": _page()}, core, "agent-1")
-    other_page = _page(url="https://shop.example/b", elements=['[1] link "Home" → /', '[9] link "New"'])
-    text = actions_api.with_page_view("click", {"page": other_page}, core, "agent-1")["_observation"]["text"]
+    other_page = _page(
+        url="https://shop.example/b", elements=['[1] link "Home" → /', '[9] link "New"']
+    )
+    text = actions_api.with_page_view("click", {"page": other_page}, core, "agent-1")[
+        "_observation"
+    ]["text"]
     assert "*[" not in text
     first_look = _page(elements=['[1] link "Home" → /', '[3] link "Cart (1)"'])
-    text = actions_api.with_page_view("click", {"page": first_look}, core, "agent-2")["_observation"]["text"]
+    text = actions_api.with_page_view("click", {"page": first_look}, core, "agent-2")[
+        "_observation"
+    ]["text"]
     assert "*[" not in text
 
 
@@ -350,7 +390,10 @@ def test_an_identical_view_is_shown_as_one_line_and_the_live_one_stays():
     stream.mark_session_synced(ACTION)
     second_ref, second = _log_view(stream, _page())  # nothing changed
     assert f'<page ref="{first_ref}">' in first.event.message  # still in full
-    assert f'<page ref="{second_ref}" unchanged: same as page view {first_ref}/>' in second.event.message
+    assert (
+        f'<page ref="{second_ref}" unchanged: same as page view {first_ref}/>'
+        in second.event.message
+    )
     assert "Add to cart" not in second.event.message
     assert stream.take_observation_redactions(ACTION) == {}
     # A real change later supersedes the live view, not the one-line copy.

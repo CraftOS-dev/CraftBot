@@ -115,8 +115,7 @@ from app.subagent import list_subagent_names, get_subagent_definition
         "status": {
             "type": "string",
             "description": (
-                "Terminal status of the sub-agent: 'completed', 'failed', "
-                "or 'error'."
+                "Terminal status of the sub-agent: 'completed', 'failed', or 'error'."
             ),
         },
         "result": {

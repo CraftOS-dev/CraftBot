@@ -68,4 +68,3 @@ def build_error_chat_message(
         # select a response to continue" framing (see ChatMessage.requires_choice).
         requires_choice=False,
     )
-

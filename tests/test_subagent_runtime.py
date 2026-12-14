@@ -1202,7 +1202,9 @@ def test_stopping_a_background_sub_agent_kills_the_command_it_is_running(
     runtime = tasks_runtime
     port = _free_port()
     # A command in the sub-agent's turn: it would run until its timeout.
-    runtime.llm.script(None, _reply(("run_shell", {"command": _server(port)["command"]})))
+    runtime.llm.script(
+        None, _reply(("run_shell", {"command": _server(port)["command"]}))
+    )
 
     async def scenario():
         task = await _spawn_in_background(runtime)
@@ -1222,7 +1224,9 @@ def test_stopping_the_spawning_run_kills_its_sub_agents_command(tasks_runtime):
 
     runtime = tasks_runtime
     port = _free_port()
-    runtime.llm.script(None, _reply(("run_shell", {"command": _server(port)["command"]})))
+    runtime.llm.script(
+        None, _reply(("run_shell", {"command": _server(port)["command"]}))
+    )
 
     async def scenario():
         spawn = asyncio.ensure_future(

@@ -871,7 +871,10 @@ async def mini_browser_screenshot(input_data: dict) -> dict:
         "fields": {
             "type": "object",
             "required": False,
-            "example": {"name": {"selector": "h2", "take": "text"}, "url": {"selector": "a", "take": "href"}},
+            "example": {
+                "name": {"selector": "h2", "take": "text"},
+                "url": {"selector": "a", "take": "href"},
+            },
             "description": "Optional. {name: {selector (inside the item), take}}; a bare string is the take.",
         },
         "limit": {
@@ -889,9 +892,18 @@ async def mini_browser_screenshot(input_data: dict) -> dict:
     },
     output_schema={
         **_RESULT,
-        "rows": {"type": "array", "description": "One object per item, with the fields."},
-        "total": {"type": "integer", "description": "Items matched (rows holds at most limit)."},
-        "file_path": {"type": "string", "description": "All rows as JSON, when too many to show."},
+        "rows": {
+            "type": "array",
+            "description": "One object per item, with the fields.",
+        },
+        "total": {
+            "type": "integer",
+            "description": "Items matched (rows holds at most limit).",
+        },
+        "file_path": {
+            "type": "string",
+            "description": "All rows as JSON, when too many to show.",
+        },
     },
     test_payload={"simulated_mode": True},
     display_param="items",
@@ -899,7 +911,12 @@ async def mini_browser_screenshot(input_data: dict) -> dict:
 )
 async def mini_browser_extract(input_data: dict) -> dict:
     if input_data.get("simulated_mode"):
-        return {"status": "success", "message": "Simulated: extracted 0 rows.", "rows": [], "total": 0}
+        return {
+            "status": "success",
+            "message": "Simulated: extracted 0 rows.",
+            "rows": [],
+            "total": 0,
+        }
     from app.mini_browser.actions_api import run_action
 
     return await run_action("extract", input_data)
@@ -928,7 +945,12 @@ async def mini_browser_extract(input_data: dict) -> dict:
             "required": True,
             "example": [
                 {"op": "type", "element_id": 4, "text": "desk lamp", "submit": True},
-                {"op": "for_each", "links": ".result h2 a", "max": 5, "fields": {"price": {"selector": ".price"}}},
+                {
+                    "op": "for_each",
+                    "links": ".result h2 a",
+                    "max": 5,
+                    "fields": {"price": {"selector": ".price"}},
+                },
             ],
             "description": "The steps, in order: each {op, ...that op's parameters}.",
         },
@@ -941,8 +963,14 @@ async def mini_browser_extract(input_data: dict) -> dict:
     },
     output_schema={
         **_RESULT,
-        "steps": {"type": "array", "description": "Each step run: {step, op, status, message}."},
-        "collected": {"type": "array", "description": "Rows from extract and for_each steps."},
+        "steps": {
+            "type": "array",
+            "description": "Each step run: {step, op, status, message}.",
+        },
+        "collected": {
+            "type": "array",
+            "description": "Rows from extract and for_each steps.",
+        },
         "page": _PAGE,
     },
     test_payload={"simulated_mode": True},

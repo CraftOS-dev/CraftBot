@@ -85,9 +85,7 @@ def build_agent(*, require: list[str] | tuple[str, ...] = ()) -> AgentBase:
         pytest.skip("no LLM provider configured in settings.json")
     api_key = get_api_key(provider)
     if not api_key and provider != "remote" and not _subscription_connected(provider):
-        pytest.skip(
-            f"no API key or connected subscription for provider {provider!r}"
-        )
+        pytest.skip(f"no API key or connected subscription for provider {provider!r}")
     for pid in require:
         if pid not in list_connected():
             pytest.skip(f"integration {pid!r} not connected on this host.")

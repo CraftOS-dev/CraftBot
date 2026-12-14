@@ -225,7 +225,10 @@ class FrameworkMaintenance:
             try:
                 if restarts:
                     stopped = await framework.change_app_state_locked(
-                        path, app_id, "stop", preserve_shares=True,
+                        path,
+                        app_id,
+                        "stop",
+                        preserve_shares=True,
                         reason=f"{trigger} {verb}",
                     )
                     if stopped["status"] != "success":

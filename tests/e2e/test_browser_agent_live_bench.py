@@ -45,7 +45,9 @@ pytestmark = pytest.mark.live
 RESULTS_DIR = Path(__file__).resolve().parents[1] / "bench" / "results"
 LABEL = os.environ.get("BENCH_LIVE_LABEL") or os.environ.get("BENCH_LABEL") or "live"
 REPEATS = max(1, int(os.environ.get("BENCH_LIVE_REPEATS", "1")))
-_ONLY = {n.strip() for n in os.environ.get("BENCH_LIVE_TASKS", "").split(",") if n.strip()}
+_ONLY = {
+    n.strip() for n in os.environ.get("BENCH_LIVE_TASKS", "").split(",") if n.strip()
+}
 SELECTED = [t for t in TASKS if not _ONLY or t.name in _ONLY]
 MODES = tuple(
     m.strip()
@@ -81,7 +83,10 @@ def _usage_since(start: datetime) -> Dict[str, Any]:
         )
     }
     totals["tasks"] = [
-        {k: r[k] for k in ("task_id", "prompt_name", "calls", "input_tokens", "reasoning")}
+        {
+            k: r[k]
+            for k in ("task_id", "prompt_name", "calls", "input_tokens", "reasoning")
+        }
         for r in report
     ]
     return totals
@@ -145,5 +150,9 @@ def test_live_bench(task, mode, site, results):
         "median_wall_s": median("wall_s"),
     }
     results[f"{task.name}:{mode}"] = summary
-    print(f"\n[live bench] {task.name} ({mode}): {json.dumps({k: v for k, v in summary.items() if k != 'runs'})}")
-    assert summary["succeeded"] == REPEATS, f"{task.name} ({mode}) failed: see the trace log"
+    print(
+        f"\n[live bench] {task.name} ({mode}): {json.dumps({k: v for k, v in summary.items() if k != 'runs'})}"
+    )
+    assert summary["succeeded"] == REPEATS, (
+        f"{task.name} ({mode}) failed: see the trace log"
+    )

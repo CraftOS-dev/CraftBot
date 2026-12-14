@@ -31,7 +31,12 @@ def _run(monkeypatch, tmp_path, stdout, code=0):
 
 
 def test_a_json_answer_comes_back_once_decoded(monkeypatch, tmp_path):
-    answer = {"a2app": True, "ok": True, "operation": "items.list", "result": {"items": []}}
+    answer = {
+        "a2app": True,
+        "ok": True,
+        "operation": "items.list",
+        "result": {"items": []},
+    }
     result = _run(monkeypatch, tmp_path, json.dumps(answer, indent=2) + "\n")
 
     assert result["data"] == answer

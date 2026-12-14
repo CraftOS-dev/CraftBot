@@ -633,7 +633,9 @@ class ActionRouter:
             try:
                 redact(task_id, call_type, stubs)
             except Exception as exc:  # the request goes out regardless
-                logger.warning(f"[SESSION CACHE] Could not collapse old observations: {exc}")
+                logger.warning(
+                    f"[SESSION CACHE] Could not collapse old observations: {exc}"
+                )
 
     async def _prompt_for_decision(
         self,
@@ -1220,7 +1222,9 @@ class ActionRouter:
         except Exception:
             raw_response = str(decision)
 
-        reasoning_line = '  "reasoning": "<your reasoning here>",\n' if with_reasoning else ""
+        reasoning_line = (
+            '  "reasoning": "<your reasoning here>",\n' if with_reasoning else ""
+        )
         return (
             f"\n\n{'=' * 60}\n"
             f"⚠️ OUTPUT FORMAT ERROR (Attempt {attempt}/3)\n"

@@ -247,7 +247,7 @@ def test_text_written_to_be_read_outside_the_decision_is_asked_again(
     "reply",
     [
         "```json\n" + END_TURN + "\n```",
-        "<think>plan {\"not\": \"this\"}</think>\n" + END_TURN,
+        '<think>plan {"not": "this"}</think>\n' + END_TURN,
         # A tool call begun in the model's own format, then the decision.
         '<invoke name="web_search">\n</invoke>\n\nWait, JSON only.\n\n' + END_TURN,
         # Its parameter object comes first; the decision is the object.

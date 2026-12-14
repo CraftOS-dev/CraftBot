@@ -53,7 +53,9 @@ from app.subagent.context_engine import SUBAGENT_DECISION_INSTRUCTIONS
     ],
 )
 def test_each_provider_has_its_own_setting(saved, provider, expected):
-    assert decision_reasoning_enabled({"decision_reasoning": saved}, provider) is expected
+    assert (
+        decision_reasoning_enabled({"decision_reasoning": saved}, provider) is expected
+    )
     assert decision_reasoning_enabled({}, provider) is (provider != "anthropic")
 
 
@@ -195,7 +197,11 @@ def test_a_flip_changes_only_the_provider_chosen_on_the_page(isolated_settings):
     # OpenAI off, then on again: Anthropic keeps its own default (off).
     assert set_decision_reasoning("openai", False)["providers"]["openai"] is False
     result = set_decision_reasoning("openai", True)
-    assert result["success"] and result["provider"] == "openai" and result["enabled"] is True
+    assert (
+        result["success"]
+        and result["provider"] == "openai"
+        and result["enabled"] is True
+    )
     assert result["providers"]["anthropic"] is False
     assert get_decision_reasoning("anthropic") is False
 
@@ -207,7 +213,9 @@ def test_a_flip_changes_only_the_provider_chosen_on_the_page(isolated_settings):
     assert get_decision_reasoning("gemini") is True
     saved = json.loads(isolated_settings.read_text(encoding="utf-8"))
     assert saved["model"]["decision_reasoning"] == {"openai": False, "anthropic": True}
-    assert saved["model"]["llm_provider"] == "anthropic"  # the saved provider is untouched
+    assert (
+        saved["model"]["llm_provider"] == "anthropic"
+    )  # the saved provider is untouched
 
 
 def test_an_unknown_provider_is_refused(isolated_settings):
@@ -219,7 +227,10 @@ def test_an_unknown_provider_is_refused(isolated_settings):
 
 def test_a_change_reaches_every_tab_on_the_model_lane():
     from app.ui_layer.adapters.ws_lanes import message_lane
-    from app.ui_layer.events.resource_changes import Resource, resource_change_for_message
+    from app.ui_layer.events.resource_changes import (
+        Resource,
+        resource_change_for_message,
+    )
 
     assert resource_change_for_message(
         {"type": "decision_reasoning_set", "data": {"success": True}}

@@ -531,7 +531,9 @@ def _v_for_each(data: Dict[str, Any], _context: Optional[UrlContext]) -> Dict[st
     }
 
 
-def _v_script_wait(data: Dict[str, Any], context: Optional[UrlContext]) -> Dict[str, Any]:
+def _v_script_wait(
+    data: Dict[str, Any], context: Optional[UrlContext]
+) -> Dict[str, Any]:
     if _flag(data, "for_user", False):
         raise _invalid("A script cannot wait for the user: use mini_browser_wait.")
     params = _v_wait(data, context)
@@ -569,7 +571,11 @@ def _v_script(data: Dict[str, Any], context: Optional[UrlContext]) -> Dict[str, 
             else:
                 params = _VALIDATORS[op](fields, context)
         except MiniBrowserError as exc:
-            detail = str(exc.fields.get("detail") or "invalid") if hasattr(exc, "fields") else "invalid"
+            detail = (
+                str(exc.fields.get("detail") or "invalid")
+                if hasattr(exc, "fields")
+                else "invalid"
+            )
             raise _invalid(f"step {index} ({op}): {detail}") from None
         steps.append({"op": op, "params": params})
     return {
@@ -706,14 +712,18 @@ _LAST_VIEWS: "collections.OrderedDict[Tuple[str, str], Tuple[str, frozenset]]" =
 _LAST_VIEWS_MAX = 512
 
 
-def _new_element_keys(core: Any, owner: Optional[str], page: Dict[str, Any]) -> frozenset:
+def _new_element_keys(
+    core: Any, owner: Optional[str], page: Dict[str, Any]
+) -> frozenset:
     """Keys of the elements in ``page`` that the agent's previous view of
     the same page did not show (none on a different page, or when
     everything is new: marking all of it says nothing)."""
     key = (str(getattr(core, "key", "")), str(owner or ""))
     url = str(page.get("url") or "")
     keys = frozenset(
-        observe.element_key(e) for e in (page.get("elements") or []) if isinstance(e, str)
+        observe.element_key(e)
+        for e in (page.get("elements") or [])
+        if isinstance(e, str)
     )
     previous = _LAST_VIEWS.pop(key, None)
     _LAST_VIEWS[key] = (url, keys)
@@ -786,7 +796,9 @@ def chain_step_follows() -> bool:
     return isinstance(index, int) and isinstance(steps, int) and index < steps - 1
 
 
-async def _agent_op(core: Any, owner: str, op: str, params: Dict[str, Any], observe: bool) -> Any:
+async def _agent_op(
+    core: Any, owner: str, op: str, params: Dict[str, Any], observe: bool
+) -> Any:
     if observe:
         return await core.agent_op(owner, op, params)
     return await core.agent_op(owner, op, params, observe=False)
@@ -825,7 +837,9 @@ async def run_action(op: str, input_data: dict) -> dict:
             # browser (it would see another session's signed-in sites).
             return action_error("MINI_BROWSER_SESSION_GONE")
         # A chain step another step follows leaves out its page view.
-        observe = op in ("read", "tabs", "login", "screenshot") or not chain_step_follows()
+        observe = (
+            op in ("read", "tabs", "login", "screenshot") or not chain_step_follows()
+        )
         if op in URL_OPS:
             # The address is resolved on the host loop, with the core's own
             # settings (see core_url_context).

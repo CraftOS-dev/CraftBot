@@ -691,7 +691,9 @@ def get_slow_mode_tpm_limit() -> int:
     return settings.get("model", {}).get("slow_mode_tpm_limit", 30000)
 
 
-def decision_reasoning_enabled(model_settings: Dict[str, Any], provider: Optional[str]) -> bool:
+def decision_reasoning_enabled(
+    model_settings: Dict[str, Any], provider: Optional[str]
+) -> bool:
     """Settings > Model > Step reasoning: whether each decision asks the model
     for a short "reasoning" line. Each provider has its own setting
     (``decision_reasoning``: provider id -> bool); a provider without one is

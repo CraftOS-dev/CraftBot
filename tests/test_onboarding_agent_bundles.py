@@ -10,7 +10,12 @@ import re
 import pytest
 
 from app.onboarding import agent_bundles
-from app.onboarding.interfaces.steps import AgentNameStep, BundleStep, GoalStep, PriorityStep
+from app.onboarding.interfaces.steps import (
+    AgentNameStep,
+    BundleStep,
+    GoalStep,
+    PriorityStep,
+)
 from app.ui_layer.onboarding.controller import OnboardingFlowController
 
 
@@ -32,7 +37,9 @@ def test_every_bundle_the_questions_lead_to_is_pinned():
         assert re.fullmatch(r"[0-9a-f]{64}", pin["sha256"]), slug
         assert pin["bytes"] > 0, slug
         assert pin["name"] and pin["summary"], slug
-        assert agent_bundles.bundle_url(slug).endswith(f"/{data['source']['ref']}/bundles/{slug}.craftbot")
+        assert agent_bundles.bundle_url(slug).endswith(
+            f"/{data['source']['ref']}/bundles/{slug}.craftbot"
+        )
     assert agent_bundles.DEFAULT_ROLE not in data["bundles"]
 
 
@@ -113,7 +120,10 @@ def test_personalize_asks_the_goal_the_priority_then_shows_the_role(controller):
     assert isinstance(controller.get_current_step(), BundleStep)
     assert (controller.current_step_index, controller.total_steps) == (7, 8)
     options = controller.get_step_options()
-    assert [o.value for o in options] == [agent_bundles.DEFAULT_ROLE, *agent_bundles.bundles()]
+    assert [o.value for o in options] == [
+        agent_bundles.DEFAULT_ROLE,
+        *agent_bundles.bundles(),
+    ]
     assert all(o.label and o.description for o in options)
     assert [o.value for o in options if o.default] == ["competitive-intelligence"]
     assert [o.value for o in options if o.recommended] == ["competitive-intelligence"]
@@ -125,17 +135,23 @@ def test_personalize_asks_the_goal_the_priority_then_shows_the_role(controller):
 
 
 def test_another_role_or_the_general_assistant_can_be_picked(controller):
-    answer(controller, {"agent_name": "Buddy", "setup_more": True}, "marketing", "content")
+    answer(
+        controller, {"agent_name": "Buddy", "setup_more": True}, "marketing", "content"
+    )
     assert controller.get_step_default() == "content-creator"
     assert controller.submit_step_value("data-analyst")
     assert controller.get_collected_data()[BundleStep.name] == "data-analyst"
     assert controller.submit_step_value(agent_bundles.DEFAULT_ROLE)
-    assert controller.get_collected_data()[BundleStep.name] == agent_bundles.DEFAULT_ROLE
+    assert (
+        controller.get_collected_data()[BundleStep.name] == agent_bundles.DEFAULT_ROLE
+    )
     assert controller.next_step() is False
     assert controller.completed == [True]
 
 
-def test_something_else_goes_to_the_role_with_the_general_assistant_preselected(controller):
+def test_something_else_goes_to_the_role_with_the_general_assistant_preselected(
+    controller,
+):
     answer(controller, {"agent_name": "", "setup_more": True}, "other")
     assert isinstance(controller.get_current_step(), BundleStep)
     assert (controller.current_step_index, controller.total_steps) == (6, 7)
@@ -150,8 +166,12 @@ def test_something_else_goes_to_the_role_with_the_general_assistant_preselected(
     assert isinstance(controller.get_current_step(), GoalStep)
 
 
-def test_going_back_keeps_the_answers_and_a_changed_answer_recommends_afresh(controller):
-    answer(controller, {"agent_name": "Buddy", "setup_more": True}, "marketing", "content")
+def test_going_back_keeps_the_answers_and_a_changed_answer_recommends_afresh(
+    controller,
+):
+    answer(
+        controller, {"agent_name": "Buddy", "setup_more": True}, "marketing", "content"
+    )
     assert controller.submit_step_value("video-creator")
 
     # The same priority again keeps the role picked.
@@ -211,7 +231,9 @@ def test_a_choice_outside_the_catalog_is_refused(controller):
 # ── Installing a bundle ─────────────────────────────────────────────────────
 
 
-def test_install_downloads_the_pinned_file_and_imports_it_in_add_mode(monkeypatch, tmp_path):
+def test_install_downloads_the_pinned_file_and_imports_it_in_add_mode(
+    monkeypatch, tmp_path
+):
     calls = {}
 
     def fake_download(url, dest, **kwargs):
@@ -225,12 +247,17 @@ def test_install_downloads_the_pinned_file_and_imports_it_in_add_mode(monkeypatc
         return {"success": True, "summary": {}, "framework_packages": []}
 
     monkeypatch.setattr("app.downloads.download", fake_download)
-    monkeypatch.setattr("app.ui_layer.settings.profile_bundle.import_profile", fake_import)
+    monkeypatch.setattr(
+        "app.ui_layer.settings.profile_bundle.import_profile", fake_import
+    )
 
     result = agent_bundles.install_bundle("research-analyst")
 
     pin = agent_bundles.catalog()["bundles"]["research-analyst"]
-    assert calls["download"] == (agent_bundles.bundle_url("research-analyst"), pin["sha256"])
+    assert calls["download"] == (
+        agent_bundles.bundle_url("research-analyst"),
+        pin["sha256"],
+    )
     assert calls["deadline"] == agent_bundles.DOWNLOAD_DEADLINE_SECONDS
     assert calls["import"] == "add"
     assert result["success"] and result["slug"] == "research-analyst"
@@ -246,7 +273,9 @@ def agent_dirs(monkeypatch, tmp_path):
     skills.mkdir()
     config.mkdir()
     monkeypatch.setattr(profile_bundle, "SKILLS_DIR", skills)
-    monkeypatch.setattr(profile_bundle, "SKILLS_CONFIG_PATH", config / "skills_config.json")
+    monkeypatch.setattr(
+        profile_bundle, "SKILLS_CONFIG_PATH", config / "skills_config.json"
+    )
     monkeypatch.setattr(profile_bundle, "MCP_CONFIG_PATH", config / "mcp_config.json")
     return profile_bundle, skills, config
 
@@ -254,7 +283,8 @@ def agent_dirs(monkeypatch, tmp_path):
 def _skill(folder, name, body):
     folder.mkdir(parents=True)
     (folder / "SKILL.md").write_text(
-        f"---\nname: {name}\ndescription: {body}\n---\n\n# {name}\n\n{body}\n", encoding="utf-8"
+        f"---\nname: {name}\ndescription: {body}\n---\n\n# {name}\n\n{body}\n",
+        encoding="utf-8",
     )
 
 
@@ -264,7 +294,9 @@ def test_add_mode_keeps_skills_the_agent_already_has(agent_dirs, tmp_path):
     profile_bundle, skills, config = agent_dirs
     _skill(skills / "gmail", "gmail", "CraftBot's current gmail skill")
     (config / "skills_config.json").write_text(
-        json.dumps({"auto_load": True, "enabled_skills": [], "disabled_skills": ["gmail"]}),
+        json.dumps(
+            {"auto_load": True, "enabled_skills": [], "disabled_skills": ["gmail"]}
+        ),
         encoding="utf-8",
     )
     bundle = tmp_path / "bundle_skills"
@@ -278,7 +310,9 @@ def test_add_mode_keeps_skills_the_agent_already_has(agent_dirs, tmp_path):
 
     assert added == ["battlecards"] and skipped == ["gmail"]
     assert not missing and not invalid
-    assert "current gmail" in (skills / "gmail" / "SKILL.md").read_text(encoding="utf-8")
+    assert "current gmail" in (skills / "gmail" / "SKILL.md").read_text(
+        encoding="utf-8"
+    )
     assert (skills / "battlecards" / "SKILL.md").is_file()
     saved = json.loads((config / "skills_config.json").read_text(encoding="utf-8"))
     assert {"gmail", "battlecards"} <= set(saved["enabled_skills"])
@@ -290,29 +324,74 @@ def test_add_mode_switches_no_mcp_server_on(agent_dirs, tmp_path):
 
     profile_bundle, _, config = agent_dirs
     mine = [
-        {"name": "playwright-mcp", "enabled": True, "transport": "stdio",
-         "command": "npx", "args": ["@playwright/mcp@0.0.80", "--headless"]},
+        {
+            "name": "playwright-mcp",
+            "enabled": True,
+            "transport": "stdio",
+            "command": "npx",
+            "args": ["@playwright/mcp@0.0.80", "--headless"],
+        },
         # Off, as CraftBot ships it or as the user left it.
-        {"name": "gmail-mcp", "enabled": False, "transport": "stdio",
-         "command": "npx", "args": ["gmail-mcp"], "env": {"GMAIL_TOKEN": ""}},
+        {
+            "name": "gmail-mcp",
+            "enabled": False,
+            "transport": "stdio",
+            "command": "npx",
+            "args": ["gmail-mcp"],
+            "env": {"GMAIL_TOKEN": ""},
+        },
     ]
-    (config / "mcp_config.json").write_text(json.dumps({"mcp_servers": mine}), encoding="utf-8")
+    (config / "mcp_config.json").write_text(
+        json.dumps({"mcp_servers": mine}), encoding="utf-8"
+    )
     bundle = tmp_path / "mcp"
     bundle.mkdir()
     # Bundles mark every server enabled and blank its secrets.
-    (bundle / "servers.json").write_text(json.dumps({"mcp_servers": [
-        {"name": "playwright-mcp", "enabled": True, "transport": "stdio",
-         "command": "npx", "args": ["@playwright/mcp@latest"]},
-        {"name": "gmail-mcp", "enabled": True, "transport": "stdio",
-         "command": "npx", "args": ["gmail-mcp"], "env": {"GMAIL_TOKEN": ""}},
-        {"name": "fetch", "enabled": True, "transport": "stdio",
-         "command": "uvx", "args": ["mcp-server-fetch"]},
-    ]}), encoding="utf-8")
+    (bundle / "servers.json").write_text(
+        json.dumps(
+            {
+                "mcp_servers": [
+                    {
+                        "name": "playwright-mcp",
+                        "enabled": True,
+                        "transport": "stdio",
+                        "command": "npx",
+                        "args": ["@playwright/mcp@latest"],
+                    },
+                    {
+                        "name": "gmail-mcp",
+                        "enabled": True,
+                        "transport": "stdio",
+                        "command": "npx",
+                        "args": ["gmail-mcp"],
+                        "env": {"GMAIL_TOKEN": ""},
+                    },
+                    {
+                        "name": "fetch",
+                        "enabled": True,
+                        "transport": "stdio",
+                        "command": "uvx",
+                        "args": ["mcp-server-fetch"],
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
 
     added, skipped, _, invalid = profile_bundle._apply_mcp(bundle, "add")
 
-    assert added == ["fetch"] and skipped == ["playwright-mcp", "gmail-mcp"] and not invalid
-    servers = {s["name"]: s for s in json.loads((config / "mcp_config.json").read_text(encoding="utf-8"))["mcp_servers"]}
+    assert (
+        added == ["fetch"]
+        and skipped == ["playwright-mcp", "gmail-mcp"]
+        and not invalid
+    )
+    servers = {
+        s["name"]: s
+        for s in json.loads((config / "mcp_config.json").read_text(encoding="utf-8"))[
+            "mcp_servers"
+        ]
+    }
     # The agent's own servers are left exactly as they were.
     assert servers["playwright-mcp"] == mine[0]
     assert servers["gmail-mcp"] == mine[1]
@@ -340,7 +419,9 @@ def test_a_failed_download_imports_nothing(monkeypatch):
 
 
 @pytest.mark.parametrize("mode, agent_md_applied", [("add", False), ("replace", True)])
-def test_add_mode_never_touches_the_operations_manual(monkeypatch, tmp_path, mode, agent_md_applied):
+def test_add_mode_never_touches_the_operations_manual(
+    monkeypatch, tmp_path, mode, agent_md_applied
+):
     """A bundle's role lives in ROLE.md; AGENT.md stays CraftBot's own.
     Settings → Import (replace) still applies a profile's AGENT.md."""
     from app.ui_layer.settings import profile_bundle
@@ -425,11 +506,15 @@ def test_a_trickling_download_stops_at_its_deadline(local_server, tmp_path):
         def log_message(self, *args):
             pass
 
-    elapsed = _timed_download(local_server(Trickle), tmp_path, timeout=5, deadline_seconds=1.5)
+    elapsed = _timed_download(
+        local_server(Trickle), tmp_path, timeout=5, deadline_seconds=1.5
+    )
     assert 1.5 <= elapsed < 3
 
 
-def test_a_server_that_never_answers_is_not_retried_past_the_deadline(local_server, tmp_path):
+def test_a_server_that_never_answers_is_not_retried_past_the_deadline(
+    local_server, tmp_path
+):
     import http.server
     import time
 
@@ -441,7 +526,9 @@ def test_a_server_that_never_answers_is_not_retried_past_the_deadline(local_serv
             pass
 
     # Without a deadline: 3 attempts of `timeout` each, plus 1 s and 2 s pauses.
-    elapsed = _timed_download(local_server(Silent), tmp_path, timeout=5, deadline_seconds=1.5)
+    elapsed = _timed_download(
+        local_server(Silent), tmp_path, timeout=5, deadline_seconds=1.5
+    )
     assert elapsed < 3
 
 
@@ -449,7 +536,9 @@ def test_an_unpinned_bundle_or_plain_http_source_is_refused(monkeypatch):
     assert agent_bundles.install_bundle("no-such-agent")["success"] is False
 
     data = dict(agent_bundles.catalog())
-    data["source"] = dict(data["source"], url_template="http://example.com/{slug}.craftbot")
+    data["source"] = dict(
+        data["source"], url_template="http://example.com/{slug}.craftbot"
+    )
     monkeypatch.setattr(agent_bundles, "catalog", lambda: data)
     assert agent_bundles.bundle_url("research-analyst") is None
     assert agent_bundles.install_bundle("research-analyst")["success"] is False

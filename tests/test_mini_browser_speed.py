@@ -23,12 +23,18 @@ from app.mini_browser.fleet import BrowserFleet
 def test_humanlike_input_is_off_by_default():
     assert MiniBrowserSettings().humanlike is False
     assert ops.humanlike_enabled(None) is False
-    assert ops.humanlike_enabled(SimpleNamespace(settings=SimpleNamespace(humanlike=True)))
+    assert ops.humanlike_enabled(
+        SimpleNamespace(settings=SimpleNamespace(humanlike=True))
+    )
 
 
 def test_settle_settings_have_defaults_and_are_clamped():
     settings = MiniBrowserSettings()
-    assert (settings.settle_quiet_ms, settings.settle_max_ms, settings.data_wait_ms) == (
+    assert (
+        settings.settle_quiet_ms,
+        settings.settle_max_ms,
+        settings.data_wait_ms,
+    ) == (
         120,
         1500,
         4000,
@@ -42,7 +48,9 @@ def test_settle_settings_have_defaults_and_are_clamped():
 def _after_action(core, monkeypatch, *, busy: bool = False):
     calls = []
 
-    async def fake_settle(page, *, quiet_ms=ops.SETTLE_QUIET_MS, max_ms=ops.SETTLE_MAX_MS):
+    async def fake_settle(
+        page, *, quiet_ms=ops.SETTLE_QUIET_MS, max_ms=ops.SETTLE_MAX_MS
+    ):
         calls.append((quiet_ms, max_ms))
         return False
 
@@ -69,7 +77,9 @@ def _after_action(core, monkeypatch, *, busy: bool = False):
 
 def test_the_wait_after_an_action_follows_the_core_settings(monkeypatch):
     core = SimpleNamespace(
-        settings=SimpleNamespace(settle_quiet_ms=90, settle_max_ms=700, data_wait_ms=2000)
+        settings=SimpleNamespace(
+            settle_quiet_ms=90, settle_max_ms=700, data_wait_ms=2000
+        )
     )
     note, calls, waited = _after_action(core, monkeypatch, busy=True)
     assert note == ""
@@ -85,7 +95,9 @@ def test_the_wait_after_an_action_has_fast_defaults_without_settings(monkeypatch
 
 def test_one_switch_turns_humanlike_input_on_for_every_browser(monkeypatch):
     saved = []
-    monkeypatch.setattr(config, "save_setting", lambda key, value: saved.append((key, value)))
+    monkeypatch.setattr(
+        config, "save_setting", lambda key, value: saved.append((key, value))
+    )
 
     class Core:
         def __init__(self):
@@ -120,8 +132,13 @@ def test_timed_phases_add_up_and_report_once(monkeypatch):
     finally:
         timing.OP_TIMINGS.reset(token)
     assert set(timings) == {"settle", "observe"}
-    result = {"status": "success", "page": {"url": "https://a.example/", "elements": []}}
-    record = timing.report("click", "chat", 50.0, {"settle": 20.0, "observe": 10.0}, result)
+    result = {
+        "status": "success",
+        "page": {"url": "https://a.example/", "elements": []},
+    }
+    record = timing.report(
+        "click", "chat", 50.0, {"settle": 20.0, "observe": 10.0}, result
+    )
     assert records == [record]
     assert record["act_ms"] == 20.0
     assert record["settle_ms"] == 20.0 and record["observe_ms"] == 10.0
@@ -139,7 +156,9 @@ def test_a_failing_timing_listener_never_breaks_the_operation(monkeypatch):
         raise RuntimeError("listener bug")
 
     monkeypatch.setattr(timing, "LISTENERS", [boom])
-    record = timing.report("read", "chat", 5.0, {}, {"status": "success", "elements": ["[1] link"]})
+    record = timing.report(
+        "read", "chat", 5.0, {}, {"status": "success", "elements": ["[1] link"]}
+    )
     assert record["page_chars"] > 0  # a read's observation is the result itself
 
 

@@ -72,7 +72,10 @@ def test_fold_is_recorded_with_its_summary(tmp_path):
     # The folded events stay where they were; the fold is appended after them.
     assert text.splitlines()[0].endswith(f"[user message]: {FIRST}")
     marker = text[text.index("[summarization]: Folded ") :]
-    assert "from here the agent sees this summary instead:\nSUMMARY OF OLD EVENTS" in marker
+    assert (
+        "from here the agent sees this summary instead:\nSUMMARY OF OLD EVENTS"
+        in marker
+    )
     # The agent's context no longer holds the first message.
     assert FIRST not in stream.to_prompt_snapshot()
 
@@ -96,12 +99,24 @@ def test_fold_without_summary_is_recorded(tmp_path):
 def test_main_stream_folds_are_recorded_once_wired(tmp_path):
     mgr = EventStreamManager(llm=_FakeLLM())
     main = mgr.create_stream(MAIN_SESSION_ID, tmp_path)
-    mgr.log("user message", FIRST, event_type=EventType.USER_MESSAGE, task_id=MAIN_SESSION_ID)
+    mgr.log(
+        "user message",
+        FIRST,
+        event_type=EventType.USER_MESSAGE,
+        task_id=MAIN_SESSION_ID,
+    )
     for i in range(60):
-        mgr.log("action_end", "ok " * 400, event_type=EventType.ACTION_END, task_id=MAIN_SESSION_ID)
+        mgr.log(
+            "action_end",
+            "ok " * 400,
+            event_type=EventType.ACTION_END,
+            task_id=MAIN_SESSION_ID,
+        )
     main.mark_delivered()
     main.summarize_by_LLM(keep_tokens=500)
-    assert "[summarization]: Folded " in (tmp_path / "EVENT.md").read_text(encoding="utf-8")
+    assert "[summarization]: Folded " in (tmp_path / "EVENT.md").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_saved_output_is_a_pointer_in_event_md_only(tmp_path):

@@ -1507,7 +1507,9 @@ class LLMInterface:
         changed = redact_messages(history, stubs)
         if changed and self._last_input_tokens.get(key):
             removed = sum(count_tokens(old) - count_tokens(new) for old, new in changed)
-            self._last_input_tokens[key] = max(0, self._last_input_tokens[key] - removed)
+            self._last_input_tokens[key] = max(
+                0, self._last_input_tokens[key] - removed
+            )
         return len(changed)
 
     def reset_session_history(self, task_id: str, call_type: str) -> None:

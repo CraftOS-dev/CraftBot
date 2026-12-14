@@ -125,9 +125,7 @@ def browser(tmp_path_factory):
         lambda owner: root / "workspace" / (owner or "_user"),
     )
     patch.setattr(mb_config, "save_setting", lambda key, value: None)
-    settings = MiniBrowserSettings(
-        idle_shutdown_minutes=0, humanlike=VARIANT.humanlike
-    )
+    settings = MiniBrowserSettings(idle_shutdown_minutes=0, humanlike=VARIANT.humanlike)
     host = MiniBrowserHost(lambda: BrowserFleet(settings=settings))
     patch.setattr(host_module, "_host", host)
     _run(host.call(PARENT, lambda core: core.start()), timeout=120)
@@ -198,7 +196,8 @@ def _measure(task: BenchTask, sub, llm: BenchLLM, policy: Policy, ops, wall_s):
         },
         "page_chars_total": sum(o["page_chars"] for o in ops),
         "page_chars_avg": round(
-            sum(o["page_chars"] for o in ops) / max(1, sum(1 for o in ops if o["page_chars"]))
+            sum(o["page_chars"] for o in ops)
+            / max(1, sum(1 for o in ops if o["page_chars"]))
         ),
         "wall_s": round(wall_s, 2),
     }

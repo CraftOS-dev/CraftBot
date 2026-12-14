@@ -29,10 +29,14 @@ KEY = "extract-chat"
 LOGIN = """<!doctype html><title>Login</title>
 <form><input name="user" value="ada"><input type="password" name="pw" value="hunter2-secret">
 <input name="pin" value="4321"></form>"""
-BIG = "<!doctype html><title>Big</title><ul>" + "".join(
-    f"<li class='row'>Row {i}: " + "lorem ipsum dolor sit amet " * 4 + "</li>"
-    for i in range(180)
-) + "</ul>"
+BIG = (
+    "<!doctype html><title>Big</title><ul>"
+    + "".join(
+        f"<li class='row'>Row {i}: " + "lorem ipsum dolor sit amet " * 4 + "</li>"
+        for i in range(180)
+    )
+    + "</ul>"
+)
 
 
 def _run(coro, timeout=90):
@@ -57,7 +61,9 @@ def host(tmp_path_factory):
     patch = pytest.MonkeyPatch()
     root = tmp_path_factory.mktemp("extract")
     patch.setattr(mb_config, "profile_dir", lambda key: root / "profiles" / key)
-    patch.setattr(mb_config, "workspace_dir", lambda owner: root / "ws" / (owner or "_"))
+    patch.setattr(
+        mb_config, "workspace_dir", lambda owner: root / "ws" / (owner or "_")
+    )
     patch.setattr(mb_config, "save_setting", lambda key, value: None)
     host = MiniBrowserHost(
         lambda: BrowserFleet(settings=MiniBrowserSettings(idle_shutdown_minutes=0))
@@ -143,7 +149,12 @@ def test_a_script_searches_then_visits_each_result_and_comes_back(host, site):
         host,
         "script",
         steps=[
-            {"op": "type", "element_id": _id(page, "Search products"), "text": "lamp", "submit": True},
+            {
+                "op": "type",
+                "element_id": _id(page, "Search products"),
+                "text": "lamp",
+                "submit": True,
+            },
             {
                 "op": "for_each",
                 "links": ".card h2 a",

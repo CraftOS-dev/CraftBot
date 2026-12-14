@@ -21,7 +21,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from agent_core.core.impl.action import router as router_module
 from agent_core.core.impl.action.chain import (
     MAX_CHAIN_ACTIONS,
     chain_stop_reason,
@@ -127,7 +126,9 @@ def test_the_router_keeps_a_chain_whole():
         _decision("mini_browser_click", element_id=3),
     ]
     validated = _validate(decisions)
-    assert [d["action_name"] for d in validated] == [d["action_name"] for d in decisions]
+    assert [d["action_name"] for d in validated] == [
+        d["action_name"] for d in decisions
+    ]
     assert not any("_error" in d for d in validated)
 
 
@@ -141,7 +142,10 @@ def test_the_router_drops_steps_past_the_cap_with_a_reason():
 
 
 def test_a_mixed_batch_runs_the_rest_and_drops_what_must_run_alone():
-    decisions = [_decision("mini_browser_click", element_id=1), _decision("web_search", query="q")]
+    decisions = [
+        _decision("mini_browser_click", element_id=1),
+        _decision("web_search", query="q"),
+    ]
     validated = _validate(decisions)
     assert validated[0]["action_name"] == "web_search" and "_error" not in validated[0]
     assert validated[1]["action_name"] == "mini_browser_click"
@@ -254,7 +258,9 @@ def test_the_chain_stops_at_a_page_change_and_reports_the_rest():
 
 def test_the_chain_stops_at_a_failure():
     manager, ran = _manager([{"status": "error", "error": "no such element"}])
-    results = _run_batch(manager, ["mini_browser_click", "mini_browser_click"], ["a", "b"])
+    results = _run_batch(
+        manager, ["mini_browser_click", "mini_browser_click"], ["a", "b"]
+    )
     assert len(ran) == 1 and results[1]["not_run"]
 
 

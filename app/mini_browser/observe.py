@@ -1468,7 +1468,9 @@ def _tabs_line(tabs: Any) -> Optional[str]:
         if entry.get("mine"):
             active = " (active)" if entry.get("active") else ""
             title = _quote(entry.get("title") or "", 60)
-            parts.append(f'[{index}] "{title}" {_one_line(entry.get("url") or "", 120)}{active}')
+            parts.append(
+                f'[{index}] "{title}" {_one_line(entry.get("url") or "", 120)}{active}'
+            )
         elif entry.get("owner") == "user":
             host = _one_line(entry.get("host") or "", 60)
             parts.append(f"[{index}] the user's tab{f' ({host})' if host else ''}")
@@ -1507,7 +1509,16 @@ def page_signature(page: Dict[str, Any]) -> str:
     """Identical for two page views that show the agent exactly the same."""
     fields = [
         page.get(key)
-        for key in ("url", "title", "elements", "text", "text_offset", "dialog_open", "frame_text", "error")
+        for key in (
+            "url",
+            "title",
+            "elements",
+            "text",
+            "text_offset",
+            "dialog_open",
+            "frame_text",
+            "error",
+        )
     ]
     blob = json.dumps(fields, ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:16]
@@ -1575,8 +1586,10 @@ def render_observation(
         )
     for key, value in page.items():
         if key not in OBSERVATION_KEYS and value not in (None, "", [], {}):
-            lines.append(f"{key}: {_one_line(json.dumps(value, ensure_ascii=False, default=str), 400)}")
-    lines.append(f"</{_PAGE_TAG} ref=\"{ref}\">")
+            lines.append(
+                f"{key}: {_one_line(json.dumps(value, ensure_ascii=False, default=str), 400)}"
+            )
+    lines.append(f'</{_PAGE_TAG} ref="{ref}">')
 
     opening = (
         f'<{_PAGE_TAG} ref="{ref}" superseded url="{_attr(url, 300)}" '
@@ -1584,7 +1597,7 @@ def render_observation(
     )
     if kind == "read" and text:
         stub = "\n".join(
-            [opening + ">", text_heading, text, f"</{_PAGE_TAG} ref=\"{ref}\">"]
+            [opening + ">", text_heading, text, f'</{_PAGE_TAG} ref="{ref}">']
         )
     else:
         stub = opening + "/>"

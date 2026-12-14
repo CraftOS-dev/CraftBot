@@ -113,11 +113,11 @@ class Page:
         def fits(k: str) -> bool:
             return kind is None or k.startswith(kind)
 
-        for n, k, l in self.elements:
-            if l == label and fits(k):
+        for n, k, text in self.elements:
+            if text == label and fits(k):
                 return n
-        for n, k, l in self.elements:
-            if label.lower() in l.lower() and fits(k):
+        for n, k, text in self.elements:
+            if label.lower() in text.lower() and fits(k):
                 return n
         raise LookupError(f"no element labelled {label!r} in the page view")
 
@@ -190,7 +190,7 @@ class Policy:
                 self.turns += 1
             batch = self.pending if self.chains else self.pending[:1]
             actions = [self._resolve(intent) for intent in batch]
-            self.pending = self.pending[len(batch):]
+            self.pending = self.pending[len(batch) :]
         except (LookupError, StopIteration) as exc:
             self.error = f"{type(exc).__name__}: {exc}"
             actions = [self._resolve(end(self.error, ok=False))]

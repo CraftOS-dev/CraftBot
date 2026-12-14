@@ -390,9 +390,7 @@ class InterfaceAdapter(ABC):
         background = event.data.get("background")
         if update is None or not background:
             return None
-        return asyncio.create_task(
-            update(event.data.get("action_id", ""), background)
-        )
+        return asyncio.create_task(update(event.data.get("action_id", ""), background))
 
     def _handle_reasoning(self, event: UIEvent) -> None:
         """Handle reasoning event. Override in browser adapter to broadcast

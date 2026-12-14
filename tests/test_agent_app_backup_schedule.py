@@ -59,9 +59,7 @@ def _maintenance(monkeypatch, **attachment):
         pass
 
     host = SimpleNamespace(store=store, closing=False, changed=changed)
-    monkeypatch.setattr(
-        framework, "configured_cli", lambda: SimpleNamespace(home=HOME)
-    )
+    monkeypatch.setattr(framework, "configured_cli", lambda: SimpleNamespace(home=HOME))
     return FrameworkMaintenance(host), store
 
 

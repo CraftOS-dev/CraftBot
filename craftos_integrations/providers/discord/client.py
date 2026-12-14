@@ -472,7 +472,9 @@ class DiscordClient(BasePlatformClient):
                 res = await asyncio.to_thread(self.get_message, channel_id, message_id)
                 target = res.get("result") if "error" not in res else None
             except Exception as e:
-                logger.debug(f"[DISCORD] replied-to message {message_id} fetch failed: {e}")
+                logger.debug(
+                    f"[DISCORD] replied-to message {message_id} fetch failed: {e}"
+                )
                 target = None
         reply: Dict[str, Any] = {"message_id": message_id, "channel_id": channel_id}
         if not isinstance(target, dict):

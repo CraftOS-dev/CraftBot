@@ -3037,15 +3037,16 @@ async def _rows_from_page(
         },
     )
     if not isinstance(raw, dict):
-        raise MiniBrowserError("MINI_BROWSER_INTERNAL", detail="the page returned no data")
+        raise MiniBrowserError(
+            "MINI_BROWSER_INTERNAL", detail="the page returned no data"
+        )
     if raw.get("error"):
-        raise MiniBrowserError("MINI_BROWSER_INVALID_INPUT", detail=str(raw["error"])[:200])
+        raise MiniBrowserError(
+            "MINI_BROWSER_INVALID_INPUT", detail=str(raw["error"])[:200]
+        )
     secrets = _secrets(tab)
     rows = [
-        {
-            str(k): scrub(v, secrets) if isinstance(v, str) else v
-            for k, v in row.items()
-        }
+        {str(k): scrub(v, secrets) if isinstance(v, str) else v for k, v in row.items()}
         for row in (raw.get("rows") or [])
         if isinstance(row, dict)
     ]
@@ -3093,7 +3094,11 @@ async def extract(
         "status": "success",
         "message": (
             f"Extracted {len(rows)} of {total} item(s) from {url}."
-            + ("" if rows else " Nothing matched: try another `items` selector or mini_browser_read.")
+            + (
+                ""
+                if rows
+                else " Nothing matched: try another `items` selector or mini_browser_read."
+            )
         ),
         "url": url,
         "total": total,
@@ -3143,7 +3148,9 @@ async def script(
                 break
             if op == "navigate" and not allow_cross_origin:
                 if _origin_of(params.get("url", "")) != origin:
-                    stopped = f"step {index} would leave {origin} (allow_cross_origin is off)"
+                    stopped = (
+                        f"step {index} would leave {origin} (allow_cross_origin is off)"
+                    )
                     break
             before = _page_url(tab)
             try:
@@ -3158,19 +3165,38 @@ async def script(
                         within=params.get("within"),
                     )
                     collected.extend(rows)
-                    outcome = {"status": "success", "message": f"Extracted {len(rows)} row(s)."}
+                    outcome = {
+                        "status": "success",
+                        "message": f"Extracted {len(rows)} row(s).",
+                    }
                 elif op == "for_each":
-                    outcome = await _for_each(core, tab, params, origin, allow_cross_origin, collected)
+                    outcome = await _for_each(
+                        core, tab, params, origin, allow_cross_origin, collected
+                    )
                 else:
                     outcome = await OPS[op](core, tab, **params)
             except MiniBrowserError as exc:
                 if exc.code == "MINI_BROWSER_USER_IN_CONTROL":
                     raise
-                report.append({"step": index, "op": op, "status": "error", "message": first_line(exc, 200)})
+                report.append(
+                    {
+                        "step": index,
+                        "op": op,
+                        "status": "error",
+                        "message": first_line(exc, 200),
+                    }
+                )
                 stopped = f"step {index} ({op}) failed: {exc.code}"
                 break
             message = outcome.get("message") if isinstance(outcome, dict) else ""
-            report.append({"step": index, "op": op, "status": "success", "message": _short(message or "", 160)})
+            report.append(
+                {
+                    "step": index,
+                    "op": op,
+                    "status": "success",
+                    "message": _short(message or "", 160),
+                }
+            )
             if _page_url(tab) != before or op in ("navigate", "back", "for_each"):
                 page_changed_at = page_changed_at or index
     finally:
@@ -3216,7 +3242,11 @@ async def _for_each(
     urls: List[str] = []
     for row in found:
         url = row.get("url")
-        if isinstance(url, str) and url.startswith(("http://", "https://")) and url not in urls:
+        if (
+            isinstance(url, str)
+            and url.startswith(("http://", "https://"))
+            and url not in urls
+        ):
             if allow_cross_origin or _origin_of(url) == origin:
                 urls.append(url)
     visited = 0
@@ -3232,7 +3262,10 @@ async def _for_each(
     if visited and _page_url(tab) != start:
         human.ensure_control(tab)
         await OPS["navigate"](core, tab, url=start)
-    return {"status": "success", "message": f"Visited {visited} of {len(found)} link(s)."}
+    return {
+        "status": "success",
+        "message": f"Visited {visited} of {len(found)} link(s).",
+    }
 
 
 OPS: Dict[str, Op] = {

@@ -571,7 +571,9 @@ class BundleStep:
     name = "bundle"
     required = True
 
-    def __init__(self, recommended: Optional[str] = None, current: Optional[str] = None):
+    def __init__(
+        self, recommended: Optional[str] = None, current: Optional[str] = None
+    ):
         from app.onboarding import agent_bundles
 
         # The bundle the answers recommend; None recommends the General

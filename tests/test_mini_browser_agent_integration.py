@@ -146,8 +146,15 @@ def test_every_mini_browser_action_is_registered_in_its_set(registry):
         # Steps on the page may run as a chain; logins, tabs, uploads,
         # screenshots and the multi-step actions never do.
         chained = ACTION_OPS[name] in {
-            "navigate", "read", "click", "type", "press_key",
-            "select_option", "hover", "scroll", "wait",
+            "navigate",
+            "read",
+            "click",
+            "type",
+            "press_key",
+            "select_option",
+            "hover",
+            "scroll",
+            "wait",
         }
         assert meta.chain_group == ("mini_browser" if chained else None), name
         assert meta.irreversible is False, name

@@ -56,7 +56,14 @@ def test_a_live_backup_is_consistent_and_restorable(tmp_path, monkeypatch):
     created = asyncio.run(
         cli.run(
             "agent-app",
-            [str(app), "scaffold", "--blueprint", "blueprint-react-node", "--name", "Notes"],
+            [
+                str(app),
+                "scaffold",
+                "--blueprint",
+                "blueprint-react-node",
+                "--name",
+                "Notes",
+            ],
             cwd=cli.package_dir,
             timeout=300,
         )

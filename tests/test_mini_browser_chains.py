@@ -56,7 +56,9 @@ def host(tmp_path_factory):
     patch = pytest.MonkeyPatch()
     root = tmp_path_factory.mktemp("chains")
     patch.setattr(mb_config, "profile_dir", lambda key: root / "profiles" / key)
-    patch.setattr(mb_config, "workspace_dir", lambda owner: root / "ws" / (owner or "_"))
+    patch.setattr(
+        mb_config, "workspace_dir", lambda owner: root / "ws" / (owner or "_")
+    )
     patch.setattr(mb_config, "save_setting", lambda key, value: None)
     host = MiniBrowserHost(
         lambda: BrowserFleet(settings=MiniBrowserSettings(idle_shutdown_minutes=0))

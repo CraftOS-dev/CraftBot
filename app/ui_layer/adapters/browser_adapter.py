@@ -1112,9 +1112,7 @@ class BrowserAdapter(InterfaceAdapter):
         """
         agent_text = None
         if not CommandExecutor.handles(message):
-            agent_text = await self._close_open_questions(
-                session_id or "main", message
-            )
+            agent_text = await self._close_open_questions(session_id or "main", message)
         await self._controller.submit_message(
             message,
             self._adapter_id,
@@ -2501,7 +2499,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
-    def _onboarding_step_payload(self, controller: "OnboardingFlowController") -> Dict[str, Any]:
+    def _onboarding_step_payload(
+        self, controller: "OnboardingFlowController"
+    ) -> Dict[str, Any]:
         """The current onboarding step as the wizard renders it."""
         step = controller.get_current_step()
         return {
@@ -3124,7 +3124,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         try:
             try:
                 result = await change_app_state(
-                    path, fields["appId"], fields["operation"], reason="owner, from the UI"
+                    path,
+                    fields["appId"],
+                    fields["operation"],
+                    reason="owner, from the UI",
                 )
             except Exception as exc:
                 result = {"status": "error", "code": "uncertain", "message": str(exc)}

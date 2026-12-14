@@ -277,12 +277,16 @@ def test_the_app_is_told_which_craftbot_to_drive(handover, tmp_path):
     craftbot._open_browser_detached("http://localhost:7925")
 
     assert handover.opened == []
-    assert [c.cmd for c in handover.calls] == [[
-        "/opt/craftbot-desktop",
-        "--dir", craftbot.BASE_DIR,
-        "--python", "/runtime/python3",
-        f"--state-root={tmp_path.resolve()}",
-    ]]
+    assert [c.cmd for c in handover.calls] == [
+        [
+            "/opt/craftbot-desktop",
+            "--dir",
+            craftbot.BASE_DIR,
+            "--python",
+            "/runtime/python3",
+            f"--state-root={tmp_path.resolve()}",
+        ]
+    ]
 
 
 def test_the_app_does_not_inherit_craftbot_home(handover, tmp_path, monkeypatch):
@@ -375,7 +379,9 @@ def test_windows_uses_the_folder_the_installer_recorded(tmp_path, monkeypatch):
 def test_linux_without_a_display_keeps_the_browser(monkeypatch):
     monkeypatch.delenv("CRAFTBOT_DESKTOP_APP", raising=False)
     monkeypatch.setattr(craftbot, "_PLATFORM", "linux")
-    monkeypatch.setattr(craftbot.shutil, "which", lambda name: "/usr/bin/craftbot-desktop")
+    monkeypatch.setattr(
+        craftbot.shutil, "which", lambda name: "/usr/bin/craftbot-desktop"
+    )
     monkeypatch.delenv("DISPLAY", raising=False)
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     assert craftbot._desktop_app() is None

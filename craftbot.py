@@ -839,7 +839,9 @@ def _open_desktop_app() -> bool:
         return True  # still running: the app is up
     if code == 0:
         return True
-    print(f"  {DIM}The CraftBot app did not open (exit {code}); using the browser.{RESET}")
+    print(
+        f"  {DIM}The CraftBot app did not open (exit {code}); using the browser.{RESET}"
+    )
     return False
 
 

@@ -16,7 +16,12 @@ from typing import List
 from tests.mini_browser_fixtures import LocalServer
 
 PRODUCTS = [
-    (n, f"Lamp Model {n}", f"${n}9.00", f"A {['brass', 'steel', 'oak', 'glass'][n % 4]} lamp")
+    (
+        n,
+        f"Lamp Model {n}",
+        f"${n}9.00",
+        f"A {['brass', 'steel', 'oak', 'glass'][n % 4]} lamp",
+    )
     for n in range(1, 13)
 ]
 COUNTRIES = ["Austria", "Belgium", "Canada", "Denmark", "Norway", "Portugal", "Spain"]
@@ -28,9 +33,7 @@ TABLE_PAGES = 3
 
 
 def _chrome(title: str, body: str, *, script: str = "") -> str:
-    nav = "".join(
-        f'<a href="/section/{i}">Section {i}</a> ' for i in range(1, 26)
-    )
+    nav = "".join(f'<a href="/section/{i}">Section {i}</a> ' for i in range(1, 26))
     side = "".join(
         f'<li><a href="/category/{i}">Category {i}</a></li>' for i in range(1, 16)
     )
@@ -210,7 +213,9 @@ def build_site() -> LocalServer:
         site.add(f"/table/{page}", _table(page))
     site.add("/article", _article())
     site.add("/dialogs", _dialogs())
-    site.add("/help", _chrome("Help — Bench Shop", "<h1>Help</h1><p>How can we help?</p>"))
+    site.add(
+        "/help", _chrome("Help — Bench Shop", "<h1>Help</h1><p>How can we help?</p>")
+    )
     site.add("/suggest", _suggest())
     site.add(
         "/api/suggest",

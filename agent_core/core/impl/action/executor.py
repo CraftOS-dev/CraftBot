@@ -773,8 +773,10 @@ class ActionExecutor:
         execution_mode = getattr(action, "execution_mode", "sandboxed")
         mode = getattr(action, "mode", "CLI")
         # None when no_timeout, else the action's timeout, then parameter, then default
-        effective_timeout = None if no_timeout else (
-            getattr(action, "timeout", None) or timeout or DEFAULT_ACTION_TIMEOUT
+        effective_timeout = (
+            None
+            if no_timeout
+            else (getattr(action, "timeout", None) or timeout or DEFAULT_ACTION_TIMEOUT)
         )
         logger.debug(f"[EXECUTION CODE] {action.code}")
 
@@ -822,7 +824,9 @@ class ActionExecutor:
                         mode,
                         requirements,
                     ),
-                    timeout=None if effective_timeout is None else effective_timeout + 5,
+                    timeout=None
+                    if effective_timeout is None
+                    else effective_timeout + 5,
                 )
             except asyncio.TimeoutError:
                 return {

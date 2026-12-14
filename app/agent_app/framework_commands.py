@@ -403,8 +403,7 @@ def context_note(path: str, app_id: str) -> str:
         "necessary, open --print-only returns it without opening a browser. "
         "Once per conversation, read the app's manual first: a2app <directory> manual. "
         + _OPERATING
-        + 
-        "Use the bundled framework-creator, framework-modify, framework-importer, "
+        + "Use the bundled framework-creator, framework-modify, framework-importer, "
         "framework-operator and framework-walk-verify skills. Their source paths "
         "retain the upstream references and blueprints. Independent verification "
         "must pass for the current candidate before delivery. A code edit or a "
