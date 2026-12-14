@@ -21,6 +21,7 @@ import {
   LocateFixed,
   Lock,
   MoreHorizontal,
+  MousePointer2,
   Power,
   RotateCw,
   Search,
@@ -71,6 +72,8 @@ interface ToolbarProps {
   tab: MiniBrowserTab | null
   follow: boolean
   adblock: boolean | null
+  /** Human-like mouse and typing for agent actions (slower; for bot checks). */
+  humanlike: boolean
   /** The browser is running (or starting), so "Close browser" applies. */
   browserOpen: boolean
   navError: MiniBrowserError | null
@@ -81,6 +84,7 @@ interface ToolbarProps {
   onHistory(action: 'back' | 'forward' | 'reload' | 'stop'): void
   onFollow(next: boolean): void
   onAdblock(next: boolean): void
+  onHumanlike(next: boolean): void
   onOpenPasswords(): void
   onCloseBrowser(): void
   onStopAgent(): void
@@ -112,6 +116,7 @@ export const Toolbar = forwardRef<ToolbarHandle, ToolbarProps>(function Toolbar(
     tab,
     follow,
     adblock,
+    humanlike,
     browserOpen,
     navError,
     stopTarget,
@@ -119,6 +124,7 @@ export const Toolbar = forwardRef<ToolbarHandle, ToolbarProps>(function Toolbar(
     onHistory,
     onFollow,
     onAdblock,
+    onHumanlike,
     onOpenPasswords,
     onCloseBrowser,
     onStopAgent,
@@ -300,6 +306,14 @@ export const Toolbar = forwardRef<ToolbarHandle, ToolbarProps>(function Toolbar(
       checked: !!adblockShown,
       disabled: adblock === null || adblockPending !== null,
       collapsed: 'narrow',
+    },
+    {
+      id: 'humanlike',
+      label: t('minibrowser:toolbar.humanlike'),
+      icon: <MousePointer2 size={14} />,
+      onSelect: () => onHumanlike(!humanlike),
+      checked: humanlike,
+      title: t('minibrowser:toolbar.humanlikeHint'),
     },
     {
       id: 'passwords',

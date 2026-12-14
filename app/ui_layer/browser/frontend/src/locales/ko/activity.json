@@ -4,7 +4,9 @@
     "hideSteps": "단계 숨기기",
     "showSteps": "단계 보기",
     "actionsExecuted_one": "작업 {{count}}개 실행됨",
-    "actionsExecuted_other": "작업 {{count}}개 실행됨"
+    "actionsExecuted_other": "작업 {{count}}개 실행됨",
+    "background_one": "{{count}}개 백그라운드에서 실행 중",
+    "background_other": "{{count}}개 백그라운드에서 실행 중"
   },
   "reasoning": {
     "thinking": "생각 중…"
@@ -161,5 +163,8 @@
     "completed": "{{name}} 완료됨",
     "failed": "{{name}} 실패",
     "cancelled": "{{name}} 취소됨"
+  },
+  "row": {
+    "background": "백그라운드"
   }
 }

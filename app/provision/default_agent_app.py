@@ -143,6 +143,23 @@ async def install_bundled_app(code_root: Path, state_root: Path) -> None:
         ),
         None,
     )
+    if registered and registered.get("status") == "missing":
+        # The registry lives in the framework's home (A2APP_HOME), not under
+        # the state root, so its entry outlives a data folder that was removed
+        # by hand or by the legacy uninstaller. "missing" means the folder
+        # holds no manifest.json: nothing is left to resume. Drop the entry
+        # (`forget` edits the registry only, never files) and install afresh,
+        # where an occupied destination is still refused.
+        forgot = await cli.run(
+            "agent-app",
+            [str(destination), "forget"],
+            cwd=cli.package_dir,
+            timeout=60,
+            env_extra=toolkit_env,
+        )
+        if not forgot.ok:
+            raise RuntimeError(forgot.stderr or forgot.stdout)
+        registered = None
     if registered:
         # An interrupted installer may have completed registration. Resume only
         # the exact bundled catalogue provenance, never an arbitrary occupied dir.

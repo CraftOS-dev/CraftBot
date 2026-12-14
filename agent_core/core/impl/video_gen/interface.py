@@ -38,9 +38,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import requests
 
 from agent_core.core.hooks import (
-    GetTokenCountHook,
     ReportUsageHook,
-    SetTokenCountHook,
     UsageEventData,
 )
 from agent_core.utils.logger import logger
@@ -168,8 +166,6 @@ class VideoGenInterface:
         api_key: API key (required for all supported providers).
         base_url: Base URL override (used for byteplus REST endpoint).
         deferred: If True, allow deferred initialization without raising.
-        get_token_count: Hook to read current token count from state.
-        set_token_count: Hook to write token count to state.
         report_usage: Optional hook to report usage for cost tracking.
     """
 
@@ -181,8 +177,6 @@ class VideoGenInterface:
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
         deferred: bool = False,
-        get_token_count: Optional[GetTokenCountHook] = None,
-        set_token_count: Optional[SetTokenCountHook] = None,
         report_usage: Optional[ReportUsageHook] = None,
     ) -> None:
         self.provider = provider
@@ -191,8 +185,6 @@ class VideoGenInterface:
         self._init_api_key = api_key
         self._init_base_url = base_url
 
-        self._get_token_count = get_token_count or (lambda: 0)
-        self._set_token_count = set_token_count or (lambda x: None)
         self._report_usage = report_usage
 
         # Defer import to avoid circular dependency (same pattern as VLM/ImageGen)

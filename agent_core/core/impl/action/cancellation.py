@@ -28,6 +28,10 @@ trees included, and is safe to call at any time (missing/exited processes
 are ignored). It is blocking (taskkill / killpg) — call it from a worker
 thread, not the event loop.
 
+``link_child_session(owner, session_id)`` puts a sub-agent's session under
+the key that runs it (the spawning session, or the background task it runs
+as): killing the owner kills the sub-agent's processes too.
+
 ``was_killed(proc)`` lets an action that holds a registered handle tell a
 stop apart from its own command failing: both end in a non-zero exit code.
 """
@@ -41,7 +45,7 @@ import tempfile
 import threading
 import weakref
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, Optional, Set
 
 from agent_core.utils.logger import logger
 
@@ -51,6 +55,8 @@ _procs: Dict[str, Dict[int, subprocess.Popen]] = {}
 # Handles a stop killed. Weak: an entry lasts only as long as its action
 # still holds the handle, so nothing here needs clearing.
 _killed: "weakref.WeakSet[subprocess.Popen]" = weakref.WeakSet()
+# owner key -> the sub-agent sessions a kill of the owner reaches.
+_children: Dict[str, Set[str]] = {}
 
 
 def _marker_dir(session_id: str) -> Path:
@@ -78,6 +84,25 @@ def unregister_process(session_id: str, proc: subprocess.Popen) -> None:
             session.pop(proc.pid, None)
             if not session:
                 _procs.pop(session_id, None)
+
+
+def link_child_session(owner: str, session_id: str) -> None:
+    """Make a kill of ``owner`` also kill ``session_id``'s processes (a
+    sub-agent's session, under the session or task that runs it)."""
+    if not owner or not session_id or owner == session_id:
+        return
+    with _lock:
+        _children.setdefault(owner, set()).add(session_id)
+
+
+def unlink_child_session(owner: str, session_id: str) -> None:
+    """Undo ``link_child_session`` (the sub-agent ended)."""
+    with _lock:
+        children = _children.get(owner)
+        if children:
+            children.discard(session_id)
+            if not children:
+                _children.pop(owner, None)
 
 
 def was_killed(proc: subprocess.Popen) -> bool:
@@ -177,16 +202,23 @@ def _kill_tree(pid: int) -> None:
 
 
 def kill_session_processes(session_id: str) -> int:
-    """Force-kill every process registered/marked for a session.
+    """Force-kill every process registered/marked for a session, and for
+    the sub-agent sessions linked under it.
 
     Returns the number of kill targets attempted. Blocking — run in a
     worker thread.
     """
-    if not session_id:
+    return _kill_session(session_id, set())
+
+
+def _kill_session(session_id: str, seen: Set[str]) -> int:
+    if not session_id or session_id in seen:
         return 0
+    seen.add(session_id)
 
     with _lock:
         handles = list(_procs.pop(session_id, {}).values())
+        children = list(_children.get(session_id, ()))
 
     killed = 0
     for proc in handles:
@@ -219,4 +251,6 @@ def kill_session_processes(session_id: str) -> int:
         logger.info(
             f"[CANCEL] Force-killed {killed} process tree(s) for session {session_id}"
         )
+    for child in children:
+        killed += _kill_session(child, seen)
     return killed

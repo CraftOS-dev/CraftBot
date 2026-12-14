@@ -25,6 +25,7 @@ class StepOption:
     requires_setup: bool = (
         False  # Whether this option requires additional setup (API key, etc.)
     )
+    recommended: bool = False  # The option the user's earlier answers point to
 
 
 @dataclass
@@ -455,11 +456,186 @@ class UserProfileStep:
         return {f.name: f.default for f in self.get_form_fields()}
 
 
-# Ordered list of the active hard-onboarding steps.
+def _humanize_id(option_id: str) -> str:
+    """Readable fallback label for a catalog id; the browser names it."""
+    words = option_id.replace("_", " ").replace("-", " ").strip()
+    return words[:1].upper() + words[1:]
+
+
+class GoalStep:
+    """Optional setup, first question: what the agent should help with.
+
+    Reached only through "Personalize" on the agent-name step. The answer and
+    the priority after it recommend the agent bundle the role step preselects
+    (see app.onboarding.agent_bundles). Options carry ids; the browser shows
+    them with localized labels.
+    """
+
+    name = "goal"
+    required = True
+
+    def __init__(self, current: Optional[str] = None):
+        # The goal already chosen, preselected when the user comes back.
+        self.current = current
+
+    @property
+    def title(self) -> str:
+        return tui("onboarding_goal_title")
+
+    @property
+    def description(self) -> str:
+        return tui("onboarding_goal_desc")
+
+    def get_options(self) -> List[StepOption]:
+        from app.onboarding import agent_bundles
+
+        return [
+            StepOption(
+                value=goal["id"],
+                label=_humanize_id(goal["id"]),
+                default=goal["id"] == self.current,
+            )
+            for goal in agent_bundles.goals()
+        ]
+
+    def validate(self, value: Any) -> tuple[bool, Optional[str]]:
+        from app.onboarding import agent_bundles
+
+        if agent_bundles.find_goal(value):
+            return True, None
+        return False, tui("onboarding_validate_choice_required")
+
+    def get_default(self) -> str:
+        return self.current or ""
+
+
+class PriorityStep:
+    """Optional setup, second question: what matters most within the goal.
+
+    Skipped for a goal with a single priority. "Something else" is always
+    last and recommends no bundle.
+    """
+
+    name = "priority"
+    required = True
+
+    def __init__(self, goal: Optional[str] = None, current: Optional[str] = None):
+        self.goal = goal
+        self.current = current
+
+    @property
+    def title(self) -> str:
+        return tui("onboarding_priority_title")
+
+    @property
+    def description(self) -> str:
+        return tui("onboarding_priority_desc")
+
+    def get_options(self) -> List[StepOption]:
+        from app.onboarding import agent_bundles
+
+        goal = agent_bundles.find_goal(self.goal)
+        if not goal:
+            return []
+        ordered = [p for p in goal["priorities"] if p["id"] != agent_bundles.OTHER]
+        ordered += [p for p in goal["priorities"] if p["id"] == agent_bundles.OTHER]
+        return [
+            StepOption(
+                value=priority["id"],
+                label=_humanize_id(priority["id"]),
+                default=priority["id"] == self.current,
+            )
+            for priority in ordered
+        ]
+
+    def validate(self, value: Any) -> tuple[bool, Optional[str]]:
+        from app.onboarding import agent_bundles
+
+        goal = agent_bundles.find_goal(self.goal)
+        if goal and any(p["id"] == value for p in goal["priorities"]):
+            return True, None
+        return False, tui("onboarding_validate_choice_required")
+
+    def get_default(self) -> str:
+        return self.current or ""
+
+
+class BundleStep:
+    """Optional setup, last step: the role the agent takes on.
+
+    Lists the General Assistant (no bundle) and every agent bundle. The one
+    the goal and priority recommend is preselected and flagged; the user may
+    pick any other. Launching installs the picked bundle.
+    """
+
+    name = "bundle"
+    required = True
+
+    def __init__(self, recommended: Optional[str] = None, current: Optional[str] = None):
+        from app.onboarding import agent_bundles
+
+        # The bundle the answers recommend; None recommends the General
+        # Assistant.
+        self.recommended = recommended or agent_bundles.DEFAULT_ROLE
+        # The role already picked, kept when the user comes back.
+        self.current = current
+
+    @property
+    def title(self) -> str:
+        return tui("onboarding_bundle_title")
+
+    @property
+    def description(self) -> str:
+        return tui("onboarding_bundle_desc")
+
+    def get_options(self) -> List[StepOption]:
+        from app.onboarding import agent_bundles
+
+        selected = self.get_default()
+        roles = [
+            (
+                agent_bundles.DEFAULT_ROLE,
+                tui("onboarding_bundle_default_label"),
+                tui("onboarding_bundle_default_desc"),
+            )
+        ]
+        roles += [
+            (slug, bundle["name"], bundle["summary"])
+            for slug, bundle in agent_bundles.bundles().items()
+        ]
+        return [
+            StepOption(
+                value=value,
+                label=label,
+                description=summary,
+                default=value == selected,
+                recommended=value == self.recommended,
+            )
+            for value, label, summary in roles
+        ]
+
+    def validate(self, value: Any) -> tuple[bool, Optional[str]]:
+        from app.onboarding import agent_bundles
+
+        if value == agent_bundles.DEFAULT_ROLE or value in agent_bundles.bundles():
+            return True, None
+        return False, tui("onboarding_validate_choice_required")
+
+    def get_default(self) -> str:
+        if self.current and self.validate(self.current)[0]:
+            return self.current
+        return self.recommended
+
+
+# Ordered list of the hard-onboarding steps. The last three are optional
+# setup, reached only through "Personalize" on the agent-name step.
 ALL_STEPS = [
     IntroStep,
     ProviderStep,
     ApiKeyStep,
     UserProfileStep,
     AgentNameStep,
+    GoalStep,
+    PriorityStep,
+    BundleStep,
 ]

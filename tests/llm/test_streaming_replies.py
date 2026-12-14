@@ -820,10 +820,31 @@ def test_without_early_starts_the_batch_is_validated_as_before(monkeypatch):
     router, _ = _router(monkeypatch, llm, {"wait": False})
     started = []
     decisions, _ = _select(router, started)
-    assert started == []  # "wait" came first and must run alone
+    assert started == []  # nothing starts once a must-run-alone action came
+    # As after started actions: the others run, "wait" is dropped with a reason.
     kept = [d for d in decisions if "_error" not in d]
-    assert [d["action_name"] for d in kept] == ["wait"]
+    assert [d["action_name"] for d in kept] == ["web_search"]
+    dropped = [d for d in decisions if "_error" in d]
+    assert [d["action_name"] for d in dropped] == ["wait"]
+    assert "re-issue it ALONE" in dropped[0]["_error"]
     assert all(d.get("_run_id") for d in decisions)
+
+
+def test_a_batch_of_must_run_alone_actions_runs_only_its_first():
+    router = SimpleNamespace(
+        action_library=SimpleNamespace(
+            retrieve_action=lambda name: SimpleNamespace(
+                name=name, parallelizable=False, mode="ALL"
+            )
+        )
+    )
+    first = {"action_name": "wait", "parameters": {}}
+    second = {"action_name": "end_turn", "parameters": {}}
+    ran, dropped = router_module.ActionRouter._validate_parallel_actions(
+        router, [first, second], GUI_mode=False
+    )
+    assert ran is first and "_error" not in ran
+    assert dropped["action_name"] == "end_turn" and "ran ALONE" in dropped["_error"]
 
 
 def test_every_decided_action_carries_the_reply_status_line(monkeypatch):

@@ -1,0 +1,55 @@
+[package]
+name = "craftbot-desktop"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+description = "CraftBot desktop app: a native window and tray for the CraftBot agent"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "craftbot-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
+[dependencies]
+tauri = { version = "2.12", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-notification = "2.8"
+tauri-plugin-window-state = "2.5"
+tauri-plugin-opener = "2.7"
+tauri-plugin-dialog = "2.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Install, start, stop and state: the setup window's own code.
+craftbot-launcher-core = { path = "../launcher/core" }
+# Open at Login (src/login.rs). Used directly, not through
+# tauri-plugin-autostart, which writes the path unquoted.
+auto-launch = "=0.6.0"
+
+# WebKitGTK ships with getUserMedia off, and has no permission prompt of its
+# own; src/permissions.rs turns the one on and supplies the other. Versions
+# match what tauri itself links.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+webkit2gtk = { version = "2.0", features = ["v2_40"] }
+
+# Closing a full-screen window (src/shell.rs) waits for AppKit to say it
+# has left full screen. Versions match what tauri itself links.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSNotification", "NSOperation", "NSString"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

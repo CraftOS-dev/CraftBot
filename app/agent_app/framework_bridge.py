@@ -718,7 +718,7 @@ class FrameworkBridge:
             f"starting with {target}: that address carries this task's credential. Discover the root and "
             "follow module screens. App access is supplied privately by CraftBot. "
             "Report progress and finish with tasks complete, a summary or reason. "
-            "Use send_message with suggested_responses for a question in this task's chat. "
+            "Use send_message with questions to ask something in this task's chat. "
             + (
                 f"The app's manual is {manual}: read it with read_file before acting. It says how "
                 "this app wants each kind of work it asks for done. Where it writes `a2app <app> ...`, "

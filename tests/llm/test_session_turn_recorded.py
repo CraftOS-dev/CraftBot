@@ -92,5 +92,11 @@ def test_call_metadata_reaches_the_captured_record(monkeypatch, provider, model)
         call_metadata={"request": "full", "reason": "first"},
     )
     iface.generate_response_with_session("s1", ACTION, "turn", log_response=False)
-    assert records[0].metadata == {"request": "full", "reason": "first"}
-    assert records[-1].metadata == {}
+
+    def own(metadata):
+        # Every record also says which reasoning level the call ran at.
+        assert metadata.get("reasoning")
+        return {k: v for k, v in metadata.items() if k != "reasoning"}
+
+    assert own(records[0].metadata) == {"request": "full", "reason": "first"}
+    assert own(records[-1].metadata) == {}

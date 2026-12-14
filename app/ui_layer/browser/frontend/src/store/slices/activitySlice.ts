@@ -1,6 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 import { findIndexInDraft } from './draftSearch'
-import type { ActionItem } from '../../types'
+import type { ActionItem, BackgroundTaskInfo } from '../../types'
 import { register } from '../socket/messageRegistry'
 
 // Inline activity (action + reasoning items) keyed per session. Each bucket
@@ -63,6 +63,7 @@ const activitySlice = createSlice({
       input?: string
       output?: string
       error?: string
+      background?: BackgroundTaskInfo
     }>) {
       const { id, sessionId, ...fields } = action.payload
       const buckets = sessionId && state.bySession[sessionId]
@@ -78,6 +79,10 @@ const activitySlice = createSlice({
         if (fields.input !== undefined) entry.input = fields.input
         if (fields.output !== undefined) entry.output = fields.output
         if (fields.error !== undefined) entry.error = fields.error
+        // A background task's state arrives in parts: merge them.
+        if (fields.background !== undefined) {
+          entry.background = { ...entry.background, ...fields.background }
+        }
         return
       }
     },
@@ -135,6 +140,7 @@ register('action_update', (data, dispatch) => {
     input?: string
     output?: string
     error?: string
+    background?: BackgroundTaskInfo
   }))
 })
 

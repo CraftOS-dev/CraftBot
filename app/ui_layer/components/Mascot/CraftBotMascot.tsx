@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref } from 'react'
-import { LEFT_EYE_D, RIGHT_EYE_D, BODY_D, FOREHEAD_D, ANTENNA_D } from './mascotPaths'
+import { LEFT_EYE_D, RIGHT_EYE_D, CHEST_D, FOREHEAD_D, ANTENNA_D } from './mascotPaths'
 import { getPose } from './poses'
 import type { MascotState } from './types'
 import type { ReactionKind } from './mascotEngine'
@@ -8,9 +8,8 @@ import styles from './Mascot.module.css'
 interface Props {
   state: MascotState
   size?: number
-  /** Used by AgentApp creation: blush appears past 60% progress. */
-  progress?: number
-  /** Incremented externally to trigger a celebratory wiggle. */
+  /** Incremented externally to trigger a celebratory wiggle (at most one
+   *  per WIGGLE_COOLDOWN_MS). */
   completedCount?: number
   /** Visual orientation. 'right' is the default (matches the original art);
    *  'left' mirrors the head bump (with its antenna) over to the right side
@@ -19,17 +18,19 @@ interface Props {
   facing?: 'left' | 'right'
   /** When non-null, renders one of the reaction visuals (body still stays
    *  pinned by the FSM). 'happy' = > < eyes + yellow ray burst; 'frustrated'
-   *  = flat eye dashes + sweat drop. null = normal eye paths. */
+   *  = flat eye dashes. null = normal eye paths. */
   reaction?: ReactionKind | null
   /** External handle to the <g> that wraps the eyes. useCursorEyeTracking
    *  writes its `transform` attribute directly for the idle eye-following
    *  animation; the component must NOT bind that attribute in JSX or React
-   *  will clobber the hook's writes on every render. */
+   *  will clobber the hook's writes on every render. The hook also sets
+   *  --mascot-antenna-x on this <svg>, which slides the antenna parts
+   *  (.antennaPart) sideways, opposite the gaze. */
   eyeGroupRef?: Ref<SVGGElement>
   /** Beacon episode: when true, the mascot stands slightly taller and its
    *  antenna emits a yellow light wave (pulses ~4× over the episode). Driven
-   *  externally (DraftMascot orchestrates it) so it never overlaps other
-   *  behaviors — it is a standalone animation. */
+   *  externally (the engine's 'beacon' phase) so it never overlaps other
+   *  behaviors: it is a standalone animation. */
   beacon?: boolean
 }
 
@@ -37,12 +38,12 @@ interface Props {
 // Geometry & visual constants
 // ─────────────────────────────────────────────────────────────────────
 
-// Single mirror pivot used for the entire SVG content. The body path's
-// world X-range is 9–157 (chest spans -43→+105 in local coords plus the
-// translate(52,…)), midpoint x=83. The chest portion of the silhouette is
-// symmetric around that axis, so mirroring the full body path here leaves
-// the "white square" visually unchanged while the head bump + forehead
-// flip to the right side. Eyes and antenna ride along on the same pivot.
+// Single mirror pivot used for the entire SVG content. The white square's
+// world X-range is 9 to 157 (it spans -43 to +105 in local coords plus the
+// translate(52,…)), midpoint x=83. The square is symmetric around that
+// axis, so mirroring it here leaves it visually unchanged while the antenna
+// stem flips to the right side. Eyes and antenna ride along on the same
+// pivot.
 const MIRROR = 'translate(166 0) scale(-1 1)'
 
 // Happy-reaction "> <" bracket eyes. Positioned slightly below the default
@@ -198,28 +199,6 @@ function HappyRays() {
   )
 }
 
-/** Frustrated-reaction sweat drop — blue teardrop anchored next to the
- *  head. Lives OUTSIDE the mirror group so it stays on the same side of
- *  the panel regardless of facing direction (a side-swap would read as a
- *  glitch). The CSS animation handles the drip + fade. */
-function SweatDrop() {
-  return (
-    <g className={styles.sweatDrop}>
-      <path
-        d="M 0 0 Q -6 7 -6 12 A 6 6 0 1 0 6 12 Q 6 7 0 0 Z"
-        fill="#6BB7F0"
-        transform="translate(135 55)"
-      />
-      <path
-        d="M 0 0 Q -3 3 -3 6 A 3 3 0 1 0 3 6 Q 3 3 0 0 Z"
-        fill="#FFFFFF"
-        opacity="0.55"
-        transform="translate(133 58)"
-      />
-    </g>
-  )
-}
-
 /** Sleep Z's. Live OUTSIDE the mirror group so the 'z' letters don't
  *  render backwards when the mascot faces left — they're a stylistic
  *  cue, not anatomy. */
@@ -245,23 +224,38 @@ function SleepZs() {
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Wiggle trigger — fires the celebrate wiggle when the completed-count
-// counter rises. Local-state hook factored out so the component body
-// stays focused on render logic.
+// Wiggle trigger: fires the celebrate wiggle when the completed-count
+// counter rises, at most once per WIGGLE_COOLDOWN_MS. Local-state hook
+// factored out so the component body stays focused on render logic.
 // ─────────────────────────────────────────────────────────────────────
+
+// Shortest gap between two wiggles. Completed actions can land every few
+// seconds while the agent works; a rise inside the gap is skipped (not
+// queued), so the wiggle stays an occasional cue.
+const WIGGLE_COOLDOWN_MS = 30_000
+// Matches the .wiggle animation length in Mascot.module.css.
+const WIGGLE_DURATION_MS = 600
+
 function useWiggleOnIncrease(counter: number): boolean {
   const [wiggling, setWiggling] = useState(false)
   const prev = useRef(counter)
+  const lastWiggleAt = useRef(-Infinity)
+  const timer = useRef<ReturnType<typeof setTimeout>>()
 
   useEffect(() => {
-    if (counter > prev.current) {
-      setWiggling(true)
-      const t = setTimeout(() => setWiggling(false), 600)
-      prev.current = counter
-      return () => clearTimeout(t)
-    }
+    const rose = counter > prev.current
     prev.current = counter
+    if (!rose) return
+    const now = Date.now()
+    if (now - lastWiggleAt.current < WIGGLE_COOLDOWN_MS) return
+    lastWiggleAt.current = now
+    setWiggling(true)
+    // Not cleared on the next counter change: a skipped rise must not cut
+    // the running wiggle short or leave the class stuck on.
+    timer.current = setTimeout(() => setWiggling(false), WIGGLE_DURATION_MS)
   }, [counter])
+
+  useEffect(() => () => clearTimeout(timer.current), [])
 
   return wiggling
 }
@@ -273,7 +267,6 @@ function useWiggleOnIncrease(counter: number): boolean {
 export function CraftBotMascot({
   state,
   size = 140,
-  progress = 0,
   completedCount = 0,
   facing = 'right',
   reaction = null,
@@ -282,9 +275,6 @@ export function CraftBotMascot({
 }: Props) {
   const wiggling = useWiggleOnIncrease(completedCount)
   const pose = getPose(state)
-  // Blush is pose-driven everywhere except AgentApp creation, where it's a
-  // late-stage progress signal (>60%). OR them so either path lights it up.
-  const showBlush = pose.showBlush || (state === 'creating' && progress > 60)
   const breatheClass = pose.sleeping ? styles.sleepBreathe : styles.breathe
 
   return (
@@ -307,14 +297,28 @@ export function CraftBotMascot({
              antenna + eyes flip sides. */}
           <g transform={facing === 'left' ? MIRROR : undefined}>
             <path
-              className={styles.body}
-              d={BODY_D}
+              d={CHEST_D}
               fill="#FFFEFE"
               transform="translate(52,31) scale(1,0.94)"
             />
+            {/* Antenna stem. The .antennaPart groups (stem, and tip with
+                its beacon wave) slide sideways together while the eyes
+                follow the cursor; see useCursorEyeTracking. */}
+            <g className={styles.antennaPart}>
+              <path
+                d={FOREHEAD_D}
+                fill="#FF4F19"
+                transform="translate(52,31) scale(1,0.94)"
+              />
+            </g>
+            {/* Light-mode outline around the white square only (CHEST_D).
+                Painted after the antenna stem, so the line runs in front of
+                the stem's base. In light mode it also repaints the white
+                square over the inner half of its own stroke. */}
             <path
-              d={FOREHEAD_D}
-              fill="#FF4F19"
+              className={styles.bodyOutline}
+              d={CHEST_D}
+              fill="none"
               transform="translate(52,31) scale(1,0.94)"
             />
             <FaceEyes reaction={reaction} sleeping={pose.sleeping} eyeGroupRef={eyeGroupRef} />
@@ -322,25 +326,20 @@ export function CraftBotMascot({
                 antenna tip, pulsing while `beacon` is active (invisible
                 otherwise). Rides inside the mirror group so it stays on the
                 antenna when the mascot flips. */}
-            <circle
-              className={`${styles.antennaBeacon} ${beacon ? styles.beaconPulsing : ''}`}
-              cx="48"
-              cy="12"
-              r="4"
-            />
-            <path d={ANTENNA_D} fill="#FF4F18" transform="translate(52,2)" />
-            {showBlush && (
-              <g className={styles.blushPulse}>
-                <ellipse cx="60" cy="129" rx="6" ry="3.5" fill="#FF9BB0" opacity="0.7" />
-                <ellipse cx="148" cy="129" rx="6" ry="3.5" fill="#FF9BB0" opacity="0.7" />
-              </g>
-            )}
+            <g className={styles.antennaPart}>
+              <circle
+                className={`${styles.antennaBeacon} ${beacon ? styles.beaconPulsing : ''}`}
+                cx="48"
+                cy="12"
+                r="4"
+              />
+              <path d={ANTENNA_D} fill="#FF4F18" transform="translate(52,2)" />
+            </g>
           </g>
 
           {/* Overlays outside the mirror group — see each sub-component
              for why their position must stay screen-stable. */}
           {reaction === 'happy' && <HappyRays />}
-          {reaction === 'frustrated' && <SweatDrop />}
           {pose.sleeping && state !== 'error' && <SleepZs />}
         </svg>
       </div>

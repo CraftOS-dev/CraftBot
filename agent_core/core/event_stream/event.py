@@ -77,6 +77,29 @@ class EventType(str, Enum):
     # loaded skill verbatim across folds; `Event.skill_name` names the skill.
     SKILL_INSTRUCTIONS = "skill_instructions"
     SKILL_UNLOADED = "skill_unloaded"
+    # An action call that went on as a background task: its handle (task id,
+    # whether the run waits for it), logged in place of an action_end. The
+    # task's own action_end follows when it finishes (`action_id` pairs
+    # them). A fold keeps this event while that action_end is missing.
+    ACTION_BACKGROUND = "action_background"
+    # A running background task told the session something (the task's
+    # `notify`); `action_id` names the task's action run.
+    TASK_NOTIFICATION = "task_notification"
+
+
+class ActionStatus(str, Enum):
+    """How an action run ended, set on its ACTION_END (Event.action_status).
+
+    Closed set; the UI shows the run's row from it, never from the output's
+    contents. ``stopped``: cancelled before it finished (a user stop, or a
+    background task stopped); ``interrupted``: a background task CraftBot
+    was not running to finish (a restart).
+    """
+
+    COMPLETED = "completed"
+    FAILED = "failed"
+    STOPPED = "stopped"
+    INTERRUPTED = "interrupted"
 
 
 # Legacy `kind` → `event_type` mapping. NEW code MUST NOT call this.
@@ -157,18 +180,25 @@ class Event:
             uses it to keep the run's "Working…" indicator up across the
             bubble instead of treating every agent bubble as a run-ending
             reply. None/False for final replies and non-chat events.
-        question: For AGENT_MESSAGE events only: set when the message is a
-            question to the user with suggested responses (send_message with
-            suggested_responses). Shape:
-            ``{"options": ["Yes", "No"], "allow_free_text": true}``. The UI
-            renders it as answer chips plus a pinned question box above the
-            chat composer. None for ordinary messages.
+        questions: For AGENT_MESSAGE events only: the set of questions the
+            message asks the user (send_message's questions), each
+            ``{"question": "Which plan?", "options": ["Starter", "Pro"],
+            "allowFreeText": true}``. The chat shows them as a question card
+            under the message. None for ordinary messages.
         schema_actions: For ACTION_SCHEMAS events only: the names of the
             actions whose schemas the message carries. The event stream keeps
             the event across a fold while any of these actions appears in the
             kept tail. None for every other event.
         skill_name: For SKILL_INSTRUCTIONS and SKILL_UNLOADED events only:
             the skill they concern. None for every other event.
+        action_status: For ACTION_END events: how the run ended (an
+            ``ActionStatus`` value). None for every other event, and for
+            action_end events written before the field existed.
+        observation: For an action_end whose message ends with an
+            observation block (e.g. a browser page view): ``{"channel",
+            "ref", "kind", "stub", "superseded"}``. The event stream replaces
+            the block with ``stub`` once a newer observation on the same
+            channel is logged (see agent_core.core.impl.llm.redaction).
         externalized: Set when ``message`` is a pointer to content saved to a
             file because it was too long to keep in the stream, or when the
             event is one part of such content read back. Shape:
@@ -192,10 +222,12 @@ class Event:
     action_output: Optional[Dict[str, Any]] = None
     platform: Optional[str] = None
     continue_work: Optional[bool] = None
-    question: Optional[Dict[str, Any]] = None
+    questions: Optional[List[Dict[str, Any]]] = None
     ui_artifact: Optional[Dict[str, Any]] = None
     schema_actions: Optional[List[str]] = None
     skill_name: Optional[str] = None
+    action_status: Optional[str] = None
+    observation: Optional[Dict[str, Any]] = None
     externalized: Optional[Dict[str, Any]] = None
 
     def display_text(self) -> Optional[str]:
@@ -229,10 +261,12 @@ class Event:
             "action_output": self.action_output,
             "platform": self.platform,
             "continue_work": self.continue_work,
-            "question": self.question,
+            "questions": self.questions,
             "ui_artifact": self.ui_artifact,
             "schema_actions": self.schema_actions,
             "skill_name": self.skill_name,
+            "action_status": self.action_status,
+            "observation": self.observation,
             "externalized": self.externalized,
         }
 
@@ -273,10 +307,12 @@ class Event:
             action_output=data.get("action_output"),
             platform=data.get("platform"),
             continue_work=data.get("continue_work"),
-            question=data.get("question"),
+            questions=data.get("questions"),
             ui_artifact=data.get("ui_artifact"),
             schema_actions=data.get("schema_actions"),
             skill_name=data.get("skill_name"),
+            action_status=data.get("action_status"),
+            observation=data.get("observation"),
             externalized=data.get("externalized"),
         )
 

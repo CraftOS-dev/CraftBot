@@ -35,9 +35,13 @@ def _send(**kw):
     return asyncio.run(send_message(kw))
 
 
+def _asked(*options):
+    return [{"question": "Local or AI flow?", "options": list(options)}]
+
+
 class TestSendMessageDeclaresIntent:
     def test_a_question_with_options_is_awaiting_an_answer(self):
-        out = _send(suggested_responses=["Local", "AI flow", "You choose"])
+        out = _send(questions=_asked("Local", "AI flow", "You choose"))
         assert out["end_turn"] is True
         assert out["awaiting_answer"] is True
 
@@ -48,12 +52,12 @@ class TestSendMessageDeclaresIntent:
         assert out["awaiting_answer"] is False
 
     def test_a_progress_message_is_not(self):
-        out = _send(continue_work=True, suggested_responses=["a", "b"])
+        out = _send(continue_work=True, questions=_asked("a", "b"))
         assert out["end_turn"] is False
         assert out["awaiting_answer"] is False
 
-    def test_blank_options_do_not_count(self):
-        assert _send(suggested_responses=["", "   "])["awaiting_answer"] is False
+    def test_no_questions_do_not_count(self):
+        assert _send(questions=[])["awaiting_answer"] is False
 
 
 class TestTheSignalSurvivesTheMerge:
@@ -103,9 +107,11 @@ def test_ended_run_cleans_up_without_scheduling_a_continuation(
     agent = types.SimpleNamespace(
         state_manager=types.SimpleNamespace(bump_event_stream=Mock()),
         session_manager=types.SimpleNamespace(touch_session=Mock()),
-        _check_agent_limits=AsyncMock(return_value=True),
         _on_run_end=AsyncMock(),
+        _run_key=AgentBase._run_key,
         trigger_service=types.SimpleNamespace(emit=AsyncMock()),
+        # No background task the run waits for: the run ends.
+        _run_waits_for=lambda session_id, run_key: [],
     )
     session = types.SimpleNamespace(id="app-chat")
     trigger = types.SimpleNamespace(payload={"run_source": "framework_workflow"})

@@ -17,6 +17,8 @@
     "deleteProject": "プロジェクトを削除",
     "stoppedTitle": "Agent App は実行されていません",
     "chatPlaceholder": "この Agent App について質問…",
+    "chatEmptyTitle": "この Agent App にタスクを任せましょう",
+    "chatEmptyBody": "この Agent App の利用や操作の実行はもちろん、アプリ自体の改良も CraftBot に頼めます。",
     "deleteModalTitle": "Agent App を削除",
     "deleteModalMessage": "「{{name}}」を削除してもよろしいですか？この操作は元に戻せません。",
     "status": {

@@ -48,6 +48,10 @@ export interface Integration {
   config_fields?: ConfigField[] | null
   connect_help?: string[] | null
   supports_listening?: boolean
+  // Connects by QR scan (whatsapp_web, wechat); ``qr_login_code`` when the
+  // phone may also show a number to type into the QR panel.
+  qr_login?: boolean
+  qr_login_code?: boolean
 }
 
 interface IntegrationsSettingsState {

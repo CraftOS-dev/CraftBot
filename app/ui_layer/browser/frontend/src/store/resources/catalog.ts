@@ -93,12 +93,12 @@ export const RESOURCES = {
     resource: 'general_settings',
     request: (send) => send({ type: 'settings_get' }),
   },
-  /** USER.md, AGENT.md and SOUL.md for the General → Advanced editors. */
+  /** USER.md, AGENT.md, SOUL.md and ROLE.md for the General → Advanced editors. */
   agentFiles: {
     key: 'agentFiles',
     resource: 'agent_files',
     request: (send) => {
-      for (const filename of ['USER.md', 'AGENT.md', 'SOUL.md']) {
+      for (const filename of ['USER.md', 'AGENT.md', 'SOUL.md', 'ROLE.md']) {
         send({ type: 'agent_file_read', filename })
       }
     },
@@ -155,6 +155,13 @@ export const RESOURCES = {
     key: 'slowMode',
     resource: 'model_settings',
     request: (send) => send({ type: 'slow_mode_get' }),
+  },
+  /** Step reasoning. Its default follows the LLM provider, so a provider
+   *  change (a model_settings change) refetches it. */
+  decisionReasoning: {
+    key: 'decisionReasoning',
+    resource: 'model_settings',
+    request: (send) => send({ type: 'decision_reasoning_get' }),
   },
   /** Chat input reasoning picker: what the model in use offers. A model or
    *  sign-in change is a model_settings change, so it refetches with it. */

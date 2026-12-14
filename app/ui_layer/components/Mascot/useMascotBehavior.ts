@@ -6,14 +6,17 @@ import {
   type RefObject,
 } from 'react'
 import {
+  BEACON_DURATION_MS,
   HAPPY_DURATION_MS,
   HOP_DURATION_MS,
   INITIAL_STATE,
   JUMP_IN_PLACE_DURATION_MS,
+  LEAVE_DURATION_MS,
   SETTLE_DURATION_MS,
   WANDER_WARMUP_MS,
   buildHopKeyframes,
   buildJumpInPlaceKeyframes,
+  buildLeaveKeyframes,
   buildSettleKeyframes,
   pickIdleCycleDelay,
   pickJumpRest,
@@ -26,22 +29,18 @@ import {
 } from './mascotEngine'
 
 export interface BehaviorInputs {
-  /** Whether the mascot is free to wander. False when the agent is
-   *  sleeping, an action card is pinned, or the panel is collapsed. */
+  /** Whether the mascot is free to wander. False while it is asleep.
+   *  Clicks still land while inactive, so a sleeping mascot can be woken. */
   isActive: boolean
-  /** Click guard: when false (panel collapsed or pinned by an action),
-   *  clicks on the mascot are ignored entirely. Distinct from `isActive`
-   *  because a sleeping (asleep but not pinned) mascot should still wake
-   *  on click. */
-  isClickable: boolean
   /** Whether the mascot is currently in its "needs to be woken" state.
    *  When true, a click also fires `onWakeFromSleep` before reacting. */
   isAsleep: boolean
   /** Maximum X-amplitude the mascot's center can drift from stage
-   *  midpoint (computed from stage width + mascot size). */
+   *  midpoint (computed from stage width + mascot size). 0 keeps it in
+   *  place: rest beats still pass, so beacons and eye tracking go on. */
   maxAmplitude: number
-  /** External wake-up trigger — typically `resetIdleTimer` from
-   *  useMascotState. Called on click when the mascot is asleep. */
+  /** External wake-up trigger: the agent snapshot's `resetIdleTimer`.
+   *  Called on click when the mascot is asleep. */
   onWakeFromSleep: () => void
   /** Monotonic counter — rises by 1 each time a task finishes successfully.
    *  Drives the celebrate (happy) external reaction. */
@@ -53,6 +52,12 @@ export interface BehaviorInputs {
    *  mascot is forced into the waitingJump phase (centers + jumps in
    *  place). Reverts to normal idle when this flips back to false. */
   isWaiting?: boolean
+  /** When true, plays the exit dive (the 'leaving' phase). The host
+   *  unmounts the mascot LEAVE_DURATION_MS later. */
+  isLeaving?: boolean
+  /** When true, the body never moves: no hops, beacons, jumps or exit
+   *  dive. Reactions, blinking and eye tracking still play. */
+  still?: boolean
 }
 
 export interface BehaviorOutputs {
@@ -64,6 +69,8 @@ export interface BehaviorOutputs {
   facing: 'left' | 'right'
   /** Which reaction visual to render. null when phase !== 'reacting'. */
   reaction: ReactionKind | null
+  /** True while a beacon episode plays (phase === 'beacon'). */
+  beacon: boolean
   /** Which side of the mascot a peripheral overlay (speech bubble) should
    *  anchor to so it doesn't clip against the stage edges. Derived from
    *  the mascot's target X — bubble sits opposite the mascot's drift. */
@@ -80,8 +87,9 @@ export interface BehaviorOutputs {
  *  - The reducer state (`useReducer` over the pure transition function).
  *  - Refs to the latest input values (so timer callbacks see fresh data).
  *  - One effect per phase that applies the corresponding side effect
- *    (wander timer → WANDER_TICK, hop animation → HOP_DONE, settle
- *    animation back to center on inactive, reaction timer → REACTION_DONE).
+ *    (wander timer → WANDER_TICK, hop animation → HOP_DONE, beacon timer
+ *    → BEACON_DONE, settle animation back to center on inactive, reaction
+ *    timer → REACTION_DONE, the waiting jump loop, the exit dive).
  *  - The click handler, which does the synchronous DOM snap to avoid
  *    a one-frame flicker before the reaction effect runs.
  *  - External reaction triggers fed by the success/aborted task counters.
@@ -103,11 +111,13 @@ export function useMascotBehavior(inputs: BehaviorInputs): BehaviorOutputs {
   // each new phase's effect can supersede the previous animation.
   const currentAnimRef = useRef<Animation | null>(null)
 
-  // Tracks the phase from the prior render — lets the wander effect
-  // distinguish "we just landed a hop" (full random rest) from "we just
+  // Tracks the phase and beat from the prior render: lets the wander
+  // effect distinguish "a rest beat just ended" (hop landed, beacon
+  // finished, or a beat passed in place: full random rest) from "we just
   // woke up / reaction ended" (short warmup). Without this distinction
   // the mascot feels sluggish after wake events.
   const prevPhaseRef = useRef<Phase>(INITIAL_STATE.phase)
+  const prevBeatRef = useRef(INITIAL_STATE.beat)
 
   // ─── Sync: external isActive → SET_ACTIVE event ─────────────────────
   // Single source of truth for "should we be wandering" — flows through
@@ -142,6 +152,26 @@ export function useMascotBehavior(inputs: BehaviorInputs): BehaviorOutputs {
     }
   }, [inputs.isWaiting, state.phase])
 
+  // ─── Sync: isLeaving → SET_LEAVING event ────────────────────────────
+  // Entering reads the body's on-screen X first, so the dive starts from
+  // where the user sees it (even mid-hop). If the host calls the dive off,
+  // the FSM drops back to resting; re-sending isActive then puts a mascot
+  // that fell asleep meanwhile back to sleep (the reducer ignored that
+  // SET_ACTIVE while leaving).
+  useEffect(() => {
+    if (inputs.isLeaving && state.phase !== 'leaving') {
+      const el = wanderRef.current
+      dispatch({
+        type: 'SET_LEAVING',
+        active: true,
+        currentVisualX: el ? readCurrentTranslateX(el) : undefined,
+      })
+    } else if (!inputs.isLeaving && state.phase === 'leaving') {
+      dispatch({ type: 'SET_LEAVING', active: false })
+      dispatch({ type: 'SET_ACTIVE', active: inputs.isActive })
+    }
+  }, [inputs.isLeaving, inputs.isActive, state.phase])
+
   // ─── Effect: idle-mode cycle timer ──────────────────────────────────
   // Self-rescheduling recursive timeout that fires CYCLE_IDLE_MODE on
   // the desired cadence for the *lifetime of the hook*.
@@ -149,14 +179,15 @@ export function useMascotBehavior(inputs: BehaviorInputs): BehaviorOutputs {
   // CRITICAL: this effect runs once on mount and is not redone on phase
   // changes. An earlier version had `[state.phase, state.idleMode]` as
   // deps, but the hop+rest cycle changes phase every 1.3–5.5s, which
-  // tore down and rebuilt the 12–20s cycle timer faster than it could
+  // tore down and rebuilt the 6–10s cycle timer faster than it could
   // ever fire — eye tracking effectively never triggered. Decoupling
   // from phase fixes that.
   //
   // It's safe to fire CYCLE_IDLE_MODE while the FSM is in non-idle
-  // phases (reacting / inactive / waitingJump): the reducer's guard
-  // short-circuits those into a no-op and the next tick is already
-  // scheduled, so cycling resumes naturally once we're back in idle.
+  // phases (beacon / reacting / inactive / waitingJump / leaving): the
+  // reducer's guard short-circuits those into a no-op and the next tick
+  // is already scheduled, so cycling resumes naturally once we're back
+  // in idle.
   useEffect(() => {
     let timerId: number | null = null
     const schedule = () => {
@@ -172,27 +203,44 @@ export function useMascotBehavior(inputs: BehaviorInputs): BehaviorOutputs {
     }
   }, [])
 
-  // ─── Effect: wander timer (resting → hopping) ────────────────────────
+  // ─── Effect: wander timer (resting → hopping / beacon) ───────────────
   // Fires WANDER_TICK after a delay. Warmup is used for the first
   // resting tick after waking/reaction; full random rest is used after
-  // hops so the rhythm matches the old hop+rest cycle (1300–5500ms total).
+  // a beat ends (hop, beacon, or a beat passed in place) so the rhythm
+  // matches the old hop+rest cycle (1300–5500ms total).
   //
   // Skipped entirely in track mode — that's the "stand still, eyes
   // follow cursor" idle behavior. The cycle timer above will eventually
-  // flip idleMode back to 'wander' and re-arm this effect.
+  // flip idleMode back to 'wander' and re-arm this effect. Also skipped
+  // when `still`: the body never moves, so no beat ever ends in a hop.
   useEffect(() => {
     const prevPhase = prevPhaseRef.current
+    const beatPassed = state.beat !== prevBeatRef.current
     prevPhaseRef.current = state.phase
+    prevBeatRef.current = state.beat
 
     if (state.phase !== 'resting') return
     if (state.idleMode === 'track') return
+    if (inputs.still) return
 
-    const delay = prevPhase === 'hopping' ? pickPostHopRest() : WANDER_WARMUP_MS
+    const beatEnded = prevPhase === 'hopping' || prevPhase === 'beacon' || beatPassed
+    const delay = beatEnded ? pickPostHopRest() : WANDER_WARMUP_MS
     const id = window.setTimeout(() => {
       dispatch({ type: 'WANDER_TICK', maxAmp: maxAmpRef.current })
     }, delay)
     return () => window.clearTimeout(id)
-  }, [state.phase, state.idleMode])
+  }, [state.phase, state.idleMode, state.beat, inputs.still])
+
+  // ─── Effect: beacon timer (beacon → resting) ────────────────────────
+  // The beacon itself is pure CSS on the character (driven by the
+  // `beacon` output); this only ends the episode.
+  useEffect(() => {
+    if (state.phase !== 'beacon') return
+    const id = window.setTimeout(() => {
+      dispatch({ type: 'BEACON_DONE' })
+    }, BEACON_DURATION_MS)
+    return () => window.clearTimeout(id)
+  }, [state.phase])
 
   // ─── Effect: hop animation (drives HOP_DONE) ─────────────────────────
   // When the FSM enters 'hopping', start the WAAPI keyframe sequence
@@ -229,10 +277,8 @@ export function useMascotBehavior(inputs: BehaviorInputs): BehaviorOutputs {
   }, [state.phase, state.position, state.hopTarget])
 
   // ─── Effect: settle to center on 'inactive' ──────────────────────────
-  // When the mascot has to stop wandering (action arrives, panel
-  // collapses, agent goes to sleep), animate the body smoothly back to
-  // position 0. The CSS layer separately switches between mascotLeft and
-  // mascotCenter; this only handles the within-layer translateX reset.
+  // When the mascot has to stop wandering (it falls asleep), animate the
+  // body smoothly back to position 0.
   useEffect(() => {
     if (state.phase !== 'inactive') return
     const el = wanderRef.current
@@ -293,6 +339,8 @@ export function useMascotBehavior(inputs: BehaviorInputs): BehaviorOutputs {
   // scheduling the next step. Animations and timers both get cleaned up.
   useEffect(() => {
     if (state.phase !== 'waitingJump') return
+    // A still body never left center and never jumps.
+    if (inputs.still) return
     const el = wanderRef.current
     if (!el) return
 
@@ -352,7 +400,38 @@ export function useMascotBehavior(inputs: BehaviorInputs): BehaviorOutputs {
         restTimerId = null
       }
     }
-  }, [state.phase])
+  }, [state.phase, inputs.still])
+
+  // ─── Effect: exit dive on 'leaving' ─────────────────────────────────
+  // Crouch → spring up → drop out of sight, from the X the FSM pinned on
+  // entry. Whatever animation was in flight is committed first so the
+  // cancel doesn't snap the body. The cleanup cancels the dive, which is
+  // what returns the body to its spot if the host calls the exit off
+  // (on unmount nothing is left to see).
+  useEffect(() => {
+    if (state.phase !== 'leaving') return
+    if (inputs.still) return
+    const el = wanderRef.current
+    if (!el) return
+
+    if (currentAnimRef.current) {
+      try { currentAnimRef.current.commitStyles() } catch { /* noop */ }
+      currentAnimRef.current.cancel()
+      currentAnimRef.current = null
+    }
+
+    const anim = el.animate(
+      buildLeaveKeyframes(state.position),
+      { duration: LEAVE_DURATION_MS - 20, fill: 'forwards' },
+    )
+    currentAnimRef.current = anim
+    return () => {
+      if (currentAnimRef.current === anim) currentAnimRef.current = null
+      try { anim.cancel() } catch { /* already gone */ }
+    }
+    // state.position is pinned on entry and frozen while leaving, so it
+    // never re-runs this mid-dive.
+  }, [state.phase, state.position, inputs.still])
 
   // ─── Click handler ──────────────────────────────────────────────────
   // Synchronous DOM work happens here (cancel anim, snap inline style)
@@ -360,8 +439,7 @@ export function useMascotBehavior(inputs: BehaviorInputs): BehaviorOutputs {
   // as the click event. The dispatch then notifies the FSM, which on
   // next render drives the reaction effect's timer.
   const handleClick = useCallback(() => {
-    if (!inputs.isClickable) return
-    if (state.phase === 'reacting') return
+    if (state.phase === 'reacting' || state.phase === 'leaving') return
 
     const el = wanderRef.current
     if (!el) return
@@ -446,6 +524,7 @@ export function useMascotBehavior(inputs: BehaviorInputs): BehaviorOutputs {
     phase: state.phase,
     facing: (state as EngineState).facing,
     reaction: state.phase === 'reacting' ? state.reactionKind : null,
+    beacon: state.phase === 'beacon',
     bubbleSide,
     isEyeTracking: state.phase === 'resting' && state.idleMode === 'track',
     handleClick,
@@ -454,7 +533,7 @@ export function useMascotBehavior(inputs: BehaviorInputs): BehaviorOutputs {
 
 /** Fire `onIncrease` exactly when `counter` ticks up. Mount-time value is
  *  treated as the baseline so initial hydration doesn't spuriously fire.
- *  Used to translate the success/aborted task counters from useMascotState
+ *  Used to translate the agent snapshot's success/aborted task counters
  *  into one-shot EXTERNAL_REACT dispatches. */
 function useReactionOnIncrease(counter: number | undefined, onIncrease: () => void): void {
   const value = counter ?? 0

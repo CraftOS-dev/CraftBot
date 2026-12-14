@@ -68,6 +68,8 @@ INTEGRATION_ALIASES = {
     "whatsapp": "whatsapp_web",
     "whatsapp web": "whatsapp_web",
     "whatsapp business": "whatsapp_business",
+    "weixin": "wechat",
+    "微信": "wechat",
 }
 
 # Umbrella terms that aren't a single integration — Google Workspace apps are
@@ -727,18 +729,23 @@ _teardown_tasks: set = set()
 async def platform_teardown_accounts_async(integration_id: str, identities) -> None:
     """Platform-specific teardown of live per-account resources.
 
-    whatsapp_web accounts own a live Node bridge process and a per-account
-    session dir; core ``remove_account`` only deletes the AccountSet entry.
-    Runs to completion: server-side logout (removes the entry from the
-    phone's Linked Devices), process exit, auth-dir delete. Best-effort per
-    identity, never raises.
+    Core ``remove_account`` only deletes the AccountSet entry. A provider
+    that owns more per-account state declares ``teardown_account``:
+    whatsapp_web stops the account's Node bridge (server-side logout, which
+    removes the entry from the phone's Linked Devices, then process exit and
+    auth-dir delete); wechat drops the account's reply tokens and media
+    references. Runs to completion. Best-effort per identity, never raises.
     """
     identities = [i for i in (identities or []) if i]
-    if integration_id != "whatsapp_web" or not identities:
+    if not identities:
         return
     try:
-        from craftos_integrations.providers.whatsapp_web import teardown_account
+        from craftos_integrations.providers import get_provider
+
+        teardown = getattr(get_provider(integration_id), "teardown_account", None)
     except Exception:
+        return
+    if teardown is None:
         return
 
     from craftos_integrations.logger import get_logger
@@ -747,10 +754,10 @@ async def platform_teardown_accounts_async(integration_id: str, identities) -> N
 
     for identity in identities:
         try:
-            await teardown_account(identity)
+            await teardown(identity)
         except Exception as e:
             _log.warning(
-                f"[INTEGRATIONS] whatsapp_web teardown for '{identity}' failed: {e}"
+                f"[INTEGRATIONS] {integration_id} teardown for '{identity}' failed: {e}"
             )
 
 

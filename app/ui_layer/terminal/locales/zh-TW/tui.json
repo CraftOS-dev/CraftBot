@@ -76,17 +76,23 @@
     "moreDone_one": "另有 {{count}} 個已完成",
     "moreDone_other": "另有 {{count}} 個已完成",
     "subagent_one": "子代理 {{name}} · {{count}} 個操作",
-    "subagent_other": "子代理 {{name}} · {{count}} 個操作"
+    "subagent_other": "子代理 {{name}} · {{count}} 個操作",
+    "waitingTasks_one": "正在等待 {{count}} 個背景任務",
+    "waitingTasks_other": "正在等待 {{count}} 個背景任務"
   },
   "question": {
-    "title": "{{name}} 正在詢問 · 第 {{index}} 個，共 {{total}} 個",
+    "title": "{{name}} 正在詢問",
+    "titleStep": "{{name}} 正在詢問 · 第 {{index}} 題，共 {{total}} 題",
     "choiceTitle": "選擇如何繼續",
-    "recommended": "建議",
-    "hint": "輸入回答，或按 Tab 選擇選項",
+    "hint": "按 Tab 回答 · 輸入訊息會關閉這些問題",
     "choiceHint": "按 Tab 選擇",
-    "focusedHint": "1-9 或方向鍵選擇 · Enter 傳送 · x 關閉（停止任務） · Esc 返回輸入",
+    "focusedHint": "1-9 或方向鍵選擇 · Enter 回答 · Esc 返回輸入",
+    "focusedStepHint": "1-9 或方向鍵選擇 · Enter 回答 · s 略過 · Esc 返回輸入",
+    "focusedCheckHint": "1-9 或方向鍵移動 · 空白鍵勾選 · Enter 回答 · Esc 返回輸入",
+    "focusedCheckStepHint": "1-9 或方向鍵移動 · 空白鍵勾選 · Enter 回答 · s 略過 · Esc 返回輸入",
     "focusedChoiceHint": "1-9 或方向鍵選擇 · Enter 確認 · Esc 返回輸入",
-    "dismissed": "已關閉問題"
+    "skipped": "已略過",
+    "notAnswered": "未回答"
   },
   "notify": {
     "question": "{{session}} 需要你回答",
@@ -125,7 +131,12 @@
     "detailsHint": "詳細資料請見對話記錄（Ctrl+O）",
     "error": "錯誤",
     "system": "系統",
-    "references": "附帶：{{list}}"
+    "references": "附帶：{{list}}",
+    "background_one": "{{count}} 個在背景執行",
+    "background_other": "{{count}} 個在背景執行",
+    "backgroundDone": "已在背景完成",
+    "backgroundFailed": "在背景失敗",
+    "backgroundStopped": "已在背景停止"
   },
   "help": {
     "chat": "對話",
@@ -232,5 +243,9 @@
     "hint": "摺疊",
     "action": "立即摺疊上下文",
     "running": "正在摺疊上下文..."
+  },
+  "background": {
+    "title_one": "{{count}} 個背景任務",
+    "title_other": "{{count}} 個背景任務"
   }
 }

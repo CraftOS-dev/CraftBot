@@ -69,10 +69,3 @@ def build_error_chat_message(
         requires_choice=False,
     )
 
-
-def continue_stop_options() -> List[ChatMessageOption]:
-    """Options for an action/token limit prompt: reset and continue, or stop."""
-    return [
-        ChatMessageOption(label="Continue", value="continue_limit", style="primary"),
-        ChatMessageOption(label="Stop", value="abort_limit", style="danger"),
-    ]

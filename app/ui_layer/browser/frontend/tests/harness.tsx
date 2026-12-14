@@ -9,9 +9,8 @@ import agent from '../src/store/slices/agentSlice'
 import messages from '../src/store/slices/messagesSlice'
 import { UI_STATE, createUiPersistenceMiddleware, loadPersistedUiState } from '../src/store/uiState'
 import { ChatWorkspace, type BrowserPanelMode, type PanelLayout } from '../src/components/ChatWorkspace/ChatWorkspace'
-import { QuestionBox } from '../src/components/Chat/QuestionBox'
 import { ChatMessageItem } from '../src/pages/Chat/ChatMessage'
-import type { GenerativeUIArtifact, ChatMessage } from '../src/types'
+import type { GenerativeUIArtifact, ChatMessage, QuestionAnswer } from '../src/types'
 import i18n from '../src/i18n/config'
 import '../src/styles/global.css'
 import cooking from './fixtures/cooking.html?raw'
@@ -87,20 +86,50 @@ function Harness() {
     </div>
   </main>
 }
-// Match the real chat's keyed question replacement: a resolved question
-// immediately reveals the next one at the same place.
+// Agent messages asking questions, as the chat renders them: one question,
+// a set of three (the second a checklist), then a checklist alone. Sending
+// records the answers the way the server does; "Write in the chat instead"
+// closes every open set.
 function QuestionHarness() {
-  const [resolved, setResolved] = useState<{ id: string; value: string }[]>([])
-  const index = resolved.length + 1
-  const question: ChatMessage = {
-    messageId: `question-${index}`, sessionId: 'demo', sender: 'CraftBot',
-    content: `Question ${index}?`, timestamp: index, style: 'agent', isQuestion: true,
-    options: [{ label: `Choice ${index}`, value: `choice-${index}` }],
-  }
-  const answer = (value: string) => setResolved(items => [...items, { id: question.messageId, value }])
+  const [sent, setSent] = useState<{ id: string; answers: QuestionAnswer[] }[]>([])
+  const [closed, setClosed] = useState(false)
+  const asked: ChatMessage[] = [
+    {
+      messageId: 'single', sessionId: 'demo', sender: 'CraftBot', style: 'agent', timestamp: 1,
+      content: 'Your X account is connected. I can read your timeline and draft posts that go out only when you approve them.',
+      questions: [{ question: 'Want me to start with something there?', options: ['Summarize trends', 'Review recent posts'], allowFreeText: true }],
+    },
+    {
+      messageId: 'set', sessionId: 'demo', sender: 'CraftBot', style: 'agent', timestamp: 2,
+      content: 'A few details before I draft the plan.',
+      questions: [
+        { question: 'Question 1?', options: ['Choice 1A', 'Choice 1B'], allowFreeText: true },
+        { question: 'Question 2?', options: ['Choice 2A', 'Choice 2B', 'Choice 2C'], allowFreeText: true, multiSelect: true },
+        { question: 'Question 3?', options: ['Choice 3A', 'Choice 3B'], allowFreeText: false },
+      ],
+    },
+    {
+      messageId: 'checklist', sessionId: 'demo', sender: 'CraftBot', style: 'agent', timestamp: 3,
+      content: 'Nice: a 4-10 person team, pre-revenue, and distribution is the main bottleneck.',
+      questions: [{
+        question: 'What have you tried so far for distribution?',
+        options: ['Open source / GitHub', 'Social media / content', 'Communities and forums', 'Outreach to companies', 'Not much yet'],
+        allowFreeText: true,
+        multiSelect: true,
+      }],
+    },
+  ]
+  const messages = asked.map((message): ChatMessage => {
+    const done = sent.find(item => item.id === message.messageId)
+    if (done) return { ...message, questionResponse: { answers: done.answers } }
+    if (closed) return { ...message, questionResponse: { answers: message.questions!.map(() => null), closed: true } }
+    return message
+  })
+  const send = (id: string, answers: QuestionAnswer[]) => setSent(items => [...items, { id, answers }])
   return <main style={{ width: 600, padding: 20 }}>
-    {index <= 3 && <QuestionBox key={question.messageId} question={question} queueTotal={4 - index} onAnswer={answer} onDismiss={() => answer('__dismissed__')} />}
-    <output aria-label="Resolved questions">{JSON.stringify(resolved)}</output>
+    {messages.map(message => <ChatMessageItem key={message.messageId} message={message} onOpenFile={() => {}} onOpenFolder={() => {}} onQuestionSend={send} />)}
+    <button onClick={() => setClosed(true)}>Write in the chat instead</button>
+    <output aria-label="Sent answers">{JSON.stringify(sent)}</output>
   </main>
 }
 createRoot(document.getElementById('root')!).render(<Provider store={store}>{new URLSearchParams(location.search).has('questions') ? <QuestionHarness /> : <Harness />}</Provider>)

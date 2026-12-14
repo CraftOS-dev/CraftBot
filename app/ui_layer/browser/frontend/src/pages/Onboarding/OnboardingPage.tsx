@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { getOllamaInstallPercent } from '../../utils/ollamaInstall'
 import {
   Check,
@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   SkipForward,
+  Sparkles,
   Download,
   Play,
   Wifi,
@@ -35,7 +36,13 @@ import { selectLocalLlm } from '../../store/selectors/localLlm'
 import { markComplete } from '../../store/slices/onboardingSlice'
 import type { OnboardingStepOption, OnboardingFormField } from '../../types'
 import { OnboardingMascot, type OutroPhase } from './OnboardingMascot'
+import { ChoiceGrid, OTHER_CHOICE, choiceIcon } from './ChoiceGrid'
 import styles from './OnboardingPage.module.css'
+
+// The optional setup ("Personalize"): two choice steps that recommend an
+// agent bundle, then the role step ('bundle') that shows it preselected.
+const CHOICE_STEPS = ['goal', 'priority']
+const STEP_PROMPT_ID = 'onboarding-step-prompt'
 
 // Clean, sentence-friendly display names for the chosen provider - used to
 // personalise the API-key step's prompt. (The api_key prompt is built
@@ -336,9 +343,11 @@ interface ProviderWheelProps {
   options: OnboardingStepOption[]
   value: string
   onChange: (value: string) => void
+  /** A quiet note beside the option the user's answers recommend (the role step). */
+  recommendedLabel?: string
 }
 
-function ProviderWheel({ options, value, onChange }: ProviderWheelProps) {
+function ProviderWheel({ options, value, onChange, recommendedLabel }: ProviderWheelProps) {
   const boxRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   // Latest props without re-subscribing listeners / re-running the loop.
@@ -455,7 +464,14 @@ function ProviderWheel({ options, value, onChange }: ProviderWheelProps) {
             style={{ height: WHEEL_ITEM_H }}
             onClick={() => goToIndex(i)}
           >
-            {option.label}
+            {option.recommended && recommendedLabel ? (
+              <span className={styles.wheelItemName}>
+                {option.label}
+                <span className={styles.wheelItemNote}>{recommendedLabel}</span>
+              </span>
+            ) : (
+              option.label
+            )}
           </div>
         ))}
       </div>
@@ -544,6 +560,12 @@ export function OnboardingPage() {
     return () => timers.forEach(t => window.clearTimeout(t))
   }, [finishing, dispatch])
 
+  // The agent bundle the optional setup chose could not be installed: the
+  // agent still starts, with its default setup. Say so once.
+  useEffect(() => {
+    if (finishing?.bundleFailed) showToast('error', t('onboarding:bundle.failed'))
+  }, [finishing, showToast, t])
+
   // Show the farewell line as soon as finishing starts (avoids a one-frame
   // flash of the last step before the outro effect flips the phase).
   const isFinishing = !!finishing
@@ -575,7 +597,10 @@ export function OnboardingPage() {
         })
       } else if (onboardingStep.options.length > 0) {
         const defaultOption = onboardingStep.options.find(opt => opt.default)
-        setSelectedValue(defaultOption?.value || onboardingStep.options[0]?.value || '')
+        // A choice step starts with nothing picked (Next waits for a pick),
+        // or with the earlier answer when the user comes back to it.
+        const fallback = CHOICE_STEPS.includes(onboardingStep.name) ? '' : onboardingStep.options[0]?.value
+        setSelectedValue(defaultOption?.value || fallback || '')
       } else {
         setSelectedValue('')
         setTextValue(typeof onboardingStep.default === 'string' ? onboardingStep.default : '')
@@ -624,6 +649,12 @@ export function OnboardingPage() {
 
   const handleSkip = useCallback(() => skipOnboardingStep(), [skipOnboardingStep])
 
+  // "Personalize" on the agent-name step: submit the name and go on to the
+  // optional setup instead of finishing.
+  const handlePersonalize = useCallback(() => {
+    submitOnboardingStep({ ...formValues, setup_more: true })
+  }, [formValues, submitOnboardingStep])
+
   // Ctrl+S to skip optional steps
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -640,7 +671,23 @@ export function OnboardingPage() {
 
   const handleBack = useCallback(() => goBackOnboardingStep(), [goBackOnboardingStep])
 
+  const isChoiceStep = !!onboardingStep && CHOICE_STEPS.includes(onboardingStep.name)
+  const isRoleStep = onboardingStep?.name === 'bundle'
+  const selectedOption = onboardingStep?.options.find(opt => opt.value === selectedValue)
   const isLastStep = onboardingStep ? onboardingStep.index === onboardingStep.total - 1 : false
+  // The role step's wheel lists every role by its localized name. Memoized:
+  // the wheel re-centres whenever its options change.
+  const roleOptions = useMemo(
+    () => isRoleStep && onboardingStep
+      ? onboardingStep.options.map(opt => ({
+          ...opt,
+          label: t(`onboarding:bundles.${opt.value}.name`, { defaultValue: opt.label }),
+        }))
+      : [],
+    [isRoleStep, onboardingStep, t],
+  )
+  // The agent's name for the optional setup's greeting.
+  const agentDisplayName = formValues.agent_name?.trim() || 'CraftBot'
 
   const isOllamaStep =
     onboardingStep?.name === 'api_key' && onboardingStep?.provider === 'remote'
@@ -772,6 +819,50 @@ export function OnboardingPage() {
               </div>
             ))}
           </div>
+        </div>
+      )
+    }
+
+    // The optional setup's choices: a two-column grid, "Something else" last.
+    if (isChoiceStep) {
+      const goal = onboardingStep.name === 'priority' ? onboardingStep.goal : null
+      return (
+        <div className={styles.formGroup}>
+          <ChoiceGrid
+            labelledBy={STEP_PROMPT_ID}
+            value={selectedValue}
+            onSelect={setSelectedValue}
+            options={onboardingStep.options.map(opt => ({
+              id: opt.value,
+              label: opt.value === OTHER_CHOICE
+                ? t('onboarding:choices.other')
+                : goal
+                  ? t(`onboarding:priorities.${goal}.${opt.value}`, { defaultValue: opt.label })
+                  : t(`onboarding:goals.${opt.value}`, { defaultValue: opt.label }),
+              icon: choiceIcon(opt.value, goal),
+            }))}
+          />
+        </div>
+      )
+    }
+
+    // The role step: every role on the provider wheel, the one the answers
+    // recommend preselected and noted beside its name, and the turned-to
+    // role's summary as a caption below.
+    if (isRoleStep) {
+      return (
+        <div className={styles.formGroup}>
+          <ProviderWheel
+            options={roleOptions}
+            value={selectedValue}
+            onChange={setSelectedValue}
+            recommendedLabel={t('onboarding:bundle.recommended')}
+          />
+          <p className={styles.roleSummary} aria-live="polite">
+            {selectedOption
+              ? t(`onboarding:bundles.${selectedOption.value}.summary`, { defaultValue: selectedOption.description })
+              : null}
+          </p>
         </div>
       )
     }
@@ -1073,7 +1164,7 @@ export function OnboardingPage() {
       {/* Main Content */}
       <div className={styles.content}>
         {onboardingStep && (
-          <div className={styles.wizard}>
+          <div className={`${styles.wizard} ${isChoiceStep || isRoleStep ? styles.wizardWide : ''}`}>
             <div className={styles.topRow}>
               <OnboardingMascot stepIndex={onboardingStep.index} outroPhase={outroPhase} />
               {/* Keyed by step so the content remounts and replays the
@@ -1107,7 +1198,7 @@ export function OnboardingPage() {
                   </p>
                 </div>
               ) : (
-                <h2 className={styles.stepPrompt}>
+                <h2 id={STEP_PROMPT_ID} className={styles.stepPrompt}>
                   {isOllamaStep ? (() => {
                     switch (localLLM.phase) {
                       case 'not_installed': return t('onboarding:ollamaPrompt.notInstalled')
@@ -1136,6 +1227,9 @@ export function OnboardingPage() {
                     if (onboardingStep.name === 'provider') return t('onboarding:stepPrompt.provider')
                     if (onboardingStep.name === 'user_profile') return t('onboarding:stepPrompt.userProfile')
                     if (onboardingStep.name === 'agent_name') return t('onboarding:stepPrompt.agentName')
+                    if (onboardingStep.name === 'goal') return t('onboarding:stepPrompt.goal', { name: agentDisplayName })
+                    if (onboardingStep.name === 'priority') return t('onboarding:stepPrompt.priority')
+                    if (isRoleStep) return t('onboarding:stepPrompt.bundle')
                     return onboardingStep.title
                   })()}
                 </h2>
@@ -1178,9 +1272,14 @@ export function OnboardingPage() {
                       aria-label={t('common:actions.back')}
                     />
                   )}
-                  {!onboardingStep.required && (
+                  {!onboardingStep.required && !isLastStep && (
                     <Button variant="secondary" onClick={handleSkip} disabled={onboardingLoading} icon={<SkipForward size={16} />}>
                       {t('common:actions.skip')}
+                    </Button>
+                  )}
+                  {onboardingStep.name === 'agent_name' && (
+                    <Button variant="secondary" onClick={handlePersonalize} disabled={onboardingLoading} icon={<Sparkles size={16} />}>
+                      {t('onboarding:nav.personalize')}
                     </Button>
                   )}
                   <Button
@@ -1193,6 +1292,7 @@ export function OnboardingPage() {
                   >
                     {onboardingLoading && onboardingStep?.name === 'api_key'
                       ? (isOllamaStep ? t('common:status.connecting') : t('onboarding:nav.testingApiKey'))
+                      : onboardingLoading && isRoleStep ? t('onboarding:nav.settingUp')
                       : onboardingStep.name === 'intro' ? t('onboarding:nav.getStarted')
                       : isLastStep ? t('onboarding:nav.finish') : t('common:actions.next')}
                   </Button>
