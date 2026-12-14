@@ -42,6 +42,12 @@ def get_client_info() -> Dict[str, str]:
     return {"name": _client_name, "version": _client_version}
 
 
+# Tool discovery follows at most this many tools/list pages. It runs during
+# startup, so a server that hands out a fresh nextCursor forever would
+# otherwise hang it. No real server comes close to this many pages.
+MAX_TOOLS_LIST_PAGES = 100
+
+
 # Working directory for stdio server subprocesses whose config has no "cwd".
 # Without it they inherit the host process cwd, and servers that write
 # cwd-relative artifacts (e.g. playwright's .playwright-mcp/) litter the
@@ -943,28 +949,68 @@ class MCPServerConnection:
             )
             return
 
-        response = await self._transport.send_request("tools/list", {})
+        tools_data: List[Dict[str, Any]] = []
+        cursor: Optional[str] = None
+        seen_cursors = set()
 
-        if "error" in response:
-            error_info = response.get("error", {})
-            if isinstance(error_info, dict):
-                error_msg = error_info.get("message", str(error_info))
-            else:
-                error_msg = str(error_info)
+        # tools/list is paginated: keep following nextCursor until the server
+        # stops returning one, otherwise every tool past the first page is lost.
+        for page in range(1, MAX_TOOLS_LIST_PAGES + 1):
+            params: Dict[str, Any] = {"cursor": cursor} if cursor else {}
+            response = await self._transport.send_request("tools/list", params)
+
+            if "error" in response:
+                error_info = response.get("error", {})
+                if isinstance(error_info, dict):
+                    error_msg = error_info.get("message", str(error_info))
+                else:
+                    error_msg = str(error_info)
+                if not tools_data or self._tools:
+                    # Nothing fetched yet, or a refresh: keep the current list.
+                    logger.warning(
+                        f"[MCPServer:{self.config.name}] Failed to list tools: {error_msg}"
+                    )
+                    return
+                # First discovery: the pages already fetched beat no tools.
+                logger.warning(
+                    f"[MCPServer:{self.config.name}] Failed to list tools on page "
+                    f"{page}: {error_msg}. Using the {len(tools_data)} tools "
+                    f"from the pages before it."
+                )
+                break
+
+            result = response.get("result", {})
+            tools_data.extend(result.get("tools", []))
+
+            cursor = result.get("nextCursor")
+            if not cursor:
+                break
+            if not isinstance(cursor, str) or cursor in seen_cursors:
+                # Cursors are opaque strings, and a repeated one would loop.
+                logger.warning(
+                    f"[MCPServer:{self.config.name}] Stopped listing tools at an "
+                    f"invalid or repeated nextCursor: {cursor!r:.80}"
+                )
+                break
+            seen_cursors.add(cursor)
+        else:
             logger.warning(
-                f"[MCPServer:{self.config.name}] Failed to list tools: {error_msg}"
+                f"[MCPServer:{self.config.name}] tools/list was still paging after "
+                f"{MAX_TOOLS_LIST_PAGES} pages; using the {len(tools_data)} tools "
+                f"fetched so far"
             )
-            return
-
-        result = response.get("result", {})
-        tools_data = result.get("tools", [])
 
         if not tools_data:
             logger.debug(
-                f"[MCPServer:{self.config.name}] Server returned empty tools list. Response: {response}"
+                f"[MCPServer:{self.config.name}] Server returned an empty tools list"
             )
 
-        self._tools = [MCPTool.from_dict(t) for t in tools_data]
+        # A list that changes between pages can repeat a tool: keep the first.
+        unique: Dict[str, MCPTool] = {}
+        for data in tools_data:
+            tool = MCPTool.from_dict(data)
+            unique.setdefault(tool.name, tool)
+        self._tools = list(unique.values())
 
         logger.debug(
             f"[MCPServer:{self.config.name}] Discovered {len(self._tools)} tools: {[t.name for t in self._tools]}"
