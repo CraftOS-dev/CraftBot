@@ -11,8 +11,8 @@ from app.ui_layer.settings.mcp_settings import (
     remove_mcp_server,
     enable_mcp_server,
     disable_mcp_server,
-    get_server_env_vars,
     update_mcp_server_env,
+    save_mcp_server,
     set_mcp_server_header,
     describe_server,
 )
@@ -148,8 +148,8 @@ __all__ = [
     "remove_mcp_server",
     "enable_mcp_server",
     "disable_mcp_server",
-    "get_server_env_vars",
     "update_mcp_server_env",
+    "save_mcp_server",
     "set_mcp_server_header",
     "describe_server",
     # Skill settings

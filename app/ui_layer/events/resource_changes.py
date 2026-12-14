@@ -158,7 +158,14 @@ _RESOURCE_BY_MESSAGE_TYPE: Dict[str, Resource] = {
         Resource.SKILLS,
     ),
     **dict.fromkeys(
-        ("mcp_enable", "mcp_disable", "mcp_remove", "mcp_add_json", "mcp_update_env"),
+        (
+            "mcp_enable",
+            "mcp_disable",
+            "mcp_remove",
+            "mcp_add_json",
+            "mcp_update_env",
+            "mcp_save_server",
+        ),
         Resource.MCP_SERVERS,
     ),
     **dict.fromkeys(

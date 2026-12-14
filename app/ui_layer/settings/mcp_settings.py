@@ -4,8 +4,9 @@ The one path by which the UI and the ``/mcp`` command change
 ``mcp_config.json``. Every write builds an ``MCPServerConfig`` first, so they
 share the runtime's validation, and a rejected change is never saved.
 
-Header values are never listed: a server's headers are reported by name
-(and the env keys they reference) only.
+Secrets: env values and header values are write-only here. Listing a server
+reports which env keys are set and which headers exist, never their values,
+so nothing sent to the browser or shown in chat contains a credential.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.config import APP_CONFIG_PATH
 from app.logger import logger
 from app.mcp import MCPConfig, MCPServerConfig
-from agent_core.core.impl.mcp.config import MCPConfigError, redact_url
+from agent_core.core.impl.mcp.config import ENV_REF_RE, MCPConfigError, redact_url
 
 # Default MCP config path
 MCP_CONFIG_PATH = APP_CONFIG_PATH / "mcp_config.json"
@@ -81,6 +82,36 @@ def save_mcp_config(config: MCPConfig) -> bool:
         return False
 
 
+def _env_status(env: Dict[str, Any]) -> Dict[str, bool]:
+    """Which env keys have a value. The values themselves stay server-side."""
+    return {key: bool(value) for key, value in (env or {}).items()}
+
+
+def _stored_headers(server: MCPServerConfig) -> Dict[str, str]:
+    """The headers saved for a server. On a non-http server they are kept
+    aside, unused, and apply again if it is switched back to http."""
+    if server.transport == "http":
+        return server.headers
+    kept = server.extra.get("headers")
+    if isinstance(kept, dict) and all(
+        isinstance(k, str) and isinstance(v, str) for k, v in kept.items()
+    ):
+        return kept
+    return {}
+
+
+def _stored_timeout(server: MCPServerConfig) -> Optional[float]:
+    """The timeout saved for a server. Like the headers, it is kept aside on
+    a non-http server and listed, so the editor still has it when the
+    server is switched back to http."""
+    if server.transport == "http":
+        return server.timeout
+    kept = server.extra.get("timeout")
+    if isinstance(kept, (int, float)) and not isinstance(kept, bool):
+        return kept
+    return None
+
+
 def describe_server(server: MCPServerConfig) -> Dict[str, Any]:
     """A server as the UI and /mcp see it: no env or header values."""
     platform_blocked = not _path_usable_on_current_platform(
@@ -94,24 +125,30 @@ def describe_server(server: MCPServerConfig) -> Dict[str, Any]:
         )
     missing = server.missing_env_keys()
     blank_headers = server.blank_header_names()
+    shown_url = redact_url(server.url) if server.url else None
     return {
         "name": server.name,
         "description": server.description,
         "enabled": server.enabled,
         "transport": server.transport,
         "command": server.command,
-        "url": redact_url(server.url) if server.url else None,
-        "timeout": server.timeout,
+        # Arguments can carry tokens (--api-key ...): count only. The
+        # editor keeps them unless the user enters a new list.
+        "args_count": len(server.args or []),
+        "url": shown_url,
+        # The shown URL is not the stored one (credentials, query or
+        # fragment hidden): the editor must not send it back as the URL.
+        "url_redacted": bool(server.url) and shown_url != server.url,
+        # For a non-http server, the saved, currently unused timeout.
+        "timeout": _stored_timeout(server),
         "action_set": server.resolved_action_set_name,
-        # Unchanged shape for the existing editors (see mcp_get_env).
-        "env": dict(server.env or {}),
-        # Header names and the env keys each references; no values.
+        # Key -> whether a value is set (values are never sent).
+        "env": _env_status(server.env),
+        # Header names and the env keys each references; no values. For a
+        # non-http server these are the saved, currently unused headers.
         "headers": [
-            {
-                "name": name,
-                "uses": [r for r in server.header_env_refs() if f"${{{r}}}" in value],
-            }
-            for name, value in server.headers.items()
+            {"name": name, "uses": list(dict.fromkeys(ENV_REF_RE.findall(value)))}
+            for name, value in _stored_headers(server).items()
         ],
         "missing_env": missing,
         # Headers with no value (a profile bundle blanks literal ones).
@@ -151,7 +188,9 @@ def list_mcp_servers() -> List[Dict[str, Any]]:
                 if isinstance(raw.get("transport"), str)
                 else None,
                 "command": None,
+                "args_count": 0,
                 "url": None,
+                "url_redacted": False,
                 "timeout": None,
                 "action_set": None,
                 "env": {},
@@ -165,19 +204,6 @@ def list_mcp_servers() -> List[Dict[str, Any]]:
             }
         )
     return servers
-
-
-def get_server_env_vars(server_name: str) -> Dict[str, str]:
-    """Get the environment variables for an existing server.
-
-    Returns the raw values, credentials included: treat the result as
-    secret.
-    """
-    config = load_mcp_config()
-    server = config.get_server_by_name(server_name)
-    if server:
-        return server.env
-    return {}
 
 
 def _build_server(data: Dict[str, Any]) -> Tuple[Optional[MCPServerConfig], str]:
@@ -267,6 +293,109 @@ def add_mcp_server_from_json(name: str, json_config: str) -> tuple[bool, str]:
         return False, "The server configuration must be a JSON object"
 
     return _add_entry({**config_dict, "name": name})
+
+
+def save_mcp_server(form: Dict[str, Any], *, create: bool) -> Tuple[bool, str]:
+    """Add or edit a server from the settings form.
+
+    Secrets are write-only: in ``headers`` and ``env`` (lists of
+    ``{"name"/"key", "value"}``) a ``value`` of None keeps the stored value,
+    so the browser never needs to hold existing credentials. An item that is
+    left out is removed. On edit, ``url: None`` keeps the stored URL (the
+    list shows a redacted one). Fields the form does not know are preserved.
+    """
+    name = form.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return False, "Server name is required"
+    config, load_error = _load_for_update()
+    if config is None:
+        return False, load_error
+    existing = config.get_server_by_name(name)
+    if create and (existing or config.get_invalid_entries(name)):
+        return False, f"Server '{name}' already exists"
+    if not create and existing is None:
+        if config.get_invalid_entries(name):
+            return False, (
+                f"Server '{name}' has an invalid entry; fix it in the JSON file "
+                "or remove it and add it again"
+            )
+        return False, f"Server '{name}' not found"
+
+    data: Dict[str, Any] = existing.to_dict() if existing else {"name": name}
+    for key in ("description", "transport", "enabled"):
+        if key in form:
+            data[key] = form[key]
+    if "timeout" in form:
+        data["timeout"] = form["timeout"] if form["timeout"] not in ("", None) else None
+    if form.get("url") is not None:
+        data["url"] = form["url"]
+    if "command" in form:
+        data["command"] = form["command"] or None
+    if form.get("args") is not None:  # None keeps the stored arguments
+        # Checked by MCPServerConfig like the file; list() would split a
+        # string into characters.
+        data["args"] = form["args"]
+
+    old_headers = _stored_headers(existing) if existing else {}
+    old_env = existing.env if existing else {}
+    try:
+        if "headers" in form:
+            data["headers"] = _merge_write_only(
+                form["headers"], old_headers, "name", "header", case_insensitive=True
+            )
+        if "env" in form:
+            data["env"] = _merge_write_only(form["env"], old_env, "key", "env key")
+    except MCPConfigError as e:
+        return False, str(e)
+    # Saved headers stay when the transport changes away from http: the
+    # config keeps them aside, unused, until it is switched back.
+
+    server, error = _build_server(data)
+    if server is None:
+        return False, error
+    if existing:
+        config.replace_server(server)
+    else:
+        config.add_server(server)
+    if not save_mcp_config(config):
+        return False, f"Could not save the MCP config for '{name}'"
+    return True, f"{'Added' if create else 'Updated'} MCP server: {name}"
+
+
+def _merge_write_only(
+    items: Any,
+    old: Dict[str, str],
+    key_field: str,
+    label: str,
+    *,
+    case_insensitive: bool = False,
+) -> Dict[str, str]:
+    if not isinstance(items, list):
+        raise MCPConfigError(f"'{label}s' must be a list")
+    lookup = {(k.lower() if case_insensitive else k): v for k, v in old.items()}
+    merged: Dict[str, str] = {}
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get(key_field), str):
+            raise MCPConfigError(f"Each {label} needs a {key_field}")
+        key = item[key_field].strip()
+        if not key:
+            raise MCPConfigError(f"A {label} name cannot be empty")
+        # A second row for the same key would silently replace the first
+        # (e.g. an empty new TOKEN row overwriting the stored TOKEN).
+        folded = key.lower() if case_insensitive else key
+        if folded in seen:
+            raise MCPConfigError(f"{label.capitalize()} '{key}' is listed twice")
+        seen.add(folded)
+        value = item.get("value")
+        if value is None:
+            if folded not in lookup:
+                raise MCPConfigError(f"Enter a value for {label} '{key}'")
+            value = lookup[folded]
+        elif not isinstance(value, str):
+            raise MCPConfigError(f"The value for {label} '{key}' must be text")
+        merged[key] = value
+    return merged
 
 
 def remove_mcp_server(name: str) -> tuple[bool, str]:
