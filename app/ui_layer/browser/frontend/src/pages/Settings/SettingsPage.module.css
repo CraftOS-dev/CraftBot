@@ -2222,6 +2222,12 @@ input[type="time"].plannerInput {
   grid-column: 1 / -1;
 }
 
+/* MCP editor: the "remove saved arguments" checkbox sits in a .formGroup,
+   whose text-input padding must not apply to it. */
+.formGroup .checkboxRow input[type="checkbox"] {
+  padding: 0;
+}
+
 .mcpItemActions {
   display: flex;
   align-items: center;

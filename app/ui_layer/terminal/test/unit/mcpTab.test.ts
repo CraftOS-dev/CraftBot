@@ -4,7 +4,7 @@
  * an empty field must mean "keep the stored value", never "set it to ''".
  */
 import { describe, expect, it } from 'vitest'
-import { envKeysToSave, needsConfig } from '../../src/screens/settings/mcpEnv'
+import { envFormKeys, envKeysToSave, needsConfig } from '../../src/screens/settings/mcpEnv'
 import type { MCPServerConfig } from '../../../browser/frontend/src/store/slices/mcpSettingsSlice'
 
 const server = (overrides: Partial<MCPServerConfig> = {}): MCPServerConfig => ({
@@ -44,5 +44,22 @@ describe('needsConfig', () => {
     expect(needsConfig(server({ needs_config: false, env: { A: true, B: false } }))).toBe(false)
     expect(needsConfig(server({ needs_config: true, env: {} }))).toBe(true)
     expect(needsConfig(server({ env: { A: false } }))).toBe(false)
+  })
+})
+
+describe('envFormKeys', () => {
+  it('lists env keys and marks the ones with a stored value', () => {
+    expect(envFormKeys(server({ env: { A: true, B: false } }))).toEqual({ keys: ['A', 'B'], setKeys: ['A'] })
+  })
+
+  it('adds keys only a header references, so "needs setup" can be fixed here', () => {
+    // Authorization: Bearer ${TOKEN} with no TOKEN entry in env.
+    const s = server({ env: {}, missing_env: ['TOKEN'], needs_config: true })
+    expect(envFormKeys(s)).toEqual({ keys: ['TOKEN'], setKeys: [] })
+  })
+
+  it('does not repeat a key that env already lists', () => {
+    const s = server({ env: { TOKEN: false }, missing_env: ['TOKEN'] })
+    expect(envFormKeys(s)).toEqual({ keys: ['TOKEN'], setKeys: [] })
   })
 })

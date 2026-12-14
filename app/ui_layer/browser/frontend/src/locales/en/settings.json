@@ -584,6 +584,7 @@
       "command": "Command",
       "args": "Arguments (one per line)",
       "argsKept": "{{count}} saved arguments; leave empty to keep",
+      "clearArgs": "Remove the saved arguments ({{count}})",
       "timeout": "Timeout (seconds)",
       "headers": "HTTP headers",
       "headersHint": "Sent only to this server. Reference a secret as ${NAME} and set NAME under Environment below.",

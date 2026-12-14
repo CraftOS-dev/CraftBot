@@ -22,6 +22,7 @@ const input = (overrides: Partial<FormInput> = {}): FormInput => ({
   command: '',
   args: '',
   savedArgs: 0,
+  clearArgs: false,
   timeout: '',
   headers: [],
   env: [],
@@ -126,5 +127,11 @@ describe('the rest of the form', () => {
   it('keeps saved stdio arguments unless new ones are typed', () => {
     expect(formOf({ transport: 'stdio', command: 'srv', savedArgs: 2 }).args).toBeNull()
     expect(formOf({ transport: 'stdio', command: 'srv', args: 'a\n b \n\n' }).args).toEqual(['a', 'b'])
+  })
+
+  it('removes saved stdio arguments when asked, instead of keeping them', () => {
+    expect(formOf({ transport: 'stdio', command: 'srv', savedArgs: 2, clearArgs: true }).args).toEqual([])
+    // Typed arguments replace the saved ones either way.
+    expect(formOf({ transport: 'stdio', command: 'srv', savedArgs: 2, clearArgs: true, args: 'x' }).args).toEqual(['x'])
   })
 })

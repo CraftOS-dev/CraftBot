@@ -100,6 +100,18 @@ def _stored_headers(server: MCPServerConfig) -> Dict[str, str]:
     return {}
 
 
+def _stored_timeout(server: MCPServerConfig) -> Optional[float]:
+    """The timeout saved for a server. Like the headers, it is kept aside on
+    a non-http server and listed, so the editor still has it when the
+    server is switched back to http."""
+    if server.transport == "http":
+        return server.timeout
+    kept = server.extra.get("timeout")
+    if isinstance(kept, (int, float)) and not isinstance(kept, bool):
+        return kept
+    return None
+
+
 def describe_server(server: MCPServerConfig) -> Dict[str, Any]:
     """A server as the UI and /mcp see it: no env or header values."""
     platform_blocked = not _path_usable_on_current_platform(
@@ -127,7 +139,8 @@ def describe_server(server: MCPServerConfig) -> Dict[str, Any]:
         # The shown URL is not the stored one (credentials, query or
         # fragment hidden): the editor must not send it back as the URL.
         "url_redacted": bool(server.url) and shown_url != server.url,
-        "timeout": server.timeout,
+        # For a non-http server, the saved, currently unused timeout.
+        "timeout": _stored_timeout(server),
         "action_set": server.resolved_action_set_name,
         # Key -> whether a value is set (values are never sent).
         "env": _env_status(server.env),

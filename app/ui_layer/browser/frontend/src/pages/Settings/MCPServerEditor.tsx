@@ -62,6 +62,7 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
   // Write-only like env: saved arguments are kept unless replaced.
   const [args, setArgs] = useState('')
   const savedArgs = server?.args_count ?? 0
+  const [clearArgs, setClearArgs] = useState(false)
   const [timeout, setTimeoutValue] = useState(server?.timeout != null ? String(server.timeout) : '')
   const [headers, setHeaders] = useState<Row[]>(
     () => (server?.headers ?? []).map(h => row(h.name, true, h.uses)),
@@ -95,7 +96,7 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
   const submit = () => {
     setError('')
     const result = buildServerForm({
-      mode, name, description, transport, url, urlKept, command, args, savedArgs, timeout, headers, env,
+      mode, name, description, transport, url, urlKept, command, args, savedArgs, clearArgs, timeout, headers, env,
     })
     if ('error' in result) {
       setError(
@@ -242,9 +243,21 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
                   id="mcp-args"
                   rows={3}
                   value={args}
-                  placeholder={savedArgs > 0 ? t('settings:mcp.editor.argsKept', { count: savedArgs }) : ''}
+                  placeholder={savedArgs > 0 && !clearArgs ? t('settings:mcp.editor.argsKept', { count: savedArgs }) : ''}
                   onChange={e => setArgs(e.target.value)}
                 />
+                {savedArgs > 0 && !args.trim() && (
+                  <label className={styles.checkboxRow}>
+                    <input
+                      type="checkbox"
+                      checked={clearArgs}
+                      onChange={e => setClearArgs(e.target.checked)}
+                    />
+                    <span className={styles.checkboxLabel}>
+                      {t('settings:mcp.editor.clearArgs', { count: savedArgs })}
+                    </span>
+                  </label>
+                )}
               </div>
             </div>
           )}

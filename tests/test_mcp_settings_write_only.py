@@ -415,6 +415,52 @@ def test_a_header_deleted_before_a_switch_to_stdio_stays_deleted(config_path):
     assert saved["headers"] == {"X-Api-Key": "${STITCH_KEY}"}
 
 
+def test_a_round_trip_through_stdio_keeps_the_timeout_like_the_headers(config_path):
+    # The editor only sends timeout for http and starts it from the list, so
+    # the list must report the timeout kept aside while the server is stdio.
+    write(config_path, [stitch(timeout=60)])
+    ok, _ = mcp_settings.save_mcp_server(
+        {
+            "name": "stitch",
+            "transport": "stdio",
+            "command": "srv",
+            "args": [],
+            "headers": [
+                {"name": "X-Api-Key", "value": None},
+                {"name": "X-Literal", "value": None},
+            ],
+        },
+        create=False,
+    )
+    assert ok
+    (listed,) = mcp_settings.list_mcp_servers()
+    assert listed["timeout"] == 60
+    ok, _ = mcp_settings.save_mcp_server(
+        {
+            "name": "stitch",
+            "transport": "http",
+            "url": None,
+            "timeout": listed["timeout"],
+            "headers": [
+                {"name": "X-Api-Key", "value": None},
+                {"name": "X-Literal", "value": None},
+            ],
+        },
+        create=False,
+    )
+    assert ok
+    (saved,) = read(config_path)["mcp_servers"]
+    assert saved["timeout"] == 60
+    assert saved["headers"] == stitch()["headers"]
+
+
+def test_a_kept_timeout_that_is_not_a_number_is_not_listed(config_path):
+    write(config_path, [local(timeout="soon")])
+    (listed,) = mcp_settings.list_mcp_servers()
+    assert listed["invalid"] is False
+    assert listed["timeout"] is None
+
+
 # ───────────────────────── List payload ─────────────────────────────────────
 
 

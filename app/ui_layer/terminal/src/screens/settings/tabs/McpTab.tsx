@@ -22,7 +22,7 @@ import * as TB from '../../../input/TextBuffer'
 import { glyphs, ink } from '../../../theme/theme'
 import { truncate, wrap } from '../../../text/width'
 import { editorName, editText } from '../connectEditor'
-import { envKeysToSave, needsConfig } from '../mcpEnv'
+import { envFormKeys, envKeysToSave, needsConfig } from '../mcpEnv'
 import {
   FilterLine,
   filterKey,
@@ -148,13 +148,13 @@ export function McpTab() {
   })
 
   const openEnv = (server: MCPServerConfig) => {
-    const keys = Object.keys(server.env ?? {})
+    // Includes keys only referenced by headers, so "needs setup" can be fixed here.
+    const { keys, setKeys } = envFormKeys(server)
     if (keys.length === 0) {
       showNotice(t('mcp.noEnv'))
       return
     }
     // Write-only: fields start empty; a set key says so in its placeholder.
-    const setKeys = keys.filter(key => server.env?.[key])
     const fields: FormField[] = keys.map(key => ({ kind: 'text', key, label: key }))
     const empty = Object.fromEntries(keys.map(key => [key, '']))
     setEnv({ name: server.name, keys, setKeys, form: formInit(fields, empty), saving: 0 })

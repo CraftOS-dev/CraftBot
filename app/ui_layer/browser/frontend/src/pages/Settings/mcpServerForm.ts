@@ -26,9 +26,13 @@ export interface FormInput {
   /** Edit mode and the URL left empty: the stored URL is kept. */
   urlKept: boolean
   command: string
-  /** One argument per line; empty with saved arguments keeps them. */
+  /** One argument per line; empty with saved arguments keeps them, unless
+   * `clearArgs`. */
   args: string
   savedArgs: number
+  /** The user chose to remove the saved arguments (empty `args` then means
+   * none, not "keep"). */
+  clearArgs: boolean
   timeout: string
   headers: FormRow[]
   env: FormRow[]
@@ -100,7 +104,8 @@ export function buildServerForm(input: FormInput): BuildResult {
   } else {
     form.command = input.command.trim()
     const typed = input.args.split('\n').map(a => a.trim()).filter(Boolean)
-    form.args = typed.length === 0 && input.savedArgs > 0 ? null : typed // null keeps them
+    const keep = typed.length === 0 && input.savedArgs > 0 && !input.clearArgs
+    form.args = keep ? null : typed // null keeps them
   }
   if (input.transport === 'http') {
     form.timeout = input.timeout.trim() === '' ? null : Number(input.timeout)
