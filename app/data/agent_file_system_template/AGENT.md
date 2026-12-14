@@ -236,6 +236,19 @@ use_skill(name) / unload_skill(name)    load / unload skills mid-run
 
 `continue_work=true` = progress update, the run continues. Omitted or false = final message, the run ends. This flag is the run terminator — there is no separate "end task" action. Never deliver a result and keep working in the same message; split it.
 
+### Background tasks
+
+`run_shell`, `run_powershell` and `spawn_subagent` calls can run as background tasks: pass `run_in_background=true` (`spawn_subagent` always runs in the background). The call returns a `task_id` at once and you are notified with its result when it ends; do not poll. `wait_for_result` (default true) keeps the run open after you end your turn, and it continues when the task ends. Set `wait_for_result=false` for a process that keeps running, such as a dev server or a watcher.
+
+```
+task_list()                    this session's tasks and its sub-agents' tasks, with state
+task_output(task_id, block?)   output since your last read, and the result once it ended
+task_stop(task_id)             stop a task and kill its processes
+task_message(task_id, message) send an instruction to a running sub-agent (shell tasks refuse it)
+```
+
+Output is written to `tasks/<task_id>.log` in the session workspace. Tasks still running when CraftBot restarts are recorded as `interrupted`, and a run that waited for one continues. Limits are in `background_tasks` in settings.json (see `## Configs`).
+
 ### Spinning off and deferring work: `schedule_task`
 
 `schedule_task(name, instruction, schedule, priority?, enabled?, action_sets?, skills?, payload?)` creates deferred work from anywhere. Every fire, `"immediate"` included, is queued into the session that scheduled it and runs as that session's next turn, not in parallel, so write the instruction self-contained; its run-ending `send_message` appears in that chat. If that session is deleted, the task is kept but no longer fires (`scheduled_task_list` shows `available: false`). Expressions other than `"immediate"` are validated by [app/scheduler/parser.py](app/scheduler/parser.py):
@@ -385,6 +398,8 @@ Split a large coding project into parts that can be built independently (one mod
 Without isolation, a sub-agent works on the files in place, as above.
 
 ### Reading the result
+
+`spawn_subagent` always runs as a background task: the call returns a `task_id` at once and its result arrives as a notification when it ends. `task_message` sends it an instruction, `task_stop` stops it (see `## Runs`, Background tasks).
 
 `spawn_subagent` returns `{status, result, ...}`. Check `status` before using `result`; the remaining fields are metadata. If `status` is `failed` or `error`, do not treat the result as completed work. A general or coding worker may already have changed files: inspect its report and those files before retrying; failures do not roll changes back. Re-scope the query (narrow it, split it) and try once more if appropriate. Do not spawn the same failing query in a loop.
 
@@ -573,6 +588,12 @@ There are four failure types. Identify which one you are in, then follow the mat
 - Server-side error in the MCP tool → check EVENT.md for stderr from the MCP server process. Often missing API key in the server's `env` block.
 - Tool not found → server may be disabled in `mcp_config.json` or the `action_set_name` not loaded. See `## MCP`.
 
+**Background task refused: "Cannot start another background task ... (the limit is N)"**
+- The session or the whole agent has its limit of running tasks. Stop one with `task_stop` (find it with `task_list`), or wait for one to end. The user can raise `background_tasks.max_per_session` / `max_running` in settings.json.
+
+**Anthropic model refuses decisions with "[reasoning_extraction]"**
+- Step Reasoning is on for anthropic. Set `model.decision_reasoning.anthropic` to false (Settings > Model > Step Reasoning).
+
 **LLM call failed (non-fatal)**
 - The harness retries internally up to its consecutive-failure threshold, and for a classified non-fatal error it queues a continuation so your next turn sees the error event and can adapt.
 - If you see an `"error"` event `[REACT] <ErrorType>: <message>`, treat it according to the class table above.
@@ -644,6 +665,9 @@ timestamp                  level      session tag     agent tag                m
 [PROACTIVE]        proactive workflow                         app/proactive/manager.py
 [RESTORE]          startup task restoration                   app/agent_base.py:_restore_sessions
 [AGENT]            agent init, mode toggles                   app/agent_base.py:__init__
+[BACKGROUND]       background tasks: start, stop, notify      agent_core/core/impl/action/background.py
+[BOOT]             boot phases, elapsed time, failed phase    app/agent_base.py
+[STARTUP]          runtime line, agent construction failures  app/startup_diagnostics.py, app/main.py
 [LLM FACTORY]      LLM provider construction                  agent_core/core/impl/llm/interface.py
 ```
 
@@ -865,6 +889,7 @@ agent_file_system/
 ├── AGENT.md                  Operational manual (this file)
 ├── USER.md                   User profile
 ├── SOUL.md                   Personality (injected to system prompt)
+├── ROLE.md                   Role: the work you do (injected to system prompt)
 ├── FORMAT.md                 Document / design standards
 ├── MEMORY.md                 Distilled facts                     DO NOT EDIT
 ├── ENTITIES.md               Entity-graph registry               DO NOT EDIT
@@ -906,6 +931,11 @@ plus any user-added extras from `memory.indexed_files` in settings.json. Editing
 - Write access: user (primarily); you only on explicit user request.
 - Read pattern: the system reads on every turn. You do NOT need to `read_file` it during normal operation.
 - Caution: edits affect every interaction immediately on next turn. Confirm with user before saving.
+
+### ROLE.md
+- Purpose: your role: the work you do and the playbooks, templates and tools you use for it. Injected into the system prompt every turn as `<agent_role>`, right after SOUL.md. Only the first 40,000 characters go in; a longer file ends with a note naming the file to read for the rest.
+- Write access: user (Settings > General > Advanced, or a role picked in onboarding); you only on explicit user request.
+- Read pattern: the system reads on every turn. You do NOT need to `read_file` it during normal operation.
 
 ### FORMAT.md
 - Purpose: design and formatting standards for documents you generate.
@@ -1762,6 +1792,8 @@ model:
                                   bundled model catalog does not list: local servers, custom
                                   endpoints. Set it to the window the server loaded. A catalogued
                                   model uses its own window and ignores this. See ## Errors.)
+  decision_reasoning: {<provider>: bool}   (Step Reasoning, Settings > Model: whether each decision
+                                  asks for a "reasoning" field. Unset = on, except anthropic = off.)
 
 api_keys:
   openai: string                 (sk-...)
@@ -1807,6 +1839,16 @@ mini_browser:                    (hot-reloaded: applies at once, except headless
   max_running_browsers: int      (default 4, 1-12: session browsers running at once)
   locale: string                 ("" = the OS locale)
   channel: string                (default "chromium"; "" = Playwright's headless shell)
+
+background_tasks:                (see ## Runs, Background tasks)
+  max_per_session: int           (default 6: running tasks per session)
+  max_running: int               (default 16: running tasks in total)
+  notify_interval_seconds: int   (default 30: a running task's notes reach you at most this often)
+  output_read_chars: int         (default 6000: most output one task_output call returns)
+  output_file_max_mb: int        (default 20: a task's log rotates to <task_id>.log.1 past this size)
+  stop_grace_seconds: int        (default 5: how long a stopped task gets to unwind before it is ended)
+  wait_max_seconds: int          (default 600: longest task_output(block=true) wait)
+  keep_ended_minutes: int        (default 120: ended tasks stay in task_list this long)
 
 endpoints:
   remote_model_url: string       (for "remote" provider, e.g. Ollama base URL)
@@ -2061,6 +2103,7 @@ Stdio server cwd: unless an entry sets `cwd`, stdio MCP subprocesses run from th
 1. read_file app/config/mcp_config.json
 2. Decide:
      - The server already exists with enabled: false  → flip to true (skip to step 5)
+       (servers an onboarding role's agent bundle added start this way; fill their env first)
      - You need a new server                         → continue
 3. web_search "<capability> MCP server"
    Common naming patterns:
@@ -2460,7 +2503,7 @@ Code: the standalone [craftos_integrations/](craftos_integrations/) package owns
 
 ### What's wired in
 
-26 integrations. Each has an `auth_type` that determines how connection happens:
+31 integrations. Each has an `auth_type` that determines how connection happens:
 
 ```
 id                  auth_type                description
@@ -2491,6 +2534,11 @@ lark                token                    Lark messaging
 posthog             token                    Product analytics, feature flags, dashboards
 supabase            token                    Postgres DB, auth, storage, edge functions, projects
 figma               token                    Design files, comments, live canvas editing
+dropbox             oauth                    Files and folders, sharing
+evernote            oauth                    Notes and notebooks (paid Evernote plans)
+monday              token                    Boards, items, updates
+obsidian            token (vault)            Local vault notes (vault name or folder path)
+wechat              interactive (QR scan)    Personal WeChat messaging
 ```
 
 To enumerate at runtime: call the `list_available_integrations` action. To check what's already connected: `check_integration_status`. Guessed ids get normalized via an alias map (e.g. `gdrive` → `google_drive`, `gcal` → `google_calendar`).
@@ -2540,8 +2588,9 @@ auth_type "token"
 
 auth_type "oauth"
   Cannot be fully driven from chat. The user authorizes in a browser. Steps:
-    1. Google services, Slack, Notion, HubSpot and LinkedIn use EMBEDDED client
+    1. Google services, Slack, Notion, HubSpot, LinkedIn and Dropbox use EMBEDDED client
        credentials — the user does NOT need to register their own OAuth app.
+       Evernote registers its own client on first sign-in, so it needs none.
        Outlook has none: it needs the OUTLOOK_CLIENT_ID environment variable.
        Overrides come only from environment variables.
     2. Start the flow (connect_integration with auth_method oauth, or tell the
@@ -2555,15 +2604,17 @@ auth_type "both"
     - User has their own bot token / app     → connect_integration with token
   Default to whichever the user already mentioned. If unclear, ask.
 
-auth_type "interactive" (whatsapp)
+auth_type "interactive" (whatsapp_web, wechat)
   Requires a QR scan from the user's phone. Steps:
     1. connect_integration(integration_id="whatsapp_web") returns status
        "qr_ready" with qr_code and session_id. Show the QR (or point the user
        to Settings > Integrations > WhatsApp); they scan it in WhatsApp
        (Settings → Linked Devices → Link a Device). There is no /whatsapp command.
+       wechat works the same way: the user scans the QR in WeChat.
     2. Poll check_integration_status(integration_id="whatsapp_web",
        session_id=<session_id>) until connected. That poll is what STORES the
-       account.
+       account. When a wechat login reports code_required, ask the user for
+       the number WeChat shows on the phone and pass it as code=<number>.
 
 Telegram note: bot access is the `telegram_bot` integration (token); user-account
 access is the separate `telegram_user` integration (token: call connect_integration
@@ -4045,6 +4096,8 @@ First-run state is tracked in [app/config/onboarding_config.json](app/config/onb
 | Hard onboarding | Wizard collects user_name, location, language, tone, proactivity, approval rules, messaging_platform | Writes USER.md |
 | Soft onboarding | Conversational interview launched as a task | Refines USER.md, plus learnings |
 
+Personalize (optional, at the end of hard onboarding) picks a role and installs its agent bundle in add mode: it writes the profile files the bundle ships (SOUL.md, ROLE.md and others) and adds its skills and MCP servers; it never writes AGENT.md. Skills and MCP servers the agent already has are kept. New MCP servers are added switched off: fill their env keys, then enable them (see `## MCP`).
+
 ### Skill
 
 The soft phase uses the `user-profile-interview` skill (see [skills/user-profile-interview/SKILL.md](skills/user-profile-interview/SKILL.md)).
@@ -4098,6 +4151,7 @@ Memory recall behavior                 memory.* in settings.json + USER.md      
 Operational manual (this file)         AGENT.md                                      ## Self-Edit
 User preferences                       USER.md                                       ## Self-Edit
 Personality / tone                     SOUL.md                                       ## Self-Edit
+Role / the work you do                 ROLE.md                                       ## File System
 Document formatting standards          FORMAT.md                                     ## Documents
 Agent App global design                GLOBAL_AGENT_APP.md                           ## Agent App
 Hot-reload behavior                    config files (auto-applies)                   ## Configs
