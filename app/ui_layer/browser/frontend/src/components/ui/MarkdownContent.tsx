@@ -2,6 +2,7 @@ import { memo } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkBreaks from 'remark-breaks'
+import { remarkTrimAutolink } from './remarkTrimAutolink'
 import styles from './MarkdownContent.module.css'
 
 interface MarkdownContentProps {
@@ -22,7 +23,7 @@ const components: Components = {
 export const MarkdownContent = memo(function MarkdownContent({ content, className = '' }: MarkdownContentProps) {
   return (
     <div className={`${styles.markdown} ${className}`}>
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkTrimAutolink, remarkBreaks]} components={components}>
         {content}
       </ReactMarkdown>
     </div>
