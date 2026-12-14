@@ -2,7 +2,7 @@
   "repository": "CraftOS-dev/living-ui-marketplace",
   "ref": "main",
   "sourceRef": "staging",
-  "revision": "fb86a1a1904b882687b26d67068d6bb01a00cdbd",
+  "revision": "a451c9afaef7bb2547e8bb75802c2ea390a39b24",
   "appId": "kanban-board",
-  "sha256": "3dfaee959dcc62d9131eae70a62aa3ae987f655a99929067650be3043aca5af1"
+  "sha256": "c1b14230b98b811bb763deae3bdf3893d67d210da5374db52093d006f91471c2"
 }
