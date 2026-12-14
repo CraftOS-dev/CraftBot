@@ -162,10 +162,11 @@ def _merge_triggers(base: Trigger, extras: list[Trigger]) -> Trigger:
         entries = p.get("queued_user_messages")
         if entries:
             # Deferred user message(s): checklist shows the raw text (a long
-            # one by reference: the stream carries it in full).
+            # one by reference to its event in the stream).
             for e in entries:
                 text = (e.get("display") or e.get("content") or "").strip()
-                items.append(f"[user message] {user_message_for_query(text)}")
+                query = user_message_for_query(text, e.get("content"))
+                items.append(f"[user message] {query}")
                 user_texts.append((e.get("content") or text).strip())
             all_entries.extend(list(entries))
         elif t.source == TriggerSource.USER_MESSAGE.value and p.get("user_message"):

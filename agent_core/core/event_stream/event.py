@@ -200,13 +200,9 @@ class Event:
             the block with ``stub`` once a newer observation on the same
             channel is logged (see agent_core.core.impl.llm.redaction).
         externalized: Set when ``message`` is a pointer to content saved to a
-            file because it was too long to keep in the stream, or when the
-            event is one part of such content read back. Shape:
+            file because it was too long to keep in the stream:
             ``{"content": "user_message" | "output", "path": str,
-            "chars": int, "sha256": str}`` on a pointer (a user-message
-            pointer also gets ``"retrieved": True`` once its text is read
-            back), ``{"part_of": str, "part": int, "parts": int}`` on a part.
-            None for every other event.
+            "chars": int}``. None for every other event.
     """
 
     message: str
