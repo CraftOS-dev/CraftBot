@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import email
+import email.utils
 
 import pytest
 
@@ -364,6 +365,160 @@ def test_reply_and_draft_support_inline_images(system, sent, tmp_path, monkeypat
     assert len(sent) == 2
     for msg in sent:
         assert _parts(msg)["image/png"]["Content-ID"] == "<chart.png>"
+
+
+def _stub_original(monkeypatch, headers):
+    """The message being replied to / forwarded, with these headers."""
+    monkeypatch.setattr(
+        BoundGmailClient,
+        "_fetch_reply_headers",
+        lambda self, mid: {**headers, "_thread_id": "t1"},
+    )
+    monkeypatch.setattr(
+        BoundGmailClient,
+        "_fetch_full_message",
+        lambda self, mid: {
+            "headers": headers,
+            "_thread_id": "t1",
+            "text_body": "original",
+            "html_body": "",
+            "attachments": [],
+        },
+    )
+
+
+def _addresses(msg, header):
+    return [addr for _, addr in email.utils.getaddresses(msg.get_all(header, []))]
+
+
+@pytest.mark.parametrize(
+    "operation, inputs",
+    [
+        ("send_gmail", {"to": "t@z.com", "subject": "s", "body": "b"}),
+        ("reply_gmail", {"message_id": "m0", "body": "b"}),
+        ("forward_gmail", {"message_id": "m0", "to": "t@z.com"}),
+        ("create_gmail_draft", {"to": "t@z.com", "subject": "s", "body": "b"}),
+        (
+            "update_gmail_draft",
+            {"draft_id": "d1", "to": "t@z.com", "subject": "s", "body": "b"},
+        ),
+    ],
+)
+def test_cc_and_bcc_reach_the_message(system, sent, monkeypatch, operation, inputs):
+    _stub_original(monkeypatch, {"From": "c@z.com", "Subject": "Hi"})
+    copies = {"cc": "boss@z.com, Ann Lee <ann@z.com>", "bcc": "log@z.com"}
+    result = run(
+        system.execute("gmail", operation, {**inputs, **copies}, account="a@x.com")
+    )
+    assert result["status"] == "success"
+    assert len(sent) == 1
+    assert _addresses(sent[0], "Cc") == ["boss@z.com", "ann@z.com"]
+    assert _addresses(sent[0], "Bcc") == ["log@z.com"]
+
+
+SENDER = "Alice <alice@z.com>"
+
+
+@pytest.mark.parametrize(
+    "original, inputs, to, cc",
+    [
+        pytest.param(
+            {"From": SENDER, "To": "a@x.com"}, {}, ["alice@z.com"], [], id="reply"
+        ),
+        pytest.param(
+            {"From": SENDER, "To": "a@x.com", "Reply-To": "help@z.com"},
+            {},
+            ["help@z.com"],
+            [],
+            id="reply-to-honoured",
+        ),
+        pytest.param(
+            {"From": "Me <a@x.com>", "To": "bob@z.com", "Cc": "carol@z.com"},
+            {"reply_all": True},
+            ["bob@z.com"],
+            ["carol@z.com"],
+            id="reply-to-own-sent-message",
+        ),
+        pytest.param(
+            {"From": "Me <a@x.com>", "To": "a@x.com"},
+            {},
+            ["a@x.com"],
+            [],
+            id="reply-to-note-to-self",
+        ),
+        pytest.param(
+            {
+                "From": SENDER,
+                "To": "a@x.com, bob@z.com",
+                "Cc": "Alice <alice@z.com>, carol@z.com, A <A@X.com>",
+            },
+            {"reply_all": True},
+            ["alice@z.com", "bob@z.com"],
+            ["carol@z.com"],
+            id="reply-all-drops-self-and-duplicates",
+        ),
+        pytest.param(
+            {"From": SENDER, "To": "a@x.com, ba@x.com"},
+            {"reply_all": True},
+            ["alice@z.com", "ba@x.com"],
+            [],
+            id="address-containing-mine-is-kept",
+        ),
+        pytest.param(
+            {"From": SENDER, "To": '"Lee, Me" <a@x.com>', "Cc": "carol@z.com"},
+            {"reply_all": True, "cc": "carol@z.com, boss@z.com"},
+            ["alice@z.com"],
+            ["carol@z.com", "boss@z.com"],
+            id="comma-in-name-and-explicit-cc-merged",
+        ),
+    ],
+)
+def test_reply_recipients(system, sent, monkeypatch, original, inputs, to, cc):
+    _stub_original(monkeypatch, {"Subject": "Hi", **original})
+    result = run(
+        system.execute(
+            "gmail",
+            "reply_gmail",
+            {"message_id": "m0", "body": "b", **inputs},
+            account="a@x.com",
+        )
+    )
+    assert result["status"] == "success"
+    assert _addresses(sent[0], "To") == to
+    assert _addresses(sent[0], "Cc") == cc
+
+
+def test_reply_keeps_comma_display_names_intact(system, sent, monkeypatch):
+    _stub_original(
+        monkeypatch,
+        {"From": SENDER, "To": '"Doe, John" <john@z.com>, a@x.com', "Subject": "Hi"},
+    )
+    run(
+        system.execute(
+            "gmail",
+            "reply_gmail",
+            {"message_id": "m0", "body": "b", "reply_all": True},
+            account="a@x.com",
+        )
+    )
+    assert sent[0]["To"] == 'Alice <alice@z.com>, "Doe, John" <john@z.com>'
+
+
+def test_reply_attachments_are_attached(system, sent, monkeypatch, tmp_path):
+    _stub_original(monkeypatch, {"From": SENDER, "Subject": "Hi"})
+    path = tmp_path / "notes.txt"
+    path.write_text("hello")
+    run(
+        system.execute(
+            "gmail",
+            "reply_gmail",
+            {"message_id": "m0", "body": "b", "attachments": [str(path)]},
+            account="a@x.com",
+        )
+    )
+    assert [p.get_filename() for p in sent[0].walk() if p.get_filename()] == [
+        "notes.txt"
+    ]
 
 
 def test_default_providers_importable():

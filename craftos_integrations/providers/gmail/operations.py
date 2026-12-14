@@ -42,6 +42,22 @@ _INLINE_IMAGES_INPUT = {
     ),
     "example": [],
 }
+# Copy-recipient inputs shared by every op that sends or drafts a message
+# (send / reply / forward / create + update draft).
+_CC_INPUT = {
+    "type": "string",
+    "required": False,
+    "description": "Optional CC recipients, comma-separated.",
+    "example": "",
+}
+_BCC_INPUT = {
+    "type": "string",
+    "required": False,
+    "description": (
+        "Optional BCC recipients, comma-separated. Hidden from the other recipients."
+    ),
+    "example": "",
+}
 
 
 def _get_gmail_thread_op() -> Operation:
@@ -226,6 +242,8 @@ def build_operations() -> List[Operation]:
                     "description": "Email body (plain text, or HTML with html=true).",
                     "example": "Hi, here are the notes...",
                 },
+                "cc": _CC_INPUT,
+                "bcc": _BCC_INPUT,
                 "html": _HTML_INPUT,
                 "inline_images": _INLINE_IMAGES_INPUT,
                 "attachments": {
@@ -240,6 +258,8 @@ def build_operations() -> List[Operation]:
                 "to": d.get("to"),
                 "subject": d["subject"],
                 "body": d["body"],
+                "cc": d.get("cc") or None,
+                "bcc": d.get("bcc") or None,
                 "attachments": d.get("attachments"),
                 "html": bool(d.get("html", False)),
                 "inline_images": d.get("inline_images"),
@@ -362,7 +382,11 @@ def build_operations() -> List[Operation]:
         client_op(
             "reply_gmail",
             "reply_to_message",
-            description="Reply to a Gmail message (keeps the thread).",
+            description=(
+                "Reply to a Gmail message (keeps the thread). The reply goes to "
+                "the message's Reply-To or From address; reply_all also "
+                "includes its To and Cc recipients. Use cc/bcc to add people."
+            ),
             destructive=True,
             parallelizable=False,
             tags=("gmail_mail", "gmail"),
@@ -388,8 +412,16 @@ def build_operations() -> List[Operation]:
                     "description": "Reply to all recipients.",
                     "example": False,
                 },
+                "cc": _CC_INPUT,
+                "bcc": _BCC_INPUT,
                 "html": _HTML_INPUT,
                 "inline_images": _INLINE_IMAGES_INPUT,
+                "attachments": {
+                    "type": "array",
+                    "required": False,
+                    "description": "Optional list of local file paths to attach.",
+                    "example": [],
+                },
             },
             display_param="body",
         ),
@@ -427,12 +459,16 @@ def build_operations() -> List[Operation]:
                     "description": "Optional EXTRA local file paths to attach. The original message's attachments are forwarded automatically.",
                     "example": [],
                 },
+                "cc": _CC_INPUT,
+                "bcc": _BCC_INPUT,
             },
             arg_map=lambda d: {
                 "message_id": d["message_id"],
                 "to": d["to"],
                 "body": d.get("body", ""),
                 "attachments": d.get("attachments"),
+                "cc": d.get("cc") or None,
+                "bcc": d.get("bcc") or None,
             },
             display_param="to",
         ),
@@ -694,6 +730,8 @@ def build_operations() -> List[Operation]:
                     "description": "Draft body (plain text, or HTML with html=true).",
                     "example": "Draft text...",
                 },
+                "cc": _CC_INPUT,
+                "bcc": _BCC_INPUT,
                 "html": _HTML_INPUT,
                 "inline_images": _INLINE_IMAGES_INPUT,
             },
@@ -734,18 +772,8 @@ def build_operations() -> List[Operation]:
                 },
                 "html": _HTML_INPUT,
                 "inline_images": _INLINE_IMAGES_INPUT,
-                "cc": {
-                    "type": "string",
-                    "required": False,
-                    "description": "Optional CC.",
-                    "example": "",
-                },
-                "bcc": {
-                    "type": "string",
-                    "required": False,
-                    "description": "Optional BCC.",
-                    "example": "",
-                },
+                "cc": _CC_INPUT,
+                "bcc": _BCC_INPUT,
                 "attachments": {
                     "type": "array",
                     "required": False,
