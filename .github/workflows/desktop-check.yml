@@ -1,0 +1,64 @@
+name: Desktop app checks
+
+# Lint and tests for the CraftBot desktop app in desktop/ on pull requests,
+# so a failure shows up before release time. It builds no installers: those
+# are built only on a v* tag, by desktop.yml.
+#
+# The commands are the same ones desktop.yml's Linux job runs on a tag,
+# release profile included: code in desktop/src is gated on
+# debug_assertions, so a debug build would lint different code.
+
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "launcher/core/**"
+      - ".cargo/config.toml"
+      - "app/provision/python_downloads.json"
+      - ".github/workflows/desktop-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Lint and test (Linux)
+    # The runner desktop.yml builds the Linux installers on.
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+          prefix-key: desktop-check-ubuntu-22.04
+
+      - name: Lint
+        working-directory: desktop
+        run: |
+          cargo fmt -- --check
+          cargo clippy --release --all-targets -- -D warnings
+
+      - name: Test
+        working-directory: desktop
+        run: cargo test --release
