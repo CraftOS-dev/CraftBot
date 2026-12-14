@@ -59,6 +59,7 @@ EXCLUDE_PREFIXES = (
     "diagnostic/",
     "launcher/",  # the native launcher is built and shipped separately
     "desktop/",  # so is the desktop app
+    "npm/",  # so is the npm package
 )
 
 EXCLUDE_SUFFIXES = (".md",)
