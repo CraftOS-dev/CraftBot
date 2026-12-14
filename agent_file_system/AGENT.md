@@ -1841,7 +1841,7 @@ mcp_servers: [
     env: { KEY: VALUE }                            environment variables passed to the server process
     headers: { Name: VALUE }                       (http only) extra request headers; a VALUE may reference
                                                    ${KEY} from this server's env, and only from it
-    timeout: number                                (http only) seconds per request, 1-300, default 30
+    timeout: number                                (http only) seconds per request, above 0 and at most 300, default 30
     cwd: string                                    (stdio only) working directory for the subprocess;
                                                    default = the agent workspace (see ## MCP)
     enabled: bool                                  controls whether the server connects on load/reload

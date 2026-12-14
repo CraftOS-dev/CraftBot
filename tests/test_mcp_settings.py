@@ -236,6 +236,30 @@ def test_command_list_shows_transport_and_needs_but_never_secrets(config_path):
     assert SECRET not in message
 
 
+def test_a_blank_header_needs_config_in_the_list_and_the_command(config_path):
+    # A profile bundle export blanks literal header values; the server then
+    # cannot connect until the header is set, so it must say so.
+    write(
+        config_path,
+        [
+            stitch(headers={"X-Api-Key": "${STITCH_KEY}", "X-Literal": ""}),
+            stitch(
+                name="both",
+                headers={"X-Api-Key": "${STITCH_KEY}", "X-B": ""},
+                env={},
+            ),
+        ],
+    )
+    servers = {s["name"]: s for s in mcp_settings.list_mcp_servers()}
+    assert servers["stitch"]["blank_headers"] == ["X-Literal"]
+    assert servers["stitch"]["missing_env"] == []
+    assert servers["stitch"]["needs_config"] is True
+    message = run_command("list").message
+    assert "stitch (http) - needs header: X-Literal" in message
+    assert "both (http) - needs env: STITCH_KEY; header: X-B" in message
+    assert SECRET not in message
+
+
 # ───────────────────────── Profile bundles ──────────────────────────────────
 
 

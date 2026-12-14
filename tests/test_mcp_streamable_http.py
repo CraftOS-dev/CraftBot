@@ -764,6 +764,29 @@ def test_a_missing_header_variable_fails_that_server_before_any_request(log_line
     assert server.requests == []  # nothing was sent without the credential
 
 
+def test_spaces_around_a_header_value_are_not_sent():
+    # A key pasted with a trailing space used to fail every request with
+    # "LocalProtocolError" from h11.
+    async def scenario():
+        server, url = await serve()
+        server.required_headers = {"X-Api-Key": SECRET}
+        try:
+            connection = MCPServerConnection(
+                http_config(
+                    url, headers={"X-Api-Key": "${KEY}"}, env={"KEY": f"{SECRET} "}
+                )
+            )
+            ok = await connection.connect()
+            error = connection.last_error
+            await connection.disconnect()
+            return ok, error
+        finally:
+            await server.stop()
+
+    ok, error = run(scenario())
+    assert ok is True, error
+
+
 def test_connection_reports_the_transport_failure_reason():
     async def scenario():
         server, url = await serve()
@@ -929,6 +952,109 @@ def test_a_renewed_session_without_an_id_stops_sending_the_old_one():
     assert session_id is None and connected
     renewal = seen.index(("initialize", None), 1)
     assert all(sid is None for _, sid in seen[renewal:])
+
+
+def test_a_renewal_cut_short_never_reuses_its_half_started_session():
+    # The renewal runs inside the failed request's deadline. If that runs out
+    # after the new initialize set a session id but before
+    # notifications/initialized was sent, a server that waits for that
+    # notification refuses every request on the session, and never with a
+    # 404. The next request must start a session of its own instead.
+    sessions: dict = {}  # session id -> received notifications/initialized
+    state: dict = {"inits": 0, "hang_initialized": False}
+
+    async def handler(request):
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        body = json.loads(request.content)
+        method = body.get("method")
+        sid = request.headers.get("mcp-session-id")
+        if method == "initialize":
+            state["inits"] += 1
+            new = f"s{state['inits']}"
+            sessions[new] = False
+            return httpx.Response(
+                200,
+                headers={"mcp-session-id": new},
+                json={
+                    "jsonrpc": "2.0",
+                    "id": body["id"],
+                    "result": {"protocolVersion": "2025-06-18", "capabilities": {}},
+                },
+            )
+        if sid not in sessions:
+            return httpx.Response(404)
+        if method == "notifications/initialized":
+            if state["hang_initialized"]:
+                await state["never"].wait()  # a server that never answers
+            sessions[sid] = True
+            return httpx.Response(202)
+        if not sessions[sid]:
+            refused = "Received request before initialization was complete"
+            return httpx.Response(
+                200,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": body["id"],
+                    "error": {"code": -32602, "message": refused},
+                },
+            )
+        return httpx.Response(
+            200, json={"jsonrpc": "2.0", "id": body["id"], "result": {"tools": []}}
+        )
+
+    async def scenario():
+        state["never"] = asyncio.Event()
+        transport = StreamableHTTPTransport(
+            "https://mcp.example.com/mcp",
+            timeout=0.5,
+            _http_transport=httpx.MockTransport(handler),
+        )
+        assert await transport.connect()
+        sessions.clear()  # the server restarted: every session is gone
+        state["hang_initialized"] = True
+        cut_short = await transport.send_request("tools/list", {})
+        state["hang_initialized"] = False
+        after = await transport.send_request("tools/list", {})
+        status = (transport.session_id, transport.is_connected)
+        await transport.disconnect()
+        return cut_short, after, status
+
+    cut_short, after, (session_id, connected) = run(scenario())
+    assert "timed out" in cut_short["error"]["message"]
+    assert after.get("result") == {"tools": []}, after
+    # connect, the renewal that was cut short, and a fresh one
+    assert (session_id, connected) == ("s3", True)
+
+
+def test_a_stream_whose_event_id_was_reset_is_not_resumed():
+    # An empty "id:" resets the last event id, as in SSE: there is nothing
+    # to resume from, so no GET with an empty Last-Event-ID is sent.
+    gets: List[Optional[str]] = []
+
+    def handler(request):
+        if request.method == "GET":
+            gets.append(request.headers.get("last-event-id"))
+            return httpx.Response(405)
+        response = init_ok(request)
+        if response is not None:
+            return response
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=b"id: 7\ndata:\n\nid:\nretry: 1\n\n",
+        )
+
+    async def scenario():
+        transport = mock_transport(handler)
+        assert await transport.connect()
+        result = await transport.send_request("tools/list", {})
+        await transport.disconnect()
+        return result
+
+    result = run(scenario())
+    assert "ended before the response arrived" in result["error"]["message"]
+    assert gets == []
 
 
 # ── Streams are closed, never read to the end ──

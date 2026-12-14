@@ -129,8 +129,14 @@ Examples:
                 line += f" ({server['transport']})"
             if server.get("invalid"):
                 line += f" - invalid: {server.get('error')}"
-            elif server.get("missing_env"):
-                line += f" - needs env: {', '.join(server['missing_env'])}"
+            else:
+                needs = []
+                if server.get("missing_env"):
+                    needs.append(f"env: {', '.join(server['missing_env'])}")
+                if server.get("blank_headers"):
+                    needs.append(f"header: {', '.join(server['blank_headers'])}")
+                if needs:
+                    line += f" - needs {'; '.join(needs)}"
             lines.append(line)
 
         if not show_all:

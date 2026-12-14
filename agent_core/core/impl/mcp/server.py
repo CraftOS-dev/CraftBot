@@ -1201,8 +1201,18 @@ class StreamableHTTPTransport(MCPTransport):
                 self._renewal_error = str(e)
                 self._renewals_finished += 1
                 raise
-            # (A timeout or cancellation finishes nothing: the next request
-            # that sees the session gone tries again.)
+            except BaseException:
+                # Timed out or cancelled part-way (it runs inside the failed
+                # request's deadline). The new initialize may already have
+                # set a session id that never got notifications/initialized,
+                # and a server that waits for it would refuse every request
+                # on that session without a 404. So drop the id and renew
+                # before the next request. This finishes nothing: requests
+                # waiting here run their own renewal.
+                self._session_id = None
+                self._session_lost = True
+                self._renewal_error = "the previous session renewal was interrupted"
+                raise
             self._session_lost = False
             self._renewal_error = ""
             self._renewals_finished += 1
@@ -1451,11 +1461,12 @@ class StreamableHTTPTransport(MCPTransport):
         """Read SSE events until this request's response. A stream that ends
         early after carrying an event id is resumed with GET + Last-Event-ID
         (2025-11-25 servers may close it on purpose), up to
-        MAX_RESUME_ATTEMPTS times."""
+        MAX_RESUME_ATTEMPTS times. An empty ``id:`` resets the id, as in SSE,
+        and the stream is then not resumed."""
         outcome = await self._consume_events(response, request)
         attempts = 0
         while outcome.response is None:
-            if outcome.last_event_id is None or attempts >= self.MAX_RESUME_ATTEMPTS:
+            if not outcome.last_event_id or attempts >= self.MAX_RESUME_ATTEMPTS:
                 raise _HTTPTransportError(
                     f"the response stream for '{request['method']}' ended "
                     "before the response arrived"
@@ -1476,7 +1487,10 @@ class StreamableHTTPTransport(MCPTransport):
                 resumed = await self._consume_events(stream, request)
             finally:
                 await stream.aclose()
-            resumed.last_event_id = resumed.last_event_id or outcome.last_event_id
+            # The resumed stream keeps the id in force unless it set one
+            # (an empty id included: that resets it).
+            if resumed.last_event_id is None:
+                resumed.last_event_id = outcome.last_event_id
             if resumed.retry_ms is None:
                 resumed.retry_ms = outcome.retry_ms
             outcome = resumed

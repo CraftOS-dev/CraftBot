@@ -93,6 +93,7 @@ def describe_server(server: MCPServerConfig) -> Dict[str, Any]:
             sys.platform,
         )
     missing = server.missing_env_keys()
+    blank_headers = server.blank_header_names()
     return {
         "name": server.name,
         "description": server.description,
@@ -113,7 +114,9 @@ def describe_server(server: MCPServerConfig) -> Dict[str, Any]:
             for name, value in server.headers.items()
         ],
         "missing_env": missing,
-        "needs_config": bool(missing),
+        # Headers with no value (a profile bundle blanks literal ones).
+        "blank_headers": blank_headers,
+        "needs_config": bool(missing or blank_headers),
         "platform_blocked": platform_blocked,
         "invalid": False,
         "error": None,
@@ -154,6 +157,7 @@ def list_mcp_servers() -> List[Dict[str, Any]]:
                 "env": {},
                 "headers": [],
                 "missing_env": [],
+                "blank_headers": [],
                 "needs_config": False,
                 "platform_blocked": False,
                 "invalid": True,
@@ -166,8 +170,8 @@ def list_mcp_servers() -> List[Dict[str, Any]]:
 def get_server_env_vars(server_name: str) -> Dict[str, str]:
     """Get the environment variables for an existing server.
 
-    Returns raw values: for server-side use only. Anything sent to a client
-    should use ``get_server_env_status``.
+    Returns the raw values, credentials included: treat the result as
+    secret.
     """
     config = load_mcp_config()
     server = config.get_server_by_name(server_name)

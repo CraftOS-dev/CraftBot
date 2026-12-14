@@ -124,6 +124,13 @@ def _validate_header_value(server: str, header: str, value: str) -> None:
             f"Server '{server}': header '{header}' contains a control character "
             "(line breaks are not allowed in header values)"
         )
+    if not value.isascii():
+        # httpx sends header values as ASCII; anything else fails every
+        # request with an opaque encoding error.
+        raise MCPConfigError(
+            f"Server '{server}': header '{header}' contains a non-ASCII character "
+            "(header values must be ASCII; check for a pasted space or quote)"
+        )
     leftover = _ENV_REF_RE.sub("", value)
     if "${" in leftover:
         raise MCPConfigError(
@@ -315,10 +322,18 @@ class MCPServerConfig:
         missing.update(ref for ref in self.header_env_refs() if not self.env.get(ref))
         return sorted(missing)
 
+    def blank_header_names(self) -> List[str]:
+        """Headers with no value, in order. A profile bundle export blanks
+        literal header values, so these must be set before the server can
+        connect (``resolve_headers`` refuses them)."""
+        return [name for name, value in self.headers.items() if not value.strip()]
+
     def resolve_headers(self) -> Dict[str, str]:
         """The headers to send, with ``${NAME}`` filled from this server's
         ``env``. Raises MCPConfigError naming every missing or empty
-        variable; never substitutes an empty value."""
+        variable; never substitutes an empty value. Spaces and tabs around a
+        value are dropped (they are not part of an HTTP field value, and
+        httpx refuses to send them)."""
         missing: List[str] = []
         resolved: Dict[str, str] = {}
         for header, value in self.headers.items():
@@ -332,8 +347,8 @@ class MCPServerConfig:
                     return ""
                 return env_value
 
-            final = _ENV_REF_RE.sub(substitute, value)
-            if not missing and final.strip() == "":
+            final = _ENV_REF_RE.sub(substitute, value).strip(" \t")
+            if not missing and final == "":
                 raise MCPConfigError(
                     f"Server '{self.name}': header '{header}' resolves to an empty value"
                 )
@@ -341,6 +356,11 @@ class MCPServerConfig:
                 raise MCPConfigError(
                     f"Server '{self.name}': the value for header '{header}' "
                     "contains a line break or control character"
+                )
+            if not final.isascii():
+                raise MCPConfigError(
+                    f"Server '{self.name}': the value for header '{header}' "
+                    "contains a non-ASCII character (header values must be ASCII)"
                 )
             resolved[header] = final
         if missing:

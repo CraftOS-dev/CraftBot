@@ -149,6 +149,10 @@ def test_headers_are_kept_per_server_and_saved():
         ({"X-Num": 5}, "must be a string"),
         ({"X-Split": "a\r\nInjected: 1"}, "control character"),
         ({"X-Null": "a\x00b"}, "control character"),
+        # httpx sends header values as ASCII: a pasted zero-width space or
+        # accented letter would fail every request with an encoding error.
+        ({"X-Key": "abc​"}, "non-ASCII character"),
+        ({"X-Key": "töken"}, "non-ASCII character"),
         ({"X-Ref": "${UNCLOSED"}, "malformed reference"),
         ({"X-Ref": "${1BAD}"}, "malformed reference"),
         ({"Authorization": "a", "authorization": "b"}, "given twice"),
@@ -322,6 +326,45 @@ def test_a_resolved_value_with_a_line_break_is_rejected_without_echo():
         server.resolve_headers()
     assert "line break" in str(excinfo.value)
     assert SECRET not in str(excinfo.value)
+
+
+def test_a_resolved_value_with_a_non_ascii_character_is_rejected_without_echo():
+    server = build(
+        headers={"Authorization": "Bearer ${TOKEN}"}, env={"TOKEN": f"{SECRET}​"}
+    )
+    with pytest.raises(MCPConfigError) as excinfo:
+        server.resolve_headers()
+    assert "header 'Authorization'" in str(excinfo.value)
+    assert "non-ASCII" in str(excinfo.value)
+    assert SECRET not in str(excinfo.value)
+
+
+def test_spaces_around_a_resolved_value_are_dropped():
+    # A key pasted with a trailing space: HTTP does not count surrounding
+    # whitespace as part of a field value, and httpx refuses to send it.
+    server = build(
+        headers={"X-Api-Key": "${KEY}", "Authorization": " Bearer ${TOKEN}\t"},
+        env={"KEY": f"{SECRET} ", "TOKEN": f"\t{SECRET}"},
+    )
+    assert server.resolve_headers() == {
+        "X-Api-Key": SECRET,
+        "Authorization": f"Bearer \t{SECRET}",
+    }
+
+
+def test_a_value_of_only_spaces_fails_like_an_empty_one():
+    server = build(headers={"X-Key": "${KEY}"}, env={"KEY": "  "})
+    with pytest.raises(MCPConfigError, match="resolves to an empty value"):
+        server.resolve_headers()
+
+
+def test_blank_header_names_lists_headers_with_no_value():
+    server = build(
+        headers={"A": "", "B": "  ", "C": "${KEY}", "D": "literal"}, env={"KEY": ""}
+    )
+    assert server.blank_header_names() == ["A", "B"]
+    # A reference with no env value is a missing env key, not a blank header.
+    assert server.missing_env_keys() == ["KEY"]
 
 
 # ───────────────────────── Timeout ──────────────────────────────────────────
