@@ -84,6 +84,7 @@ from agent_core.core.errors import (
     redact,
 )
 from agent_core.core.impl.llm.errors import LLMConsecutiveFailureError
+from agent_core.core.impl.event_stream.event_stream import user_message_for_query
 from app.vlm_interface import VLMInterface
 from app.image_gen_interface import ImageGenInterface
 from app.video_gen_interface import VideoGenInterface
@@ -234,6 +235,10 @@ RUN_CARRY_KEYS = (
     "framework_task_key",
     # Which run of its session a turn belongs to (react gives each run one).
     "run_key",
+    # The run was woken by the user's own message, so it must not end without
+    # a reply; and whether it was already reminded (_chase_missing_reply).
+    "reply_owed",
+    "reply_nudged",
 )
 
 # Trigger sources announced in the session's chat as a system message at
@@ -875,6 +880,9 @@ class AgentBase:
                     **payload,
                     "run_key": payload.get("framework_task_key") or uuid.uuid4().hex,
                 }
+            if self._owes_reply(trigger.payload):
+                # Carried turn to turn (RUN_CARRY_KEYS) to the run's end.
+                trigger.payload["reply_owed"] = True
             # A background task's notification starts a run only when the
             # session has none open; otherwise it continues that run (the
             # run that waits for the task).
@@ -1820,6 +1828,15 @@ class AgentBase:
                 return
 
         if run_ends:
+            if (
+                (trigger.payload or {}).get("reply_owed")
+                and not (task_finished or awaiting_answer)
+                and authority is None
+                and not getattr(session, "isolated_app_task", False)
+                and await self._chase_missing_reply(session, trigger)
+            ):
+                return
+
             from app.agent_app.framework_host import get_host
 
             if get_host():
@@ -1864,6 +1881,88 @@ class AgentBase:
                 f"[TRIGGER] Failed to enqueue continuation for {session.id}: {e}",
                 exc_info=True,
             )
+
+    @staticmethod
+    def _owes_reply(payload: Optional[dict]) -> bool:
+        """Whether a turn's trigger carries a message from the user themself
+        (typed in CraftBot, or their own message on a platform), which the
+        run must answer. A third party's message may need no reply."""
+        entries = (payload or {}).get("queued_user_messages") or []
+        return any(entry.get("reply_owed") for entry in entries)
+
+    async def _chase_missing_reply(self, session: Session, trigger: Trigger) -> bool:
+        """A run woken by the user's own message is ending, but nothing was
+        said to the user since their message (#441: the agent ended its turn
+        on a message it did not take for a request, and "Working…" just went
+        away). The first time, the run goes on with a reminder to reply;
+        returns True. If it ends without a reply again, the user is told
+        that no reply came; returns False and the run ends.
+        """
+        if not self.event_stream_manager.has_stream(session.id):
+            return False
+        stream = self.event_stream_manager.get_stream_by_id(session.id)
+        if stream.answered_last_user_message():
+            return False
+
+        payload = trigger.payload or {}
+        if not payload.get("reply_nudged"):
+            reminder = (
+                "You were about to end the run without replying to the user's "
+                "latest message, and the user sees nothing until you reply. "
+                "Reply to them now (send_message, or the send action of the "
+                "platform their message came from): do what they asked, or "
+                "tell them what is stopping you."
+            )
+            logger.warning(
+                f"[RUN] Session {session.id}: run ending without a reply to "
+                "the user's message; reminding the agent"
+            )
+            # In the stream: a session-cache request carries only new events,
+            # never the continuation's description.
+            self.event_stream_manager.log(
+                "reply check",
+                reminder,
+                event_type=EventType.INTERNAL,
+                task_id=session.id,
+            )
+            self.state_manager.bump_event_stream()
+            carry = {
+                k: payload.get(k) for k in RUN_CARRY_KEYS if payload.get(k) is not None
+            }
+            await self.trigger_service.emit(
+                TriggerSpec(
+                    source=TriggerSource.RUN_CONTINUATION,
+                    description=reminder,
+                    priority=5,
+                    session_id=session.id,
+                    payload={**carry, "reply_nudged": True},
+                )
+            )
+            return True
+
+        logger.warning(
+            f"[RUN] Session {session.id}: run ended without a reply to the "
+            "user's message after a reminder"
+        )
+        info = ErrorInfo(
+            category=ErrorCategory.UNKNOWN,
+            code="NO_REPLY",
+            title="No reply",
+            message=(
+                "CraftBot finished working on your message without replying. "
+                "Send it again, or rephrase it."
+            ),
+            severity=Severity.WARNING,
+        )
+        self.event_stream_manager.log(
+            "reply check",
+            "The run ended without a reply to the user's latest message; the "
+            "user was told no reply came.",
+            event_type=EventType.INTERNAL,
+            task_id=session.id,
+        )
+        await self._display_react_error(session.id, info, critical=False)
+        return False
 
     async def _on_run_end(self, session: Session, run_payload: dict) -> None:
         """A run finished (no continuation): workflow cleanup + housekeeping."""
@@ -2852,6 +2951,9 @@ class AgentBase:
                 "label": event_label,
                 "content": stream_content,
                 "display": chat_content,
+                # The user's own message waits for a reply; a third party's
+                # may need none (end_turn). See _chase_missing_reply.
+                "reply_owed": not is_third_party,
             }
             if payload.get("external_event"):
                 # Typed announce fields: react()'s turn-cause announcer posts
@@ -2924,7 +3026,8 @@ class AgentBase:
                     source=TriggerSource.USER_MESSAGE,
                     description=(
                         "Please perform action that best suit this user chat "
-                        f"you just received{platform_hint}: {chat_content}"
+                        f"you just received{platform_hint}: "
+                        f"{user_message_for_query(chat_content, stream_content)}"
                     ),
                     priority=3,
                     session_id=session_id,

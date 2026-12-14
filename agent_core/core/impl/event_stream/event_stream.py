@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 import hashlib
 import re
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from agent_core.core.event_stream.event import (
@@ -49,6 +50,64 @@ _KEYWORD_TOKEN = re.compile(r"(?u)\b\w\w+\b")
 # an http_request body) can't bloat the prompt. ~8000 chars ≈ ~2000 tokens; the
 # agent retrieves the full content with grep_files / read_file when it needs it.
 MAX_EVENT_INLINE_CHARS = 16000
+
+# A user message is externalized like any other long event, but its text is
+# the request itself: the pointer says so, shows the message's beginning and
+# end inline (so the turn always knows what is being asked, and where a long
+# prompt usually puts its instruction), and tells the agent how to read the
+# rest. read_file's char_offset mode returns the saved text exactly, however
+# long its lines are.
+USER_MESSAGE_HEAD_CHARS = 3000
+USER_MESSAGE_TAIL_CHARS = 1000
+
+# Event.externalized["content"] values.
+EXTERNALIZED_USER_MESSAGE = "user_message"
+EXTERNALIZED_OUTPUT = "output"
+
+
+def user_message_pointer(text: str, path: str) -> str:
+    """The event-stream message that stands in for a user message saved in
+    full to ``path``: what it is, how to read it, its beginning and end."""
+    head = text[:USER_MESSAGE_HEAD_CHARS]
+    tail = text[-USER_MESSAGE_TAIL_CHARS:]
+    hidden = len(text) - len(head) - len(tail)
+    return (
+        f"[Long user message: {len(text):,} characters, saved in full to "
+        f"{path}]\n"
+        "This is the user's own message: their request to you, not an action "
+        "result. It is too long to keep in full in the event stream, so only "
+        "its beginning and end are shown below. Read the rest before you act "
+        f'on it: call read_file with file_path "{path}" and char_offset 0, '
+        "and while the result says more characters remain, call it again "
+        "with the char_offset it gives.\n"
+        "--- beginning of the message ---\n"
+        f"{head}\n"
+        f"--- [{hidden:,} characters not shown here] ---\n"
+        f"{tail}\n"
+        "--- end of the message ---"
+    )
+
+
+def user_message_for_query(text: str, stream_text: Optional[str] = None) -> str:
+    """How a turn's instruction ({query}) quotes a user message.
+
+    ``stream_text`` is the copy written to the event stream when it differs
+    from ``text`` (an Agent App session appends a note to it); its length
+    decides whether the stream keeps it inline. A short one is quoted as it
+    always was. A long one is saved to a file behind a pointer the decision
+    prompt renders above {query}; quoting it in full here would put the whole
+    message back into the request, so the query refers to that event.
+    """
+    in_stream = text if stream_text is None else stream_text
+    if len(in_stream.strip()) <= MAX_EVENT_INLINE_CHARS:
+        return text
+    return (
+        f"[a long message ({len(text.strip()):,} characters), in the user "
+        "message event above: if that event shows only part of it, read the "
+        "full text from the file it names before acting]"
+    )
+
+
 # Always preserve at least this many most-recent events in tail_events when summarizing.
 # Guards against a single oversized event (e.g. a large read_pdf result) being purged in the
 # same tick it arrives — the UI consumer polls tail_events and would otherwise miss it,
@@ -425,9 +484,14 @@ class EventStream:
             # Schemas and skill instructions are only useful verbatim: a
             # pointer would make the agent read them back through read_file
             # before every call.
-            msg = message.strip()
+            msg, externalized = message.strip(), None
         else:
-            msg = self._externalize_message(message.strip(), action_name=action_name)
+            msg, externalized = self._externalize(
+                message.strip(),
+                action_name=action_name,
+                event_type=event_type,
+                kind=kind.strip(),
+            )
         display = display_message.strip() if display_message is not None else None
         ev = Event(
             message=msg,
@@ -448,6 +512,7 @@ class EventStream:
             skill_name=skill_name,
             action_status=action_status,
             observation=dict(observation) if isinstance(observation, dict) else None,
+            externalized=externalized,
         )
         rec = EventRecord(event=ev)
 
@@ -593,15 +658,34 @@ class EventStream:
         action_name: str | None = None,
         force: bool = False,
     ) -> str:
-        """Persist overly long messages to a temp file and return a pointer event.
+        """The pointer _externalize writes for ``message`` (or ``message``)."""
+        return self._externalize(message, action_name=action_name, force=force)[0]
+
+    def _externalize(
+        self,
+        message: str,
+        *,
+        action_name: str | None = None,
+        event_type: Optional[EventType] = None,
+        kind: str = "",
+        force: bool = False,
+    ) -> Tuple[str, Optional[Dict[str, Any]]]:
+        """Persist an overly long message to a temp file; return the pointer
+        that replaces it and its Event.externalized metadata (``(message,
+        None)`` when it stays inline).
 
         `force` overrides the retrieval-action exemption below. It is used by
         `_shrink_pinned_oversize`, where the agent has already consumed the
         content in its own turn and the only thing left to do with an oversized
         event is stop paying for it every prompt.
+
+        The pointer says what was saved: a user message's is
+        user_message_pointer (its beginning and end, and how to read the
+        rest); any other's names the action that produced it, or the event
+        kind, and how to look it up.
         """
         if len(message) <= MAX_EVENT_INLINE_CHARS or self.temp_dir is None:
-            return message
+            return message, None
 
         # Never externalize the retrieval actions' own outputs: they are how
         # the agent reads externalized content back, so pointering them would
@@ -614,28 +698,61 @@ class EventStream:
             "grep",
             "stream read",
         ):
-            return message
+            return message, None
 
+        is_user_message = event_type is EventType.USER_MESSAGE
         try:
             self.temp_dir.mkdir(parents=True, exist_ok=True)
             ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S%f")
-            suffix = "action"
+            suffix = "user_message" if is_user_message else "action"
 
-            if action_name:
+            if action_name and not is_user_message:
                 suffix = (
                     re.sub(r"[^A-Za-z0-9._-]", "_", action_name).strip("._-")
                     or "action"
                 )
-            file_path = self.temp_dir / f"event_{suffix}_{ts}.txt"
-            file_path.write_text(message, encoding="utf-8")
+            # The random part keeps two events saved in the same clock tick
+            # (a batch of messages, parallel actions) from sharing a file.
+            file_path = (
+                self.temp_dir / f"event_{suffix}_{ts}_{uuid.uuid4().hex[:8]}.txt"
+            )
+            meta: Dict[str, Any] = {
+                "content": (
+                    EXTERNALIZED_USER_MESSAGE
+                    if is_user_message
+                    else EXTERNALIZED_OUTPUT
+                ),
+                "path": str(file_path),
+                "chars": len(message),
+            }
+            # newline="": the file holds exactly the text (Windows line
+            # breaks included), so read_file's char_offset counts the same
+            # characters the pointer reports.
+            with open(file_path, "w", encoding="utf-8", newline="") as f:
+                f.write(message)
+            if is_user_message:
+                return user_message_pointer(message, str(file_path)), meta
             keywords = ", ".join(self._extract_keywords(message)) or "n/a"
-            return f"Action {action_name} completed. The output is too long therefore is saved in {file_path} to save token. | keywords: {keywords} | To retrieve the content, agent MUST use the 'grep_files' action to extract the context with keywords or use 'read_file' with offset/limit to read the content line by line in file."
+            if action_name:
+                what = f"Action {action_name} completed. The output"
+            elif kind:
+                what = f"The content of this {kind} event"
+            else:
+                what = "The content of this event"
+            return (
+                f"{what} is too long therefore is saved in {file_path} to save "
+                f"token. | keywords: {keywords} | To retrieve the content, agent "
+                f"MUST use the 'grep_files' action to extract the context with "
+                f"keywords or use 'read_file' with offset/limit to read the "
+                f"content line by line in file (or with char_offset to page "
+                f"through it by character when its lines are very long)."
+            ), meta
         except Exception:
             logger.exception(
                 "[EventStream] Failed to externalize long event message "
                 f"(action={action_name or 'n/a'}, temp_dir={self.temp_dir})",
             )
-            return message
+            return message, None
 
     def _find_token_cutoff(self, events: List[EventRecord], keep_tokens: int) -> int:
         """
@@ -718,14 +835,19 @@ class EventStream:
                 EventType.SKILL_INSTRUCTIONS,
             ):
                 continue
-            pointer = self._externalize_message(
-                message, action_name=rec.event.action_name, force=True
+            pointer, meta = self._externalize(
+                message,
+                action_name=rec.event.action_name,
+                event_type=rec.event.event_type,
+                kind=rec.event.kind,
+                force=True,
             )
             if pointer is message:
                 # Externalization failed (already logged); leave the event alone.
                 continue
             before = get_cached_token_count(rec)
             rec.event.message = pointer
+            rec.event.externalized = meta
             rec._cached_tokens = None
             reclaimed += before - get_cached_token_count(rec)
 
@@ -1150,6 +1272,18 @@ class EventStream:
         with self._lock:
             for rec in self.tail_events[:up_to]:
                 rec.delivered = True
+
+    def answered_last_user_message(self) -> bool:
+        """Whether an agent message (to the chat or a platform) follows the
+        newest user message in the tail. True when the tail holds no user
+        message: nothing this stream can see is waiting for a reply."""
+        with self._lock:
+            for rec in reversed(self.tail_events):
+                if rec.event.event_type is EventType.AGENT_MESSAGE:
+                    return True
+                if rec.event.event_type is EventType.USER_MESSAGE:
+                    return False
+            return True
 
     def sync_marker(self, call_type: str) -> Optional[Dict[str, Any]]:
         """A session cache's sync point in a form that can be checked after

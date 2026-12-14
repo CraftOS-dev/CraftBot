@@ -199,6 +199,10 @@ class Event:
             "ref", "kind", "stub", "superseded"}``. The event stream replaces
             the block with ``stub`` once a newer observation on the same
             channel is logged (see agent_core.core.impl.llm.redaction).
+        externalized: Set when ``message`` is a pointer to content saved to a
+            file because it was too long to keep in the stream:
+            ``{"content": "user_message" | "output", "path": str,
+            "chars": int}``. None for every other event.
     """
 
     message: str
@@ -220,6 +224,7 @@ class Event:
     skill_name: Optional[str] = None
     action_status: Optional[str] = None
     observation: Optional[Dict[str, Any]] = None
+    externalized: Optional[Dict[str, Any]] = None
 
     def display_text(self) -> Optional[str]:
         """
@@ -258,6 +263,7 @@ class Event:
             "skill_name": self.skill_name,
             "action_status": self.action_status,
             "observation": self.observation,
+            "externalized": self.externalized,
         }
 
     @classmethod
@@ -303,6 +309,7 @@ class Event:
             skill_name=data.get("skill_name"),
             action_status=data.get("action_status"),
             observation=data.get("observation"),
+            externalized=data.get("externalized"),
         )
 
     @property
