@@ -73,6 +73,16 @@ export const initialEnvKeys = (server?: MCPServerConfig | null): Array<[string, 
   return keys
 }
 
+/** The header rows the editor starts with, as [name, value stored, env keys
+ * it uses]. A header with no value (a profile bundle blanks literal ones) is
+ * not "stored": its row asks for a value instead of offering to keep one. */
+export const initialHeaderRows = (
+  server?: MCPServerConfig | null,
+): Array<[string, boolean, string[]]> => {
+  const blank = new Set(server?.blank_headers ?? [])
+  return (server?.headers ?? []).map(h => [h.name, !blank.has(h.name), h.uses])
+}
+
 const rowsToSend = (rows: FormRow[], field: 'name' | 'key') =>
   rows
     .filter(r => r.name.trim())

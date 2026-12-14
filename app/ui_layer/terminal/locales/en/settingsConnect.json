@@ -46,6 +46,8 @@
     "reloaded": "Servers reloaded",
     "reloadFailed": "Could not reload the servers",
     "noEnv": "This server has no environment variables.",
+    "blankHeaders_one": "{{headers}} needs a value: /mcp header {{name}} {{headers}} <value>",
+    "blankHeaders_other": "{{headers}} need values: /mcp header {{name}} <Header> <value>",
     "envTitle": "Environment of {{name}}",
     "envDesc": "Values the server needs, such as API keys. Secret values stay hidden.",
     "envPlaceholder": "not set",

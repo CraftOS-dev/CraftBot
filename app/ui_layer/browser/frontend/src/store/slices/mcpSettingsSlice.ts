@@ -35,6 +35,8 @@ export interface MCPServerConfig {
   env: Record<string, boolean>
   headers?: MCPHeaderInfo[]
   missing_env?: string[]
+  /** Headers with no value (a profile bundle blanks literal ones). */
+  blank_headers?: string[]
   needs_config?: boolean
   platform_blocked?: boolean
   /** The entry failed validation; `error` says why. */

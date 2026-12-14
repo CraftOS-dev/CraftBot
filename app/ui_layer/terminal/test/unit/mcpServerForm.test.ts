@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildServerForm,
   initialEnvKeys,
+  initialHeaderRows,
   initialUrl,
   type FormInput,
 } from '../../../browser/frontend/src/pages/Settings/mcpServerForm'
@@ -133,5 +134,34 @@ describe('the rest of the form', () => {
     expect(formOf({ transport: 'stdio', command: 'srv', savedArgs: 2, clearArgs: true }).args).toEqual([])
     // Typed arguments replace the saved ones either way.
     expect(formOf({ transport: 'stdio', command: 'srv', savedArgs: 2, clearArgs: true, args: 'x' }).args).toEqual(['x'])
+  })
+})
+
+describe('header rows the editor starts with', () => {
+  it('ask for a value for a header that has none, and keep the others', () => {
+    const s = server({
+      headers: [
+        { name: 'Authorization', uses: [] },
+        { name: 'X-Api-Key', uses: ['KEY'] },
+      ],
+      blank_headers: ['Authorization'],
+    })
+    expect(initialHeaderRows(s)).toEqual([
+      ['Authorization', false, []],
+      ['X-Api-Key', true, ['KEY']],
+    ])
+  })
+
+  it('a blank header left empty is sent as empty, not as "keep"', () => {
+    const form = formOf({
+      headers: [
+        { name: 'Authorization', value: '', stored: false },
+        { name: 'X-Api-Key', value: '', stored: true },
+      ],
+    })
+    expect(form.headers).toEqual([
+      { name: 'Authorization', value: '' },
+      { name: 'X-Api-Key', value: null },
+    ])
   })
 })

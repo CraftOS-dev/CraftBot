@@ -49,17 +49,23 @@ describe('needsConfig', () => {
 
 describe('envFormKeys', () => {
   it('lists env keys and marks the ones with a stored value', () => {
-    expect(envFormKeys(server({ env: { A: true, B: false } }))).toEqual({ keys: ['A', 'B'], setKeys: ['A'] })
+    expect(envFormKeys(server({ env: { A: true, B: false } }))).toEqual({ keys: ['A', 'B'], setKeys: ['A'], blankHeaders: [] })
   })
 
   it('adds keys only a header references, so "needs setup" can be fixed here', () => {
     // Authorization: Bearer ${TOKEN} with no TOKEN entry in env.
     const s = server({ env: {}, missing_env: ['TOKEN'], needs_config: true })
-    expect(envFormKeys(s)).toEqual({ keys: ['TOKEN'], setKeys: [] })
+    expect(envFormKeys(s)).toEqual({ keys: ['TOKEN'], setKeys: [], blankHeaders: [] })
   })
 
   it('does not repeat a key that env already lists', () => {
     const s = server({ env: { TOKEN: false }, missing_env: ['TOKEN'] })
-    expect(envFormKeys(s)).toEqual({ keys: ['TOKEN'], setKeys: [] })
+    expect(envFormKeys(s)).toEqual({ keys: ['TOKEN'], setKeys: [], blankHeaders: [] })
+  })
+
+  it('reports headers with no value, which this tab cannot set', () => {
+    // A profile bundle import blanks a literal header: no env key to fill.
+    const s = server({ env: {}, blank_headers: ['Authorization'], needs_config: true })
+    expect(envFormKeys(s)).toEqual({ keys: [], setKeys: [], blankHeaders: ['Authorization'] })
   })
 })

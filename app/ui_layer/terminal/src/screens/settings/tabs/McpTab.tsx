@@ -149,15 +149,21 @@ export function McpTab() {
 
   const openEnv = (server: MCPServerConfig) => {
     // Includes keys only referenced by headers, so "needs setup" can be fixed here.
-    const { keys, setKeys } = envFormKeys(server)
+    const { keys, setKeys, blankHeaders } = envFormKeys(server)
+    // A header with no value cannot be set in this tab: say how to set it.
+    const headerHint = blankHeaders.length > 0
+      ? t('mcp.blankHeaders', { count: blankHeaders.length, headers: blankHeaders.join(', '), name: server.name })
+      : null
     if (keys.length === 0) {
-      showNotice(t('mcp.noEnv'))
+      if (headerHint) showNotice(headerHint, 'warn', null)
+      else showNotice(t('mcp.noEnv'))
       return
     }
     // Write-only: fields start empty; a set key says so in its placeholder.
     const fields: FormField[] = keys.map(key => ({ kind: 'text', key, label: key }))
     const empty = Object.fromEntries(keys.map(key => [key, '']))
     setEnv({ name: server.name, keys, setKeys, form: formInit(fields, empty), saving: 0 })
+    if (headerHint) showNotice(headerHint, 'warn', null)
   }
 
   const saveEnv = () => {

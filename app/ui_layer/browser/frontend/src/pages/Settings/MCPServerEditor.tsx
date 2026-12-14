@@ -6,7 +6,7 @@ import { useToast } from '../../contexts/ToastContext'
 import styles from './SettingsPage.module.css'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import type { MCPServerConfig } from '../../store/slices/mcpSettingsSlice'
-import { buildServerForm, initialEnvKeys, initialUrl, type Transport } from './mcpServerForm'
+import { buildServerForm, initialEnvKeys, initialHeaderRows, initialUrl, type Transport } from './mcpServerForm'
 
 /**
  * Add or edit one MCP server with a form instead of raw JSON.
@@ -65,7 +65,7 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
   const [clearArgs, setClearArgs] = useState(false)
   const [timeout, setTimeoutValue] = useState(server?.timeout != null ? String(server.timeout) : '')
   const [headers, setHeaders] = useState<Row[]>(
-    () => (server?.headers ?? []).map(h => row(h.name, true, h.uses)),
+    () => initialHeaderRows(server).map(([name, stored, uses]) => row(name, stored, uses)),
   )
   const [env, setEnv] = useState<Row[]>(
     () => initialEnvKeys(server).map(([key, isSet]) => row(key, isSet)),
