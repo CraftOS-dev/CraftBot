@@ -3,10 +3,12 @@ import { register } from '../socket/messageRegistry'
 
 // Agent identity (name, theme, profile pic) is already in agentSlice. This
 // slice covers the General tab's other cacheable pieces: the saved form
-// values, the three agent markdown files (lazily loaded when the Advanced
+// values, the four agent markdown files (lazily loaded when the Advanced
 // section opens) and the update-check result.
 
-type AgentFileName = 'USER.md' | 'AGENT.md' | 'SOUL.md'
+type AgentFileName = 'USER.md' | 'AGENT.md' | 'SOUL.md' | 'ROLE.md'
+
+const AGENT_FILE_NAMES: readonly string[] = ['USER.md', 'AGENT.md', 'SOUL.md', 'ROLE.md']
 
 /** The General form's saved values, as the server reports them. */
 export interface GeneralSettingsValues {
@@ -19,9 +21,11 @@ interface GeneralSettingsState {
   userMd: string
   agentMd: string
   soulMd: string
+  roleMd: string
   hasLoadedUserMd: boolean
   hasLoadedAgentMd: boolean
   hasLoadedSoulMd: boolean
+  hasLoadedRoleMd: boolean
   updateChecked: boolean
   updateAvailable: boolean
   latestVersion: string
@@ -35,9 +39,11 @@ const initialState: GeneralSettingsState = {
   userMd: '',
   agentMd: '',
   soulMd: '',
+  roleMd: '',
   hasLoadedUserMd: false,
   hasLoadedAgentMd: false,
   hasLoadedSoulMd: false,
+  hasLoadedRoleMd: false,
   updateChecked: false,
   updateAvailable: false,
   latestVersion: '',
@@ -66,6 +72,9 @@ const generalSettingsSlice = createSlice({
       } else if (filename === 'SOUL.md') {
         state.soulMd = content
         state.hasLoadedSoulMd = true
+      } else if (filename === 'ROLE.md') {
+        state.roleMd = content
+        state.hasLoadedRoleMd = true
       }
     },
     setUpdateInfo(
@@ -107,13 +116,13 @@ register('settings_update', (data, dispatch) => {
   }
 })
 
-// Multi-handler: GeneralSettings cares about USER.md, AGENT.md, SOUL.md.
+// Multi-handler: GeneralSettings cares about USER.md, AGENT.md, SOUL.md, ROLE.md.
 // Filter strictly by filename so other tabs' agent_file_read traffic is
 // ignored (handlers are additive across slices).
 register('agent_file_read', (data, dispatch) => {
   const d = data as { filename: string; content: string; success: boolean }
   if (!d.success) return
-  if (d.filename === 'USER.md' || d.filename === 'AGENT.md' || d.filename === 'SOUL.md') {
+  if (AGENT_FILE_NAMES.includes(d.filename)) {
     dispatch(setAgentFile({ filename: d.filename as AgentFileName, content: d.content }))
   }
 })
@@ -121,7 +130,7 @@ register('agent_file_read', (data, dispatch) => {
 register('agent_file_restore', (data, dispatch) => {
   const d = data as { filename: string; content: string; success: boolean }
   if (!d.success) return
-  if (d.filename === 'USER.md' || d.filename === 'AGENT.md' || d.filename === 'SOUL.md') {
+  if (AGENT_FILE_NAMES.includes(d.filename)) {
     dispatch(setAgentFile({ filename: d.filename as AgentFileName, content: d.content }))
   }
 })

@@ -20,6 +20,8 @@ and ``react()`` silently exits early.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import asyncio
 import os
 import time
@@ -54,6 +56,22 @@ from tests.e2e._harness.trace import (  # noqa: E402
 )
 
 
+def _subscription_connected(provider: str) -> bool:
+    """A subscription sign-in (e.g. Claude through the Claude Code CLI)
+    serves this provider in place of an API key."""
+    try:
+        from app.config import PROJECT_ROOT
+        from craftos_integrations.config import ConfigStore
+        from craftos_integrations.llm_oauth.tokens import has_credential
+
+        # The agent points the integrations at its home when it is built;
+        # this check runs before that.
+        ConfigStore.project_root = Path(PROJECT_ROOT)
+        return bool(has_credential(provider))
+    except Exception:
+        return False
+
+
 def build_agent(*, require: list[str] | tuple[str, ...] = ()) -> AgentBase:
     """Construct ``AgentBase`` the same way ``app/main.py`` does.
 
@@ -66,8 +84,10 @@ def build_agent(*, require: list[str] | tuple[str, ...] = ()) -> AgentBase:
     if not provider:
         pytest.skip("no LLM provider configured in settings.json")
     api_key = get_api_key(provider)
-    if not api_key and provider != "remote":
-        pytest.skip(f"no API key for provider {provider!r} in settings.json")
+    if not api_key and provider != "remote" and not _subscription_connected(provider):
+        pytest.skip(
+            f"no API key or connected subscription for provider {provider!r}"
+        )
     for pid in require:
         if pid not in list_connected():
             pytest.skip(f"integration {pid!r} not connected on this host.")

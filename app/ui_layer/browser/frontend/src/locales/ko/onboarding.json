@@ -80,7 +80,10 @@
   "stepPrompt": {
     "provider": "어떤 AI로 저를 구동할까요?",
     "userProfile": "당신을 어떻게 부르면 될까요?",
-    "agentName": "그리고 저를 뭐라고 부르시겠어요?"
+    "agentName": "그리고 저를 뭐라고 부르시겠어요?",
+    "goal": "안녕하세요, 저는 {{name}}입니다! 무엇을 도와드릴까요?",
+    "priority": "지금 가장 중요한 일은 무엇인가요?",
+    "bundle": "이 역할로 도와드릴게요."
   },
   "intro": {
     "greeting": "<1>만나서 반가워요, 저는 CraftBot이에요!</1><2/>일이든 삶이든 당신을 돕기 위해 왔어요.",
@@ -92,6 +95,270 @@
   "nav": {
     "testingApiKey": "API 키 테스트 중…",
     "getStarted": "시작하기",
-    "finish": "완료"
+    "finish": "완료",
+    "personalize": "맞춤 설정",
+    "settingUp": "설정하는 중…"
+  },
+  "goals": {
+    "company": "회사 운영",
+    "marketing": "마케팅",
+    "sales": "영업과 고객 관리",
+    "engineering": "개발",
+    "finance_legal": "재무와 법무",
+    "research_product": "리서치와 제품",
+    "operations": "운영",
+    "self_improvement": "자기 계발",
+    "fun": "재미로"
+  },
+  "priorities": {
+    "company": {
+      "run_company": "전략, 우선순위, 중요한 결정",
+      "investors": "투자자 업데이트와 투자 유치",
+      "financial_planning": "예산, 예측, 런웨이"
+    },
+    "marketing": {
+      "all_marketing": "마케팅 전반",
+      "content": "블로그 글과 뉴스레터",
+      "social": "SNS 게시물",
+      "seo": "구글 검색 노출(SEO)",
+      "ads": "구글·메타·틱톡 광고",
+      "email": "이메일 캠페인",
+      "video": "영상 대본과 아이디어",
+      "pr": "보도자료와 언론 홍보",
+      "community": "온라인 커뮤니티 운영",
+      "growth": "사용자를 늘리는 실험"
+    },
+    "sales": {
+      "all_sales": "고객 발굴과 수주",
+      "sales_ops": "영업 파이프라인과 매출 예측",
+      "partnerships": "비즈니스 파트너 찾기",
+      "customer_success": "고객 유지와 재계약",
+      "support": "고객 문의 답변"
+    },
+    "engineering": {
+      "python": "파이썬과 백엔드 코드",
+      "frontend": "웹사이트와 웹 앱 화면",
+      "devops": "서버, 배포, CI/CD",
+      "qa": "테스트와 버그 찾기",
+      "docs": "기술 문서와 README"
+    },
+    "finance_legal": {
+      "bookkeeping": "장부, 인보이스, 현금 흐름",
+      "tax": "세금과 신고 기한",
+      "legal": "계약서와 법률 문서",
+      "compliance": "SOC 2, GDPR 같은 컴플라이언스"
+    },
+    "research_product": {
+      "research": "시장이나 주제 조사",
+      "data": "데이터와 스프레드시트 분석",
+      "competitors": "경쟁사 동향 파악",
+      "ux_research": "사용자의 필요 파악",
+      "product": "제품 기획서와 로드맵"
+    },
+    "operations": {
+      "all_operations": "일상 운영을 원활하게",
+      "projects": "프로젝트 계획과 진행 관리",
+      "hiring": "채용: 공고와 면접",
+      "documents": "제안서, 보고서, 템플릿",
+      "events": "행사 기획",
+      "sourcing": "채용 후보자 찾기",
+      "knowledge_base": "팀 지식 정리",
+      "localization": "해외용 번역",
+      "grants": "지원금 찾기와 신청"
+    },
+    "self_improvement": {
+      "learn": "새로운 것 배우기",
+      "habits": "하루와 습관 관리",
+      "writing": "글 더 잘 쓰기",
+      "personal_brand": "퍼스널 브랜드 키우기"
+    },
+    "fun": {
+      "trips": "여행과 나들이 계획",
+      "create": "영상과 게시물 만들기",
+      "build": "앱과 게임 만들기",
+      "explore": "궁금한 아이디어 탐구",
+      "events": "파티와 이벤트 계획"
+    }
+  },
+  "choices": {
+    "other": "기타"
+  },
+  "bundle": {
+    "failed": "선택한 역할을 설정하지 못했어요. CraftBot은 기본 설정으로 시작했으며, 에이전트 프로필은 나중에 설정에서 가져올 수 있어요.",
+    "recommended": "맞춤 추천"
+  },
+  "bundles": {
+    "default": {
+      "name": "범용 어시스턴트",
+      "summary": "CraftBot 기본 스킬로 일상 업무를 처리합니다"
+    },
+    "ceo-agent": {
+      "name": "CEO 에이전트",
+      "summary": "전략 문서, 이사회 자료, 투자자 업데이트, OKR 전개, 전사 회의 준비, 의사결정 기록을 작성합니다"
+    },
+    "project-manager": {
+      "name": "프로젝트 매니저",
+      "summary": "부서 간 산출물, 프로젝트 헌장, WBS, 간트 차트, 상태 보고서, 회고를 진행합니다"
+    },
+    "operations-agent": {
+      "name": "운영 에이전트",
+      "summary": "비즈니스 운영 전반을 맡습니다: ATS, HRIS, 구매, 도구 구축, 워크플로 자동화"
+    },
+    "finance-agent": {
+      "name": "재무 에이전트",
+      "summary": "FP&A 모델, 자본 배분 프레임워크, 텀시트, 투자 유치 피치 자료를 작성합니다"
+    },
+    "growth-agent": {
+      "name": "그로스 에이전트",
+      "summary": "그로스 루프, 활성화 장치, 리텐션 전략, 실험, 기여도 분석 프레임워크를 설계합니다"
+    },
+    "investor-relations": {
+      "name": "투자자 관계(IR)",
+      "summary": "투자자 업데이트, 실적 자료, SEC 공시를 준비하고 애널리스트 관계를 관리합니다"
+    },
+    "senior-python-engineer": {
+      "name": "시니어 Python 엔지니어",
+      "summary": "고급 도구로 Python 코드를 작성, 리뷰, 디버깅, 리팩터링, 최적화합니다"
+    },
+    "devops-engineer": {
+      "name": "DevOps 엔지니어",
+      "summary": "프로덕션 인프라를 배포하고 운영합니다: 컨테이너, Kubernetes, IaC, GitOps, CI/CD"
+    },
+    "frontend-engineer": {
+      "name": "프론트엔드 엔지니어",
+      "summary": "프로덕션 프론트엔드 코드를 작성, 리뷰, 디버깅, 리팩터링, 테스트, 감사, 배포합니다"
+    },
+    "qa-engineer": {
+      "name": "QA/테스트 엔지니어",
+      "summary": "테스트 전략, 테스트 인프라, 전반적인 품질, 접근성, 성능, 보안을 책임집니다"
+    },
+    "marketing-agent": {
+      "name": "마케팅 에이전트",
+      "summary": "마케팅 전반을 맡습니다: 콘텐츠 전략, SEO, 소셜, 이메일, 그로스 루프"
+    },
+    "video-creator": {
+      "name": "영상 크리에이터",
+      "summary": "마케팅 영상을 제작합니다: 대본, 편집, 색보정, 오디오, 자막, YouTube 최적화"
+    },
+    "seo-specialist": {
+      "name": "SEO 전문가",
+      "summary": "테크니컬 SEO를 수행합니다: 키워드 잠식 감사, 로그 분석, 프로그래매틱 SEO, AEO 전략"
+    },
+    "email-strategist": {
+      "name": "이메일 전략가",
+      "summary": "이메일 라이프사이클을 관리합니다: DMARC 설정, IP 워밍, 세분화, MPP 이후 성과 측정"
+    },
+    "ads-specialist": {
+      "name": "퍼포먼스 광고 전문가",
+      "summary": "유료 광고 캠페인을 운영합니다: Meta, Google, TikTok, LinkedIn, SKAN 4.0, MMM 모델링"
+    },
+    "content-creator": {
+      "name": "콘텐츠 크리에이터",
+      "summary": "다양한 형식의 콘텐츠를 만듭니다: 뉴스레터, 팟캐스트, 콘텐츠 재활용, 크로스 플랫폼 게시"
+    },
+    "social-media-manager": {
+      "name": "소셜 미디어 매니저",
+      "summary": "소셜 플랫폼을 관리합니다: 게시, 커뮤니티 소통, 인플루언서 협업, 소셜 커머스"
+    },
+    "pr-comms": {
+      "name": "PR 및 커뮤니케이션",
+      "summary": "PR과 커뮤니케이션을 수행합니다: 언론 관계, 보도자료, 위기 커뮤니케이션, 사고 리더십"
+    },
+    "community-manager": {
+      "name": "커뮤니티 매니저",
+      "summary": "커뮤니티 운영 전반을 맡습니다: 플랫폼 선정, 모더레이션, 참여 유도, 이벤트, CAB 관리"
+    },
+    "sales-agent": {
+      "name": "세일즈 에이전트",
+      "summary": "매출 전반을 맡습니다: 아웃리치, CRM 관리, 파이프라인, 딜 코칭, 제안서"
+    },
+    "sales-ops": {
+      "name": "세일즈 운영",
+      "summary": "세일즈 시스템을 운영합니다: CRM 관리, 커미션 관리, CPQ, 리드 배분, 매출 예측"
+    },
+    "customer-success": {
+      "name": "고객 성공",
+      "summary": "고객 성공을 실행합니다: 온보딩, QBR, 헬스 스코어, NRR/GRR, 확장, 갱신"
+    },
+    "customer-support-agent": {
+      "name": "고객 지원 에이전트",
+      "summary": "고객 지원을 관리합니다: 분류, 템플릿, FAQ, 에스컬레이션, SLA 추적, 감정 분석"
+    },
+    "technical-writer": {
+      "name": "테크니컬 라이터",
+      "summary": "개발자가 실제로 쓰는 문서를 작성합니다: README, API 레퍼런스, 튜토리얼, ADR"
+    },
+    "docgen-automation": {
+      "name": "문서 자동화",
+      "summary": "문서 작성을 자동화합니다: 템플릿, 조건부 조립, 전자 서명, AI 추출, CLM"
+    },
+    "knowledge-base-manager": {
+      "name": "지식 베이스 매니저",
+      "summary": "지식 베이스를 설계합니다: 분류 체계, 검색 최적화, 분석, 문의 감소율 측정, 현지화"
+    },
+    "l10n": {
+      "name": "현지화(L10n)",
+      "summary": "제품 현지화 버전을 출시합니다: TMS 파이프라인, CAT 도구, 번역 메모리, RTL/CJK 테스트"
+    },
+    "grant-writer": {
+      "name": "보조금 신청서 작성자",
+      "summary": "보조금을 조사하고 LOI를 작성하며, 요건 준수, 신청 관리, 보고 의무를 처리합니다"
+    },
+    "research-analyst": {
+      "name": "리서치 애널리스트",
+      "summary": "주제를 조사하고 출처를 평가해 인사이트를 종합하며, 출처를 밝힌 실행 가능한 결과를 전달합니다"
+    },
+    "data-analyst": {
+      "name": "데이터 애널리스트",
+      "summary": "데이터 웨어하우스 SQL 분석을 수행합니다: dbt, 코호트 분석, A/B 테스트, 기여도 분석, 이상 탐지"
+    },
+    "ux-researcher": {
+      "name": "UX 리서처",
+      "summary": "UX 리서치 전반을 수행합니다: 계획, 사용성 테스트, 정보 구조 테스트, JTBD, 페르소나"
+    },
+    "competitive-intelligence": {
+      "name": "경쟁 정보 분석",
+      "summary": "공개 자료로 경쟁사를 지속적으로 모니터링하고, 배틀카드를 작성하며, 수주/실주 분석을 반영합니다"
+    },
+    "legal-counsel": {
+      "name": "법률 자문",
+      "summary": "계약서를 검토하고 이용약관을 작성하며, 지식재산 기본, GDPR/CCPA, 지분 부여 문서를 다룹니다"
+    },
+    "compliance-agent": {
+      "name": "컴플라이언스 에이전트",
+      "summary": "컴플라이언스를 관리합니다: SOC 2, ISO 27001, GDPR, CCPA, HIPAA, PCI DSS, AML/KYC, TPRM"
+    },
+    "finance-controller": {
+      "name": "재무 컨트롤러",
+      "summary": "재무 전반을 맡습니다: 장부 기록, 월 결산, 현금 흐름 예측, SaaS 지표, 캡 테이블"
+    },
+    "tax-agent": {
+      "name": "세무 에이전트",
+      "summary": "세금 신고를 준비합니다: 연방세, 주세, 다중 관할, R&D 세액공제, QSBS, 이전가격"
+    },
+    "product-manager": {
+      "name": "프로덕트 매니저",
+      "summary": "사용자 니즈를 발굴하고 로드맵 우선순위를 정하며, 스펙을 정의하고 부서 간 제품 실행을 관리합니다"
+    },
+    "recruiter": {
+      "name": "리크루터",
+      "summary": "후보자 발굴, 선별, 면접부터 오퍼 협상까지 채용 파이프라인 전체를 관리합니다"
+    },
+    "talent-sourcer": {
+      "name": "인재 발굴 담당자",
+      "summary": "우수 인재를 찾고 잠재 후보자를 발굴하며, 파이프라인과 인재 벤치마크를 만듭니다"
+    },
+    "event-planner": {
+      "name": "이벤트 플래너",
+      "summary": "이벤트를 처음부터 끝까지 기획합니다: 장소 선정, 예산, 운영 준비, 협력사 관리, 사후 분석"
+    },
+    "personal-assistant": {
+      "name": "개인 비서",
+      "summary": "바쁜 임원을 위해 일정, 이메일, 출장, 경비, 조사, 행정 업무를 관리합니다"
+    },
+    "bd-partnerships": {
+      "name": "사업 개발 / 파트너십",
+      "summary": "파트너십 기회를 찾고 거래 구조를 설계하며, 관계 라이프사이클을 관리하고 확장을 계획합니다"
+    }
   }
 }

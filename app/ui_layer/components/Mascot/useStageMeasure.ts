@@ -11,7 +11,8 @@ export interface StageSize {
  *  - Synchronous initial measurement via useLayoutEffect so the first
  *    render has a real number (no zero-then-resize jump).
  *  - ResizeObserver for ongoing updates so the wander range follows the
- *    chat panel as the user drags the resize handle.
+ *    container as it resizes (a dashboard widget dragged by its corner,
+ *    a window resize).
  *
  *  Returns the *content* box (= client size − 2 × padding). Width drives the
  *  wander amplitude; height drives the mascot's own size, because that's the

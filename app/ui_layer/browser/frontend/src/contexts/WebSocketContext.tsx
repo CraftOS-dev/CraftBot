@@ -3,17 +3,16 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useCal
 import { useNavigate } from 'react-router-dom'
 import { useStore } from 'react-redux'
 import type {
-  ChatMessage, SessionInfo, WSMessage, MetricsTimePeriod,
+  ChatMessage, QuestionAnswer, SessionInfo, WSMessage, MetricsTimePeriod,
   ReasoningChoice,
 } from '../types'
-import { QUESTION_DISMISSED } from '../types'
 import i18n from '../i18n/config'
 import { useToast } from './ToastContext'
 import type { AppDispatch, RootState } from '../store'
 import { getSocketClient } from '../store/socket/socketInstance'
 import { onInboundMessage } from '../store/socket/socketMiddleware'
 import type { OutboundEnvelope } from '../store/socket/types'
-import { useAppDispatch } from '../store/hooks'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
 import {
   rejectSubmission as messagesRejectSubmission,
   resubmitSubmission as messagesResubmitSubmission,
@@ -22,10 +21,11 @@ import {
   setLoadingOlder as messagesSetLoadingOlder,
   historyRequested as messagesHistoryRequested,
   markOptionSelected as messagesMarkOptionSelected,
+  questionResponded as messagesQuestionResponded,
   transferSession as messagesTransferSession,
 } from '../store/slices/messagesSlice'
 import { restoreSubmission, transferDraft as chatInputTransferDraft } from '../store/slices/chatInputSlice'
-import { selectLastMessageIdBySession, selectPendingQuestions } from '../store/selectors/messages'
+import { selectLastMessageIdBySession, selectOpenQuestionSets } from '../store/selectors/messages'
 import { setLoading as onboardingSetLoading } from '../store/slices/onboardingSlice'
 import {
   markChecking as localLlmMarkChecking,
@@ -120,6 +120,8 @@ interface WebSocketContextType extends WebSocketState {
   sendCommand: (command: string, sessionId: string) => void
   // Force-stop a session's in-flight run (send button ↔ stop button)
   stopSession: (sessionId: string) => void
+  /** Stop one background task of a session (the chat input's task list). */
+  stopBackgroundTask: (sessionId: string, taskId: string) => void
   // Session management (sessions are created lazily by the backend on the
   // first message sent with sessionId "new" — there is no create sender)
   deleteSession: (sessionId: string) => void
@@ -158,7 +160,7 @@ interface WebSocketContextType extends WebSocketState {
   // Option click (interactive buttons in chat)
   sendOptionClick: (value: string, messageId: string, sessionId: string) => void
   // Pinned agent question: answer with a suggestion/free text, or dismiss
-  sendQuestionAnswer: (messageId: string, value: string, sessionId: string, dismissed?: boolean) => void
+  sendQuestionAnswer: (messageId: string, answers: QuestionAnswer[], sessionId: string) => void
   // Agent profile picture
   uploadAgentProfilePicture: (name: string, mimeType: string, contentBase64: string) => void
   removeAgentProfilePicture: () => void
@@ -170,7 +172,11 @@ interface WebSocketContextType extends WebSocketState {
 const WebSocketContext = createContext<WebSocketContextType | undefined>(undefined)
 
 export function WebSocketProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<WebSocketState>({ initReceived: false, enhancedPrompt: null })
+  const [enhancedPrompt, setEnhancedPrompt] = useState<string | null>(null)
+  // Read from the store, never from this provider's own listener: the
+  // listener subscribes after the first render, and an `init` that arrives
+  // sooner (a warm backend, a slow first render) would be missed for good.
+  const initReceived = useAppSelector((s) => s.connection.initReceived)
   const navigate = useNavigate()
   const navigateRef = useRef(navigate)
   navigateRef.current = navigate
@@ -198,13 +204,9 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
 
   const handleMessage = useCallback((msg: WSMessage) => {
     switch (msg.type) {
-      case 'init': {
-        // All init payload fields flow through slice handlers in
-        // messageRegistry. The context only needs to flip the "we've seen
-        // init" gate that App.tsx uses to unblock rendering.
-        setState(prev => (prev.initReceived ? prev : { ...prev, initReceived: true }))
-        break
-      }
+      // `init` needs nothing here: every field flows through slice handlers in
+      // messageRegistry, including the connection slice's initReceived that
+      // App.tsx waits on.
 
       // Almost all message handling lives in slices via the registry.
       // The case below is the residue: it needs react-router's navigate.
@@ -261,7 +263,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
 
       case 'prompt_enhanced': {
         const { content } = msg as unknown as { type: string; content: string }
-        setState(prev => ({ ...prev, enhancedPrompt: content }))
+        setEnhancedPrompt(content)
         break
       }
     }
@@ -414,16 +416,14 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
       }
       dispatch(messagesAddOptimistic(optimistic))
 
-      // The chat input works like the question box's answer field: this
-      // message answers the pinned question the box is showing, so un-pin
-      // it now and let the next queued one move up. The server records the
-      // same answer and broadcasts question_answered to every client.
-      const shown = selectPendingQuestions(store.getState(), sessionId)[0]
-      if (shown && !references?.length) {
-        dispatch(messagesMarkOptionSelected({
+      // Writing in the chat input instead of answering closes the session's
+      // open questions: their cards turn inactive now. The server records
+      // the same close and broadcasts question_answered to every client.
+      for (const open of selectOpenQuestionSets(store.getState(), sessionId)) {
+        dispatch(messagesQuestionResponded({
           sessionId,
-          messageId: shown.messageId,
-          value: content.trim() || [...(attachments || []).map(att => att.name), ...(references || []).map(r => r.label)].join(', '),
+          messageId: open.messageId,
+          response: { answers: (open.questions ?? []).map(() => null), closed: true },
         }))
       }
     }
@@ -472,6 +472,11 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     dispatch(setSessionRunState({ sessionId, state: 'stopping' }))
     sendOrQueue(JSON.stringify({ type: 'session_stop', sessionId }))
   }, [sendOrQueue, dispatch])
+
+  // The task's row settles when the backend ends it (its action_end).
+  const stopBackgroundTask = useCallback((sessionId: string, taskId: string) => {
+    sendOrQueue(JSON.stringify({ type: 'background_task_stop', sessionId, taskId }))
+  }, [sendOrQueue])
 
   // ── Session management ────────────────────────────────────────────
 
@@ -552,7 +557,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
   }, [sendOrQueue, draftReasoning])
 
   const clearEnhancedPrompt = useCallback(() => {
-    setState(prev => ({ ...prev, enhancedPrompt: null }))
+    setEnhancedPrompt(null)
   }, [])
 
   const sendOptionClick = useCallback((value: string, messageId: string, sessionId: string) => {
@@ -563,28 +568,20 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     sendOrQueue(JSON.stringify({ type: 'option_click', messageId, value, sessionId }))
   }, [sendOrQueue, dispatch])
 
-  // Answer (or dismiss) a pinned agent question. Optimistically records the
-  // selection — which un-pins the box instantly — then round-trips through
-  // the backend, which paints the answer as a user bubble and hands it to
-  // the agent as a regular user-message trigger. A dismissal interrupts the
-  // task instead: the backend posts a system message and wakes no one.
+  // Answer a set of agent questions: one answer per question (null =
+  // skipped), all together. Optimistically locks the card, then round-trips
+  // through the backend, which paints the answers as a user bubble and hands
+  // them to the agent as a regular user-message trigger.
   const sendQuestionAnswer = useCallback((
     messageId: string,
-    value: string,
+    answers: QuestionAnswer[],
     sessionId: string,
-    dismissed = false,
   ) => {
-    dispatch(messagesMarkOptionSelected({
-      sessionId,
-      messageId,
-      value: dismissed ? QUESTION_DISMISSED : value,
-    }))
-    if (!dismissed) {
-      // The answer wakes/feeds the agent — show the typing indicator now,
-      // exactly like a normal send. The server's session_busy takes over.
-      dispatch(setSessionRunState({ sessionId, state: 'running' }))
-    }
-    sendOrQueue(JSON.stringify({ type: 'question_response', messageId, value, sessionId, dismissed }))
+    dispatch(messagesQuestionResponded({ sessionId, messageId, response: { answers } }))
+    // The answers wake/feed the agent: show the typing indicator now,
+    // exactly like a normal send. The server's session_busy takes over.
+    dispatch(setSessionRunState({ sessionId, state: 'running' }))
+    sendOrQueue(JSON.stringify({ type: 'question_response', messageId, answers, sessionId }))
   }, [sendOrQueue, dispatch])
 
   const uploadAgentProfilePicture = useCallback(
@@ -696,12 +693,14 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<WebSocketContextType>(() => ({
-    ...state,
+    initReceived,
+    enhancedPrompt,
     sendMessage,
     retryMessage,
     editMessage,
     sendCommand,
     stopSession,
+    stopBackgroundTask,
     deleteSession,
     renameSession,
     clearSession,
@@ -733,7 +732,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     removeAgentProfilePicture,
     requestAgentAppList,
   }), [
-    state, sendMessage, retryMessage, editMessage, sendCommand, stopSession, deleteSession, renameSession, clearSession, closeGenerativeUI,
+    initReceived, enhancedPrompt, sendMessage, retryMessage, editMessage, sendCommand, stopSession, stopBackgroundTask, deleteSession, renameSession, clearSession, closeGenerativeUI,
     setSessionReasoning, foldSession, requestChatHistory, markSessionSeen, openFile, openFolder, requestFilteredMetrics,
     subscribeDashboardMetrics, unsubscribeDashboardMetrics, requestOnboardingStep,
     submitOnboardingStep, skipOnboardingStep, goBackOnboardingStep, checkLocalLLM,

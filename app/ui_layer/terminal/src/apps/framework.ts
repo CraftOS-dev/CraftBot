@@ -22,7 +22,6 @@ export { frameworkAppKey, frameworkKey, frameworkRequest, type FrameworkAttachme
 
 /** A registry row with the fields the list command also sends (not in the browser's type). */
 export type RegistryApp = FrameworkRegistryApp & {
-  url?: string | null
   dev?: { port: number; url: string; answering: boolean } | null
   agentWork?: { tasksWaiting?: number } | null
 }

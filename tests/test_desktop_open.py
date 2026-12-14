@@ -218,3 +218,173 @@ def test_open_command_names_this_install(tmp_path, monkeypatch):
 )
 def test_desktop_entry_arguments_are_quoted_per_spec(arg, expected):
     assert craftbot._desktop_entry_arg(arg) == expected
+
+
+# ─── The desktop app ─────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def no_desktop_app(monkeypatch):
+    monkeypatch.setenv("CRAFTBOT_DESKTOP_APP", "off")
+
+
+def test_desktop_app_can_be_named_or_turned_off(tmp_path, monkeypatch):
+    app = tmp_path / "craftbot-desktop"
+    app.write_text("")
+    monkeypatch.setenv("CRAFTBOT_DESKTOP_APP", str(app))
+    assert craftbot._desktop_app() == [str(app)]
+    monkeypatch.setenv("CRAFTBOT_DESKTOP_APP", str(tmp_path / "missing"))
+    assert craftbot._desktop_app() is None
+    monkeypatch.setenv("CRAFTBOT_DESKTOP_APP", "off")
+    assert craftbot._desktop_app() is None
+
+
+class _LaunchedApp:
+    """What Popen returns for the app: still running once the grace period
+    is over (code None), or exited with `code`."""
+
+    def __init__(self, code):
+        self.code = code
+
+    def wait(self, timeout=None):
+        if self.code is None:
+            raise subprocess.TimeoutExpired("craftbot-desktop", timeout)
+        return self.code
+
+
+@pytest.fixture
+def handover(tmp_path, monkeypatch):
+    """A stand-in app: each launch's command and environment, how the launch
+    ends (`outcome.code`, None = keeps running) and what the browser got."""
+    calls = []
+    outcome = SimpleNamespace(code=None)
+
+    def popen(cmd, **kw):
+        calls.append(SimpleNamespace(cmd=cmd, env=kw.get("env")))
+        return _LaunchedApp(outcome.code)
+
+    monkeypatch.setattr(craftbot, "IS_FROZEN", False)
+    monkeypatch.setattr(craftbot, "_desktop_app", lambda: ["/opt/craftbot-desktop"])
+    monkeypatch.setattr(craftbot, "_installed_python", lambda: "/runtime/python3")
+    monkeypatch.setattr(craftbot.paths, "STATE_ROOT", tmp_path)
+    monkeypatch.setattr(craftbot.subprocess, "Popen", popen)
+    opened = []
+    monkeypatch.setattr(craftbot.webbrowser, "open", opened.append)
+    return SimpleNamespace(calls=calls, outcome=outcome, opened=opened)
+
+
+def test_the_app_is_told_which_craftbot_to_drive(handover, tmp_path):
+    craftbot._open_browser_detached("http://localhost:7925")
+
+    assert handover.opened == []
+    assert [c.cmd for c in handover.calls] == [[
+        "/opt/craftbot-desktop",
+        "--dir", craftbot.BASE_DIR,
+        "--python", "/runtime/python3",
+        f"--state-root={tmp_path.resolve()}",
+    ]]
+
+
+def test_the_app_does_not_inherit_craftbot_home(handover, tmp_path, monkeypatch):
+    # `craftbot.py open --state-root=X` sets CRAFTBOT_HOME for itself; the app
+    # would otherwise keep desktop.json in X, where its own icon never looks.
+    monkeypatch.setenv("CRAFTBOT_HOME", str(tmp_path))
+    monkeypatch.setenv("CRAFTBOT_TEST_KEPT", "1")
+
+    craftbot._open_browser_detached("http://localhost:7925")
+
+    (call,) = handover.calls
+    assert "CRAFTBOT_HOME" not in call.env
+    assert call.env["CRAFTBOT_TEST_KEPT"] == "1"
+    assert f"--state-root={tmp_path.resolve()}" in call.cmd
+
+
+def test_an_app_that_does_not_start_leaves_it_to_the_browser(handover):
+    handover.outcome.code = 1  # blocked, or a missing library
+
+    craftbot._open_browser_detached("http://localhost:7925")
+
+    assert len(handover.calls) == 1
+    assert handover.opened == ["http://localhost:7925"]
+
+
+def test_a_hand_over_to_the_running_app_is_enough(handover):
+    handover.outcome.code = 0  # passed its arguments on and exited
+
+    craftbot._open_browser_detached("http://localhost:7925")
+
+    assert handover.opened == []
+
+
+def test_macos_starts_a_new_instance_so_the_arguments_arrive(monkeypatch):
+    # Plain `open -a` only brings a running app forward and drops --args.
+    bundle = os.path.join("/Applications", "CraftBot.app")
+    monkeypatch.delenv("CRAFTBOT_DESKTOP_APP", raising=False)
+    monkeypatch.setattr(craftbot, "_PLATFORM", "darwin")
+    monkeypatch.setattr(craftbot.os.path, "isdir", lambda p: p == bundle)
+    assert craftbot._desktop_app() == ["open", "-n", "-a", bundle, "--args"]
+
+
+def test_windows_finds_the_app_apart_from_the_data_root(tmp_path, monkeypatch):
+    monkeypatch.delenv("CRAFTBOT_DESKTOP_APP", raising=False)
+    monkeypatch.setattr(craftbot, "_PLATFORM", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setitem(sys.modules, "winreg", None)  # nothing recorded
+
+    # %LOCALAPPDATA%\CraftBot is CraftBot's data root, not the app's folder.
+    (tmp_path / "CraftBot").mkdir()
+    (tmp_path / "CraftBot" / "craftbot-desktop.exe").write_text("")
+    assert craftbot._desktop_app() is None
+
+    default = tmp_path / "CraftBot Desktop" / "craftbot-desktop.exe"
+    default.parent.mkdir()
+    default.write_text("")
+    assert craftbot._desktop_app() == [str(default)]
+
+
+def test_windows_uses_the_folder_the_installer_recorded(tmp_path, monkeypatch):
+    chosen = tmp_path / "Apps" / "CraftBot Desktop"
+    chosen.mkdir(parents=True)
+    (chosen / "craftbot-desktop.exe").write_text("")
+    opened_keys = []
+
+    class _Key:
+        def __init__(self, path):
+            opened_keys.append(path)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    fake_winreg = SimpleNamespace(
+        HKEY_CURRENT_USER="HKCU",
+        OpenKey=lambda root, path: _Key(path),
+        QueryValueEx=lambda key, name: (str(chosen), 1),
+    )
+    monkeypatch.delenv("CRAFTBOT_DESKTOP_APP", raising=False)
+    monkeypatch.setattr(craftbot, "_PLATFORM", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "elsewhere"))
+    monkeypatch.setitem(sys.modules, "winreg", fake_winreg)
+
+    assert craftbot._desktop_app() == [str(chosen / "craftbot-desktop.exe")]
+    assert opened_keys == [r"Software\CraftOS\CraftBot Desktop"]
+
+
+def test_linux_without_a_display_keeps_the_browser(monkeypatch):
+    monkeypatch.delenv("CRAFTBOT_DESKTOP_APP", raising=False)
+    monkeypatch.setattr(craftbot, "_PLATFORM", "linux")
+    monkeypatch.setattr(craftbot.shutil, "which", lambda name: "/usr/bin/craftbot-desktop")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    assert craftbot._desktop_app() is None
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    assert craftbot._desktop_app() == ["/usr/bin/craftbot-desktop"]
+
+
+def test_without_the_app_the_browser_opens(no_desktop_app, monkeypatch):
+    opened = []
+    monkeypatch.setattr(craftbot.webbrowser, "open", lambda url: opened.append(url))
+    craftbot._open_browser_detached("http://localhost:7925")
+    assert opened == ["http://localhost:7925"]

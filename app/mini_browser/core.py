@@ -82,6 +82,7 @@ from app.mini_browser import (
     favicons,
     lifecycle,
     resume,
+    timing,
     urls,
 )
 from app.mini_browser.errors import (
@@ -1801,7 +1802,101 @@ class BrowserCore:
     # Agents
     # ═════════════════════════════════════════════════════════════════════════
 
-    async def agent_op(self, owner: str, op: str, params: dict) -> dict:
+    async def agent_op(
+        self, owner: str, op: str, params: dict, observe: bool = True
+    ) -> dict:
+        """Run one agent operation (see ``_agent_op``) and log where its time
+        went (``timing``).
+
+        ``observe=False``: a chain step that another step follows. Its result
+        carries no page view, so the next step acts on the element numbers
+        the agent already has (an observation would renumber them). If the
+        page changed under it anyway (navigation, another tab, a dialog or
+        download, a failure), the result gets a fresh page view and
+        ``chain_break`` saying why, and the chain stops there.
+        """
+        timings: Dict[str, float] = {}
+        token = timing.OP_TIMINGS.set(timings)
+        start = time.perf_counter()
+        result: Any = None
+        skip_token = None
+        before = None
+        if not observe:
+            from app.mini_browser import ops as ops_module
+
+            skip_token = ops_module.OBSERVE_AFTER.set(False)
+            before = self._chain_mark(owner)
+        try:
+            result = await self._agent_op(owner, op, params)
+            if before is not None:
+                result = await self._chain_step_result(owner, result, before)
+            return result
+        finally:
+            if skip_token is not None:
+                ops_module.OBSERVE_AFTER.reset(skip_token)
+            timing.OP_TIMINGS.reset(token)
+            timing.report(
+                op,
+                owner if isinstance(owner, str) and owner else self.key,
+                (time.perf_counter() - start) * 1000.0,
+                timings,
+                result,
+            )
+
+    def _chain_mark(self, owner: str) -> Tuple[Optional[str], Any, str]:
+        """What a chain step's next step relies on: the owner's tab, the
+        generation its element numbers belong to, and its address."""
+        tab_id = self._owner_current.get(owner)
+        tab = self.tabs.get(tab_id) if tab_id else None
+        return (tab_id, getattr(tab, "snapshot_gen", None), self._tab_url(tab))
+
+    @staticmethod
+    def _tab_url(tab: Optional[Tab]) -> str:
+        if tab is None:
+            return ""
+        try:
+            return str(tab.page.url or "")
+        except Exception:
+            return str(getattr(tab, "url", "") or "")
+
+    async def _chain_step_result(
+        self, owner: str, result: Any, before: Tuple[Optional[str], Any, str]
+    ) -> Any:
+        """A chain step's result, with ``chain_break`` (and a fresh page view)
+        when the next step could no longer act on the elements the agent
+        saw before the chain."""
+        if not isinstance(result, dict):
+            return result
+        has_view = isinstance(result.get("page"), dict) or isinstance(
+            result.get("elements"), list
+        )
+        tab_id = self._owner_current.get(owner)
+        tab = self.tabs.get(tab_id) if tab_id else None
+        url = self._tab_url(tab)
+        reason: Optional[str] = None
+        if tab is None or tab.closed:
+            reason = "the tab closed"
+        elif tab_id != before[0]:
+            reason = "you are now in another tab"
+        elif url != before[2]:
+            reason = f"the page changed to {url}"
+        elif has_view or getattr(tab, "snapshot_gen", None) != before[1]:
+            reason = "the page view was refreshed, so element numbers changed"
+        elif result.get("events"):
+            reason = "something happened on the page (see events)"
+        elif result.get("status") == "error":
+            reason = "it failed"
+        if reason is None:
+            return result
+        if not has_view and tab is not None and not tab.closed:
+            async with tab.lock:
+                page = await self._observe(tab)
+            if page is not None:
+                result["page"] = page
+        result["chain_break"] = reason
+        return result
+
+    async def _agent_op(self, owner: str, op: str, params: dict) -> dict:
         """Run one agent operation in the owner's tab; always returns a result dict.
 
         The operation runs in a task of its own, raced against its tab

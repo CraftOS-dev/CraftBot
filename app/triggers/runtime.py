@@ -97,9 +97,19 @@ _IDENTITY_KEYS = ("project_id", "factory_mission_id")
 
 
 def _compatible_message_origins(base: Trigger, other: Trigger) -> bool:
-    """Telegram turns cannot inherit another contact's account or authority."""
+    """Whether two due triggers may share one turn. An Agent App task's run,
+    and the run a background task's wake continues, never share theirs with
+    another run's work. Telegram turns cannot inherit another contact's
+    account or authority."""
     left, right = base.payload or {}, other.payload or {}
     if left.get("framework_task_key") != right.get("framework_task_key"):
+        return False
+    # A wake carries the run_key of the run waiting for its task. Merged under
+    # another run's key it would be lost (a merge keeps the base's payload),
+    # and that run would wait for a task that already ended.
+    if TriggerSource.BACKGROUND_TASK.value in (base.source, other.source) and (
+        left.get("run_key") != right.get("run_key")
+    ):
         return False
     if "telegram_bot" not in (
         left.get("integration_type"),
@@ -218,7 +228,11 @@ def _merge_triggers(base: Trigger, extras: list[Trigger]) -> Trigger:
         for key in _IDENTITY_KEYS:
             if p.get(key) and not base.payload.get(key):
                 base.payload[key] = p[key]
-        for list_key in ("workflow_skills", "workflow_action_sets"):
+        for list_key in (
+            "workflow_skills",
+            "workflow_action_sets",
+            "background_task_ids",
+        ):
             incoming = p.get(list_key)
             if incoming:
                 current = list(base.payload.get(list_key) or [])
@@ -320,6 +334,19 @@ class SessionRuntimeManager:
         queue = self._queues.get(session_id)
         return queue.has_pending() if queue else False
 
+    def has_user_message(self, session_id: str) -> bool:
+        """Whether the user sent the session a chat message no turn has read
+        yet (a third party's message does not count). From any thread: a
+        wait for the user ends when they write in the chat instead."""
+        queue = self._queues.get(session_id)
+        if queue is None:
+            return False
+        return any(
+            trig.source == TriggerSource.USER_MESSAGE.value
+            and (trig.payload or {}).get("is_self_message", True) is not False
+            for trig in queue.pending_triggers()
+        )
+
     # ─────────────────────── User force-stop ─────────────────────────────────
 
     async def request_stop(self, session_id: str, *, framework_task_key=None) -> bool:
@@ -327,8 +354,10 @@ class SessionRuntimeManager:
 
         Kills registered child processes, cancels the current turn task
         (the loop settles it: rows acked, stop finalizer called), and drops
-        queued RUN_CONTINUATION triggers — a run between turns exists only
-        as those rows. User messages and scheduled triggers stay queued.
+        queued RUN_CONTINUATION and BACKGROUND_TASK triggers: a run between
+        turns exists only as those rows (and, while it waits for background
+        tasks, as the host's waiting record, which the host clears). User
+        messages and scheduled triggers stay queued.
 
         Returns True when there was a run to stop. Awaits full settlement
         (bounded by STOP_SETTLE_TIMEOUT_S) before returning, so the caller
@@ -418,16 +447,25 @@ class SessionRuntimeManager:
     async def _purge_continuations(
         self, session_id: str, framework_task_key=None
     ) -> int:
-        """Drop a session's queued run-continuation triggers."""
+        """Drop a session's queued run-continuation triggers, and its
+        background-task notifications when the whole session's run stops
+        (a stopped run is not continued by a task that ends later)."""
         queue = self._queues.get(session_id)
         if queue is None:
             return 0
         return await queue.purge(
             lambda t: (
-                t.source == TriggerSource.RUN_CONTINUATION.value
-                and (
-                    framework_task_key is None
-                    or (t.payload or {}).get("framework_task_key") == framework_task_key
+                (
+                    t.source == TriggerSource.RUN_CONTINUATION.value
+                    and (
+                        framework_task_key is None
+                        or (t.payload or {}).get("framework_task_key")
+                        == framework_task_key
+                    )
+                )
+                or (
+                    t.source == TriggerSource.BACKGROUND_TASK.value
+                    and framework_task_key is None
                 )
             )
         )

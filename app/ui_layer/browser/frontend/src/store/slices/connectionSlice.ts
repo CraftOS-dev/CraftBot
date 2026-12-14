@@ -2,6 +2,13 @@ import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 
 export interface ConnectionState {
   connected: boolean
+  /**
+   * The backend's first `init` has been applied. Kept here, set by the
+   * registry's handler, because that runs for every message whenever it
+   * arrives: a React listener subscribes only after the first render and can
+   * miss an `init` that comes sooner, leaving the splash up for good.
+   */
+  initReceived: boolean
   version: string
   reconnectAttempt: number
   /** Connected, but the backend isn't answering liveness pings (busy event loop). */
@@ -10,6 +17,7 @@ export interface ConnectionState {
 
 const initialState: ConnectionState = {
   connected: false,
+  initReceived: false,
   version: '',
   reconnectAttempt: 0,
   backendBusy: false,
@@ -24,6 +32,9 @@ const connectionSlice = createSlice({
       if (action.payload) state.reconnectAttempt = 0
       else state.backendBusy = false
     },
+    setInitReceived(state) {
+      state.initReceived = true
+    },
     setVersion(state, action: PayloadAction<string>) {
       state.version = action.payload
     },
@@ -36,5 +47,5 @@ const connectionSlice = createSlice({
   },
 })
 
-export const { setConnected, setVersion, setReconnectAttempt, setBackendBusy } = connectionSlice.actions
+export const { setConnected, setInitReceived, setVersion, setReconnectAttempt, setBackendBusy } = connectionSlice.actions
 export default connectionSlice.reducer

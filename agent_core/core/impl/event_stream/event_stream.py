@@ -14,6 +14,7 @@ APIs:
 """
 
 from __future__ import annotations
+from collections import Counter
 import copy
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -29,14 +30,18 @@ from agent_core.core.event_stream.event import (
     EventType,
 )
 from agent_core.core.protocols.llm import LLMInterfaceProtocol
+from agent_core.core.impl.llm.redaction import redact_text
 from agent_core.core.prompts import EVENT_STREAM_SUMMARIZATION_PROMPT
-from sklearn.feature_extraction.text import TfidfVectorizer
+from agent_core.core.impl.event_stream._stop_words import ENGLISH_STOP_WORDS
 from agent_core.utils.logger import logger
 from agent_core.decorators import profiler, OperationCategory
 from agent_core.utils.token import count_tokens
 import threading
 
 SEVERITIES = ("DEBUG", "INFO", "WARN", "ERROR")
+
+# Tokens of two or more word characters, scikit-learn's default token_pattern.
+_KEYWORD_TOKEN = re.compile(r"(?u)\b\w\w+\b")
 
 
 # Messages longer than this are externalized to a temp file and replaced with a
@@ -167,11 +172,19 @@ class EventStream:
         # (set_reply_in_history). A delta refers to what the model wrote there
         # instead of sending it a second time (get_delta_events).
         self._replies_in_history: dict[str, _ReplyInHistory] = {}
+        # Per call type: {ref: stub} of observations its session history was
+        # sent that have been superseded since (take_observation_redactions).
+        self._observation_redactions: dict[str, Dict[str, str]] = {}
 
         # The latest fold that shrank the stream (None: none since it was
         # created, restored or cleared). Until the next request reports its
         # size, the chat input's context readout subtracts it.
         self.last_fold: Optional[FoldRecord] = None
+
+        # Called with a description of every fold (the time range it folded
+        # and the summary that replaced it) so the session's EVENT.md records
+        # it. None: folds are not reported.
+        self.on_fold: Optional[Callable[[str], None]] = None
 
     # ───────────────────────────── datetime tag ──────────────────────────
     def _append_datetime_event(self) -> None:
@@ -201,7 +214,12 @@ class EventStream:
         self._last_datetime_ts = now
 
     def _append_summarization_notice(
-        self, *, folded_events: int, folded_tokens: int, summary: str | None
+        self,
+        *,
+        folded_events: int,
+        folded_tokens: int,
+        summary: str | None,
+        chunk: List[EventRecord],
     ) -> None:
         """Append a SYSTEM event announcing that summarization ran, so the UI
         surfaces it as a system message in the session's chat. Both the
@@ -227,7 +245,7 @@ class EventStream:
                 f"Summarized event stream, {folded_tokens} tokens were folded "
                 "into summary"
             )
-        line += " Detail from those events is gone; read your NOTE.md if you need it."
+        line += " Full detail of those events is in this session's EVENT.md; your own notes are in NOTE.md."
         ev = Event(
             message=line,
             kind="summarization",
@@ -238,6 +256,31 @@ class EventStream:
         rec = EventRecord(event=ev)
         self.tail_events.append(rec)
         self._total_tokens += get_cached_token_count(rec)
+        self._report_fold(chunk, folded_tokens, summary)
+
+    def _report_fold(
+        self, chunk: List[EventRecord], folded_tokens: int, summary: str | None
+    ) -> None:
+        """Hand on_fold the time range a fold removed from context and the
+        summary that replaced it. Caller holds the lock."""
+        if self.on_fold is None or not chunk:
+            return
+        fmt = "%Y-%m-%d %H:%M:%S"
+        span = (
+            f"{len(chunk)} events from {chunk[0].ts.astimezone().strftime(fmt)} "
+            f"to {chunk[-1].ts.astimezone().strftime(fmt)} (~{folded_tokens} tokens)"
+        )
+        if summary is None:
+            text = f"Folded {span} without a summary; the agent no longer sees them."
+        else:
+            text = (
+                f"Folded {span}; from here the agent sees this summary "
+                f"instead:\n{summary}"
+            )
+        try:
+            self.on_fold(text)
+        except Exception:
+            logger.exception("[EventStream] Failed to report a fold")
 
     def _drop_schemas(self, dropped: List[EventRecord]) -> None:
         """Account for action-schema events a fold removed and tell the agent
@@ -320,10 +363,13 @@ class EventStream:
         action_output: Optional[dict] = None,
         platform: Optional[str] = None,
         continue_work: Optional[bool] = None,
-        question: Optional[dict] = None,
+        questions: Optional[List[dict]] = None,
         ui_artifact: Optional[dict] = None,
         schema_actions: Optional[List[str]] = None,
         skill_name: Optional[str] = None,
+        action_status: Optional[str] = None,
+        on_logged: Optional[Callable[[EventRecord], None]] = None,
+        observation: Optional[dict] = None,
     ) -> int:
         """
         Append a new event to the stream and trigger summarization if needed.
@@ -356,11 +402,19 @@ class EventStream:
             continue_work: For AGENT_MESSAGE events: True when this is a
                 mid-run progress update and the agent keeps working after
                 sending it (drives the UI's persistent "Working…" row).
-            question: For AGENT_MESSAGE events: suggested-response payload
-                (``{"options": [...], "allow_free_text": bool}``) when the
-                message is a question the UI should pin above the composer.
+            questions: For AGENT_MESSAGE events: the set of questions the
+                message asks (``[{"question", "options", "allowFreeText"}]``),
+                shown as a question card under the message.
             schema_actions: For ACTION_SCHEMAS events: the action names whose
                 schemas ``message`` carries (drives the fold rule).
+            action_status: For ACTION_END events: how the run ended
+                (``ActionStatus``).
+            on_logged: Called with the stored record (its message is a pointer
+                when ``message`` was externalized).
+            observation: For an action_end whose message ends with an
+                observation block: ``{"channel", "ref", "kind", "stub"}``.
+                Logging it supersedes the channel's previous observation
+                (see _supersede_previous_observation).
 
         Returns:
             The zero-based index of the event within ``tail_events``.
@@ -388,10 +442,12 @@ class EventStream:
             action_output=action_output,
             platform=platform,
             continue_work=continue_work,
-            question=question,
+            questions=questions,
             ui_artifact=ui_artifact,
             schema_actions=schema_actions,
             skill_name=skill_name,
+            action_status=action_status,
+            observation=dict(observation) if isinstance(observation, dict) else None,
         )
         rec = EventRecord(event=ev)
 
@@ -400,8 +456,22 @@ class EventStream:
             # every 30 min). Skips datetime markers themselves to avoid recursion.
             if kind != "datetime":
                 self._maybe_push_datetime()
+            if ev.observation and ev.observation.get("ref") and msg != message.strip():
+                # Externalized: the block went to a file with the rest of the
+                # message, so there is nothing inline to supersede later.
+                ev.observation["superseded"] = True
+            elif ev.observation and ev.observation.get("channel"):
+                self._show_once(ev)
             self.tail_events.append(rec)
             self._total_tokens += get_cached_token_count(rec)
+            if (
+                ev.observation
+                and ev.observation.get("channel")
+                and not ev.observation.get("same_as")
+            ):
+                self._supersede_previous_observation(rec)
+            if on_logged is not None:
+                on_logged(rec)
             # Summarization runs inside the lock - blocks other log() calls
             # until summarization completes
             return len(self.tail_events) - 1
@@ -415,6 +485,104 @@ class EventStream:
         if extra:
             msg += f" ({extra})"
         return self.log("action_end", msg)
+
+    # ───────────────────── superseded observations ────────────────────────
+
+    def _live_observation(self, channel: str) -> Optional[EventRecord]:
+        """The channel's observation still shown in full, if any. Caller
+        holds the lock."""
+        for rec in reversed(self.tail_events):
+            observation = rec.event.observation
+            if not observation or observation.get("channel") != channel:
+                continue
+            if observation.get("same_as"):
+                continue  # a "same as" line; the live one is further back
+            return None if observation.get("superseded") else rec
+        return None
+
+    def _show_once(self, event: Event) -> None:
+        """A new observation identical to the live one (same ``signature``)
+        is shown as its one-line ``same`` text instead of in full, and the
+        live one stays. Caller holds the lock."""
+        observation = event.observation
+        signature, same, ref = (
+            observation.get("signature"),
+            observation.get("same"),
+            observation.get("ref"),
+        )
+        if not (signature and isinstance(same, str) and ref):
+            return
+        live = self._live_observation(observation["channel"])
+        if live is None or live.event.observation.get("signature") != signature:
+            return
+        previous = live.event.observation.get("ref")
+        line = same.replace("{previous}", str(previous))
+        message = redact_text(event.message, {ref: line})
+        if message != event.message:
+            event.message = message
+            observation["same_as"] = previous
+            observation["superseded"] = True
+
+    def _supersede_previous_observation(self, newest: EventRecord) -> None:
+        """Collapse the channel's previous observation to its stub, now that
+        ``newest`` describes the world after it. Caller holds the lock.
+
+        Only the latest observation is ever live: walking back from the
+        newest event, the first one on the same channel is the previous one,
+        and everything before it was superseded when it was logged.
+        """
+        channel = newest.event.observation.get("channel")
+        for rec in reversed(self.tail_events):
+            if rec is newest:
+                continue
+            observation = rec.event.observation
+            if not observation or observation.get("channel") != channel:
+                continue
+            if observation.get("same_as"):
+                continue  # only a "same as" line: the live one is further back
+            if not observation.get("superseded"):
+                self._supersede(rec)
+            return
+
+    def _supersede(self, rec: EventRecord) -> None:
+        """Replace ``rec``'s observation block with its stub. Caller holds the lock."""
+        observation = rec.event.observation or {}
+        observation["superseded"] = True
+        ref, stub = observation.get("ref"), observation.get("stub")
+        if not ref or not isinstance(stub, str):
+            return
+        message = redact_text(rec.event.message, {ref: stub})
+        if message != rec.event.message:
+            self._total_tokens -= get_cached_token_count(rec)
+            rec.event.message = message
+            rec._cached_tokens = None
+            self._total_tokens += get_cached_token_count(rec)
+            # Session histories that were sent the block get the same edit
+            # before their next request (take_observation_redactions).
+            for call_type in self._session_sync_points:
+                self._observation_redactions.setdefault(call_type, {})[ref] = stub
+        output = rec.event.action_output
+        if isinstance(output, dict):
+            # The UI reads status and error only; the stale view need not be
+            # stored (and serialized on every save) any longer. A new dict:
+            # the action's caller may still hold the original.
+            if isinstance(output.get("page"), dict):
+                page = output["page"]
+                rec.event.action_output = {
+                    **output,
+                    "page": {"url": page.get("url"), "title": page.get("title")},
+                }
+            elif observation.get("kind") == "read" and "elements" in output:
+                rec.event.action_output = {
+                    k: v for k, v in output.items() if k != "elements"
+                }
+
+    def take_observation_redactions(self, call_type: str) -> Dict[str, str]:
+        """The ``{ref: stub}`` edits ``call_type``'s session history needs
+        before its next request (observations it was sent that have been
+        superseded since), and forget them."""
+        with self._lock:
+            return self._observation_redactions.pop(call_type, {})
 
     # ───────────────────── summarization & pruning ───────────────────────
 
@@ -686,12 +854,20 @@ class EventStream:
         #   they are the skill, for as long as it is loaded. A skill's older
         #   or unloaded instructions are dropped without a summary (its unload
         #   marker folds like any other event);
+        # - the handle of a background task that has not ended (no action_end
+        #   of its run in the stream) stays verbatim: it is how the agent
+        #   knows the task exists and what to pass task_output / task_stop;
         # - the rest is the chunk the LLM summarizes.
         region = list(self.tail_events[:cutoff])
         in_use = {
             r.event.action_name
             for r in self.tail_events[cutoff:]
             if r.event.action_name
+        }
+        ended_runs = {
+            r.event.action_id
+            for r in self.tail_events
+            if r.event.event_type is EventType.ACTION_END and r.event.action_id
         }
         newest_protected = {
             r.event.kind: r
@@ -716,6 +892,11 @@ class EventStream:
                     protected.append(r)
                 else:
                     dropped_skills.append(r)
+            elif (
+                r.event.event_type is EventType.ACTION_BACKGROUND
+                and r.event.action_id not in ended_runs
+            ):
+                protected.append(r)
             else:
                 chunk.append(r)
         if not chunk:
@@ -750,6 +931,7 @@ class EventStream:
                 folded_events=len(chunk),
                 folded_tokens=chunk_tokens,
                 summary=None,
+                chunk=chunk,
             )
             self._drop_schemas(dropped_schemas)
             self._drop_skills(dropped_skills)
@@ -832,6 +1014,7 @@ class EventStream:
                 folded_events=len(chunk),
                 folded_tokens=removed_tokens,
                 summary=new_summary,
+                chunk=chunk,
             )
             self._drop_schemas(dropped_schemas)
             self._drop_skills(dropped_skills)
@@ -861,6 +1044,7 @@ class EventStream:
                 folded_events=len(chunk),
                 folded_tokens=removed_tokens,
                 summary=None,
+                chunk=chunk,
             )
             self._drop_schemas(dropped_schemas)
             self._drop_skills(dropped_skills)
@@ -880,27 +1064,23 @@ class EventStream:
 
     @staticmethod
     def _extract_keywords(message: str, top_n: int = 5) -> List[str]:
-        text = (message or "").strip()
-        if not text:
-            return []
+        """The ``top_n`` most frequent words and adjacent word pairs.
 
-        vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
-        try:
-            tfidf_matrix = vectorizer.fit_transform([text])
-        except ValueError:
-            return []
-
-        scores = tfidf_matrix.toarray()[0]
-        terms = vectorizer.get_feature_names_out()
-        sorted_terms = sorted(zip(scores, terms), key=lambda kv: kv[0], reverse=True)
-
-        keywords: List[str] = []
-        for _, term in sorted_terms:
-            if term and not term.isspace():
-                keywords.append(term)
-            if len(keywords) >= top_n:
-                break
-        return keywords
+        Same output as the scikit-learn ``TfidfVectorizer(stop_words="english",
+        ngram_range=(1, 2))`` this replaced: fitted on a single document, idf is
+        1 for every term and the l2 norm keeps the order, so TF-IDF ranks terms
+        by count. Ties come out in alphabetical order. Pairs are built after
+        stop words are removed, as scikit-learn does.
+        """
+        words = [
+            w
+            for w in _KEYWORD_TOKEN.findall((message or "").strip().lower())
+            if w not in ENGLISH_STOP_WORDS
+        ]
+        counts = Counter(words)
+        counts.update(" ".join(pair) for pair in zip(words, words[1:]))
+        ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        return [term for term, _ in ranked[:top_n]]
 
     # ───────────────────────── prompt accessors ──────────────────────────
 
@@ -1156,6 +1336,8 @@ class EventStream:
         with self._lock:
             self._session_sync_points.pop(call_type, None)
             self._replies_in_history.pop(call_type, None)
+            # The next history starts from the stream, already collapsed.
+            self._observation_redactions.pop(call_type, None)
             self._unsynced_reasons[call_type] = reason
             logger.debug(f"[EventStream] Reset session sync for {call_type} ({reason})")
 
@@ -1165,6 +1347,7 @@ class EventStream:
             self._unsynced_reasons[call_type] = reason
         self._session_sync_points.clear()
         self._replies_in_history.clear()
+        self._observation_redactions.clear()
 
     def unsynced_reason(self, call_type: str) -> str:
         """Why the next ``call_type`` request carries the whole stream: the

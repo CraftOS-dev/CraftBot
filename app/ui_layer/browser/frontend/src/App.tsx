@@ -11,10 +11,12 @@ import { SettingsPage } from './pages/Settings'
 import { OnboardingPage } from './pages/Onboarding'
 import { AgentAppPage } from './pages/AgentApp'
 import { FrameworkAppPage } from './pages/AgentApp/FrameworkAppPage'
+import { BuildQuestionNotice } from './features/agentApps/BuildQuestionNotice'
 import { useWebSocket } from './contexts/WebSocketContext'
 import { useAppSelector } from './store/hooks'
 import { selectNeedsHardOnboarding } from './store/selectors/onboarding'
 import { TourProvider } from './tour'
+import { MascotAgentProvider } from './features/mascot'
 import { LoadingMascot } from '@mascot'
 
 // Forces AgentAppPage to remount per-project so useState initializers
@@ -101,8 +103,8 @@ function App() {
           }
         `}</style>
 
-        {/* Loading indicator: the mascot jumping in place (same character +
-            jump beats as the Agent App build view). */}
+        {/* Loading indicator: the mascot jumping in place (same character
+            and jump beats as a live mascot waiting on a reply). */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
           <LoadingMascot size={64} />
           {initTimedOut ? (
@@ -143,9 +145,12 @@ function App() {
   // the router, so the tour can navigate between pages.
   return (
     <TourProvider autoStartEnabled>
-    {/* Root-level: an import outlives the modal that started it, so the
-        progress/outcome toast has to be mounted somewhere that never
-        unmounts. Renders nothing. */}
+    {/* Root-level: a build can wait on the person from any page (one
+        started from another chat, or left running), so its notice has to be
+        mounted somewhere that never unmounts. Renders nothing. */}
+    <BuildQuestionNotice />
+    {/* Every live mascot inside reads the agent's state from here. */}
+    <MascotAgentProvider>
     <Layout>
       <Routes>
         <Route path="/" element={<ChatPage key="main" sessionId="main" />} />
@@ -161,6 +166,7 @@ function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>
+    </MascotAgentProvider>
     </TourProvider>
   )
 }

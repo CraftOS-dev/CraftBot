@@ -16,14 +16,17 @@ right after settings.json changes.
 
 from __future__ import annotations
 
+import collections
 import functools
+import itertools
 import math
 import re
+import secrets
 import sys
 from typing import Any, Awaitable, Callable, Dict, FrozenSet, List, Optional, Tuple
 
 from app.logger import logger
-from app.mini_browser import DEFAULT_OWNER, config
+from app.mini_browser import DEFAULT_OWNER, config, observe
 from app.mini_browser.errors import (
     MiniBrowserError,
     action_error,
@@ -45,8 +48,10 @@ OPS = (
     "login",
     "screenshot",
     "tabs",
+    "extract",
+    "script",
 )
-URL_OPS = frozenset({"navigate", "tabs"})
+URL_OPS = frozenset({"navigate", "tabs", "script"})
 
 TIMEOUT_MS = (1000, 60000)
 NAVIGATE_TIMEOUT_MS = 30000
@@ -443,6 +448,136 @@ def _v_tabs(data: Dict[str, Any], context: Optional[UrlContext]) -> Dict[str, An
     return {"action": action, "tab": tab, "url": url}
 
 
+MAX_SELECTOR_CHARS = 300
+MAX_FIELDS = 20
+EXTRACT_LIMIT = (1, 200)
+EXTRACT_DEFAULT_LIMIT = 50
+SCRIPT_MAX_STEPS = 25
+FOR_EACH_LIMIT = (1, 20)
+SCRIPT_WAIT_MAX_MS = 10000
+_FIELD_NAME_RE = re.compile(r"[A-Za-z][A-Za-z0-9_ -]{0,39}")
+_TAKES = ("text", "href", "value")
+#: What a script step may do. Not login, uploads, tabs or screenshots.
+SCRIPT_STEP_OPS = (
+    "navigate",
+    "back",
+    "click",
+    "type",
+    "press_key",
+    "select_option",
+    "hover",
+    "scroll",
+    "wait",
+    "extract",
+    "for_each",
+)
+
+
+def _selector(data: Dict[str, Any], name: str, default: Optional[str]) -> Optional[str]:
+    value = _text(data, name, max_chars=MAX_SELECTOR_CHARS)
+    return default if value is None else value
+
+
+def _fields(data: Dict[str, Any]) -> Optional[Dict[str, Dict[str, str]]]:
+    """``{name: {selector?, take}}``; a bare string is the take (text, href,
+    value or attr:<name>). None: the default fields (text and link)."""
+    raw = data.get("fields")
+    if raw is None or _blank(raw):
+        return None
+    if not isinstance(raw, dict) or not raw:
+        raise _invalid("fields must be an object: {name: {selector, take}}.")
+    if len(raw) > MAX_FIELDS:
+        raise _invalid(f"fields: at most {MAX_FIELDS}.")
+    cleaned: Dict[str, Dict[str, str]] = {}
+    for name, spec in raw.items():
+        if not isinstance(name, str) or not _FIELD_NAME_RE.fullmatch(name):
+            raise _invalid(f"fields: {str(name)[:40]!r} is not a usable field name.")
+        if isinstance(spec, str):
+            spec = {"take": spec}
+        if not isinstance(spec, dict):
+            raise _invalid(f"fields.{name} must be an object with selector and take.")
+        take = str(spec.get("take") or "text").strip()
+        if take not in _TAKES and not re.fullmatch(r"attr:[A-Za-z][\w:-]{0,40}", take):
+            raise _invalid(
+                f"fields.{name}.take must be text, href, value or attr:<name>."
+            )
+        if take.lower().startswith("attr:on"):
+            raise _invalid(f"fields.{name}: event-handler attributes are not read.")
+        entry = {"take": take}
+        selector = spec.get("selector")
+        if selector is not None and not _blank(selector):
+            if not isinstance(selector, str) or len(selector) > MAX_SELECTOR_CHARS:
+                raise _invalid(f"fields.{name}.selector must be a CSS selector.")
+            entry["selector"] = selector.strip()
+        cleaned[name] = entry
+    return cleaned
+
+
+def _v_extract(data: Dict[str, Any], _context: Optional[UrlContext]) -> Dict[str, Any]:
+    return {
+        "items": _selector(data, "items", "auto"),
+        "fields": _fields(data),
+        "limit": _clamped_int(data, "limit", EXTRACT_DEFAULT_LIMIT, *EXTRACT_LIMIT),
+        "within": _selector(data, "within", None),
+    }
+
+
+def _v_for_each(data: Dict[str, Any], _context: Optional[UrlContext]) -> Dict[str, Any]:
+    return {
+        "links": _selector(data, "links", "auto"),
+        "max": _clamped_int(data, "max", 10, *FOR_EACH_LIMIT),
+        "fields": _fields(data),
+        "within": _selector(data, "within", None),
+    }
+
+
+def _v_script_wait(data: Dict[str, Any], context: Optional[UrlContext]) -> Dict[str, Any]:
+    if _flag(data, "for_user", False):
+        raise _invalid("A script cannot wait for the user: use mini_browser_wait.")
+    params = _v_wait(data, context)
+    params["timeout_ms"] = min(params["timeout_ms"], SCRIPT_WAIT_MAX_MS)
+    if params["seconds"] is not None:
+        params["seconds"] = min(params["seconds"], SCRIPT_WAIT_MAX_MS / 1000)
+    return params
+
+
+def _v_script(data: Dict[str, Any], context: Optional[UrlContext]) -> Dict[str, Any]:
+    raw = data.get("steps")
+    if not isinstance(raw, list) or not raw:
+        raise _invalid("steps must be a non-empty list of {op, ...} steps.")
+    if len(raw) > SCRIPT_MAX_STEPS:
+        raise _invalid(f"steps: at most {SCRIPT_MAX_STEPS}.")
+    steps: List[Dict[str, Any]] = []
+    for index, step in enumerate(raw, start=1):
+        if not isinstance(step, dict):
+            raise _invalid(f"step {index} must be an object with an op.")
+        op = str(step.get("op") or "").strip().lower()
+        if op not in SCRIPT_STEP_OPS:
+            raise _invalid(
+                f"step {index}: op must be one of {', '.join(SCRIPT_STEP_OPS)}."
+            )
+        fields = {k: v for k, v in step.items() if k != "op"}
+        try:
+            if op == "back":
+                params: Dict[str, Any] = {}
+            elif op == "extract":
+                params = _v_extract(fields, context)
+            elif op == "for_each":
+                params = _v_for_each(fields, context)
+            elif op == "wait":
+                params = _v_script_wait(fields, context)
+            else:
+                params = _VALIDATORS[op](fields, context)
+        except MiniBrowserError as exc:
+            detail = str(exc.fields.get("detail") or "invalid") if hasattr(exc, "fields") else "invalid"
+            raise _invalid(f"step {index} ({op}): {detail}") from None
+        steps.append({"op": op, "params": params})
+    return {
+        "steps": steps,
+        "allow_cross_origin": _flag(data, "allow_cross_origin", False),
+    }
+
+
 _VALIDATORS: Dict[
     str, Callable[[Dict[str, Any], Optional[UrlContext]], Dict[str, Any]]
 ] = {
@@ -459,6 +594,8 @@ _VALIDATORS: Dict[
     "login": _v_login,
     "screenshot": _v_screenshot,
     "tabs": _v_tabs,
+    "extract": _v_extract,
+    "script": _v_script,
 }
 
 
@@ -558,13 +695,116 @@ def simulated_result(op: str) -> Dict[str, Any]:
     return result
 
 
-async def _run_validated(op: str, params: Dict[str, Any], owner: str, core: Any) -> Any:
-    return await core.agent_op(owner, op, params)
+#: Page views get refs p1, p2, ... (unique in this process) plus a nonce.
+_PAGE_VIEW_SEQ = itertools.count(1)
+#: Per (browser, agent): the url and element keys of its last page view, so
+#: the next view of the same page can mark what is new. Bounded (sub-agents
+#: come and go).
+_LAST_VIEWS: "collections.OrderedDict[Tuple[str, str], Tuple[str, frozenset]]" = (
+    collections.OrderedDict()
+)
+_LAST_VIEWS_MAX = 512
 
 
-async def _run_with_url(op: str, data: Dict[str, Any], owner: str, core: Any) -> Any:
+def _new_element_keys(core: Any, owner: Optional[str], page: Dict[str, Any]) -> frozenset:
+    """Keys of the elements in ``page`` that the agent's previous view of
+    the same page did not show (none on a different page, or when
+    everything is new: marking all of it says nothing)."""
+    key = (str(getattr(core, "key", "")), str(owner or ""))
+    url = str(page.get("url") or "")
+    keys = frozenset(
+        observe.element_key(e) for e in (page.get("elements") or []) if isinstance(e, str)
+    )
+    previous = _LAST_VIEWS.pop(key, None)
+    _LAST_VIEWS[key] = (url, keys)
+    while len(_LAST_VIEWS) > _LAST_VIEWS_MAX:
+        _LAST_VIEWS.popitem(last=False)
+    if previous is None or previous[0] != url:
+        return frozenset()
+    new = keys - previous[1]
+    return new if new != keys else frozenset()
+
+
+def with_page_view(op: str, result: Any, core: Any, owner: Optional[str] = None) -> Any:
+    """Tag ``result``'s page view (if it carries one) as an observation the
+    agent's context keeps only while it is the newest (``_observation``; see
+    agent_core.core.impl.llm.redaction). The page view is rendered as a
+    plain-text block; the result's own JSON keeps everything else.
+
+    Off when the core's ``latest_page_view_only`` setting is off.
+    """
+    if not isinstance(result, dict) or "_observation" in result:
+        return result
+    settings = getattr(core, "settings", None)
+    if not bool(getattr(settings, "latest_page_view_only", True)):
+        return result
+    if isinstance(result.get("page"), dict):
+        page, replaces, kind = result["page"], ["page"], "compact"
+    elif op == "read" and isinstance(result.get("elements"), list):
+        # A read's observation is the result itself (see ops.read).
+        page = {k: result[k] for k in observe.OBSERVATION_KEYS if k in result}
+        replaces, kind = sorted(page), "read"
+    else:
+        return result
+    ref = f"p{next(_PAGE_VIEW_SEQ)}:{secrets.token_hex(3)}"
+    try:
+        new_keys = _new_element_keys(core, owner, page)
+        text, stub = observe.render_observation(page, ref, kind=kind, new_keys=new_keys)
+        signature = observe.page_signature(page)
+    except Exception as exc:  # a malformed view stays JSON, as before
+        logger.debug(f"[MiniBrowser] page view not rendered: {type(exc).__name__}")
+        return result
+    result["_observation"] = {
+        "channel": "mini_browser",
+        "ref": ref,
+        "kind": kind,
+        "text": text,
+        "stub": stub,
+        "replaces": replaces,
+        # The event stream shows only this line when the view is identical
+        # to the one still in full in the agent's context.
+        "signature": signature,
+        "same": f'<page ref="{ref}" unchanged: same as page view {{previous}}/>',
+    }
+    return result
+
+
+def chain_step_follows() -> bool:
+    """Whether the calling action is a chain step that another step follows
+    (agent_core's ``current_chain_position``): its result can skip the page
+    view, which would renumber the elements the next step acts on."""
+    module = sys.modules.get(_CONTEXT_MODULE)
+    position = None
+    if module is not None:
+        try:
+            position = module.current_chain_position.get()
+        except Exception:
+            position = None
+    if not (isinstance(position, tuple) and len(position) == 2):
+        return False
+    index, steps = position
+    return isinstance(index, int) and isinstance(steps, int) and index < steps - 1
+
+
+async def _agent_op(core: Any, owner: str, op: str, params: Dict[str, Any], observe: bool) -> Any:
+    if observe:
+        return await core.agent_op(owner, op, params)
+    return await core.agent_op(owner, op, params, observe=False)
+
+
+async def _run_validated(
+    op: str, params: Dict[str, Any], owner: str, observe: bool, core: Any
+) -> Any:
+    result = await _agent_op(core, owner, op, params, observe)
+    return with_page_view(op, result, core, owner)
+
+
+async def _run_with_url(
+    op: str, data: Dict[str, Any], owner: str, observe: bool, core: Any
+) -> Any:
     params = validate(op, data, core_url_context(core))
-    return await core.agent_op(owner, op, params)
+    result = await _agent_op(core, owner, op, params, observe)
+    return with_page_view(op, result, core, owner)
 
 
 async def run_action(op: str, input_data: dict) -> dict:
@@ -584,15 +824,17 @@ async def run_action(op: str, input_data: dict) -> dict:
             # A sub-agent whose session is unknown never gets a guessed
             # browser (it would see another session's signed-in sites).
             return action_error("MINI_BROWSER_SESSION_GONE")
+        # A chain step another step follows leaves out its page view.
+        observe = op in ("read", "tabs", "login", "screenshot") or not chain_step_follows()
         if op in URL_OPS:
             # The address is resolved on the host loop, with the core's own
             # settings (see core_url_context).
             runner: Callable[[Any], Awaitable[Any]] = functools.partial(
-                _run_with_url, op, dict(data), owner
+                _run_with_url, op, dict(data), owner, observe
             )
         else:
             params = validate(op, data)
-            runner = functools.partial(_run_validated, op, params, owner)
+            runner = functools.partial(_run_validated, op, params, owner, observe)
 
         from app.mini_browser.host import get_host
 

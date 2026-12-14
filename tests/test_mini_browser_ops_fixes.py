@@ -567,6 +567,56 @@ def test_waits_end_at_once_when_the_tab_or_browser_closes(
         assert seconds < 3
 
 
+def test_waits_end_when_the_user_writes_in_the_chat(browser, quick_polls):
+    from app.mini_browser import lifecycle
+
+    wrote = set()
+    lifecycle.set_user_message_probe(lambda session_id: session_id in wrote)
+
+    async def scenario(core, tab):
+        outcomes = []
+        for params, in_control in (
+            ({"for_user": True, "timeout_ms": 30000}, False),
+            ({"for_user": True, "timeout_ms": 30000}, True),
+            ({"text": "never there", "timeout_ms": 30000}, False),
+            ({"seconds": 30.0}, False),
+        ):
+            wrote.clear()
+            tab.user_control = in_control
+
+            async def write_soon():
+                await asyncio.sleep(0.3)
+                wrote.add(tab.owner)
+
+            writer = asyncio.ensure_future(write_soon())
+            started = time.monotonic()
+            result = await ops.OPS["wait"](core, tab, **params)
+            await writer
+            outcomes.append((result, time.monotonic() - started))
+        tab.user_control = False
+        # A message to another session leaves this wait alone.
+        wrote.clear()
+        wrote.add("another-session")
+        started = time.monotonic()
+        result = await ops.wait(core, tab, seconds=0.5)
+        outcomes.append((result, time.monotonic() - started))
+        return outcomes
+
+    try:
+        outcomes = run(browser, "<p>x</p>", scenario)
+    finally:
+        lifecycle.set_user_message_probe(None)
+    for result, seconds in outcomes[:4]:
+        assert result["status"] == "success"
+        assert result["message"].startswith("The user sent a message in the chat")
+        assert seconds < 3
+    # The user who still holds the tab is said to hold it.
+    assert "They still control this tab" in outcomes[1][0]["message"]
+    assert "still control" not in outcomes[0][0]["message"]
+    result, seconds = outcomes[4]
+    assert result["message"].startswith("Waited 0.5 s.") and seconds >= 0.5
+
+
 def test_wait_for_user_ends_when_the_core_drops_the_tab(browser, quick_polls):
     async def scenario(core, tab):
         tab.user_control = True

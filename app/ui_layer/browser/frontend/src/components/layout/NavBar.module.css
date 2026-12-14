@@ -560,6 +560,17 @@
   background: var(--color-success, #22c55e);
 }
 
+/* Background tasks running in an otherwise idle session: a steady ring
+   in the busy color, so it reads as "running" without the busy pulse. */
+.backgroundDot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-primary, #f04a00);
+  box-sizing: border-box;
+}
+
 .busyDot {
   flex-shrink: 0;
   width: 7px;
@@ -696,6 +707,17 @@
   height: 7px;
   border-radius: 50%;
   background: var(--color-success, #22c55e);
+}
+
+.collapsedBackgroundDot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-primary, #f04a00);
+  box-sizing: border-box;
 }
 
 .collapsedBusyDot {

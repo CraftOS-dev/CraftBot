@@ -120,108 +120,67 @@
   outline-offset: 1px;
 }
 
-/* Example prompts that drop into the chat composer. */
+/* Example prompts that drop into the chat composer: three rows split by
+   hairline dividers. */
 .examples {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
+  width: min(100%, 520px);
   margin-top: var(--space-3);
-  width: 100%;
 }
 
-.examplesLabel {
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  font-weight: var(--font-medium);
-}
-
-.chips {
+.example {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  align-items: flex-start;
   gap: var(--space-2);
-  max-width: 100%;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  padding: 6px var(--space-3);
+  width: 100%;
+  padding: 10px var(--space-3);
   color: var(--text-secondary);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-full);
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
   font-size: var(--text-sm);
+  line-height: var(--leading-normal);
   text-align: left;
-  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+  transition: color var(--transition-fast), background var(--transition-fast);
 }
 
-.chip:hover {
+/* The divider above every row but the first, inset to the text. */
+.example + .example::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: var(--space-3);
+  right: var(--space-3);
+  height: 1px;
+  background: var(--border-primary);
+  transition: opacity var(--transition-fast);
+}
+
+.example:hover {
   color: var(--text-primary);
   background: var(--bg-hover);
-  border-color: var(--border-hover);
 }
 
-.chip:focus-visible {
+/* A hovered row's own edges carry no divider. */
+.example:hover::before,
+.example:hover + .example::before {
+  opacity: 0;
+}
+
+.example:focus-visible {
   outline: 2px solid var(--border-hover);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
-.chip svg {
+.example svg {
   flex-shrink: 0;
+  /* Centred on the first line of text. */
+  margin-top: 3px;
 }
 
-.chip span {
+.example span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* What the Mini Browser does, in three short cards. */
-.features {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: var(--space-3);
-  width: 100%;
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
-  text-align: left;
-}
-
-.features li {
-  display: flex;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
-}
-
-.features svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: var(--text-primary);
-}
-
-.features li > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.features strong {
-  color: var(--text-primary);
-  font-size: var(--text-sm);
-  font-weight: var(--font-semibold);
-}
-
-.features span {
-  font-size: var(--text-xs);
-  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
 }

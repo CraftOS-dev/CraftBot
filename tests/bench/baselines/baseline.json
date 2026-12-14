@@ -1,0 +1,281 @@
+{
+  "label": "baseline",
+  "variant": {
+    "humanlike": true,
+    "chains": false
+  },
+  "tasks": {
+    "search_and_open": {
+      "success": true,
+      "status": "completed",
+      "result": "$39.00",
+      "policy_error": null,
+      "requests": 4,
+      "input_tokens_total": 25560,
+      "input_tokens_max": 8881,
+      "input_tokens_per_request": [
+        4003,
+        5408,
+        7268,
+        8881
+      ],
+      "input_chars_total": 96541,
+      "new_prompt_tokens_total": 4937,
+      "system_tokens": 3825,
+      "redacted_messages": 0,
+      "browser_ops": 3,
+      "browser_ms_total": 3047,
+      "browser_ms_by_phase": {
+        "act": 1574,
+        "settle": 1400,
+        "nav": 17,
+        "data": 0,
+        "observe": 56
+      },
+      "page_chars_total": 12987,
+      "page_chars_avg": 4329,
+      "wall_s": 3.12
+    },
+    "fill_form": {
+      "success": true,
+      "status": "completed",
+      "result": "REF-48213",
+      "policy_error": null,
+      "requests": 9,
+      "input_tokens_total": 87101,
+      "input_tokens_max": 15331,
+      "input_tokens_per_request": [
+        4027,
+        5444,
+        6853,
+        8267,
+        9679,
+        11078,
+        12506,
+        13916,
+        15331
+      ],
+      "input_chars_total": 307520,
+      "new_prompt_tokens_total": 11187,
+      "system_tokens": 3825,
+      "redacted_messages": 0,
+      "browser_ops": 8,
+      "browser_ms_total": 10896,
+      "browser_ms_by_phase": {
+        "act": 7293,
+        "settle": 3449,
+        "nav": 8,
+        "data": 0,
+        "observe": 146
+      },
+      "page_chars_total": 30441,
+      "page_chars_avg": 3805,
+      "wall_s": 10.99
+    },
+    "collect_table": {
+      "success": true,
+      "status": "completed",
+      "result": "60 orders",
+      "policy_error": null,
+      "requests": 7,
+      "input_tokens_total": 73825,
+      "input_tokens_max": 17342,
+      "input_tokens_per_request": [
+        3997,
+        5926,
+        8468,
+        10366,
+        12914,
+        14812,
+        17342
+      ],
+      "input_chars_total": 254079,
+      "new_prompt_tokens_total": 13328,
+      "system_tokens": 3825,
+      "redacted_messages": 0,
+      "browser_ops": 6,
+      "browser_ms_total": 2695,
+      "browser_ms_by_phase": {
+        "act": 1181,
+        "settle": 1402,
+        "nav": 16,
+        "data": 0,
+        "observe": 96
+      },
+      "page_chars_total": 37002,
+      "page_chars_avg": 6167,
+      "wall_s": 2.76
+    },
+    "compare_in_tabs": {
+      "success": true,
+      "status": "completed",
+      "result": "$19.00 vs $29.00",
+      "policy_error": null,
+      "requests": 3,
+      "input_tokens_total": 17399,
+      "input_tokens_max": 7660,
+      "input_tokens_per_request": [
+        4006,
+        5733,
+        7660
+      ],
+      "input_chars_total": 67498,
+      "new_prompt_tokens_total": 3736,
+      "system_tokens": 3825,
+      "redacted_messages": 0,
+      "browser_ops": 2,
+      "browser_ms_total": 773,
+      "browser_ms_by_phase": {
+        "act": 311,
+        "settle": 421,
+        "nav": 0,
+        "data": 0,
+        "observe": 41
+      },
+      "page_chars_total": 9385,
+      "page_chars_avg": 4692,
+      "wall_s": 0.8
+    },
+    "find_in_article": {
+      "success": true,
+      "status": "completed",
+      "result": "1897",
+      "policy_error": null,
+      "requests": 6,
+      "input_tokens_total": 56574,
+      "input_tokens_max": 15275,
+      "input_tokens_per_request": [
+        4004,
+        5734,
+        8149,
+        10519,
+        12893,
+        15275
+      ],
+      "input_chars_total": 216545,
+      "new_prompt_tokens_total": 11280,
+      "system_tokens": 3825,
+      "redacted_messages": 0,
+      "browser_ops": 5,
+      "browser_ms_total": 633,
+      "browser_ms_by_phase": {
+        "act": 142,
+        "settle": 429,
+        "nav": 0,
+        "data": 0,
+        "observe": 62
+      },
+      "page_chars_total": 38208,
+      "page_chars_avg": 7642,
+      "wall_s": 0.67
+    },
+    "dialog_and_popup": {
+      "success": true,
+      "status": "completed",
+      "result": "deleted=True help=True",
+      "policy_error": null,
+      "requests": 4,
+      "input_tokens_total": 25420,
+      "input_tokens_max": 8743,
+      "input_tokens_per_request": [
+        3997,
+        5551,
+        7129,
+        8743
+      ],
+      "input_chars_total": 96886,
+      "new_prompt_tokens_total": 4809,
+      "system_tokens": 3825,
+      "redacted_messages": 0,
+      "browser_ops": 3,
+      "browser_ms_total": 2699,
+      "browser_ms_by_phase": {
+        "act": 1256,
+        "settle": 1363,
+        "nav": 0,
+        "data": 0,
+        "observe": 80
+      },
+      "page_chars_total": 12503,
+      "page_chars_avg": 4168,
+      "wall_s": 2.73
+    },
+    "collect_prices": {
+      "success": true,
+      "status": "completed",
+      "result": "$19.00, $29.00, $39.00",
+      "policy_error": null,
+      "requests": 8,
+      "input_tokens_total": 86591,
+      "input_tokens_max": 17633,
+      "input_tokens_per_request": [
+        4005,
+        6068,
+        7873,
+        9923,
+        11728,
+        13778,
+        15583,
+        17633
+      ],
+      "input_chars_total": 301674,
+      "new_prompt_tokens_total": 13571,
+      "system_tokens": 3825,
+      "redacted_messages": 0,
+      "browser_ops": 7,
+      "browser_ms_total": 5382,
+      "browser_ms_by_phase": {
+        "act": 2057,
+        "settle": 3162,
+        "nav": 21,
+        "data": 0,
+        "observe": 142
+      },
+      "page_chars_total": 38150,
+      "page_chars_avg": 5450,
+      "wall_s": 5.47
+    },
+    "type_ahead": {
+      "success": true,
+      "status": "completed",
+      "result": "Selected: Berlin",
+      "policy_error": null,
+      "requests": 4,
+      "input_tokens_total": 25632,
+      "input_tokens_max": 8802,
+      "input_tokens_per_request": [
+        3998,
+        5623,
+        7209,
+        8802
+      ],
+      "input_chars_total": 97671,
+      "new_prompt_tokens_total": 4857,
+      "system_tokens": 3825,
+      "redacted_messages": 0,
+      "browser_ops": 3,
+      "browser_ms_total": 3234,
+      "browser_ms_by_phase": {
+        "act": 1500,
+        "settle": 1276,
+        "nav": 0,
+        "data": 402,
+        "observe": 56
+      },
+      "page_chars_total": 13185,
+      "page_chars_avg": 4395,
+      "wall_s": 3.27
+    }
+  },
+  "totals": {
+    "requests": 45,
+    "input_tokens_total": 398102,
+    "new_prompt_tokens_total": 67705,
+    "browser_ops": 37,
+    "browser_ms_total": 29359,
+    "page_chars_total": 191861,
+    "wall_s": 29.81,
+    "succeeded": 8,
+    "tasks": 8
+  }
+}

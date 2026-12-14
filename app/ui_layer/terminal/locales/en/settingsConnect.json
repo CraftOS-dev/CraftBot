@@ -198,7 +198,15 @@
     "qrFailed": "Could not start WhatsApp",
     "qrExpired": "The code expired. Press n for a new one.",
     "qrSessionFailed": "The link failed. Press n to try again.",
-    "whatsappConnected": "WhatsApp connected"
+    "whatsappConnected": "WhatsApp connected",
+    "wechatQrStarting": "Getting a WeChat code...",
+    "wechatQrScanHelp": "On your phone: WeChat > + > Scan, then scan.",
+    "wechatQrAccountNote": "Requires a WeChat account registered with a mainland China (+86) phone number. Other accounts see \"This account does not support using this feature\" after scanning.",
+    "wechatQrFailed": "Could not start WeChat",
+    "wechatConnected": "WeChat connected",
+    "qrCodePrompt": "{{name}} shows a number on your phone. Type it here.",
+    "qrCodeRejected": "That number did not match. Type the number shown on your phone.",
+    "qrCodeLabel": "Number"
   },
   "credentials": {
     "count_one": "{{count}} saved",

@@ -4,7 +4,9 @@
     "hideSteps": "隱藏步驟",
     "showSteps": "顯示步驟",
     "actionsExecuted_one": "已執行 {{count}} 個操作",
-    "actionsExecuted_other": "已執行 {{count}} 個操作"
+    "actionsExecuted_other": "已執行 {{count}} 個操作",
+    "background_one": "{{count}} 個在背景執行",
+    "background_other": "{{count}} 個在背景執行"
   },
   "reasoning": {
     "thinking": "思考中…"
@@ -161,5 +163,8 @@
     "completed": "{{name}} 已完成",
     "failed": "{{name}} 失敗",
     "cancelled": "已取消 {{name}}"
+  },
+  "row": {
+    "background": "背景"
   }
 }

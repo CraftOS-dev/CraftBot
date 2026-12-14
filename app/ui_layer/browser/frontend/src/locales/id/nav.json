@@ -22,11 +22,15 @@
   },
   "dots": {
     "agentWorking": "Agen sedang bekerja",
-    "newMessages": "Pesan baru"
+    "newMessages": "Pesan baru",
+    "backgroundTasks_one": "{{count}} tugas latar belakang berjalan",
+    "backgroundTasks_other": "{{count}} tugas latar belakang berjalan"
   },
   "sessionMenu": {
     "options": "Opsi",
     "sessionOptions": "Opsi sesi",
+    "pin": "Sematkan",
+    "unpin": "Lepas sematan",
     "clearConversation": "Bersihkan percakapan",
     "createSkill": "Buat keahlian dari sesi ini"
   },
@@ -65,7 +69,9 @@
     "thinking": "Agen sedang berpikir",
     "working": "Agen sedang bekerja",
     "idle": "Agen sedang diam",
-    "ready": "Siap"
+    "ready": "Siap",
+    "background_one": "{{count}} tugas latar belakang berjalan",
+    "background_other": "{{count}} tugas latar belakang berjalan"
   },
   "workspace": {
     "failedToNavigate": "Gagal menavigasi",

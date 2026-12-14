@@ -215,6 +215,9 @@ class FakeFleet:
     async def set_adblock(self, enabled):
         self.calls.append(("set_adblock", enabled))
 
+    async def set_humanlike(self, enabled):
+        self.calls.append(("set_humanlike", enabled))
+
 
 class FakeHost:
     """The host contract: call(key) awaits fn(that session's core),
@@ -585,7 +588,7 @@ def test_passive_messages_never_start_the_browser(env):
         assert state["sessionId"] == SID and state["status"] == "stopped"
         assert state["tabs"] == [] and state["viewedTabId"] is None
         assert state["viewport"] == {"width": 1280, "height": 800}
-        assert state["settings"] == {"humanlike": True, "showCursor": True}
+        assert state["settings"] == {"humanlike": False, "showCursor": True}
         assert channel.data("mini_browser_activity") == [
             {"sessions": [], "snapshot": True}
         ]
@@ -609,6 +612,26 @@ def test_adblock_toggle_with_and_without_a_browser(env):
         await drain(env)
         await env.mb.handle(ws, "mini_browser_adblock", {"enabled": False})
         assert env.fleet.calls == [("set_adblock", False)]  # every browser at once
+
+    run(go)
+
+
+def test_humanlike_toggle_with_and_without_a_browser(env):
+    """Human-like input is one setting for every session's browser, like ad
+    blocking: saved without a browser, applied to every browser with one."""
+
+    async def go():
+        env.host_started = False
+        ws, _ = connect(env)
+        await env.mb.handle(ws, "mini_browser_humanlike", {"enabled": True})
+        assert env.saved == [("humanlike", True)]
+        assert not env.host_started
+
+        env.host_started = True
+        await env.mb.handle(ws, "mini_browser_subscribe", {})
+        await drain(env)
+        await env.mb.handle(ws, "mini_browser_humanlike", {"enabled": False})
+        assert env.fleet.calls == [("set_humanlike", False)]
 
     run(go)
 
@@ -2257,18 +2280,23 @@ def test_settings_defaults_when_absent(monkeypatch):
     assert app_config.get_mini_browser_settings() == {
         "headless": True,
         "adblock": True,
-        "humanlike": True,
+        # Instant agent input unless the user turns human-like input on.
+        "humanlike": False,
         "show_cursor": True,
         "sound": True,
-        "max_fps": 12,
-        "jpeg_quality": 70,
+        "max_fps": 30,
+        "jpeg_quality": 90,
         "search_url": "https://duckduckgo.com/?q={query}",
         "allow_file_urls": False,
         "max_agent_tabs": 6,
-        "idle_shutdown_minutes": 3,
+        "idle_shutdown_minutes": 60,
         "max_running_browsers": 4,
         "locale": "",
         "channel": "chromium",
+        "settle_quiet_ms": 120,
+        "settle_max_ms": 1500,
+        "data_wait_ms": 4000,
+        "latest_page_view_only": True,
     }
 
 
@@ -2301,7 +2329,7 @@ def test_settings_are_validated_and_clamped(monkeypatch):
     assert settings["search_url"] == "https://duckduckgo.com/?q={query}"
     assert settings["allow_file_urls"] is True
     assert settings["max_agent_tabs"] == 6
-    assert settings["idle_shutdown_minutes"] == 3
+    assert settings["idle_shutdown_minutes"] == 60
     assert settings["max_running_browsers"] == 1  # clamped to at least one
     assert settings["locale"] == "ja-JP"
     assert settings["channel"] == "msedge"
@@ -2406,7 +2434,7 @@ def test_settings_never_raise(monkeypatch, broken):
     monkeypatch.setattr(
         app_config, "get_settings", lambda reload=False: {"mini_browser": broken}
     )
-    assert app_config.get_mini_browser_settings()["max_fps"] == 12
+    assert app_config.get_mini_browser_settings()["max_fps"] == 30
 
     def explode(reload=False):
         raise OSError("disk gone")

@@ -103,7 +103,7 @@ When a session's loop claims work, ALL triggers currently due for that session f
 
 ### Workflow runs (memory / proactive)
 
-Everything the scheduler fires runs as a normal run in a session: memory processing, the heartbeat and the planners in the main session; each cron job and every `schedule_task` fire (`"immediate"` included) in the session that created it (main for cron jobs added in Settings). If that session is deleted, the task is kept but skipped as unavailable until it is moved (a cron job moves with `cron_job_update(job_id, updates={"session_id": "main"})`). There are no separate task objects. Each session runs one turn at a time: a fire that arrives while a turn is running waits in its queue, and when that turn ends everything due (queued user messages and scheduler fires) is merged into ONE turn as a numbered checklist (see Trigger aggregation). The workflow's skills and action sets are loaded onto the session at run start and unloaded at run end. The run is an ordinary run of that session: a system line announces why it started (e.g. "Recurring task", "Heartbeat", "Proactive planning", "Scheduled task: <name>"), its steps stream in that chat, it sees that chat's conversation, and its run-ending `send_message` appears directly there; `end_turn` says nothing. Action and token limits show the normal Continue/Stop prompt.
+Everything the scheduler fires runs as a normal run in a session: memory processing, the heartbeat and the planners in the main session; each cron job and every `schedule_task` fire (`"immediate"` included) in the session that created it (main for cron jobs added in Settings). If that session is deleted, the task is kept but skipped as unavailable until it is moved (a cron job moves with `cron_job_update(job_id, updates={"session_id": "main"})`). There are no separate task objects. Each session runs one turn at a time: a fire that arrives while a turn is running waits in its queue, and when that turn ends everything due (queued user messages and scheduler fires) is merged into ONE turn as a numbered checklist (see Trigger aggregation). The workflow's skills and action sets are loaded onto the session at run start and unloaded at run end. The run is an ordinary run of that session: a system line announces why it started (e.g. "Recurring task", "Heartbeat", "Proactive planning", "Scheduled task: <name>"), its steps stream in that chat, it sees that chat's conversation, and its run-ending `send_message` appears directly there; `end_turn` says nothing.
 
 **memory**
 - Trigger: the scheduler `memory-processing` job (runs once a day at a user-configurable time, 3am by default), or the user's "Process Memory Now" button in Settings > Memory (ignores the threshold).
@@ -130,7 +130,7 @@ If a workflow pre-check skips the turn but the aggregated batch also carried use
 
 ### Waiting for the user
 
-There is no wait-for-reply state. To ask the user something, make the question your final `send_message` — the run ends and the session sleeps until the next input wakes it as a NEW run in the same session (same event stream, so context carries over). Attach `suggested_responses` so the user can answer with one click (see `## Communication Rules`). The `wait` action is only for short in-turn pauses (max 60s) between actions.
+There is no wait-for-reply state. To ask the user something, make the question your final `send_message` — the run ends and the session sleeps until the next input wakes it as a NEW run in the same session (same event stream, so context carries over). Attach `questions` so the user can answer with one click (see `## Communication Rules`). The `wait` action is only for short in-turn pauses (max 60s) between actions.
 
 ### Force-stop
 
@@ -322,8 +322,8 @@ docs, CRM, chat, repo, ...)                      list_available_integrations. If
                                                  the user to do it themselves, refuse, or web-search
                                                  around it.
 
-sounds like something an app of yours already    Agent App. agent_app_list_projects; on a match,
-does                                             agent_app_usage + the agent-app CLI/ops to read its data
+sounds like something an app of yours already    Agent App. agent_app_framework_list; on a match,
+does                                             framework-operator + a2app_command to read its data
                                                  or perform the operation instead of redoing the
                                                  work by hand.
 
@@ -348,27 +348,45 @@ On any turn you can delegate a self-contained chunk of work to a sub-agent with 
 ```
 Online research (search the web, fetch pages, gather facts)  → spawn_subagent("research_agent", ...)
 Interactive web task, e.g. one per shop when comparing       → spawn_subagent("browser_agent", ...)
-Agent App browser verification                               → walk_verify (usually via agent_app_walk_verify)
-Local work (read files, grep the repo, memory_search)        → do it yourself, don't delegate
+Agent App browser verification                               → agent_app_framework_workflow(activity='verify')
+Independent analysis, documents, data files or commands     → spawn_subagent("general_agent", ...)
+Larger code work, or one part of a split build              → spawn_subagent("coding_agent", ...)
+Small code edit                                             → do it yourself
+Quick local lookup or work needing your conversation/memory → do it yourself
 ```
 
-Registered types today: `research_agent` (gathers source-cited facts and returns a brief — it does not interpret or make decisions), `browser_agent` (drives its own Mini Browser tab for one interactive web task; it cannot sign in with saved passwords, so do logins yourself first) and `walk_verify` (drives a running Agent App app in a headless browser). The `agent_type` enum is built dynamically from the registry; if a type is rejected, it isn't registered — do the work yourself or ask the user. Sub-agents run with iteration and wall-clock caps and end themselves via their own `sub_task_end` action.
+Registered types today: `research_agent` (gathers source-cited facts and returns a brief — it does not interpret or make decisions), `general_agent` (reasons, analyses files, edits assigned files and runs commands for one scoped objective), `coding_agent` (implements and verifies one code change; in a worktree it commits the change on its branch), `browser_agent` (drives its own Mini Browser tab for one interactive web task; it cannot sign in with saved passwords, so do logins yourself first) and `framework_walk_verify` (uses the installed framework walk-verify skill in an independent browser subagent). The `agent_type` enum is built dynamically from the registry; if a type is rejected, it isn't registered — do the work yourself or ask the user. Sub-agents have no turn or time cap: they end themselves via their own `sub_task_end` action.
 
 ### How to write a good `query`
 
 The sub-agent starts BLANK. It cannot see your conversation, the user, memory, the current task, or anything you already know. So the `query` must be fully self-contained:
 - State every fact, URL, name, and constraint it needs — do not reference "the file above" or "the user's request".
 - Say exactly what shape you want back (a list? a table? a one-paragraph summary with sources?).
+- For `general_agent`, include the objective, absolute input/output paths, relevant project instructions, constraints, allowed changes and checks. Explicitly assign which files it may modify, or state that the task is read-only. Skills and the parent's permissions/instructions are not automatically copied into the child's prompt; pass the relevant requirements yourself.
+- For `coding_agent`, include the repository's absolute path, the objective and acceptance criteria, the files or area it owns, the project's conventions you know of, and the commands that verify the change (tests, type checks, build).
 
 A vague query gets a vague brief. Be specific.
 
 ### Fan out for breadth
 
-If a topic has several distinct sub-questions, spawn ONE research_agent per sub-question in the SAME turn (multiple `spawn_subagent` calls in one decision). They run in parallel — three agents cost about the same wall-clock as one. Do NOT ask a single agent to cover many unrelated topics; it returns shallow results (and may refuse).
+For independent objectives, emit one `spawn_subagent` call per objective in the SAME decision batch. Use `research_agent` for source gathering, `general_agent` for analysis, documents, data files or commands, and `coding_agent` for code; they can be in the same batch. Keep batches small and delegate only when the work justifies the overhead. Do NOT ask a single agent to cover many unrelated topics; it returns shallow results (and may refuse).
+
+Workers have isolated conversation contexts but share the filesystem. Give parallel writers separate files/output locations, and do not edit their assigned files yourself while they run. Tasks needing the same file must run sequentially unless each gets a worktree (below); a task needing another worker's output runs after it. Workers cannot spawn more agents. Review the returned changes and checks before integrating their work. See `docs/general-purpose-subagent.md` in the source checkout for examples and limits.
+
+### Parallel coding
+
+Split a large coding project into parts that can be built independently (one module, one feature, one layer each) and spawn one `coding_agent` per part in the SAME decision batch. Parts that can each own their files work on them in place, as above. Parts that must change the same files of a git repository each get `isolation="worktree"` and `repository=<absolute path in the repository>`:
+
+- Each works in a git worktree of its own (inside its folder of your session workspace), on a new branch `worktree-<sub-agent id>` from the repository's HEAD, so none overwrites another's files or yours. Commit first what they must build on: uncommitted changes of your checkout are not in their worktrees. Untracked files git ignores (`.env`, local config) are copied in only when the repository's `.worktreeinclude` (gitignore syntax) lists them.
+- Its writes to the repository itself are refused; paths you give under the repository map to the same relative paths in its worktree.
+- When it ends, a worktree without changes is removed with its branch. Otherwise its result ends with the worktree's path and branch. Merge each branch into the repository yourself (`git merge`), resolve conflicts, run the checks on the merged code, then remove the worktree (`git worktree remove <path>`) and the branch (`git branch -d <branch>`).
+- Isolation needs a git repository with at least one commit and a folder it does not ignore; otherwise `spawn_subagent` returns `error`. Then run the parts one after another, or give each sub-agent separate files.
+
+Without isolation, a sub-agent works on the files in place, as above.
 
 ### Reading the result
 
-`spawn_subagent` returns `{status, result, ...}`. **Only `result` matters** — act on that. If `status` is `failed` or `timeout`, the brief is unusable: re-scope the query (narrow it, split it) and try once more. Do not spawn the same failing query in a loop.
+`spawn_subagent` returns `{status, result, ...}`. Check `status` before using `result`; the remaining fields are metadata. If `status` is `failed` or `error`, do not treat the result as completed work. A general or coding worker may already have changed files: inspect its report and those files before retrying; failures do not roll changes back. Re-scope the query (narrow it, split it) and try once more if appropriate. Do not spawn the same failing query in a loop.
 
 ### When a sub-agent misbehaves
 
@@ -389,11 +407,10 @@ Cadence:
 - **The final message** (no `continue_work`) ends the run. It must summarize what was done and list any artifacts with paths. For irreversible follow-ups, make it a question — the reply wakes a new run.
 
 Questions:
-- Ask with your final `send_message` plus `suggested_responses`: 2-5 short answers (under ~8 words each) shown as one-click buttons. The UI pins the question above the chat input until the user answers it. The user can also type their own answer unless you pass `allow_free_text=false`.
-- One question per message, with one set of answers. Do not restate the answers in the message text; they render as buttons.
-- The answer arrives as a user message: `[ANSWERING YOUR QUESTION "<question>"] <answer>`. A reply typed in the normal chat input arrives the same way.
-- Never re-send a question that is still pinned. A `[Your other question(s) are STILL PINNED ...]` note lists the ones still waiting.
-- A system event saying the user dismissed your question means they interrupted that task. Do not resume it or re-ask; respond only to their next message.
+- Ask with your final `send_message` plus `questions`: a set of 1-4 questions, each one short sentence (at most 120 characters) with 2-5 short answers (under ~8 words each) shown as one-click buttons. The question card sits under your message, so `message` carries the context the user needs first. The user can also type their own answer unless you pass `allow_free_text=false` on that question. Pass `multi_select=true` on a question to make it a checklist: the user ticks every answer that applies, and the picks arrive joined by ` | `.
+- Ask everything you need in one set. Do not restate the questions or answers in the message text; they render on the card.
+- The answers arrive together as one user message: `[ANSWERING YOUR QUESTION "<question>"] <answer>` for one question, or `[ANSWERING YOUR QUESTIONS]` with one numbered line per question (`(skipped)` when the user skipped it). If the user writes in the chat input instead, their message arrives with a note that your questions are now closed.
+- Only one set can be open at a time. While it is open, a `send_message` with new questions is not delivered and a warning in your event stream says so; wait for the answers or the user's next message.
 
 Channel choice:
 - Default: in-context chat.
@@ -430,7 +447,7 @@ Most actions — built-in, MCP-routed, or skill-spawned — return a dict with a
 
 Before you treat an action's output as a result you can act on, **check `status`**. If `status == "error"`, the `message` field tells you what went wrong. Failing to check `status` and proceeding as if everything worked is the most common avoidable failure mode in this harness.
 
-Exceptions: `send_message`, `schedule_task`, `memory_*` and `cron_job_*` return `status: "ok"` on success (error detail often in `error`); `add_action_sets` returns `success: true|false` with no `status`; `spawn_subagent` returns `completed` / `failed` / `timeout`; `run_shell` with a non-zero exit returns `status: "error"` with an EMPTY `message`, so read `stderr` and `return_code`.
+Exceptions: `send_message`, `schedule_task`, `memory_*` and `cron_job_*` return `status: "ok"` on success (error detail often in `error`); `add_action_sets` returns `success: true|false` with no `status`; `spawn_subagent` returns `completed` / `failed` / `error`; `run_shell` with a non-zero exit returns `status: "error"` with an EMPTY `message`, so read `stderr` and `return_code`.
 
 ### Error event kinds in the event stream
 
@@ -469,17 +486,10 @@ The harness already handles certain failures so you do not have to. Recognizing 
 - There is no Retry/Change Model button — the user resumes by sending a normal chat message (e.g. "continue"). `_handle_chat_message` resets the failure counter on any new message, so this just works.
 - **Implication:** if you see the error event `[REACT] LLMConsecutiveFailureError: ...` ("Aborted after consecutive failures." / "This error can't be fixed by retrying."), the run has halted and is waiting on the user's next message. Do NOT try to keep working.
 
-**Action limit (`max_actions_per_task`)** ([agent_core/core/state/types.py](agent_core/core/state/types.py))
-- Tracked in `STATE.get_agent_property("action_count")` against `max_actions_per_task`.
-- There is NO advance warning. At **100%**, `_check_agent_limits` returns False, a Continue/Stop choice message is sent to the user, and no continuation is queued — the session simply sits idle until the user picks an option. Continue resets the counters to 0 and the run resumes.
-
-**Token limit (`max_tokens_per_task`)** ([agent_core/core/state/types.py](agent_core/core/state/types.py))
-- Same 100% gate as actions, for per-run token usage.
-- Billing counts only UNCACHED tokens: each turn increments the counter by `max(0, tokens_used - cached_tokens)` ([agent_core/utils/token.py](agent_core/utils/token.py) `billable_tokens`). Cache reads are free against the limit, so warm-cache runs go much further than raw usage suggests.
-
 **Parallel constraint violations**
-- If a batch contains a non-parallelizable action (e.g. `end_turn`, `wait`, `use_skill`, `render_ui`, `credential_api_request`, every `mini_browser_*` action), ONLY that action runs. Every other action in the batch is dropped with an `"action_error"` event: "Action dropped: '<name>' cannot run in parallel, so it ran ALONE and the other N action(s) in this batch did not run...".
+- If a batch contains a non-parallelizable action (e.g. `end_turn`, `wait`, `use_skill`, `render_ui`, `credential_api_request`), ONLY that action runs. Every other action in the batch is dropped with an `"action_error"` event: "Action dropped: '<name>' cannot run in parallel, so it ran ALONE and the other N action(s) in this batch did not run...".
 - Recovery: re-issue the dropped actions in the next turn, one non-parallelizable action per turn.
+- Exception, browser chains: up to 5 `mini_browser_*` actions in one batch (navigate, read, click, type, press_key, select_option, hover, scroll, wait) run in order, all on the element numbers of the page view you have now. The chain stops at the first failure or page change (`chain_break` in the result says why); steps after it are reported as not run, and you get one page view at the end. A `sub_task_end` may close a sub-agent's chain.
 
 ### LLM error classes (from `classify_llm_error`)
 
@@ -541,7 +551,7 @@ There are four failure types. Identify which one you are in, then follow the mat
 **LOOP**
 - Symptoms: same action + same params + same error TWICE.
 - Action: stop immediately. Escalate to user with a specific question. Do NOT try a third time.
-- Why: loops burn action/token budget and produce no progress. The harness's `max_actions_per_task` and `LLMConsecutiveFailureError` limits are backstops, not your primary safety.
+- Why: loops burn time and tokens and produce no progress. The harness's `LLMConsecutiveFailureError` limit is a backstop, not your primary safety.
 
 ### Recovery patterns by error source
 
@@ -562,12 +572,6 @@ There are four failure types. Identify which one you are in, then follow the mat
 **MCP tool returns error**
 - Server-side error in the MCP tool → check EVENT.md for stderr from the MCP server process. Often missing API key in the server's `env` block.
 - Tool not found → server may be disabled in `mcp_config.json` or the `action_set_name` not loaded. See `## MCP`.
-
-**Action limit / token limit reached (100%)**
-- There is no advance warning. At 100% the run gets no continuation; the harness sends the user a Continue/Stop choice and the session sits idle.
-- Do NOT attempt to schedule anything or send messages — the choice dialog is already in front of the user.
-- When the user picks Continue, the counters reset to 0 and the run resumes on the next trigger.
-- Token accounting bills only uncached tokens, so a warm cache stretches the budget.
 
 **LLM call failed (non-fatal)**
 - The harness retries internally up to its consecutive-failure threshold, and for a classified non-fatal error it queues a continuation so your next turn sees the error event and can adapt.
@@ -634,7 +638,6 @@ timestamp                  level      session tag     agent tag                m
 [MCP]              MCP server init, connect, tool calls       agent_core/core/impl/mcp/client.py
 [SETTINGS]         settings load and updates                  agent_core/core/impl/settings/manager.py
 [CONFIG_WATCHER]   hot-reload events                          agent_core/core/impl/config/watcher.py
-[LIMIT]            action/token limit choice messages         app/agent_base.py
 [SESSION]          session cache lifecycle                    agent_core/core/impl/llm/interface.py
 [STATE]            state-debug snapshots                      app/agent_base.py
 [ONBOARDING]       onboarding state                           agent_core/core/impl/onboarding/manager.py
@@ -695,9 +698,6 @@ grep_files(pattern="LLMConsecutiveFailureError|\[LLM ABORT\]", path="logs/<run>/
 # Did a sandboxed action subprocess produce stderr?
 grep_files(pattern="venv|requirements|subprocess", path="logs/<run>/all.log", context=3)
 
-# What did the agent's _check_agent_limits last log?
-grep_files(pattern="\[LIMIT\]", path="logs/<run>/all.log", context=2)
-
 # When did the last run end, and why?
 grep_files(pattern="\[RUN\] Run (ended|force-stopped)", path="logs/<run>/all.log", context=3)
 
@@ -725,10 +725,6 @@ using defaults                                 setting reads its built-in defaul
 
 [REACT ERROR] LLMConsecutiveFailureError       the run has halted. Tell user to fix
                                                LLM config. Do NOT retry. See ## Models.
-
-[LIMIT] Sending limit choice message ...       run has no continuation queued. Do not
-                                               issue actions until the user picks
-                                               Continue/Stop. See ## Errors above.
 
 ModuleNotFoundError from a run_shell script    the script needs a dependency. Install
                                                it via run_shell "pip install <pkg>" first.
@@ -776,7 +772,6 @@ You're blocked when you don't know what to do next AND retrying won't help. The 
 
 - **Treating action output as success without checking `status`.** The #1 source of silent failures. Always read the `status` field before using output.
 - **Retrying the same action with the same params** after `status=error` and no change. The error will repeat. Either change a parameter, change the action, or stop.
-- **Continuing to issue actions after the 100% limit gate.** They will not fire. The user is being shown a Continue/Stop dialog. Wait for the next trigger.
 - **Trying to retry after `LLMConsecutiveFailureError`.** The run is already halted by `_handle_react_error`. Do NOT keep working. Tell the user the LLM configuration needs attention.
 - **Catching exceptions in a `run_shell` script and printing "ok".** The harness sees `status=success` if your script swallows the error. Always propagate non-zero exit codes / raise on failure.
 - **Fabricating success messages on failure.** Forbidden. If you couldn't read the file or call the API, do not paraphrase what you "would have" produced.
@@ -940,8 +935,8 @@ to you each turn in the `<session>` state block — do not guess it).
 
 **EVENT.md** — this session's complete chronological event log. Append-only.
 - Write access: EventStreamManager. Hard rule: DO NOT edit.
-- Read pattern: `read_file` / `grep_files` on THIS session's copy for self-troubleshooting. Your live context only carries a summarized slice, so grep here to recover full detail. See `## Errors`.
-- Format: `[YYYY-MM-DD HH:MM:SS] [event_type]: payload`. Multi-line payloads continue on subsequent lines. Auto-rotated when the size threshold is exceeded.
+- Read pattern: `read_file` / `grep_files` on THIS session's copy for full traceability and self-troubleshooting. Your live context only carries a summarized slice, so grep here to recover full detail. See `## Errors`.
+- Format: `[YYYY-MM-DD HH:MM:SS] [event_type]: payload`. Multi-line payloads continue on subsequent lines. Never trimmed: the first line is the session's first event. Each fold adds a `[summarization]` entry with the time range it folded and the summary you were given. Large outputs appear as a pointer to their saved `event_*.txt` file.
 
 **EVENT_UNPROCESSED.md** — this session's staging buffer for events awaiting memory distillation.
 - Write access: EventStreamManager (the user and agent messages from EVENT.md). Hard rule: DO NOT edit.
@@ -950,9 +945,9 @@ to you each turn in the `<session>` state block — do not guess it).
 - Filter: only user messages and agent messages (on every platform) are staged. Every other event (actions, errors, system notes, requirements, triggers, warnings) stays in EVENT.md only.
 - Skip flag: during memory-processing runs, `set_skip_unprocessed_logging(True)` prevents the run's own events from looping back. Reset automatically at run end.
 
-**NOTE.md**: your note for this session. You may freely read AND write it (the only per-session file you may write).
+**NOTE.md**: the notes you wrote for this session. You may freely read AND write it (the only per-session file you may write).
 - Older events in the event stream get summarized and lose detail. Keep anything you must not lose in NOTE.md, and read it back when you need it.
-- Every summarization leaves a notice in the event stream. Detail from the summarized events is gone; read NOTE.md if you need it.
+- Every summarization leaves a notice in the event stream. Full detail of the summarized events is in EVENT.md; your own notes are in NOTE.md.
 - It persists for the life of the session and is removed only when the session is deleted. `/clear` resets it to the fresh scratchpad.
 
 To review past dialogue or past run outcomes, grep THIS session's EVENT.md or use `memory_search`.
@@ -970,33 +965,9 @@ To review past dialogue or past run outcomes, grep THIS session's EVENT.md or us
 - Read pattern: before creating any Agent App project. See `## Agent App`.
 - Sections: Design Preferences (colors, theme, font, border radius, spacing), Always Enforced rules, Optional rules, Custom rules.
 
-### Agent App projects (workspace/agent_app/)
+### Agent App projects
 
-Agent App projects live at `agent_file_system/workspace/agent_app/<project_name>_<hash>/`. Every project is a React frontend + a single PocketBase backend process. Standard layout:
-
-```
-workspace/agent_app/<name>_<hash>/
-├── manifest.json            Identity, ports, capabilities (agentAppVersion 2). Root, not config/.
-├── AGENT_APP.md             Per-project plan/index + file-ownership map
-├── operations.json          Declared ops (discoverable at GET /api/_ops)
-├── reference/
-│   └── requirements.md      BINDING spec. walk_verify checks the app against this file.
-├── frontend/
-│   └── src/app/             EDITABLE app code
-│       src/kit/             SYSTEM-MANAGED vendored React kit — never edit
-├── pb/
-│   ├── pb_hooks/            ops.pb.js EDITABLE; _system.pb.js, _a2app*.js, _craftbot_bridge.js system-managed
-│   └── pb_migrations/       EDITABLE
-├── logs/                    pocketbase.log, frontend_console.log, cloudflared.log (public share)
-└── .factory/                Factory machine state — do not touch
-```
-
-- `reference/requirements.md`: the contract. Any modify must append a dated bullet to its `## Changes` section, or verification runs against a stale spec.
-- `manifest.json` is the source of truth for identity and ports. Do not rename a project directory by hand.
-- `logs/pocketbase.log` (server-side) and `logs/frontend_console.log` (browser console): first place to grep when a project misbehaves. These are the LIVE app's logs; a dev env (shadow) logs to `workspace/agent_app/_shadow/<project>/<boot-id>/logs/`.
-- Non-Agent-App sources imported with `agent_app_import` register as **external** apps: they carry `craftbot.json` (install/build/start/health verbs, `{{PORT}}`) instead of `manifest.json` and log to `logs/app.log`.
-
-The fresh-project scaffold lives at [agent-app/blueprint/](agent-app/blueprint/). For lifecycle, see `## Agent App`.
+Discover registered apps with `agent_app_framework_list`; use their canonical IDs and absolute paths rather than assuming a workspace folder or fixed stack. The installed framework skills describe each blueprint's files and lifecycle. Keep accepted requirements in `reference/requirements.md` for independent verification.
 
 ### Files outside agent_file_system/
 
@@ -1178,165 +1149,19 @@ DO NOT silently change FORMAT.md. The user owns their style guide.
 
 ## Agent App
 
-"Agent App" = generated web apps served from CraftBot. Every project is a React frontend (vendored kit, shadcn-conventional components) plus one PocketBase backend process. Lifecycle is driven through the `agent_app` action set ([app/data/action/agent_app_actions.py](app/data/action/agent_app_actions.py)). The fresh-project scaffold lives at [agent-app/blueprint/](agent-app/blueprint/). File layout: see `## File System` "Agent App projects".
+CraftBot hosts apps through the unchanged Agent-App framework. The framework owns scaffolding, installation, validation, runtime, operations and data; CraftBot supplies its familiar UI, app conversations, permissions, scheduling and sharing controls.
 
-### Action surface (`agent_app` set)
+- In an ordinary chat, start a new app with `agent_app_framework_workflow(activity='create', request)`, where the request is what the user asked for in their own words. It builds in the app's own conversation, and CraftBot shows the builder's questions and the requirements review in that app's view, where the user answers and approves. Do not also build it in the requesting chat.
+- Load `a2app` and discover installed apps with `agent_app_framework_list`. Use their exact registry paths and IDs.
+- Load the appropriate bundled skill: `framework-creator`, `framework-modify`, `framework-importer` or `framework-operator`. These are the existing framework skills, including their relative references.
+- Load `agent_app` for building, evolving and managing app lifecycle; use `agent_app_command(args)`. Load `a2app` for connecting, discovery and app-data operations; use `a2app_command(args)`. Pass literal argument arrays to either command; consult `--help` for upstream syntax instead of guessing it.
+- Marketplace and compatible package installs use the CLI directly. Use the importer workflow for foreign sources that require conversion; an install is not a reason to start a conversion agent.
+- Before answering questions about an app's current data, selection or visible files, inspect its A2App context and declared operations. A folder listing does not describe the open UI.
+- For code changes, follow the framework lifecycle: develop the candidate, validate, then call `agent_app_framework_workflow(activity='verify', path, app_id, request)` and await its independent CraftBot subagent verdict. Repair defects and repeat validation/verification before promotion. A queued, blocked or incomplete check is not a pass.
+- Apps are displayed inside CraftBot; do not open a separate browser tab. Use the embedded view and app side chat.
+- App-to-agent requests require the owner's Allow requests to CraftBot setting and are routed to the same app conversation. Honor task-scoped credentials and permissions; never expose tokens in prompts or chat.
+- Settings → Agent App provides startup, backup, log cleanup, sharing and delete controls. Shared profile bundles carry sanitized framework exports, not live data or task grants.
 
-```
-agent_app_scaffold(name, description, ...)  Create a project: copies the blueprint, allocates ports,
-                                            runs the requirements interview, then dispatches the build
-                                            to the project's own dedicated session (agentapp_<id>). After
-                                            scaffold, do NOT write project files or call notify_ready
-                                            yourself — the build session owns that.
-agent_app_list_projects()                   {id, name, description, status, url, path, delivered}.
-                                            Resolve "the app" to an id here, never by filesystem search.
-agent_app_notify_ready(project_id)          Launch pipeline: install deps → validation gate (types,
-                                            build, migrations, op smoke [changed ops run against the
-                                            boot]) → boot the DEV environment
-                                            (your code on a hidden port with a FRESH schema-only DB —
-                                            migrations replay; live data is never cloned). The live app
-                                            (if any) keeps running untouched. Gate failures come back
-                                            in test_errors. Circuit breaker: identical error ×3 warns,
-                                            ×6 stops.
-agent_app_walk_verify(project_id, scope?)   Headless-browser sub-agent drives the DEV instance
-                                            feature-by-feature against reference/requirements.md.
-                                            scope="auto" (default): the verifier decides which features
-                                            the change can reach (it is handed the diff since the last
-                                            promote) and walks those. scope="full": walk every feature —
-                                            use when the user asks to verify everything or the change is
-                                            deliberately wide. It never narrows below the verifier's own
-                                            decision; first builds always run full.
-                                            Verdicts: pass | incomplete | defects | blocked | unparseable.
-                                            A clean pass is the ONLY way a change completes: it PROMOTES
-                                            the code to the live app (first build → live DB created
-                                            fresh from migrations; update → new migrations apply to the
-                                            real data) and tears the dev env down. 35-minute ceiling.
-agent_app_restart(project_id)               Stop + full launch pipeline.
-agent_app_report_progress(project_id, ...)  Creation-phase progress. No-op once the project runs.
-agent_app_report_finding(project_id,        Inside a factory FIX round. ruled_out: causes you PROVED
-  ruled_out?, blocked_question?)            innocent, with the evidence that killed each — every later
-                                            round is a fresh run and re-tests anything you did not
-                                            record. blocked_question: ends the build cleanly and puts
-                                            ONE question to the user (a design decision, an account
-                                            that is not connected, a credential). Never use it to
-                                            escape a hard bug — a bug is yours while budget remains.
-agent_app_usage(project_id)                 Returns the project's operating manual: path, live data
-                                            schema, exact agent-app CLI commands. Call this FIRST when
-                                            working on an existing project.
-agent_app_http(project_id, method, path)    FALLBACK HTTP access — prefer the agent-app CLI. PocketBase
-                                            admin endpoints (/api/collections) are superuser-only;
-                                            use /api/collections/<name>/records.
-agent_app_marketplace_list() /
-agent_app_marketplace_install(app_id, ...)  Install pre-built marketplace apps. As-is installs skip
-                                            walk_verify. Marketplace source branch: settings.json
-                                            agent_app.marketplace_ref (default "" = main; env
-                                            CRAFTBOT_MARKETPLACE_REF overrides one run). Only touch
-                                            it to test a non-main marketplace branch. Source: GitHub
-                                            CraftOS-dev/agent-app-collection, falling back to
-                                            CraftOS-dev/living-ui-marketplace. "Could not fetch
-                                            catalogue: ..." = both unreachable (retry later, then tell
-                                            the user); "App '<id>' not found in marketplace repo" = list
-                                            again.
-agent_app_import_zip(zip_path) /
-agent_app_import(source)                    Import a Agent App project from ZIP / local folder / git URL.
-                                            The ZIP import accepts Agent App projects only. Through
-                                            agent_app_import, non-Agent-App sources register as external apps: craftbot.json
-                                            (install/build/start/health verbs) + an operations.json that
-                                            maps declared ops onto the app's own endpoints via an A2App
-                                            adapter on the assigned port. agent-app ops / agent-app run (and raw HTTP
-                                            with the project's .agent-token) work against them; agent-app data
-                                            does not. If the app has no server API, leave operations
-                                            empty — never invent verbs or map direct DB writes.
-agent_app_ops_verify(project_id, op_names?) EXTERNAL apps only: verifies operations.json against the
-                                            RUNNING app — invokes every non-destructive op FOR REAL
-                                            through the adapter (destructive ops are shape-checked).
-                                            Run during adoption after notify_ready and after every
-                                            operations.json edit; the import isn't done until it passes.
-agent_app_convert(source, ...)              Rebuild a foreign app as a Agent App: fresh scaffold, original kept
-                                            in reference/source/, requirements synthesized,
-                                            supervised build dispatched. Always a native rebuild; to keep a
-                                            foreign app running as-is, use agent_app_import.
-```
-
-App-to-agent requests require user review in CraftBot's approval modal at launch or after new/changed trigger definitions are delivered. This applies to imported, marketplace, newly created, and evolved apps. Never write approval records or ask for consent after a trigger fires; direct the user to Review requests on the app page if requests are off.
-
-### Data and ops: the agent-app CLI
-
-Read/write a project's live data with the agent-app CLI via `run_shell` (absolute paths required):
-
-```
-node <craftbot_root>/agent-app/tools/src/cli.ts run  <project_path> <op-name> --param value
-node <craftbot_root>/agent-app/tools/src/cli.ts ops  <project_path> [area]
-node <craftbot_root>/agent-app/tools/src/cli.ts data <project_path> schema
-node <craftbot_root>/agent-app/tools/src/cli.ts data <project_path> <collection> list|create|update|delete ...
-```
-
-Prefer a declared operation (`run`) over a raw `data` write: an operation runs the app's own rules (conversions, cascades, file and workbook write-backs), while `data` writes the record as-is. `ops <project_path> <area>` explains every param of one area (e.g. `notes`), including allowed values; operations take dates as YYYY-MM-DD. `agent_app_usage(project_id)` returns the exact commands for a given project, with its operations listed. Use `agent_app_http` only when the CLI cannot do it. While a code change is in progress, agent writes are routed to the dev instance — test writes to an app's real data are refused.
-
-CLI sign-in errors: "Could not sign in to <app>: PocketBase rate-limits sign-ins (HTTP 429 ...)" → wait a minute, retry once. "Could not sign in to <app> as its superuser ... the credentials in .superuser do not match ..." → `agent_app_restart(project_id)`, then retry; never edit `.superuser`.
-
-### Sharing (user-only)
-
-No action shares an app: the user shares it from Settings > Agent App with `Create LAN Link` or `Create Tunnel` (a cloudflared public link, up to 120 s to come up). Errors the user may paste: "Start the app before sharing it." / "This app has no access token ... Restart the app and try again." → `agent_app_restart(project_id)`; "cloudflared didn't come up. More info in <log>" → read `<project>/logs/cloudflared.log`; "This computer isn't connected to a local network." → no LAN link possible, offer the public one.
-
-### Build / delivery lifecycle (one flow for builds and modifies)
-
-```
-write code in the project dir → notify_ready (validation gate + boot of the
-        DEV env: the project's own tree (nothing copied), hidden port, fresh
-        schema-only DB, logs under _shadow/<project>/<boot-id>/logs/)
-        → walk_verify drives the dev instance → clean pass PROMOTES:
-        live app boots the new code (first build: live DB created fresh from
-        migrations; update: new migrations apply to real data), dev env
-        torn down, ready announced by the factory host
-```
-
-- The factory host owns retries, fix-mission dispatch, and the "ready" announcement. Do not author success status messages for a build yourself.
-- Any modify must append a dated bullet to the `## Changes` section of `reference/requirements.md` — walk_verify checks the app against that file, so a stale spec means a wrong verdict.
-- **Live data lives at `<project>/pb/pb_data/data.db`, and its PRESENCE is what decides first-build vs update**. NEVER hand-delete or reset `pb/pb_data/` — that turns the next promote into a "first build" and the live DB is recreated empty.
-- **Backups**: every native app's live data is auto-backed-up to `workspace/agent_app/_backups/<project_id>/` (scheduled daily + a pre-update backup taken right before every deploy onto existing live data — if that backup fails, the deploy is ABORTED; fix the backup error, don't bypass). Backups survive app deletion. Restore is a user-only operation from the UI; you cannot trigger it.
-
-### Skills
-
-```
-agent-app-creator     start a new project (wizard, requirements, scaffold)
-agent-app-modify      change an existing project (features, layout, fixes)
-agent-app-manager     list, inspect, restart projects
-agent-app-importer    marketplace install + import from ZIP / folder / git
-```
-
-Prefer these via slash (`/agent-app-creator`) or LLM selection — they encode the right action sequence.
-
-### Design rules
-
-Before creating any project, read `GLOBAL_AGENT_APP.md` (colors, theme behavior, always-enforced component/UX rules, optional rules, user custom rules). Apply global rules first; override only on explicit user instruction, and record project-specific overrides in the project's own `AGENT_APP.md`. Edit GLOBAL_AGENT_APP.md only when the user gives a new universal rule — confirm scope first, same pattern as FORMAT.md.
-
-Device access: an app's frame in CraftBot may request the microphone, camera, screen capture, clipboard and fullscreen through the standard browser APIs (from a user gesture; the browser still asks the user). They fail over a LAN share link (plain http).
-
-### Editing an existing project
-
-```
-1. agent_app_usage(project_id) — get the operating manual.
-2. Read the project's AGENT_APP.md (plan/index + file-ownership map) and reference/requirements.md.
-3. Respect ownership: frontend/src/app/, pb/pb_hooks/ops.pb.js, pb/pb_migrations/ are editable;
-   frontend/src/kit/ and _-prefixed pb_hooks are system-managed — never edit.
-4. Append the change to requirements.md "## Changes", then notify_ready → walk_verify.
-```
-
-When a project misbehaves: grep `logs/pocketbase.log` (server side) and `logs/frontend_console.log` (browser console) first.
-
-### Pitfalls
-
-- Hand-writing a scaffold instead of `agent_app_scaffold`. Manual scaffolds miss the kit, ports, and registration.
-- Editing `frontend/src/kit/` or system-managed pb_hooks. They are re-vendored and your edits are lost.
-- Skipping the `reference/requirements.md` update on modify. walk_verify then verifies against a stale spec.
-- Renaming a project directory by hand. `manifest.json` (project root) is the source of truth for identity and ports.
-- Deleting or resetting `pb/pb_data/` to "fix" a data problem. Its existence is the first-build-vs-update signal; removing it makes the next promote recreate the live DB from scratch. Data problems go through migrations or the agent-app CLI.
-- Using `agent_app_http` against `/api/collections` admin endpoints. Superuser-only; use record endpoints or the agent-app CLI.
-- Putting project-specific design changes in GLOBAL_AGENT_APP.md instead of the project's AGENT_APP.md.
-- Launch fails with "superuser upsert failed ... PocketBase did not finish within 600s": PocketBase's startup (migrations, pruning a huge request log) ran over 10 minutes. Read `logs/pocketbase.log` and tell the user; never delete `pb/pb_data/` or edit `.superuser`.
-
----
 
 ## Actions
 
@@ -1399,6 +1224,7 @@ requirement      list  pip packages auto-installed in sandbox before execution.
 test_payload     dict  test input for diagnostic harness. The "simulated_mode" key bypasses real execution.
 action_sets      list  set names this action belongs to. Determines when it's loaded.
 parallelizable   bool  default True. False = action runs alone in its turn (e.g. skill changes, end_turn).
+chain_group      str   default None. Actions of one group may be listed together and run in order as a chain (e.g. "mini_browser").
 irreversible     bool  default False. True = outward-facing side effect (send email/message,
                        public post). Guarded by an activity ledger: intent recorded before
                        execution, completed runs never silently re-executed.
@@ -1449,12 +1275,9 @@ proactive / scheduler    schedule_task, scheduled_task_list, schedule_task_toggl
                          cron_job_update, cron_job_remove,
                          heartbeat_checklist_read, heartbeat_checklist_update
 
-agent_app                agent_app_scaffold, agent_app_list_projects, agent_app_notify_ready,
-                         agent_app_walk_verify, agent_app_restart, agent_app_report_progress,
-                         agent_app_report_finding, agent_app_http, agent_app_usage,
-                         agent_app_marketplace_list,
-                         agent_app_marketplace_install, agent_app_import_zip, agent_app_import,
-                         agent_app_convert, agent_app_ops_verify
+agent_app                agent_app_command,
+                         agent_app_framework_workflow, agent_app_framework_verification
+a2app                    agent_app_framework_list, a2app_command
 
 per-integration sets     Discord, Slack, Telegram (bot/user), Notion, LinkedIn, Jira, GitHub,
                          Outlook, WhatsApp, Twitter, HubSpot, Stripe, LINE, Lark (+calendar/drive),
@@ -1621,7 +1444,8 @@ dialogs     confirm() / "leave this page?" are accepted automatically, prompt() 
             you cannot decline them, so ask the user BEFORE clicking anything destructive
 the user    CAPTCHA / a sign-in with no saved login: tell the user (continue_work=true), then
             mini_browser_wait for_user=true: returns once they took control of your tab and
-            handed it back (default 300 s, timeout_ms up to 900000); on timeout ask in chat
+            handed it back, or when they write in the chat (read it first); default 300 s,
+            timeout_ms up to 900000; on timeout ask in chat
 closed      MINI_BROWSER_CLOSED: the user, an idle shutdown, another chat's browser needing
             room, or a crash closed this chat's browser; it reopens its pages as the user's
             tabs when it starts again; navigate again only if the task still needs it
@@ -1975,10 +1799,10 @@ mini_browser:                    (hot-reloaded: applies at once, except headless
   headless: bool                 (default true; false opens a visible window)
   adblock / humanlike / show_cursor / allow_file_urls: bool   (defaults true / true / true / false)
   sound: bool                    (default true; false starts the browser muted)
-  max_fps: int                   (default 12, 1-30)     jpeg_quality: int (default 70, 30-95)
+  max_fps: int                   (default 30, 1-30)     jpeg_quality: int (default 90, 30-95)
   search_url: string             (default "https://duckduckgo.com/?q={query}")
   max_agent_tabs: int            (default 6 per agent, 1-20)
-  idle_shutdown_minutes: int     (default 3: a session's browser closes this long after its
+  idle_shutdown_minutes: int     (default 60: a session's browser closes this long after its
                                   panel closed and its run ended; 0 = never)
   max_running_browsers: int      (default 4, 1-12: session browsers running at once)
   locale: string                 ("" = the OS locale)
@@ -2618,10 +2442,10 @@ docx, pptx, xlsx, pdf        document generation per file format
 file-format                  format normalization
 mini-browser                 operate websites in the Mini Browser (live, user's logins)
 playwright-mcp               headless Playwright MCP (scripted checks, app verification)
-agent-app-creator,
-agent-app-modify,
-agent-app-manager,
-agent-app-importer           Agent App project lifecycle
+framework-creator,
+framework-modify,
+framework-operator,
+framework-importer           Agent App project lifecycle
 ```
 
 To enumerate the full installed set: `list_folder skills/` or `read_file app/config/skills_config.json`. To inspect a specific skill before enabling: `read_file skills/<name>/SKILL.md`.
@@ -3286,7 +3110,7 @@ When the user is undecided:
 Goal                                          Suggested provider
 ──────────────────────────────────────────    ──────────────────────────
 General chat / coding / reasoning             anthropic (claude-sonnet-5-5)
-                                              openai (gpt-6.1-sol)
+                                              openai (gpt-6.2-sol)
 Vision / image understanding                  any of: anthropic, openai, gemini, byteplus, grok
 Long-context document analysis                gemini (1-2M context)
                                               anthropic with extended cache
@@ -4872,7 +4696,7 @@ AGENT_APP.md              per-project doc inside a Agent App project            
 Agent App                 generated React + PocketBase apps served from CraftBot           ## Agent App
 LLM                       large language model used for text generation                    ## Models
 LLMConsecutiveFailureError  circuit-breaker on repeated LLM failures                       ## Errors / ## Models
-agent-app CLI                   node CLI for Agent App data/ops (agent-app/tools)             ## Agent App
+agent-app CLI                   Bundled CLI for Agent App lifecycle and A2App operations             ## Agent App
 manage_integration_account  account admin action: set_primary / set_alias / set_listening  ## Integrations
 MCP                       Model Context Protocol; external tool servers                    ## MCP
 mcp_<server_name>         action set name registered when an MCP server connects           ## MCP / ## Action Sets

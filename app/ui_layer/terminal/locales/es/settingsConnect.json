@@ -198,7 +198,15 @@
     "qrFailed": "No se pudo iniciar WhatsApp",
     "qrExpired": "El código caducó. Pulsa n para obtener uno nuevo.",
     "qrSessionFailed": "La vinculación falló. Pulsa n para intentarlo de nuevo.",
-    "whatsappConnected": "WhatsApp conectado"
+    "whatsappConnected": "WhatsApp conectado",
+    "wechatQrStarting": "Obteniendo un código de WeChat...",
+    "wechatQrScanHelp": "En tu teléfono: WeChat > + > Escanear y escanea el código.",
+    "wechatQrAccountNote": "Requiere una cuenta de WeChat registrada con un número de teléfono de China continental (+86). Con otras cuentas, WeChat indica tras escanear que la cuenta no admite esta función.",
+    "wechatQrFailed": "No se pudo iniciar WeChat",
+    "wechatConnected": "WeChat conectado",
+    "qrCodePrompt": "{{name}} muestra un número en tu teléfono. Escríbelo aquí.",
+    "qrCodeRejected": "Ese número no coincide. Escribe el número que aparece en tu teléfono.",
+    "qrCodeLabel": "Número"
   },
   "credentials": {
     "count_one": "{{count}} guardada",

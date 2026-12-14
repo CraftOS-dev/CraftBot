@@ -16,3 +16,10 @@ export const selectSessionRunState = (
 ): SessionRunState => state.agent.runStateBySession[sessionId] ?? 'idle'
 export const selectSessionBusy = (state: RootState, sessionId: string) =>
   state.agent.runStateBySession[sessionId] !== undefined
+
+const NOT_WAITING: string[] = []
+
+/** The background task ids a session's run waits for between turns (empty:
+ *  it is working, or idle). */
+export const selectSessionWaitingOn = (state: RootState, sessionId: string): string[] =>
+  state.agent.waitingOnBySession[sessionId] ?? NOT_WAITING

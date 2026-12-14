@@ -10,7 +10,6 @@
  */
 import stripAnsi from 'strip-ansi'
 import type { ActionItem, ChatMessage } from '../../../browser/frontend/src/types'
-import { QUESTION_DISMISSED } from '../../../browser/frontend/src/types'
 import { mergeTimeline } from '../../../browser/frontend/src/components/Chat/timeline'
 import { actionPreview, displayActionName, formatDuration, isChatSend } from '../chat/activity'
 import { glyphs, paint, tone } from '../theme/theme'
@@ -371,10 +370,18 @@ export function conversationMarkdown(blocks: Block[], options: MarkdownOptions):
       const { quoted } = splitReply(message.content ?? '')
       if (quoted) out.push(`> ${options.replyingToLabel}:\n${quoted.split('\n').map(l => `> ${l}`).join('\n')}`)
     }
+    for (const [i, question] of (message.questions ?? []).entries()) {
+      const answer = message.questionResponse?.answers[i] ?? []
+      const typed = answer.filter(item => !question.options.includes(item))
+      out.push([
+        `**${question.question}**`,
+        ...question.options.map(o => `- ${answer.includes(o) ? '[x]' : '[ ]'} ${o}`),
+        ...typed.map(item => `- [x] ${item}`),
+      ].join('\n'))
+    }
     if (message.options?.length) {
       const chosen = message.optionSelected
       out.push(message.options.map(o => `- ${chosen && chosen === o.value ? '[x]' : '[ ]'} ${o.label}`).join('\n'))
-      if (chosen === QUESTION_DISMISSED) out.push('- (dismissed)')
     }
     if (message.details?.trim()) out.push(`<details><summary>${options.detailsLabel}</summary>\n\n${message.details.trim()}\n\n</details>`)
   }

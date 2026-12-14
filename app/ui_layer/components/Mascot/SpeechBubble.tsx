@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Ban, Check, Loader2, MessageCircle, X } from 'lucide-react'
-import type { MascotActionStatus, NarrationContent } from './useMascotNarration'
+import type { MascotActionStatus, NarrationContent } from './types'
 import styles from './Mascot.module.css'
 
 interface Props {
@@ -16,11 +16,11 @@ interface Props {
 /** Floating speech bubble beside the mascot. Renders one of four
  *  content shapes:
  *
- *  - `action`   — formatted by an action-specific formatter from
- *                 mascotFormatters.ts. Two-line: icon + label + body.
- *  - `message`  — plain user-facing message text (send_message family).
- *  - `thinking` — between-actions placeholder while a task is still active.
- *  - `waiting`  — agent is paused on a user reply (mascot-state override). */
+ *  - `action`:   formatted by the host app (the browser's per-action
+ *                formatters). Two-line: icon + label + body.
+ *  - `message`:  plain user-facing message text (send_message family).
+ *  - `thinking`: between-actions placeholder while a task is still active.
+ *  - `waiting`:  agent is paused on a user reply (mascot-state override). */
 export function SpeechBubble({ content, side = 'right' }: Props) {
   // Keep the last non-null content around for one fade-out cycle so the
   // bubble doesn't pop out instantly when narration ends. In practice
@@ -95,9 +95,9 @@ function renderContent(content: NarrationContent): ReactNode {
         </div>
       )
     case 'waiting':
-      // MessageCircle is the SAME icon the Tasks panel's StatusIndicator
-      // shows for waiting tasks — keeps the visual language consistent
-      // across the two surfaces. Icon is forced to blue via
+      // MessageCircle is the SAME icon the shared StatusIndicator shows
+      // for waiting items, which keeps the visual language consistent
+      // across surfaces. Icon is forced to blue via
       // .bubbleWaitingIcon; the text is white via the parent class.
       return (
         <div className={styles.speechBubbleBody}>

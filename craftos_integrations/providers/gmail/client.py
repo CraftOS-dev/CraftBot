@@ -30,6 +30,7 @@ from email.mime.base import MIMEBase
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import formataddr, getaddresses
 from html.parser import HTMLParser
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -294,6 +295,65 @@ def _attach_files(msg: MIMEMultipart, paths: Optional[List[str]]) -> None:
             f'attachment; filename="{os.path.basename(file_path)}"',
         )
         msg.attach(part)
+
+
+def _parse_addresses(*values: Optional[str]) -> List[Tuple[str, str]]:
+    """(display name, address) pairs from address header values.
+
+    A display name may itself contain a comma (``"Doe, John" <j@z.com>``),
+    so a header is parsed as RFC 5322, never split on commas.
+    """
+    return [
+        (name, addr) for name, addr in getaddresses([v for v in values if v]) if addr
+    ]
+
+
+def _reply_recipients(
+    headers: Dict[str, str],
+    self_email: str,
+    reply_all: bool,
+    cc: Optional[str] = None,
+) -> Tuple[str, str]:
+    """``(To, Cc)`` header values for a reply, as Gmail's own Reply builds them.
+
+    Reply goes to the original's Reply-To, or its From. A reply to a
+    message the account itself sent goes to that message's To recipients.
+    Reply all adds the original To recipients to To and keeps the original
+    Cc as Cc. The account's own address is removed from the copied
+    recipients by exact match, every address appears once (To wins over
+    Cc), and the caller's ``cc`` is added to Cc.
+    """
+    me = (self_email or "").lower()
+
+    def others(value: Optional[str]) -> List[Tuple[str, str]]:
+        return [p for p in _parse_addresses(value) if p[1].lower() != me]
+
+    sender = _parse_addresses(headers.get("From"))
+    sent_by_me = bool(me) and any(addr.lower() == me for _, addr in sender)
+    if sent_by_me:
+        # A note to self has no one else on To: the reply goes back to self.
+        to = others(headers.get("To")) or sender
+    else:
+        to = _parse_addresses(headers.get("Reply-To")) or sender
+    copied: List[Tuple[str, str]] = []
+    if reply_all:
+        if not sent_by_me:
+            to = to + others(headers.get("To"))
+        copied = others(headers.get("Cc"))
+    copied = copied + _parse_addresses(cc)
+
+    seen: set = set()
+
+    def unique(pairs: List[Tuple[str, str]]) -> str:
+        out = []
+        for name, addr in pairs:
+            if addr.lower() not in seen:
+                seen.add(addr.lower())
+                out.append(formataddr((name, addr)))
+        return ", ".join(out)
+
+    to_header = unique(to)
+    return to_header, unique(copied)
 
 
 def _src_to_path(src: str) -> str:
@@ -706,6 +766,8 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
         attachments: Optional[List[str]] = None,
         html: bool = False,
         inline_images: Optional[List[str]] = None,
+        cc: Optional[str] = None,
+        bcc: Optional[str] = None,
     ) -> str:
         msg = _build_message(
             body, as_html=html, inline_images=inline_images, attachments=attachments
@@ -713,6 +775,10 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
         msg["to"] = to_email
         msg["from"] = from_email
         msg["subject"] = subject
+        if cc:
+            msg["cc"] = cc
+        if bcc:
+            msg["bcc"] = bcc
         return base64.urlsafe_b64encode(msg.as_bytes()).decode()
 
     def send_email(
@@ -724,6 +790,8 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
         attachments: Optional[List[str]] = None,
         html: bool = False,
         inline_images: Optional[List[str]] = None,
+        cc: Optional[str] = None,
+        bcc: Optional[str] = None,
     ) -> Result:
         cred = self._load()
         sender = from_email or cred.email
@@ -733,7 +801,15 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
         recipient = to or cred.email
         try:
             raw = self._encode_email(
-                recipient, sender, subject, body, attachments, html, inline_images
+                recipient,
+                sender,
+                subject,
+                body,
+                attachments,
+                html,
+                inline_images,
+                cc=cc,
+                bcc=bcc,
             )
         except ValueError as e:
             return {"error": str(e)}
@@ -915,6 +991,7 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
                 ("metadataHeaders", "From"),
                 ("metadataHeaders", "To"),
                 ("metadataHeaders", "Cc"),
+                ("metadataHeaders", "Reply-To"),
                 ("metadataHeaders", "Subject"),
                 ("metadataHeaders", "Message-ID"),
                 ("metadataHeaders", "References"),
@@ -938,6 +1015,8 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
         attachments: Optional[List[str]] = None,
         html: bool = False,
         inline_images: Optional[List[str]] = None,
+        cc: Optional[str] = None,
+        bcc: Optional[str] = None,
     ) -> Result:
         try:
             msg = _build_message(
@@ -960,21 +1039,15 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
         references = info.get("References", "")
         thread_id = info["_thread_id"]
 
-        # Default: reply to sender. If reply_all, also CC the original To/Cc minus self.
-        from_addr = info.get("From", "")
-        cc_addrs: List[str] = []
-        if reply_all:
-            for hdr in ("To", "Cc"):
-                if info.get(hdr):
-                    cc_addrs.extend([a.strip() for a in info[hdr].split(",")])
-            self_email = (cred.email or "").lower()
-            cc_addrs = [a for a in cc_addrs if a and self_email not in a.lower()]
+        to_header, cc_header = _reply_recipients(info, cred.email, reply_all, cc)
 
-        msg["to"] = from_addr
+        msg["to"] = to_header
         msg["from"] = cred.email
         msg["subject"] = reply_subject
-        if cc_addrs:
-            msg["cc"] = ", ".join(cc_addrs)
+        if cc_header:
+            msg["cc"] = cc_header
+        if bcc:
+            msg["bcc"] = bcc
         if msg_id_hdr:
             msg["In-Reply-To"] = msg_id_hdr
             msg["References"] = (
@@ -991,10 +1064,15 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
             headers=self._headers(),
             json=payload,
             expected=(200,),
+            # The recipients are computed here (Reply-To, reply all, self
+            # removed), so the result tells the agent who actually got it.
             transform=lambda d: {
                 "id": d.get("id"),
                 "threadId": d.get("threadId"),
                 "replied_to": message_id,
+                "to": to_header,
+                **({"cc": cc_header} if cc_header else {}),
+                **({"bcc": bcc} if bcc else {}),
             },
         )
 
@@ -1062,6 +1140,8 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
         to: str,
         body: str = "",
         attachments: Optional[List[str]] = None,
+        cc: Optional[str] = None,
+        bcc: Optional[str] = None,
     ) -> Result:
         info = self._fetch_full_message(message_id)
         if info.get("_error"):
@@ -1081,6 +1161,10 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
         msg["to"] = to
         msg["from"] = cred.email
         msg["subject"] = fwd_subject
+        if cc:
+            msg["cc"] = cc
+        if bcc:
+            msg["bcc"] = bcc
 
         # Quoted original: standard Gmail-style forwarded block after the
         # (optional) intro text. Prefer the text body; an HTML-only original
@@ -1165,6 +1249,7 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
                 "threadId": d.get("threadId"),
                 "forwarded": message_id,
                 "to": to,
+                **({"cc": cc} if cc else {}),
                 **({"skipped_attachments": skipped} if skipped else {}),
             },
         )
