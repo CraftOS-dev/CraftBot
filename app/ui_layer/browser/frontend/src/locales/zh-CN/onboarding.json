@@ -80,7 +80,10 @@
   "stepPrompt": {
     "provider": "该由哪个 AI 来驱动我？",
     "userProfile": "那我该怎么称呼你？",
-    "agentName": "你又想怎么称呼我？"
+    "agentName": "你又想怎么称呼我？",
+    "goal": "你好，我是 {{name}}！我能帮你做什么？",
+    "priority": "眼下最重要的是什么？",
+    "bundle": "这是我将为你担任的角色。"
   },
   "intro": {
     "greeting": "<1>很高兴认识你，我是 CraftBot！</1><2/>我在这里帮你处理工作和生活。",
@@ -92,6 +95,270 @@
   "nav": {
     "testingApiKey": "正在测试 API 密钥…",
     "getStarted": "开始使用",
-    "finish": "完成"
+    "finish": "完成",
+    "personalize": "个性化",
+    "settingUp": "正在设置…"
+  },
+  "goals": {
+    "company": "经营我的公司",
+    "marketing": "市场营销",
+    "sales": "销售与客户",
+    "engineering": "软件工程",
+    "finance_legal": "财务与法务",
+    "research_product": "调研与产品",
+    "operations": "运营",
+    "self_improvement": "提升自己",
+    "fun": "娱乐休闲"
+  },
+  "priorities": {
+    "company": {
+      "run_company": "战略、优先事项和重大决策",
+      "investors": "投资人汇报与融资",
+      "financial_planning": "预算、预测和现金跑道"
+    },
+    "marketing": {
+      "all_marketing": "所有营销工作",
+      "content": "博客文章和新闻简报",
+      "social": "社交媒体帖子",
+      "seo": "让 Google 搜得到我（SEO）",
+      "ads": "Google、Meta 和 TikTok 广告",
+      "email": "邮件营销",
+      "video": "视频脚本和创意",
+      "pr": "新闻稿和媒体曝光",
+      "community": "运营我的线上社群",
+      "growth": "获取更多用户的增长实验"
+    },
+    "sales": {
+      "all_sales": "寻找并赢得客户",
+      "sales_ops": "销售管道和业绩预测",
+      "partnerships": "寻找商业合作伙伴",
+      "customer_success": "留住客户与续约",
+      "support": "回复客户咨询"
+    },
+    "engineering": {
+      "python": "Python 和后端代码",
+      "frontend": "网站和 Web 应用界面",
+      "devops": "服务器、部署和 CI/CD",
+      "qa": "测试和找 Bug",
+      "docs": "技术文档和 README"
+    },
+    "finance_legal": {
+      "bookkeeping": "记账、发票和现金流",
+      "tax": "税务和申报期限",
+      "legal": "合同和法律文件",
+      "compliance": "合规，比如 SOC 2 或 GDPR"
+    },
+    "research_product": {
+      "research": "研究某个市场或主题",
+      "data": "分析数据和表格",
+      "competitors": "关注竞争对手",
+      "ux_research": "了解用户需求",
+      "product": "产品需求和路线图"
+    },
+    "operations": {
+      "all_operations": "让日常运营顺畅运转",
+      "projects": "规划和跟进项目",
+      "hiring": "招聘：职位发布和面试",
+      "documents": "提案、报告和模板",
+      "events": "策划活动",
+      "sourcing": "寻找招聘候选人",
+      "knowledge_base": "整理团队知识",
+      "localization": "翻译成其他语言",
+      "grants": "寻找并申请资助"
+    },
+    "self_improvement": {
+      "learn": "学点新东西",
+      "habits": "安排日程与习惯",
+      "writing": "提升写作",
+      "personal_brand": "打造个人品牌"
+    },
+    "fun": {
+      "trips": "规划旅行和出游",
+      "create": "制作视频和帖子",
+      "build": "开发应用和游戏",
+      "explore": "探索感兴趣的想法",
+      "events": "策划派对和活动"
+    }
+  },
+  "choices": {
+    "other": "其他"
+  },
+  "bundle": {
+    "failed": "未能设置你选择的角色。CraftBot 已使用默认配置启动，你可以稍后在设置中导入智能体配置。",
+    "recommended": "为你推荐"
+  },
+  "bundles": {
+    "default": {
+      "name": "通用助手",
+      "summary": "使用 CraftBot 内置技能处理日常任务"
+    },
+    "ceo-agent": {
+      "name": "CEO 智能体",
+      "summary": "起草战略文档、董事会材料、投资人更新、OKR 分解、全员大会准备和决策记录"
+    },
+    "project-manager": {
+      "name": "项目经理",
+      "summary": "推进跨职能交付物、项目章程、WBS、甘特图、状态报告和复盘"
+    },
+    "operations-agent": {
+      "name": "运营智能体",
+      "summary": "端到端管理业务运营：ATS、HRIS、采购、工具搭建和工作流自动化"
+    },
+    "finance-agent": {
+      "name": "财务智能体",
+      "summary": "编写 FP&A 模型、资本配置框架、投资条款清单和融资路演材料"
+    },
+    "growth-agent": {
+      "name": "增长智能体",
+      "summary": "设计增长循环、激活机制、留存策略、实验和归因框架"
+    },
+    "investor-relations": {
+      "name": "投资者关系",
+      "summary": "准备投资人更新、财报材料、SEC 申报文件，并管理分析师关系"
+    },
+    "senior-python-engineer": {
+      "name": "资深 Python 工程师",
+      "summary": "借助高级工具编写、审查、调试、重构和优化 Python 代码"
+    },
+    "devops-engineer": {
+      "name": "DevOps 工程师",
+      "summary": "交付并运维生产基础设施：容器、Kubernetes、IaC、GitOps、CI/CD"
+    },
+    "frontend-engineer": {
+      "name": "前端工程师",
+      "summary": "编写、审查、调试、重构、测试、审计并部署生产环境前端代码"
+    },
+    "qa-engineer": {
+      "name": "QA / 测试工程师",
+      "summary": "负责测试策略、测试套件基础设施、整体质量、无障碍、性能和安全"
+    },
+    "marketing-agent": {
+      "name": "营销智能体",
+      "summary": "端到端负责营销：内容策略、SEO、社交媒体、邮件和增长循环"
+    },
+    "video-creator": {
+      "name": "视频创作者",
+      "summary": "制作营销视频：脚本、剪辑、调色、音频、字幕和 YouTube 优化"
+    },
+    "seo-specialist": {
+      "name": "SEO 专家",
+      "summary": "执行技术 SEO：关键词内耗审计、日志分析、程序化 SEO 和 AEO 策略"
+    },
+    "email-strategist": {
+      "name": "邮件营销策略师",
+      "summary": "管理邮件生命周期：DMARC 配置、IP 预热、用户分群和 MPP 之后的效果衡量"
+    },
+    "ads-specialist": {
+      "name": "效果广告专家",
+      "summary": "运营付费广告投放：Meta、Google、TikTok、LinkedIn、SKAN 4.0 和 MMM 建模"
+    },
+    "content-creator": {
+      "name": "内容创作者",
+      "summary": "创作多形式内容：通讯、播客、内容复用和跨平台发布"
+    },
+    "social-media-manager": {
+      "name": "社交媒体经理",
+      "summary": "管理社交平台：内容发布、社区互动、达人合作和社交电商"
+    },
+    "pr-comms": {
+      "name": "公关与传播",
+      "summary": "负责公关与传播：媒体关系、新闻稿、危机公关和思想领导力"
+    },
+    "community-manager": {
+      "name": "社区经理",
+      "summary": "端到端运营社区：平台选择、内容审核、互动、活动和 CAB 管理"
+    },
+    "sales-agent": {
+      "name": "销售智能体",
+      "summary": "端到端负责营收：客户开发、CRM 管理、销售管道、商机辅导和提案"
+    },
+    "sales-ops": {
+      "name": "销售运营",
+      "summary": "运营销售系统：CRM 管理、佣金管理、CPQ、线索分配和销售预测"
+    },
+    "customer-success": {
+      "name": "客户成功",
+      "summary": "执行客户成功：客户上手、QBR、健康度评分、NRR/GRR、增购和续约"
+    },
+    "customer-support-agent": {
+      "name": "客户支持智能体",
+      "summary": "管理客户支持：工单分流、模板、常见问题、升级处理、SLA 跟踪和情绪分析"
+    },
+    "technical-writer": {
+      "name": "技术文档工程师",
+      "summary": "编写开发者真正会用的文档：README、API 参考、教程和 ADR"
+    },
+    "docgen-automation": {
+      "name": "文档自动化",
+      "summary": "自动化文档创建：模板、条件组装、电子签名、AI 提取和 CLM"
+    },
+    "knowledge-base-manager": {
+      "name": "知识库经理",
+      "summary": "设计知识库：分类体系、搜索优化、数据分析、自助解决率衡量和本地化"
+    },
+    "l10n": {
+      "name": "本地化（L10n）",
+      "summary": "交付产品的多语言版本：TMS 流程、CAT 工具、翻译记忆库和 RTL/CJK 测试"
+    },
+    "grant-writer": {
+      "name": "资助申请撰写人",
+      "summary": "调研资助项目、起草意向书、确保合规、管理申请并处理报告要求"
+    },
+    "research-analyst": {
+      "name": "研究分析师",
+      "summary": "调研主题、评估来源、提炼洞察，并给出附带出处的可执行结论"
+    },
+    "data-analyst": {
+      "name": "数据分析师",
+      "summary": "基于数据仓库做 SQL 分析：dbt、同期群分析、A/B 测试、归因和异常检测"
+    },
+    "ux-researcher": {
+      "name": "用户体验研究员",
+      "summary": "端到端开展用户体验研究：规划、可用性测试、信息架构测试、JTBD 和用户画像"
+    },
+    "competitive-intelligence": {
+      "name": "竞争情报",
+      "summary": "基于公开信息持续监测竞争对手、编写竞争对策卡，并整合赢单/丢单分析"
+    },
+    "legal-counsel": {
+      "name": "法律顾问",
+      "summary": "审阅合同、起草条款与条件，涵盖知识产权基础、GDPR/CCPA 和股权授予文件"
+    },
+    "compliance-agent": {
+      "name": "合规智能体",
+      "summary": "管理合规：SOC 2、ISO 27001、GDPR、CCPA、HIPAA、PCI DSS、AML/KYC 和 TPRM"
+    },
+    "finance-controller": {
+      "name": "财务主管",
+      "summary": "端到端负责财务：记账、月结、现金预测、SaaS 指标和股权结构表"
+    },
+    "tax-agent": {
+      "name": "税务智能体",
+      "summary": "准备税务申报：联邦、州、多辖区、研发抵免、QSBS 和转让定价"
+    },
+    "product-manager": {
+      "name": "产品经理",
+      "summary": "挖掘用户需求、排定路线图优先级、定义需求规格，并统筹跨职能的产品执行"
+    },
+    "recruiter": {
+      "name": "招聘专员",
+      "summary": "寻访、筛选、面试候选人，谈判录用条件，端到端管理招聘流程"
+    },
+    "talent-sourcer": {
+      "name": "人才寻访专员",
+      "summary": "识别顶尖人才、寻访被动候选人、建立人才管道并制定人才基准"
+    },
+    "event-planner": {
+      "name": "活动策划师",
+      "summary": "端到端策划活动：场地选择、预算、后勤、供应商管理和活动复盘"
+    },
+    "personal-assistant": {
+      "name": "私人助理",
+      "summary": "为忙碌的高管管理日程、邮件、差旅、报销、调研和行政事务"
+    },
+    "bd-partnerships": {
+      "name": "商务拓展 / 合作伙伴",
+      "summary": "发掘合作机会、设计交易结构、管理合作关系全周期并规划拓展"
+    }
   }
 }

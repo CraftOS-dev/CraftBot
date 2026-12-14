@@ -390,6 +390,7 @@ class OAuthFlow:
         token_auth_basic: bool = False,
         token_request_json: bool = False,
         token_extra_headers: Optional[Dict[str, str]] = None,
+        token_extra_params: Optional[Dict[str, str]] = None,
         userinfo_extra_headers: Optional[Dict[str, str]] = None,
         extra_auth_params: Optional[Dict[str, str]] = None,
         scope_param: str = "scope",
@@ -409,6 +410,8 @@ class OAuthFlow:
         self.token_auth_basic = token_auth_basic
         self.token_request_json = token_request_json
         self.token_extra_headers = token_extra_headers or {}
+        # Extra form fields on the code exchange, e.g. RFC 8707 ``resource``.
+        self.token_extra_params = token_extra_params or {}
         self.userinfo_extra_headers = userinfo_extra_headers or {}
         self.extra_auth_params = extra_auth_params or {}
         self.scope_param = scope_param
@@ -489,6 +492,7 @@ class OAuthFlow:
         }
         if "code_verifier" in ctx:
             token_data["code_verifier"] = ctx["code_verifier"]
+        token_data.update(self.token_extra_params)
 
         headers: Dict[str, str] = dict(self.token_extra_headers)
         if self.token_auth_basic and client_secret:

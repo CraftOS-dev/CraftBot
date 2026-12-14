@@ -4,7 +4,9 @@
     "hideSteps": "Sembunyikan langkah",
     "showSteps": "Tampilkan langkah",
     "actionsExecuted_one": "{{count}} tindakan dijalankan",
-    "actionsExecuted_other": "{{count}} tindakan dijalankan"
+    "actionsExecuted_other": "{{count}} tindakan dijalankan",
+    "background_one": "{{count}} berjalan di latar belakang",
+    "background_other": "{{count}} berjalan di latar belakang"
   },
   "reasoning": {
     "thinking": "Berpikir…"
@@ -161,5 +163,8 @@
     "completed": "{{name}} selesai",
     "failed": "{{name}} gagal",
     "cancelled": "{{name}} dibatalkan"
+  },
+  "row": {
+    "background": "Latar belakang"
   }
 }

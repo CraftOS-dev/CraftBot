@@ -49,6 +49,7 @@
   "noParams": "No details needed. Press Enter to run.",
   "confirmDestructive": "{{label}} changes or deletes data for good. Run it?",
   "confirmHint": "y runs it · any other key goes back",
+  "awaitingApproval": "{{label}} needs a person's approval first. Approve it at {{url}}, then run it again to see the result.",
   "destructive": "destructive",
   "noActions": "No actions for this row.",
   "paletteHint": "Type to find an operation",

@@ -49,6 +49,7 @@
   "noParams": "入力は不要です。Enter で実行します。",
   "confirmDestructive": "{{label}} はデータを変更、または完全に削除します。実行しますか？",
   "confirmHint": "y で実行 · その他のキーで戻る",
+  "awaitingApproval": "{{label}} は実行前に承認が必要です。{{url}} で承認してから、もう一度実行すると結果が表示されます。",
   "destructive": "破壊的",
   "noActions": "この行にはアクションがありません。",
   "paletteHint": "入力して操作を検索",

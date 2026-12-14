@@ -41,7 +41,7 @@ def _ui_session_key(session_id: str) -> str:
 _ROW_COLUMNS = (
     "message_id, sender, content, style, timestamp, attachments, "
     "session_id, options, option_selected, continue_work, "
-    "is_question, allow_free_text, details, ui_artifact, reference_snapshots"
+    "questions, question_response, details, ui_artifact, reference_snapshots"
 )
 
 
@@ -62,12 +62,11 @@ class StoredChatMessage:
     # run kept going after this bubble. Persisted so a reload/reconnect
     # doesn't misread the bubble as a run-ending reply.
     continue_work: bool = False
-    # Question with suggested responses (send_message suggested_responses).
-    # Persisted so an unanswered question re-pins above the composer after a
-    # reload — pending questions ARE the stored question messages with no
-    # option_selected.
-    is_question: bool = False
-    allow_free_text: bool = True
+    # The set of questions the message asks (send_message's questions) and
+    # what the user did with it (app.chat_questions). A set is open while
+    # question_response is empty, so open sets survive a reload as they are.
+    questions: Optional[List[Dict[str, Any]]] = None
+    question_response: Optional[Dict[str, Any]] = None
     # Expandable payload behind a disclosure (e.g. the raw body of an
     # incoming integration message on the "📩 Incoming …" system stub).
     details: Optional[str] = None
@@ -94,9 +93,10 @@ class StoredChatMessage:
             result["optionSelected"] = self.option_selected
         if self.continue_work:
             result["continueWork"] = True
-        if self.is_question:
-            result["isQuestion"] = True
-            result["allowFreeText"] = self.allow_free_text
+        if self.questions:
+            result["questions"] = self.questions
+        if self.question_response:
+            result["questionResponse"] = self.question_response
         if self.details:
             result["details"] = self.details
         if self.ui_artifact:
@@ -116,8 +116,8 @@ def _row_to_message(row) -> StoredChatMessage:
         options=json.loads(row[7]) if row[7] else None,
         option_selected=row[8],
         continue_work=bool(row[9]),
-        is_question=bool(row[10]),
-        allow_free_text=bool(row[11]),
+        questions=json.loads(row[10]) if row[10] else None,
+        question_response=json.loads(row[11]) if row[11] else None,
         details=row[12],
         ui_artifact=json.loads(row[13]) if row[13] else None,
         references=json.loads(row[14]) if row[14] else None,
@@ -210,15 +210,11 @@ class ChatStorage:
                     "ALTER TABLE chat_messages ADD COLUMN continue_work "
                     "INTEGER NOT NULL DEFAULT 0"
                 )
-            if "is_question" not in columns:
+            if "questions" not in columns:
+                cursor.execute("ALTER TABLE chat_messages ADD COLUMN questions TEXT")
+            if "question_response" not in columns:
                 cursor.execute(
-                    "ALTER TABLE chat_messages ADD COLUMN is_question "
-                    "INTEGER NOT NULL DEFAULT 0"
-                )
-            if "allow_free_text" not in columns:
-                cursor.execute(
-                    "ALTER TABLE chat_messages ADD COLUMN allow_free_text "
-                    "INTEGER NOT NULL DEFAULT 1"
+                    "ALTER TABLE chat_messages ADD COLUMN question_response TEXT"
                 )
             if "details" not in columns:
                 cursor.execute("ALTER TABLE chat_messages ADD COLUMN details TEXT")
@@ -309,7 +305,7 @@ class ChatStorage:
             cursor.execute(
                 """
                 INSERT OR REPLACE INTO chat_messages
-                (message_id, sender, content, style, timestamp, attachments, session_id, options, option_selected, continue_work, is_question, allow_free_text, details, ui_artifact, reference_snapshots)
+                (message_id, sender, content, style, timestamp, attachments, session_id, options, option_selected, continue_work, questions, question_response, details, ui_artifact, reference_snapshots)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
                 (
@@ -323,8 +319,12 @@ class ChatStorage:
                     json.dumps(message.options) if message.options else None,
                     message.option_selected,
                     1 if message.continue_work else 0,
-                    1 if message.is_question else 0,
-                    1 if message.allow_free_text else 0,
+                    json.dumps(message.questions) if message.questions else None,
+                    (
+                        json.dumps(message.question_response)
+                        if message.question_response
+                        else None
+                    ),
                     message.details,
                     json.dumps(message.ui_artifact) if message.ui_artifact else None,
                     json.dumps(message.references) if message.references else None,
@@ -702,28 +702,47 @@ class ChatStorage:
             self._remove_ui_images()
         return count
 
-    def get_pending_questions(self, session_id: str) -> List[Tuple[str, str]]:
+    def get_open_question_sets(
+        self, session_id: str
+    ) -> List[Tuple[str, List[Dict[str, Any]]]]:
         """
-        A session's unanswered question messages as (message_id, content),
-        oldest first.
-
-        A question is pending until the user answers or dismisses it
-        (option_selected set). The first one is the question the UI's box
-        is showing; the rest remind the agent which of its questions are
-        still pinned so it doesn't re-ask them.
+        A session's open question sets as (message_id, questions), oldest
+        first: messages asking questions the user has neither answered nor
+        closed by writing in the chat input (no question_response yet).
         """
         with sqlite3.connect(self._db_path) as conn:
             cursor = conn.cursor()
             cursor.execute(
                 """
-                SELECT message_id, content FROM chat_messages
-                WHERE session_id = ? AND is_question = 1
-                  AND (option_selected IS NULL OR option_selected = '')
+                SELECT message_id, questions FROM chat_messages
+                WHERE session_id = ? AND questions IS NOT NULL
+                  AND question_response IS NULL
                 ORDER BY timestamp ASC
             """,
                 (session_id,),
             )
-            return [(row[0], row[1]) for row in cursor.fetchall()]
+            return [(row[0], json.loads(row[1])) for row in cursor.fetchall()]
+
+    def record_question_response(
+        self, message_id: str, response: Dict[str, Any]
+    ) -> bool:
+        """
+        Record what the user did with an open question set. Only the first
+        response counts: returns False when the message asks no questions or
+        its set already has a response.
+        """
+        with sqlite3.connect(self._db_path) as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                UPDATE chat_messages SET question_response = ?
+                WHERE message_id = ? AND questions IS NOT NULL
+                  AND question_response IS NULL
+            """,
+                (json.dumps(response), message_id),
+            )
+            conn.commit()
+            return cursor.rowcount > 0
 
     def update_option_selected(self, message_id: str, option_value: str) -> bool:
         """

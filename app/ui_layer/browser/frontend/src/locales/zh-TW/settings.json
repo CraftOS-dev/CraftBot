@@ -84,9 +84,11 @@
       "loading": "正在載入 {{file}}…",
       "badgeUserProfile": "使用者設定檔",
       "badgePersonality": "個性",
+      "badgeRole": "角色",
       "badgeAgentManual": "代理手冊",
       "userDescription": "此檔案包含你的個人資訊與偏好，有助於代理瞭解該如何與你互動。編輯此檔案會改變代理稱呼你的方式，以及依你的偏好調整回應的方式。",
       "soulDescription": "此檔案定義代理的個性、語氣與行為特質。它會直接注入系統提示，形塑代理的溝通方式。編輯此檔案可為你的代理賦予獨特的個性。",
+      "roleDescription": "此檔案定義代理的角色：它負責的工作，以及為此使用的操作手冊、範本與工具。它會在 SOUL.md 之後直接注入系統提示。僅包含前 40,000 個字元，超出的部分會被截斷。",
       "agentDescription": "此檔案是代理的操作手冊 — 描述代理的運作方式，包括檔案處理、錯誤處理、自我改進協定與任務執行準則。代理在需要瞭解自身機制時會依需求讀取。請謹慎編輯。",
       "restoreConfirmTitle": "還原 {{file}}",
       "restoreConfirmMessage": "確定要將 {{file}} 還原為預設範本嗎？這會覆寫你目前的自訂內容。",
@@ -108,6 +110,8 @@
     "title": "模型設定",
     "subtitle": "設定 AI 供應商與 API 金鑰",
     "provider": "供應商",
+    "providerSearch": "搜尋供應商…",
+    "providerNoMatch": "無相符項目",
     "llmModel": "LLM 模型",
     "vlmModel": "VLM 模型",
     "modelLabel": "模型",
@@ -125,6 +129,9 @@
       "slowModeEnabled": "已啟用慢速模式",
       "slowModeDisabled": "已停用慢速模式",
       "slowModeFailed": "更新慢速模式失敗",
+      "decisionReasoningEnabled": "已啟用步驟理由",
+      "decisionReasoningDisabled": "已停用步驟理由",
+      "decisionReasoningFailed": "更新步驟理由失敗",
       "installFailed": "安裝失敗",
       "openingBrowser": "正在開啟瀏覽器以使用 {{provider}} 登入…",
       "apiKeyRemoved": "已移除 API 金鑰",
@@ -207,6 +214,10 @@
     "slowMode": {
       "label": "慢速模式",
       "desc": "限制 Token 用量，以維持在 API 速率限制之內。若你遇到供應商的速率限制錯誤，請啟用此選項。"
+    },
+    "decisionReasoning": {
+      "label": "步驟理由",
+      "desc": "代理會簡短寫下每個步驟的理由。使用 Anthropic 時預設關閉，因為其安全機制可能拒絕要求寫出這段說明的請求。"
     },
     "testResult": {
       "successConfig": "連線與設定皆成功",
@@ -544,12 +555,6 @@
     "validation": {
       "nameRequired": "設定必須包含「name」欄位",
       "invalidJson": "JSON 格式無效"
-    },
-    "env": {
-      "title": "設定 {{name}}",
-      "desc": "設定此 MCP 伺服器所需的環境變數。",
-      "none": "沒有需要設定的環境變數。",
-      "placeholder": "輸入 {{key}}…"
     }
   },
   "integrations": {
@@ -585,6 +590,7 @@
       "settingsFailed": "儲存設定失敗",
       "qrFailed": "取得 QR 碼失敗",
       "whatsappConnected": "WhatsApp 已成功連接",
+      "wechatConnected": "微信已成功連接",
       "qrExpired": "QR 碼已過期 — 請再試一次。",
       "sessionFailed": "工作階段失敗"
     },
@@ -617,6 +623,29 @@
       "tryAgain": "再試一次",
       "idleDesc": "點按下方按鈕以產生 WhatsApp Web 的 QR 碼。",
       "generateQr": "產生 QR 碼"
+    },
+    "wechat": {
+      "starting": "正在取得微信 QR 碼…",
+      "scanDesc": "用手機微信掃描此 QR 碼即可連接。",
+      "qrAlt": "微信 QR 碼",
+      "linkHint": "開啟微信 → 右上角 + → 掃一掃",
+      "accountNote": "需要使用中國大陸（+86）手機號碼註冊的微信帳號。其他帳號掃描後會顯示暫不支援使用此功能。",
+      "refreshIn": "QR 碼將於 {{time}} 後重新整理",
+      "refreshing": "正在重新整理 QR 碼…",
+      "scanned": "已掃描 QR 碼，請在手機微信上確認連接。",
+      "promoting": "即將完成，正在完成連接…",
+      "expired": "QR 碼在掃描前已過期。",
+      "startAgain": "重新開始",
+      "connectFailed": "連接微信失敗",
+      "tryAgain": "再試一次",
+      "idleDesc": "點按下方按鈕以產生微信的 QR 碼。",
+      "generateQr": "產生 QR 碼"
+    },
+    "qrCode": {
+      "label": "數字",
+      "desc": "{{name}} 在你的手機上顯示了一個數字，請在此輸入以繼續。",
+      "rejected": "數字不符，請重新輸入手機上顯示的數字。",
+      "submit": "繼續"
     },
     "manage": {
       "state": {

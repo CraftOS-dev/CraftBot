@@ -28,6 +28,19 @@ except Exception:  # pragma: no cover
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
 
+#: Models that reject explicit caches (cachedContents) and cache implicitly
+#: only: every Gemini 4 model
+#: (https://ai.google.dev/gemini-api/docs/whats-new-gemini-4-hydrogen#migration-checklist).
+NO_EXPLICIT_CACHE_MODELS = frozenset(
+    {"gemini-4-argon", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen"}
+)
+
+
+def supports_explicit_cache(model: Optional[str]) -> bool:
+    """Whether ``model`` accepts an explicit cache (cachedContents)."""
+    return (model or "").removeprefix("models/") not in NO_EXPLICIT_CACHE_MODELS
+
+
 class GeminiCacheManager:
     """Manages explicit caches for Gemini API.
 

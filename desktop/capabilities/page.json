@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "page",
+  "description": "The app's own page (ui/): install, start and errors. CraftBot's UI is a remote origin and gets only notifications, at runtime (src/shell.rs).",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

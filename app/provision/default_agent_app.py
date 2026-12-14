@@ -109,6 +109,53 @@ class DefaultAgentAppStage:
         return self.check(ctx)
 
 
+def _cli_failure(result) -> str:
+    """One line saying why an Agent-App CLI call failed.
+
+    The CLI's stderr is a progress log that opens with "▸ acquire", and the
+    installer's summary shows one line, so passing stderr on reported every
+    failure as "▸ acquire". The reasons are in the stdout result document
+    (the gate's failures, or the step that threw) and in stderr's ✗ lines.
+    """
+    reasons: list[str] = []
+    try:
+        document = json.loads(result.stdout)
+    except (TypeError, ValueError):
+        document = None
+    if isinstance(document, dict):
+        gate = document.get("gate")
+        failures = gate.get("failures") if isinstance(gate, dict) else None
+        for failure in failures if isinstance(failures, list) else []:
+            if isinstance(failure, dict) and failure.get("message"):
+                step = failure.get("step")
+                reasons.append(
+                    f"{step}: {failure['message']}" if step else failure["message"]
+                )
+        if not reasons and document.get("error"):
+            step = document.get("step")
+            reasons.append(
+                f"{step}: {document['error']}" if step else document["error"]
+            )
+    if not reasons:
+        reasons = [
+            line.strip()[1:]
+            for line in (result.stderr or "").splitlines()
+            if line.strip().startswith("✗")
+        ]
+    if not reasons:
+        for text in (result.stderr, result.stdout):
+            lines = [line for line in (text or "").splitlines() if line.strip()]
+            if lines:
+                reasons = lines[-1:]
+                break
+    # Multi-line messages (the budget gate lists one overrun per line) are
+    # joined: only the first line of the error reaches the stage summary.
+    detail = "; ".join(" ".join(str(reason).split()) for reason in reasons)
+    if getattr(result, "timed_out", False):
+        return f"the Agent-App CLI timed out{f' ({detail})' if detail else ''}"
+    return detail or f"the Agent-App CLI exited with code {result.code}"
+
+
 async def install_bundled_app(code_root: Path, state_root: Path) -> None:
     """Acquire finished app code without a build mission or agent trigger."""
     if _read_receipt(state_root).get("status") != "pending":
@@ -143,6 +190,23 @@ async def install_bundled_app(code_root: Path, state_root: Path) -> None:
         ),
         None,
     )
+    if registered and registered.get("status") == "missing":
+        # The registry lives in the framework's home (A2APP_HOME), not under
+        # the state root, so its entry outlives a data folder that was removed
+        # by hand or by the legacy uninstaller. "missing" means the folder
+        # holds no manifest.json: nothing is left to resume. Drop the entry
+        # (`forget` edits the registry only, never files) and install afresh,
+        # where an occupied destination is still refused.
+        forgot = await cli.run(
+            "agent-app",
+            [str(destination), "forget"],
+            cwd=cli.package_dir,
+            timeout=60,
+            env_extra=toolkit_env,
+        )
+        if not forgot.ok:
+            raise RuntimeError(_cli_failure(forgot))
+        registered = None
     if registered:
         # An interrupted installer may have completed registration. Resume only
         # the exact bundled catalogue provenance, never an arbitrary occupied dir.
@@ -165,7 +229,7 @@ async def install_bundled_app(code_root: Path, state_root: Path) -> None:
                 env_extra=toolkit_env,
             )
             if not served.ok:
-                raise RuntimeError(served.stderr or served.stdout)
+                raise RuntimeError(_cli_failure(served))
     else:
         if destination.exists():
             raise ValueError(
@@ -186,7 +250,7 @@ async def install_bundled_app(code_root: Path, state_root: Path) -> None:
             env_extra=toolkit_env,
         )
         if not result.ok:
-            raise RuntimeError(result.stderr or result.stdout)
+            raise RuntimeError(_cli_failure(result))
     snapshot = await framework._list_apps(cli)
     registered = next(
         (

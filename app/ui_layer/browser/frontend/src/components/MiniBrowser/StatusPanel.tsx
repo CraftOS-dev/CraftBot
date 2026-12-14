@@ -1,17 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  AlertCircle,
-  Download,
-  Eye,
-  Globe,
-  Hand,
-  KeyRound,
-  Loader2,
-  MessageSquare,
-  Power,
-  RotateCw,
-} from 'lucide-react'
+import { AlertCircle, Download, Globe, Loader2, MessageSquare, Power, RotateCw } from 'lucide-react'
 import { Button } from '../../components/ui'
 import type { MiniBrowserError } from '../../types'
 import { useErrorText } from './useErrorText'
@@ -25,8 +14,6 @@ interface StatusPanelProps {
   installLines: string[]
   onStart(): void
   onInstall(): void
-  /** Put the cursor in the address bar. */
-  onOpenSite(): void
   /** Drop an example prompt into this chat's composer. */
   onExample(prompt: string): void
 }
@@ -44,7 +31,6 @@ export function StatusPanel({
   installLines,
   onStart,
   onInstall,
-  onOpenSite,
   onExample,
 }: StatusPanelProps) {
   const { t } = useTranslation(['minibrowser', 'common'])
@@ -161,7 +147,6 @@ export function StatusPanel({
   // Stopped: the friendly first screen.
   return (
     <StartPage
-      onOpenSite={onOpenSite}
       onExample={onExample}
       start={{ pending: pending === 'start', disabled: pending !== null, onStart: start }}
     />
@@ -169,17 +154,15 @@ export function StatusPanel({
 }
 
 interface StartPageProps {
-  /** Put the cursor in the address bar. */
-  onOpenSite(): void
   /** Drop an example prompt into this chat's composer. */
   onExample(prompt: string): void
   /** The browser is off: a Start button leads (its spinner while pending). */
   start?: { pending: boolean; disabled: boolean; onStart(): void }
 }
 
-/** What this chat's browser is, and what to try: in place of a browser that
- *  is off, and over a blank tab (a new chat's first tab). */
-export function StartPage({ onOpenSite, onExample, start }: StartPageProps) {
+/** One line on what this browser is for and three example prompts: in place
+ *  of a browser that is off, and over a blank tab (a new chat's first tab). */
+export function StartPage({ onExample, start }: StartPageProps) {
   const { t } = useTranslation('minibrowser')
   const examples = [
     t('status.examples.compare'),
@@ -193,9 +176,8 @@ export function StartPage({ onOpenSite, onExample, start }: StartPageProps) {
           <Globe size={26} />
         </div>
         <h2 className={styles.title}>{t('status.stoppedTitle')}</h2>
-        <p className={styles.body}>{t('status.stoppedBody')}</p>
-        <div className={styles.actions}>
-          {start && (
+        {start && (
+          <div className={styles.actions}>
             <Button
               variant="primary"
               icon={<Power size={16} />}
@@ -205,53 +187,21 @@ export function StartPage({ onOpenSite, onExample, start }: StartPageProps) {
             >
               {t('status.start')}
             </Button>
-          )}
-          <Button variant={start ? 'secondary' : 'primary'} icon={<Globe size={16} />} onClick={onOpenSite}>
-            {t('status.openSite')}
-          </Button>
-        </div>
-
-        <div className={styles.examples}>
-          <span className={styles.examplesLabel}>{t('status.tryAsking')}</span>
-          <div className={styles.chips}>
-            {examples.map(example => (
-              <button
-                key={example}
-                type="button"
-                className={styles.chip}
-                onClick={() => onExample(example)}
-                title={example}
-              >
-                <MessageSquare size={13} />
-                <span>{example}</span>
-              </button>
-            ))}
           </div>
+        )}
+        <div className={styles.examples}>
+          {examples.map(example => (
+            <button
+              key={example}
+              type="button"
+              className={styles.example}
+              onClick={() => onExample(example)}
+            >
+              <MessageSquare size={14} />
+              <span>{example}</span>
+            </button>
+          ))}
         </div>
-
-        <ul className={styles.features}>
-          <li>
-            <Eye size={16} />
-            <div>
-              <strong>{t('status.featureWatchTitle')}</strong>
-              <span>{t('status.featureWatchBody')}</span>
-            </div>
-          </li>
-          <li>
-            <Hand size={16} />
-            <div>
-              <strong>{t('status.featureControlTitle')}</strong>
-              <span>{t('status.featureControlBody')}</span>
-            </div>
-          </li>
-          <li>
-            <KeyRound size={16} />
-            <div>
-              <strong>{t('status.featureLoginsTitle')}</strong>
-              <span>{t('status.featureLoginsBody')}</span>
-            </div>
-          </li>
-        </ul>
       </div>
     </div>
   )

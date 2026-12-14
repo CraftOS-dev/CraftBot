@@ -13,7 +13,8 @@
  * the backend turns into a real session keeps its cursor (adoptSession), so
  * nothing prints twice.
  */
-import { groupOf, renderSessionDivider, renderUnit, renderWelcome, type Group } from '../render/transcript'
+import { groupOf, renderBackgroundEnd, renderSessionDivider, renderUnit, renderWelcome, type Group } from '../render/transcript'
+import { inBackground } from './activity'
 import { buildUnits, type Unit } from './timeline'
 import { requestHistory } from './intents'
 import { selectSessionHistoryStatus, selectSessionMessages } from '../../../browser/frontend/src/store/selectors/messages'
@@ -43,6 +44,17 @@ interface Cursor {
   openAtStart: Set<string>
   /** Group of the last unit printed, for the spacing between blocks. */
   lastGroup: Group | null
+  /** Rows printed while they still ran as background tasks: their end is
+   *  printed as a line of its own when it comes. */
+  background: Set<string>
+}
+
+/** Remember the rows of a printed unit that still run in the background. */
+function noteBackground(cursor: Cursor, unit: Unit): void {
+  if (unit.kind !== 'chunk') return
+  for (const item of unit.items) {
+    if (inBackground(item)) cursor.background.add(item.id)
+  }
 }
 
 const printable = (u: Unit) => (u.kind === 'message' ? !u.open : u.final)
@@ -119,6 +131,7 @@ export function pendingScrollback(state: RootState, columns: number, connected: 
       floorTs: units.length ? units[units.length - 1].ts : 0,
       openAtStart: new Set(all.filter(u => u.kind === 'message' && u.open).map(u => u.key)),
       lastGroup: null,
+      background: new Set(),
     })
     const cursor = cursors.get(sessionId)!
     // The terminal shows one conversation: anything printed before goes,
@@ -141,6 +154,7 @@ export function pendingScrollback(state: RootState, columns: number, connected: 
       out += renderUnit(unit, columns, cursor.lastGroup)
       cursor.lastGroup = groupOf(unit)
     }
+    for (const unit of units) noteBackground(cursor, unit)
     return out
   }
 
@@ -153,6 +167,15 @@ export function pendingScrollback(state: RootState, columns: number, connected: 
     if (unit.ts < cursor.floorTs && !cursor.openAtStart.has(unit.key)) continue
     out += renderUnit(unit, columns, cursor.lastGroup)
     cursor.lastGroup = groupOf(unit)
+    noteBackground(cursor, unit)
+  }
+  if (cursor.background.size > 0) {
+    for (const item of selectSessionActivity(state, sessionId)) {
+      if (!cursor.background.has(item.id) || inBackground(item) || item.status === 'running') continue
+      cursor.background.delete(item.id)
+      out += renderBackgroundEnd(item, columns)
+      cursor.lastGroup = 'agent'
+    }
   }
   return out
 }

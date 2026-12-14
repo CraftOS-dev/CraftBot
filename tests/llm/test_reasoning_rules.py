@@ -264,6 +264,18 @@ def test_default_resolves_within_the_policy_on_every_row(surface, model, rule):
         ("moonshot", "kimi-k3", "api_key", "max"),
         ("groq", "openai/gpt-oss-120b", "api_key", "medium"),
         ("cerebras", "gpt-oss-120b", "api_key", "medium"),
+        # Added in the December 2026 list refresh.
+        ("openai", "gpt-6.2-sol", "api_key", "medium"),
+        ("openai", "gpt-6.1-terra", "api_key", "high"),
+        ("anthropic", "claude-haiku-5-5", "api_key", "high"),
+        ("anthropic", "claude-fable-5-2", "api_key", "high"),
+        ("bedrock", "us.anthropic.claude-haiku-5-5", "api_key", "high"),
+        ("gemini", "gemini-4-carbon", "api_key", "medium"),
+        ("gemini", "gemini-4-hydrogen", "api_key", "high"),
+        ("moonshot", "kimi-k3.1-pro", "api_key", "max"),
+        ("glm", "glm-5.4", "api_key", "max"),
+        ("minimax", "MiniMax-M4", "api_key", "max"),
+        ("mistral", "mistral-large-4", "api_key", "high"),
     ],
 )
 def test_default_levels(provider, model, auth_mode, expected):

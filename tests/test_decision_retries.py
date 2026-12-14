@@ -211,6 +211,60 @@ def test_a_format_error_is_corrected_in_the_same_history(monkeypatch):
     assert llm.resets == 1
 
 
+ANSWER = "Most of the work was the walk.\n\n**Fix:** read the guide first.\n\n"
+SEND = (
+    '{"status": "s", "actions": [{"action_name": "send_message", '
+    '"parameters": {"message": "Ignore the stray text above."}}]}'
+)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        ANSWER + SEND,  # the answer written in front of the decision
+        SEND + "\n```\n\nCorrection: " + ANSWER,  # and after it
+        END_TURN + "\n\nCorrection:\n\n" + SEND,  # a corrected second decision
+    ],
+    ids=["before", "after", "second-decision"],
+)
+def test_text_written_to_be_read_outside_the_decision_is_asked_again(
+    monkeypatch, reply
+):
+    # Nothing outside the object is shown or run: taking the object alone
+    # lost the answer (or the corrected decision) without a word.
+    stream, llm = _Stream(), _LLM([reply, END_TURN])
+    decision = _decide(_router(monkeypatch, llm, stream))
+
+    assert decision["actions"][0]["action_name"] == "end_turn"
+    retry = llm.sent[1]["user"]
+    assert retry.startswith(
+        f"Previous attempt 1 failed to parse because: {router_module.STRAY_TEXT_ERROR}."
+    )
+    assert "RAW RESPONSE:\n" + reply in retry
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "```json\n" + END_TURN + "\n```",
+        '<think>plan {"not": "this"}</think>\n' + END_TURN,
+        # A tool call begun in the model's own format, then the decision.
+        '<invoke name="web_search">\n</invoke>\n\nWait, JSON only.\n\n' + END_TURN,
+        # Its parameter object comes first; the decision is the object.
+        '<invoke name="x">\n<parameter name="args">{"latitude": 1}</parameter>\n'
+        "</invoke>\n\n" + END_TURN,
+        END_TURN + "\n</parameter>\n</invoke>",
+    ],
+    ids=["fence", "think", "abandoned-call", "parameter-object", "closing-tags"],
+)
+def test_formatting_around_the_decision_needs_no_retry(monkeypatch, reply):
+    stream, llm = _Stream(), _LLM([reply])
+    decision = _decide(_router(monkeypatch, llm, stream))
+
+    assert decision["actions"][0]["action_name"] == "end_turn"
+    assert len(llm.sent) == 1
+
+
 def test_a_provider_error_resends_the_same_request(monkeypatch):
     stream, llm = _Stream(), _LLM([RuntimeError("provider down"), END_TURN])
     _decide(_router(monkeypatch, llm, stream))

@@ -366,6 +366,38 @@
   flex-direction: column;
 }
 
+/* Empty app chat: what the chat is for, centered in the timeline. */
+.chatEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 360px;
+  padding: 0 var(--space-4);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.chatEmptyIcon {
+  margin-bottom: var(--space-1);
+  color: var(--text-tertiary);
+}
+
+.chatEmptyTitle {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
+}
+
+.chatEmptyBody {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
 /* Message Wrapper - matches Chat page styling */
 .messageWrapper {
   display: flex;

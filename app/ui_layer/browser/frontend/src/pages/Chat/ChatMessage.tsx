@@ -4,7 +4,7 @@ import React, { memo, useState, useRef, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Check, Reply, ChevronRight } from 'lucide-react'
 import { MarkdownContent, AttachmentDisplay, AttachmentPreviewModal, IconButton } from '../../components/ui'
-import type { Attachment, ChatMessage as ChatMessageType } from '../../types'
+import type { Attachment, ChatMessage as ChatMessageType, QuestionAnswer } from '../../types'
 import { usePersistedState } from '../../hooks'
 import { useAppSelector } from '../../store/hooks'
 import { selectAgentProfilePictureUrl } from '../../store/selectors/agent'
@@ -13,12 +13,15 @@ import { getErrorCategoryStyle } from '../../constants/errorCategories'
 import { formatTime } from '../../i18n/format'
 import styles from './ChatPage.module.css'
 import { OutputReference } from '../../components/ChatWorkspace/OutputReference'
+import { QuestionCard } from '../../components/Chat/QuestionCard'
 
 interface ChatMessageProps {
   message: ChatMessageType
   onOpenFile: (path: string) => void
   onOpenFolder: (path: string) => void
   onOptionClick?: (value: string, messageId: string) => void
+  /** Send the answers to the set of questions an agent message asks. */
+  onQuestionSend?: (messageId: string, answers: QuestionAnswer[]) => void
   /** Hover action on agent bubbles: quote this message in the next send. */
   onReply?: (displayName: string, originalContent: string) => void
 }
@@ -49,6 +52,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   onOpenFile,
   onOpenFolder,
   onOptionClick,
+  onQuestionSend,
   onReply,
 }: ChatMessageProps) {
   const { t } = useTranslation(['chat', 'common'])
@@ -160,10 +164,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             )}
           </div>
         )}
-        {/* Question messages (isQuestion) don't render their options here:
-            the pinned QuestionBox above the composer is the single answer
-            surface, and the user's answer shows up as a user bubble. */}
-        {message.options && message.options.length > 0 && !message.isQuestion && (
+        {message.options && message.options.length > 0 && (
           <div className={styles.messageOptions}>
             {message.requiresChoice !== false && (
               <span className={styles.optionsPrompt}>{t('chat:message.selectResponse')}</span>
@@ -189,6 +190,15 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           </div>
         )}
       </div>
+      {/* The questions the message asks, attached under its bubble. */}
+      {isAgent && message.questions && message.questions.length > 0 && onQuestionSend && (
+        <QuestionCard
+          messageId={message.messageId}
+          questions={message.questions}
+          response={message.questionResponse}
+          onSend={onQuestionSend}
+        />
+      )}
       {message.references?.map(reference => <ReferenceChip key={`${reference.kind}:${reference.targetId}`} reference={reference} />)}
       {message.submissionError && <div role="alert">{message.submissionError} {message.clientId && <RetrySubmission clientId={message.clientId} />}</div>}
       {message.attachments && message.attachments.length > 0 && (
@@ -230,7 +240,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   return (
     <div
-      className={`${styles.messageWrapper} ${styles[message.style + 'Wrapper']} ${isAgent && message.uiArtifact ? styles.artifactWrapper : ''}`}
+      className={`${styles.messageWrapper} ${styles[message.style + 'Wrapper']} ${isAgent && message.uiArtifact ? styles.artifactWrapper : ''} ${isAgent && message.questions?.length ? styles.questionWrapper : ''}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -256,6 +266,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 }, (prev, next) =>
   prev.message.messageId === next.message.messageId
   && prev.message.optionSelected === next.message.optionSelected
+  && prev.message.questions === next.message.questions
+  && prev.message.questionResponse === next.message.questionResponse
+  && prev.onQuestionSend === next.onQuestionSend
   && prev.message.content === next.message.content
   && prev.message.details === next.message.details
   && prev.message.sessionId === next.message.sessionId

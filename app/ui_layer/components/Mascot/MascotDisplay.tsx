@@ -2,11 +2,8 @@ import { useRef, type CSSProperties } from 'react'
 import { CraftBotMascot } from './CraftBotMascot'
 import { MascotBackground } from './MascotBackground'
 import { SpeechBubble } from './SpeechBubble'
-import { useMascotState } from './useMascotState'
-import { useMascotNarration } from './useMascotNarration'
 import { useStageMeasure } from './useStageMeasure'
-import { useMascotBehavior } from './useMascotBehavior'
-import { useCursorEyeTracking } from './useCursorEyeTracking'
+import { useMascot } from './useMascot'
 import { useWheelZoom } from './useWheelZoom'
 import {
   STAGE_EDGE_PADDING_PX,
@@ -14,9 +11,13 @@ import {
   computeMaxAmplitude,
   computeMinCoverZoom,
 } from './mascotEngine'
+import type { NarrationContent } from './types'
 import styles from './Mascot.module.css'
 
 interface Props {
+  /** What the speech bubble says; null hides it. The host app derives it
+   *  from its own activity feed (the browser uses useMascotNarration). */
+  bubble: NarrationContent | null
   /** Pixel size for the mascot SVG. Omit to size it from the stage — see
    *  computeMascotSize; an explicit value pins it and stops it scaling. */
   mascotSize?: number
@@ -38,21 +39,7 @@ const STAGE_ZOOM = {
   initial: 0.8,
 } as const
 
-export function MascotDisplay({ mascotSize: mascotSizeOverride }: Props) {
-  const {
-    state,
-    completedCount,
-    successTaskCount,
-    abortedTaskCount,
-    resetIdleTimer,
-  } = useMascotState()
-  const { bubble } = useMascotNarration({ mascotState: state })
-
-  // Sleeping states (idle = 30-min idle, stopped/error = external).
-  // Only 'idle' is recoverable by clicking; the others stay sleeping.
-  const isSleeping = state === 'idle' || state === 'stopped' || state === 'error'
-  const canBeWoken = state === 'idle'
-
+export function MascotDisplay({ bubble, mascotSize: mascotSizeOverride }: Props) {
   // ── Stage measurement → mascot size + wander amplitude ─────────────
   // The mascot is sized from the stage's HEIGHT, the same dimension the
   // background scene is anchored to, so the character keeps its scale
@@ -82,42 +69,21 @@ export function MascotDisplay({ mascotSize: mascotSizeOverride }: Props) {
     initial: Math.min(Math.max(STAGE_ZOOM.initial, minZoom), STAGE_ZOOM.max),
   })
 
-  // ── Behavior FSM ───────────────────────────────────────────────────
-  // The mascot is free to wander any time the agent isn't sleeping;
-  // clicks are always allowed (sleeping mascots accept clicks so the
-  // user can wake them). `isWaiting` flips the FSM into the in-place
-  // jump phase whenever the agent reports it's waiting on a user reply.
-  const { wanderRef, facing, reaction, bubbleSide, isEyeTracking, handleClick } = useMascotBehavior({
-    isActive: !isSleeping,
-    isClickable: true,
-    isAsleep: canBeWoken,
-    maxAmplitude,
-    onWakeFromSleep: resetIdleTimer,
-    successTaskCount,
-    abortedTaskCount,
-    isWaiting: state === 'waiting',
-  })
-
-  // ── Cursor eye tracking ────────────────────────────────────────────
-  // The hook writes the eye group's transform attribute directly (no
-  // React state churn). It activates only during the 'track' idle
-  // mode the FSM cycles into periodically — the rest of the time the
-  // eyes do their normal blink/closed animations.
-  const eyeGroupRef = useRef<SVGGElement>(null)
-  useCursorEyeTracking(wanderRef, eyeGroupRef, {
-    enabled: isEyeTracking,
-    facing,
-  })
+  // ── Behavior ───────────────────────────────────────────────────────
+  // The shared live-mascot behavior (see useMascot): wanders while
+  // awake, sleeps with the agent, wakes on click, jumps in place while
+  // the agent waits on a reply.
+  const { wanderRef, handleClick, bubbleSide, mascotProps } = useMascot({ maxAmplitude })
 
   return (
     <div className={styles.display}>
       <div
         ref={stageRef}
         className={styles.stage}
-        // --mascot-zoom is the user's wheel-zoom value. Read by the
-        // mascot's .zoomLayer to scale the character. The background
-        // intentionally does NOT scale (see Mascot.module.css), so it
-        // ignores this variable.
+        // --mascot-zoom is the user's wheel-zoom value. Both .mascotLayer
+        // and the background images (.bgDay/.bgNight) scale by it around
+        // stage center, so the mascot keeps its place in the scene as the
+        // user zooms (see Mascot.module.css).
         style={{ '--mascot-zoom': zoom } as CSSProperties}
       >
         {/* Decorative scene behind the mascot. z-index:0 (mascotLayer
@@ -125,7 +91,7 @@ export function MascotDisplay({ mascotSize: mascotSizeOverride }: Props) {
             with clicks or the wheel-to-zoom handler on the stage. */}
         <MascotBackground />
         <div
-          className={`${styles.mascotLayer} ${styles.mascotCenter}`}
+          className={styles.mascotLayer}
           style={{ width: mascotSize, height: mascotSize }}
         >
           <div
@@ -142,22 +108,13 @@ export function MascotDisplay({ mascotSize: mascotSizeOverride }: Props) {
               }
             }}
           >
-            {/* Zoom wrapper inside .wander so the scale's pivot is the
-                mascot's current visual center — wander's hop translateX
-                has already shifted the wrapper to the mascot's live
-                position, and scaling that wrapper keeps the mascot in
-                place rather than drifting toward stage center.
-                The scale itself is applied via CSS reading the shared
-                --mascot-zoom variable on .stage. */}
+            {/* Passive wrapper: groups the character and its speech
+                bubble and anchors the bubble's absolute position. The
+                zoom scale is NOT applied here; it lives on .mascotLayer
+                so the hop translate scales with the scene (see
+                Mascot.module.css). */}
             <div className={styles.zoomLayer}>
-              <CraftBotMascot
-                state={state}
-                size={mascotSize}
-                completedCount={completedCount}
-                facing={facing}
-                reaction={reaction}
-                eyeGroupRef={eyeGroupRef}
-              />
+              <CraftBotMascot size={mascotSize} {...mascotProps} />
               <SpeechBubble content={bubble} side={bubbleSide} />
             </div>
           </div>

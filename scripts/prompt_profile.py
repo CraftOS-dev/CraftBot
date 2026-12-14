@@ -25,6 +25,10 @@ Prompt-audit views (read-only, same data):
     --resets       action-selection requests by kind (full, delta, correction,
                    stateless), and full requests by why their session history
                    started anew (first, fold, skill, restart, ...).
+    --tasks        per task id (a session's decisions, or one sub-agent run):
+                   calls, input / cached / output tokens, LLM time, wall time
+                   and the time the model was not answering, plus per-action
+                   durations from actions.db.
 
 Usage:
     python scripts/prompt_profile.py                       # all captured calls
@@ -512,6 +516,158 @@ def duplication_report(db_path: str, since: Optional[datetime]) -> Dict[str, Any
     }
 
 
+def _metadata(raw: Any) -> Dict[str, Any]:
+    try:
+        value = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _when(raw: Any) -> Optional[datetime]:
+    try:
+        return datetime.fromisoformat(str(raw))
+    except (TypeError, ValueError):
+        return None
+
+
+def _action_spans(actions_db: Optional[str], task_ids: Iterable[str]) -> Dict[str, Any]:
+    """Per task id: {action name: [durations in ms]} from actions.db."""
+    spans: Dict[str, Dict[str, List[float]]] = defaultdict(lambda: defaultdict(list))
+    ids = list(task_ids)
+    if not actions_db or not os.path.exists(actions_db) or not ids:
+        return spans
+    marks = ",".join("?" for _ in ids)
+    try:
+        with sqlite3.connect(f"file:{actions_db}?mode=ro", uri=True) as conn:
+            rows = conn.execute(
+                "SELECT session_id, name, created_at, completed_at FROM action_items "
+                f"WHERE item_type = 'action' AND session_id IN ({marks}) "
+                "AND completed_at IS NOT NULL",
+                ids,
+            ).fetchall()
+    except sqlite3.Error:
+        return spans
+    for session_id, name, created, completed in rows:
+        spans[session_id][name].append((completed - created) * 1000.0)
+    return spans
+
+
+def task_report(
+    db_path: str, since: Optional[datetime], actions_db: Optional[str] = None
+) -> List[Dict[str, Any]]:
+    """One row per task id (a session's decisions, or one sub-agent run
+    ``sub_…``): calls, tokens, LLM time and wall time, and (with actions.db)
+    how long each kind of action took. ``non_llm_ms`` is wall time the model
+    was not answering: actions, waits and the agent's own overhead."""
+    if not os.path.exists(db_path):
+        return []
+    sql = (
+        "SELECT task_id, session_id, prompt_name, model, timestamp, latency_ms, "
+        "input_tokens, output_tokens, cached_tokens, cache_creation_tokens, "
+        "metadata FROM llm_calls WHERE task_id IS NOT NULL"
+    )
+    params: tuple = ()
+    if since is not None:
+        sql += " AND timestamp >= ?"
+        params = (since.isoformat(),)
+    sql += " ORDER BY task_id, timestamp"
+    with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(sql, params).fetchall()
+
+    tasks: Dict[str, Dict[str, Any]] = {}
+    for row in rows:
+        meta = _metadata(row["metadata"])
+        t = tasks.setdefault(
+            row["task_id"],
+            {
+                "task_id": row["task_id"],
+                "session_id": row["session_id"],
+                "prompt_names": defaultdict(int),
+                "model": row["model"],
+                "calls": 0,
+                "corrections": 0,
+                "full_requests": 0,
+                "summaries": 0,
+                "input_tokens": 0,
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "output_tokens": 0,
+                "llm_ms": 0,
+                "max_input_tokens": 0,
+                "reasoning": defaultdict(int),
+                "_start": None,
+                "_end": None,
+            },
+        )
+        t["prompt_names"][row["prompt_name"] or "?"] += 1
+        t["calls"] += 1
+        request = meta.get("request")
+        t["corrections"] += request == "correction"
+        t["full_requests"] += request == "full"
+        t["summaries"] += request == "summary"
+        if meta.get("reasoning"):
+            t["reasoning"][meta["reasoning"]] += 1
+        inp = row["input_tokens"] or 0
+        t["input_tokens"] += inp
+        t["max_input_tokens"] = max(t["max_input_tokens"], inp)
+        t["cached_tokens"] += row["cached_tokens"] or 0
+        t["cache_write_tokens"] += row["cache_creation_tokens"] or 0
+        t["output_tokens"] += row["output_tokens"] or 0
+        latency = row["latency_ms"] or 0
+        t["llm_ms"] += latency
+        end = _when(row["timestamp"])
+        if end is not None:
+            start = end - timedelta(milliseconds=latency)
+            t["_start"] = start if t["_start"] is None else min(t["_start"], start)
+            t["_end"] = end if t["_end"] is None else max(t["_end"], end)
+
+    spans = _action_spans(actions_db, tasks)
+    report = []
+    for t in tasks.values():
+        wall = (
+            (t["_end"] - t["_start"]).total_seconds() * 1000.0
+            if t["_start"] is not None and t["_end"] is not None
+            else 0.0
+        )
+        names = dict(t.pop("prompt_names"))
+        t["prompt_name"] = max(names, key=names.get) if names else None
+        t["reasoning"] = dict(t["reasoning"])
+        t["uncached_input_tokens"] = t["input_tokens"] - t["cached_tokens"]
+        t["wall_ms"] = round(wall)
+        t["non_llm_ms"] = round(max(0.0, wall - t["llm_ms"]))
+        t["actions"] = {
+            name: {"count": len(ms), "avg_ms": round(sum(ms) / len(ms))}
+            for name, ms in sorted(spans.get(t["task_id"], {}).items())
+        }
+        t["first_call"] = t.pop("_start").isoformat() if t["_start"] else None
+        t.pop("_end")
+        report.append(t)
+    report.sort(key=lambda r: r["first_call"] or "")
+    return report
+
+
+def _print_tasks(report: List[Dict[str, Any]]) -> None:
+    if not report:
+        print("No calls with a task id captured in this window.")
+        return
+    print(
+        f"{'TASK':22s} {'PROMPT':26s} {'CALLS':>5s} {'INPUT':>10s} {'UNCACHED':>9s} "
+        f"{'OUTPUT':>8s} {'LLM_S':>7s} {'WALL_S':>7s} {'OTHER_S':>7s}"
+    )
+    for r in report:
+        print(
+            f"{r['task_id'][:22]:22s} {(r['prompt_name'] or '?')[:26]:26s} "
+            f"{r['calls']:5d} {r['input_tokens']:10,d} "
+            f"{r['uncached_input_tokens']:9,d} {r['output_tokens']:8,d} "
+            f"{r['llm_ms'] / 1000:7.1f} {r['wall_ms'] / 1000:7.1f} "
+            f"{r['non_llm_ms'] / 1000:7.1f}"
+        )
+        for name, a in r["actions"].items():
+            print(f"    {name[:40]:40s} {a['count']:4d} x {a['avg_ms']:6d} ms")
+
+
 def _print_sections(report: List[Dict[str, Any]]) -> None:
     if not report:
         print("No full action-selection prompts captured in this window.")
@@ -590,6 +746,15 @@ def main() -> int:
         action="store_true",
         help="Action-selection requests by kind, full ones by why.",
     )
+    view.add_argument(
+        "--tasks",
+        action="store_true",
+        help="Per task (session or sub-agent run): calls, tokens, LLM and wall time.",
+    )
+    ap.add_argument(
+        "--actions-db",
+        help="--tasks: path to actions.db (default: next to llm_calls.db).",
+    )
     ap.add_argument(
         "--limit",
         type=int,
@@ -600,6 +765,18 @@ def main() -> int:
 
     db_path = args.db or _default_db_path()
     since = _parse_since(args.since)
+
+    if args.tasks:
+        actions_db = args.actions_db or os.path.join(
+            os.path.dirname(db_path), "actions.db"
+        )
+        report = task_report(db_path, since, actions_db)
+        _print_tasks(report)
+        if args.json:
+            with open(args.json, "w", encoding="utf-8") as fh:
+                json.dump(report, fh, indent=2)
+            print(f"\nWrote {args.json}")
+        return 0
 
     if args.sections or args.cache or args.duplication or args.resets:
         if args.sections:

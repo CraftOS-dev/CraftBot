@@ -1009,24 +1009,31 @@ dependencies = [
 name = "craftbot-launcher"
 version = "0.1.0"
 dependencies = [
+ "craftbot-launcher-core",
+ "fontique",
+ "open",
+ "rfd",
+ "slint",
+ "slint-build",
+ "winresource",
+]
+
+[[package]]
+name = "craftbot-launcher-core"
+version = "0.1.0"
+dependencies = [
  "dirs",
  "flate2",
- "fontique",
  "fs4",
  "libc",
  "native-tls",
- "open",
- "rfd",
  "serde",
  "serde_json",
  "sha2",
- "slint",
- "slint-build",
  "tar",
  "tempfile",
  "ureq",
  "windows-sys 0.59.0",
- "winresource",
  "zip",
 ]
 

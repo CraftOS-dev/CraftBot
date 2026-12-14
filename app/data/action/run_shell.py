@@ -3,7 +3,7 @@ from agent_core import action
 
 @action(
     name="run_shell",
-    description="Executes a shell command using the appropriate OS shell, capturing stdout, stderr, and exit code. Stdin is closed (EOF) by default. IMPORTANT: For long-running commands that don't terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), you MUST set background=true. Otherwise, the command will block the entire task until timeout and may not capture any output.",
+    description="Executes a shell command using the appropriate OS shell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout.",
     platforms=["linux"],
     default=True,
     action_sets=["core"],
@@ -24,7 +24,7 @@ from agent_core import action
             "type": "integer",
             "required": False,
             "example": 600,
-            "description": "Optional timeout (seconds). If exceeded, the process is terminated.",
+            "description": "Optional timeout (seconds), 600 by default. If exceeded, the process is terminated. A command run with run_in_background=true has none.",
         },
         "cwd": {
             "type": "string",
@@ -39,12 +39,6 @@ from agent_core import action
             "example": {"MY_VAR": "123"},
             "description": "Optional environment variable overrides.",
         },
-        "background": {
-            "type": "boolean",
-            "required": False,
-            "example": False,
-            "description": "Set to true for long-running processes (dev servers, watchers, etc.). The command will start in the background and return immediately with the process ID. Required for commands like 'npm run dev', 'npm start', 'python -m http.server'.",
-        },
     },
     output_schema={
         "status": {"type": "string", "example": "success"},
@@ -52,11 +46,6 @@ from agent_core import action
         "stderr": {"type": "string", "example": ""},
         "return_code": {"type": "integer", "example": 0},
         "message": {"type": "string", "example": "Timed out after 30s."},
-        "pid": {
-            "type": "integer",
-            "example": 12345,
-            "description": "Process ID when running in background mode.",
-        },
     },
     test_payload={
         "command": "dir C:\\\\Windows\\\\System32",
@@ -64,9 +53,9 @@ from agent_core import action
         "timeout": 600,
         "cwd": "/home/user",
         "env": {"MY_VAR": "123"},
-        "background": False,
         "simulated_mode": True,
     },
+    background="optional",
     display_param="command",
     icon="TerminalSquare",
 )
@@ -82,7 +71,6 @@ def shell_exec(input_data: dict) -> dict:
     timeout_val = input_data.get("timeout")
     cwd = input_data.get("cwd")
     env_input = input_data.get("env") or {}
-    background = input_data.get("background", False)
 
     if simulated_mode:
         # Return mock result for testing
@@ -92,7 +80,6 @@ def shell_exec(input_data: dict) -> dict:
             "stderr": "",
             "return_code": 0,
             "message": "",
-            "pid": None,
         }
 
     timeout_seconds = float(timeout_val) if timeout_val is not None else 600.0
@@ -104,7 +91,6 @@ def shell_exec(input_data: dict) -> dict:
             "stderr": "",
             "return_code": -1,
             "message": "command is required.",
-            "pid": None,
         }
 
     if cwd and not os.path.isdir(cwd):
@@ -114,7 +100,6 @@ def shell_exec(input_data: dict) -> dict:
             "stderr": "",
             "return_code": -1,
             "message": "Working directory does not exist.",
-            "pid": None,
         }
 
     # Resolved Node runtime leads PATH: the agent is instructed to run the
@@ -126,27 +111,26 @@ def shell_exec(input_data: dict) -> dict:
     for k, v in env_input.items():
         env[str(k)] = str(v)
 
-    # Background mode: start process and return immediately
-    if background:
+    # A background task (run_in_background): the command runs to its end
+    # with its output streamed to the task (task_output reads it) and no
+    # stdin (a prompt reads end-of-file), and a stop kills its tree.
+    from agent_core.core.impl.action.background import current_task, run_process
+
+    task = current_task()
+    if task is not None:
         try:
             process = subprocess.Popen(
                 command,
                 shell=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 stdin=subprocess.DEVNULL,
                 cwd=cwd if cwd else None,
                 env=env,
-                start_new_session=True,  # Detach from parent process group
+                text=True,
+                errors="replace",
+                start_new_session=True,
             )
-            return {
-                "status": "background",
-                "stdout": "",
-                "stderr": "",
-                "return_code": 0,
-                "message": f"Process started in background with PID {process.pid}",
-                "pid": process.pid,
-            }
         except Exception as e:
             return {
                 "status": "error",
@@ -154,8 +138,17 @@ def shell_exec(input_data: dict) -> dict:
                 "stderr": str(e),
                 "return_code": -1,
                 "message": str(e),
-                "pid": None,
             }
+        outcome = run_process(task, process)
+        message = "Stopped before the command finished." if outcome["stopped"] else ""
+        return_code = outcome["return_code"]
+        return {
+            "status": "success" if return_code == 0 and not message else "error",
+            "stdout": outcome["stdout"],
+            "stderr": outcome["stderr"],
+            "return_code": return_code if return_code is not None else -1,
+            "message": message,
+        }
 
     # Foreground mode with proper timeout handling
     try:
@@ -194,7 +187,6 @@ def shell_exec(input_data: dict) -> dict:
                     "stderr": stderr.strip() if stderr else "",
                     "return_code": -1,
                     "message": "Stopped by the user before the command finished.",
-                    "pid": None,
                 }
             return {
                 "status": "success" if process.returncode == 0 else "error",
@@ -202,7 +194,6 @@ def shell_exec(input_data: dict) -> dict:
                 "stderr": stderr.strip() if stderr else "",
                 "return_code": process.returncode,
                 "message": "",
-                "pid": None,
             }
         except subprocess.TimeoutExpired:
             # Kill the entire process group
@@ -221,7 +212,6 @@ def shell_exec(input_data: dict) -> dict:
                 "stderr": (stderr or "").strip(),
                 "return_code": -1,
                 "message": f"Timed out after {timeout_seconds}s.",
-                "pid": None,
             }
         finally:
             unregister_process(run_session_id, process)
@@ -232,13 +222,12 @@ def shell_exec(input_data: dict) -> dict:
             "stderr": str(e),
             "return_code": -1,
             "message": str(e),
-            "pid": None,
         }
 
 
 @action(
     name="run_shell",
-    description="Executes a command line with cmd.exe, capturing stdout, stderr, and exit code. Stdin is closed (EOF) by default. For PowerShell, use run_powershell. IMPORTANT: For long-running commands that don't terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), you MUST set background=true. Otherwise, the command will block the entire task until timeout and may not capture any output. Keep helper processes hidden; use background=true instead of opening a terminal with start, cmd /k, or PowerShell -NoExit. Open a visible interactive window only when the user explicitly requests it.",
+    description="Executes a command line with cmd.exe, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For PowerShell, use run_powershell. For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. Keep helper processes hidden; use run_in_background=true with wait_for_result=false instead of opening a terminal with start, cmd /k, or PowerShell -NoExit. Open a visible interactive window only when the user explicitly requests it.",
     platforms=["windows"],
     default=True,
     action_sets=["core"],
@@ -253,7 +242,7 @@ def shell_exec(input_data: dict) -> dict:
             "type": "integer",
             "required": False,
             "example": 600,
-            "description": "Optional timeout (seconds). If exceeded, the process is terminated.",
+            "description": "Optional timeout (seconds), 600 by default. If exceeded, the process is terminated. A command run with run_in_background=true has none.",
         },
         "cwd": {
             "type": "string",
@@ -268,12 +257,6 @@ def shell_exec(input_data: dict) -> dict:
             "example": {"MY_VAR": "123"},
             "description": "Optional environment variable overrides.",
         },
-        "background": {
-            "type": "boolean",
-            "required": False,
-            "example": False,
-            "description": "Set to true for long-running processes (dev servers, watchers, etc.). The command will start in the background and return immediately with the process ID. Required for commands like 'npm run dev', 'npm start', 'python -m http.server'.",
-        },
     },
     output_schema={
         "status": {"type": "string", "example": "success"},
@@ -281,20 +264,15 @@ def shell_exec(input_data: dict) -> dict:
         "stderr": {"type": "string", "example": ""},
         "return_code": {"type": "integer", "example": 0},
         "message": {"type": "string", "example": "Timed out after 30s."},
-        "pid": {
-            "type": "integer",
-            "example": 12345,
-            "description": "Process ID when running in background mode.",
-        },
     },
     test_payload={
         "command": "dir C:\\\\Windows\\\\System32",
         "timeout": 600,
         "cwd": "/home/user",
         "env": {"MY_VAR": "123"},
-        "background": False,
         "simulated_mode": True,
     },
+    background="optional",
     display_param="command",
     icon="TerminalSquare",
 )
@@ -316,7 +294,6 @@ def shell_exec_windows(input_data: dict) -> dict:
                 "Use run_powershell with the script parameter for Windows PowerShell, "
                 "or explicitly launch the desired executable from a cmd command line."
             ),
-            "pid": None,
         }
 
     simulated_mode = input_data.get("simulated_mode", False)
@@ -329,14 +306,12 @@ def shell_exec_windows(input_data: dict) -> dict:
             "stderr": "",
             "return_code": 0,
             "message": "",
-            "pid": None,
         }
 
     command = str(input_data.get("command", "")).strip()
     timeout_val = input_data.get("timeout")
     cwd = input_data.get("cwd")
     env_input = input_data.get("env") or {}
-    background = input_data.get("background", False)
 
     timeout_seconds = float(timeout_val) if timeout_val is not None else 600.0
 
@@ -347,7 +322,6 @@ def shell_exec_windows(input_data: dict) -> dict:
             "stderr": "",
             "return_code": -1,
             "message": "command is required.",
-            "pid": None,
         }
 
     if cwd and not os.path.isdir(cwd):
@@ -357,7 +331,6 @@ def shell_exec_windows(input_data: dict) -> dict:
             "stderr": "",
             "return_code": -1,
             "message": "Working directory does not exist.",
-            "pid": None,
         }
 
     # Resolved Node runtime leads PATH: the agent is instructed to run the
@@ -380,26 +353,25 @@ def shell_exec_windows(input_data: dict) -> dict:
 
     process_options = hidden_console_kwargs(new_process_group=True)
 
-    # Background mode: start process and return immediately
-    if background:
+    # A background task (run_in_background): the command runs to its end
+    # with its output streamed to the task (task_output reads it) and no
+    # stdin (a prompt reads end-of-file), and a stop kills its tree.
+    from agent_core.core.impl.action.background import current_task, run_process
+
+    task = current_task()
+    if task is not None:
         try:
             process = subprocess.Popen(
                 args,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 stdin=subprocess.DEVNULL,
                 cwd=cwd if cwd else None,
                 env=env,
+                text=True,
+                errors="replace",
                 **process_options,
             )
-            return {
-                "status": "background",
-                "stdout": "",
-                "stderr": "",
-                "return_code": 0,
-                "message": f"Process started in background with PID {process.pid}",
-                "pid": process.pid,
-            }
         except Exception as e:
             return {
                 "status": "error",
@@ -407,8 +379,17 @@ def shell_exec_windows(input_data: dict) -> dict:
                 "stderr": str(e),
                 "return_code": -1,
                 "message": str(e),
-                "pid": None,
             }
+        outcome = run_process(task, process)
+        message = "Stopped before the command finished." if outcome["stopped"] else ""
+        return_code = outcome["return_code"]
+        return {
+            "status": "success" if return_code == 0 and not message else "error",
+            "stdout": outcome["stdout"],
+            "stderr": outcome["stderr"],
+            "return_code": return_code if return_code is not None else -1,
+            "message": message,
+        }
 
     # Foreground mode with proper timeout handling
     try:
@@ -446,7 +427,6 @@ def shell_exec_windows(input_data: dict) -> dict:
                     "stderr": stderr.strip() if stderr else "",
                     "return_code": -1,
                     "message": "Stopped by the user before the command finished.",
-                    "pid": None,
                 }
             return {
                 "status": "success" if process.returncode == 0 else "error",
@@ -454,7 +434,6 @@ def shell_exec_windows(input_data: dict) -> dict:
                 "stderr": stderr.strip() if stderr else "",
                 "return_code": process.returncode,
                 "message": "",
-                "pid": None,
             }
         except subprocess.TimeoutExpired:
             # Kill the entire process tree on Windows using taskkill
@@ -474,7 +453,6 @@ def shell_exec_windows(input_data: dict) -> dict:
                 "stderr": (stderr or "").strip(),
                 "return_code": -1,
                 "message": f"Timed out after {timeout_seconds}s.",
-                "pid": None,
             }
         finally:
             unregister_process(run_session_id, process)
@@ -485,13 +463,12 @@ def shell_exec_windows(input_data: dict) -> dict:
             "stderr": str(e),
             "return_code": -1,
             "message": str(e),
-            "pid": None,
         }
 
 
 @action(
     name="run_shell",
-    description="Executes a shell command using the appropriate OS shell, capturing stdout, stderr, and exit code. Stdin is closed (EOF) by default. IMPORTANT: For long-running commands that don't terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), you MUST set background=true. Otherwise, the command will block the entire task until timeout and may not capture any output.",
+    description="Executes a shell command using the appropriate OS shell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout.",
     platforms=["darwin"],
     default=True,
     action_sets=["core"],
@@ -512,7 +489,7 @@ def shell_exec_windows(input_data: dict) -> dict:
             "type": "integer",
             "required": False,
             "example": 600,
-            "description": "Optional timeout (seconds). If exceeded, the process is terminated.",
+            "description": "Optional timeout (seconds), 600 by default. If exceeded, the process is terminated. A command run with run_in_background=true has none.",
         },
         "cwd": {
             "type": "string",
@@ -527,12 +504,6 @@ def shell_exec_windows(input_data: dict) -> dict:
             "example": {"MY_VAR": "123"},
             "description": "Optional environment variable overrides.",
         },
-        "background": {
-            "type": "boolean",
-            "required": False,
-            "example": False,
-            "description": "Set to true for long-running processes (dev servers, watchers, etc.). The command will start in the background and return immediately with the process ID. Required for commands like 'npm run dev', 'npm start', 'python -m http.server'.",
-        },
     },
     output_schema={
         "status": {"type": "string", "example": "success"},
@@ -540,11 +511,6 @@ def shell_exec_windows(input_data: dict) -> dict:
         "stderr": {"type": "string", "example": ""},
         "return_code": {"type": "integer", "example": 0},
         "message": {"type": "string", "example": "Timed out after 30s."},
-        "pid": {
-            "type": "integer",
-            "example": 12345,
-            "description": "Process ID when running in background mode.",
-        },
     },
     test_payload={
         "command": "dir C:\\\\Windows\\\\System32",
@@ -552,9 +518,9 @@ def shell_exec_windows(input_data: dict) -> dict:
         "timeout": 600,
         "cwd": "/home/user",
         "env": {"MY_VAR": "123"},
-        "background": False,
         "simulated_mode": True,
     },
+    background="optional",
     display_param="command",
     icon="TerminalSquare",
 )
@@ -574,7 +540,6 @@ def shell_exec_darwin(input_data: dict) -> dict:
             "stderr": "",
             "return_code": 0,
             "message": "",
-            "pid": None,
         }
 
     command = str(input_data.get("command", "")).strip()
@@ -582,7 +547,6 @@ def shell_exec_darwin(input_data: dict) -> dict:
     timeout_val = input_data.get("timeout")
     cwd = input_data.get("cwd")
     env_input = input_data.get("env") or {}
-    background = input_data.get("background", False)
 
     timeout_seconds = float(timeout_val) if timeout_val is not None else 600.0
 
@@ -593,7 +557,6 @@ def shell_exec_darwin(input_data: dict) -> dict:
             "stderr": "",
             "return_code": -1,
             "message": "command is required.",
-            "pid": None,
         }
 
     if cwd and not os.path.isdir(cwd):
@@ -603,7 +566,6 @@ def shell_exec_darwin(input_data: dict) -> dict:
             "stderr": "",
             "return_code": -1,
             "message": "Working directory does not exist.",
-            "pid": None,
         }
 
     # Resolved Node runtime leads PATH: the agent is instructed to run the
@@ -621,26 +583,25 @@ def shell_exec_darwin(input_data: dict) -> dict:
         else ["/bin/bash", "-c", command]
     )
 
-    # Background mode: start process and return immediately
-    if background:
+    # A background task (run_in_background): the command runs to its end
+    # with its output streamed to the task (task_output reads it) and no
+    # stdin (a prompt reads end-of-file), and a stop kills its tree.
+    from agent_core.core.impl.action.background import current_task, run_process
+
+    task = current_task()
+    if task is not None:
         try:
             process = subprocess.Popen(
                 args,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 stdin=subprocess.DEVNULL,
                 cwd=cwd if cwd else None,
                 env=env,
-                start_new_session=True,  # Detach from parent process group
+                text=True,
+                errors="replace",
+                start_new_session=True,
             )
-            return {
-                "status": "background",
-                "stdout": "",
-                "stderr": "",
-                "return_code": 0,
-                "message": f"Process started in background with PID {process.pid}",
-                "pid": process.pid,
-            }
         except Exception as e:
             return {
                 "status": "error",
@@ -648,8 +609,17 @@ def shell_exec_darwin(input_data: dict) -> dict:
                 "stderr": str(e),
                 "return_code": -1,
                 "message": str(e),
-                "pid": None,
             }
+        outcome = run_process(task, process)
+        message = "Stopped before the command finished." if outcome["stopped"] else ""
+        return_code = outcome["return_code"]
+        return {
+            "status": "success" if return_code == 0 and not message else "error",
+            "stdout": outcome["stdout"],
+            "stderr": outcome["stderr"],
+            "return_code": return_code if return_code is not None else -1,
+            "message": message,
+        }
 
     # Foreground mode with proper timeout handling
     try:
@@ -687,7 +657,6 @@ def shell_exec_darwin(input_data: dict) -> dict:
                     "stderr": stderr.strip() if stderr else "",
                     "return_code": -1,
                     "message": "Stopped by the user before the command finished.",
-                    "pid": None,
                 }
             return {
                 "status": "success" if process.returncode == 0 else "error",
@@ -695,7 +664,6 @@ def shell_exec_darwin(input_data: dict) -> dict:
                 "stderr": stderr.strip() if stderr else "",
                 "return_code": process.returncode,
                 "message": "",
-                "pid": None,
             }
         except subprocess.TimeoutExpired:
             # Kill the entire process group
@@ -714,7 +682,6 @@ def shell_exec_darwin(input_data: dict) -> dict:
                 "stderr": (stderr or "").strip(),
                 "return_code": -1,
                 "message": f"Timed out after {timeout_seconds}s.",
-                "pid": None,
             }
         finally:
             unregister_process(run_session_id, process)
@@ -725,5 +692,4 @@ def shell_exec_darwin(input_data: dict) -> dict:
             "stderr": str(e),
             "return_code": -1,
             "message": str(e),
-            "pid": None,
         }

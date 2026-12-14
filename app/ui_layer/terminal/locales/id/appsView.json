@@ -49,6 +49,7 @@
   "noParams": "Tidak perlu detail. Tekan Enter untuk menjalankan.",
   "confirmDestructive": "{{label}} mengubah atau menghapus data secara permanen. Jalankan?",
   "confirmHint": "y jalankan · tombol lain untuk kembali",
+  "awaitingApproval": "{{label}} perlu disetujui seseorang terlebih dahulu. Setujui di {{url}}, lalu jalankan lagi untuk melihat hasilnya.",
   "destructive": "destruktif",
   "noActions": "Tidak ada tindakan untuk baris ini.",
   "paletteHint": "Ketik untuk mencari operasi",

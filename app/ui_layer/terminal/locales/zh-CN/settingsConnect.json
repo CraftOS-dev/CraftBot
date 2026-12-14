@@ -198,7 +198,15 @@
     "qrFailed": "无法启动 WhatsApp",
     "qrExpired": "二维码已过期。按 n 获取新的二维码。",
     "qrSessionFailed": "关联失败。按 n 重试。",
-    "whatsappConnected": "WhatsApp 已连接"
+    "whatsappConnected": "WhatsApp 已连接",
+    "wechatQrStarting": "正在获取微信二维码...",
+    "wechatQrScanHelp": "在手机上：微信 > + > 扫一扫，然后扫描。",
+    "wechatQrAccountNote": "需要使用中国大陆（+86）手机号注册的微信账号。其他账号扫码后会提示暂不支持使用此功能。",
+    "wechatQrFailed": "无法启动微信连接",
+    "wechatConnected": "微信已连接",
+    "qrCodePrompt": "{{name}} 在你的手机上显示了一个数字，请在此输入。",
+    "qrCodeRejected": "数字不匹配，请输入手机上显示的数字。",
+    "qrCodeLabel": "数字"
   },
   "credentials": {
     "count_one": "已保存 {{count}} 项",

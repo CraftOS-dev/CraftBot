@@ -4,7 +4,9 @@
     "hideSteps": "Hide steps",
     "showSteps": "Show steps",
     "actionsExecuted_one": "{{count}} action executed",
-    "actionsExecuted_other": "{{count}} actions executed"
+    "actionsExecuted_other": "{{count}} actions executed",
+    "background_one": "{{count}} running in background",
+    "background_other": "{{count}} running in background"
   },
   "reasoning": {
     "thinking": "Thinking…"
@@ -161,5 +163,8 @@
     "completed": "{{name}} completed",
     "failed": "{{name}} failed",
     "cancelled": "{{name}} cancelled"
+  },
+  "row": {
+    "background": "Background"
   }
 }

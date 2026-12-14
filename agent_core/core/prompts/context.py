@@ -118,6 +118,16 @@ This defines your personality, tone, and behavioral traits. Embody these charact
 </agent_soul>
 """
 
+ROLE_PROMPT = """
+<agent_role>
+This is the reference for your role: its playbooks, templates and tools. Use it when doing this role's work:
+
+{role_content}
+</agent_role>
+"""
+
+ROLE_TRUNCATED_NOTE = "[ROLE.md truncated: the first {shown:,} of {total:,} characters are shown. Read {path} for the rest.]"
+
 AGENT_PROFILE_PROMPT = """
 <agent_profile>
 {agent_profile_content}
@@ -146,6 +156,7 @@ IMPORTANT: Always use absolute paths when working with files in the agent file s
 - **{agent_file_system_path}/AGENT.md**: Your identity file containing agent configuration, operating model, task execution guidelines, communication rules, error handling strategies, documentation standards, and organization context including org chart. Use this to understand how yourself work when user is asking about your feature/mechanism that you have no context of.
 - **{agent_file_system_path}/USER.md**: User profile containing identity, communication preferences, interaction settings, and personality information. Reference this to personalize interactions.
 - **{agent_file_system_path}/SOUL.md**: Your personality, tone, and behavioral traits. This file is injected directly into your system prompt and shapes how you communicate and interact. Users can edit it to customize your personality. You can read and update SOUL.md to adjust your personality when instructed by the user.
+- **{agent_file_system_path}/ROLE.md**: Your role: what you do, with its playbooks, templates and tools. This file is injected directly into your system prompt after SOUL.md; a long file is cut short there, so read the file itself for the rest. Users can edit it to change your role. You can read and update ROLE.md when instructed by the user.
 - **{agent_file_system_path}/MEMORY.md**: Persistent memory log storing distilled facts, preferences, and events from past interactions. Format: `[timestamp] [category] content {{entities: Name1, Name2}}`, optionally ending in `{{superseded}}` for invalidated facts. Agent should NOT edit directly - use memory processing actions.
 - **{agent_file_system_path}/ENTITIES.md**: Registry mapping memories and indexed files to their entities, maintained automatically by the system's entity-judge pipeline after memory processing. Agent should NOT edit directly.
 - **{agent_file_system_path}/PROACTIVE.md**: Cron jobs (hourly/daily/weekly/monthly, with instructions, conditions, priorities and run history), the Heartbeat checklist, and the planners' Goals, Plan, and Status.
@@ -167,7 +178,7 @@ IMPORTANT: Always use absolute paths when working with files in the agent file s
 - Save files to `{agent_file_system_path}/workspace/` directory if you want them shared across sessions
 - Session-scoped scratch files go in `{agent_file_system_path}/workspace/sessions/{{session_id}}/`; use its NOTE.md for working notes that must survive summarization
 - Do not edit system files (MEMORY.md, and each session's EVENT.md / EVENT_UNPROCESSED.md) directly.
-- You can read and update AGENT.md, USER.md, and SOUL.md to store persistent configuration, and freely read/write your session's NOTE.md
+- You can read and update AGENT.md, USER.md, SOUL.md, and ROLE.md to store persistent configuration, and freely read/write your session's NOTE.md
 </agent_file_system>
 """
 
@@ -186,6 +197,8 @@ __all__ = [
     "POLICY_PROMPT",
     "USER_PROFILE_PROMPT",
     "SOUL_PROMPT",
+    "ROLE_PROMPT",
+    "ROLE_TRUNCATED_NOTE",
     "AGENT_PROFILE_PROMPT",
     "ENVIRONMENTAL_CONTEXT_PROMPT",
     "CURRENT_DATETIME_PROMPT",

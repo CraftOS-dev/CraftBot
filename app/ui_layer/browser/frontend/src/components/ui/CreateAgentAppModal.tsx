@@ -101,7 +101,7 @@ export function CreateAgentAppModal({ isOpen, onClose }: CreateAgentAppModalProp
       const resp = await fetch('/api/agent-app/import', { method: 'POST', body: formData })
       const result = await resp.json()
       if (result.success && result.path) {
-        await native.install({ from: result.path })
+        await native.install({ from: result.path }, zipName)
         return
       }
       setImportError(result.error || t('components:createAgentApp.uploadFailed'))
@@ -191,7 +191,7 @@ export function CreateAgentAppModal({ isOpen, onClose }: CreateAgentAppModalProp
   const installApp = (app: MarketplaceApp) => {
     setInstallingIds(prev => new Set([...prev, app.id]))
     setMarketplaceError(null)
-    void native.install({ id: app.id }).catch(error => setMarketplaceError(String(error)))
+    void native.install({ id: app.id }, app.name).catch(error => setMarketplaceError(String(error)))
       .finally(() => setInstallingIds(previous => { const next = new Set(previous); next.delete(app.id); return next }))
   }
 
