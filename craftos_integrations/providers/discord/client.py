@@ -363,7 +363,21 @@ class DiscordClient(BasePlatformClient):
         if cfg.mention_only:
             mentions = d.get("mentions") or []
             mentioned_ids = {str(m.get("id")) for m in mentions if isinstance(m, dict)}
-            if self._bot_user_id and self._bot_user_id not in mentioned_ids:
+            # Replying to the bot's own message addresses the bot, even
+            # with the reply ping turned off.
+            replied = d.get("referenced_message")
+            replied_author = (
+                (replied.get("author") or {}) if isinstance(replied, dict) else {}
+            )
+            replies_to_bot = (
+                bool(self._bot_user_id)
+                and str(replied_author.get("id") or "") == self._bot_user_id
+            )
+            if (
+                self._bot_user_id
+                and self._bot_user_id not in mentioned_ids
+                and not replies_to_bot
+            ):
                 return
 
         guild_id = d.get("guild_id")
@@ -418,6 +432,8 @@ class DiscordClient(BasePlatformClient):
         except Exception:
             pass
 
+        reply_to = await self._reply_target(d)
+
         if self._message_callback:
             await self._message_callback(
                 PlatformMessage(
@@ -431,8 +447,47 @@ class DiscordClient(BasePlatformClient):
                     timestamp=ts,
                     raw={"guild_id": guild_id, "is_self_message": is_self_message},
                     attachments=attachments,
+                    reply_to=reply_to,
                 )
             )
+
+    async def _reply_target(self, d: dict) -> Optional[Dict[str, Any]]:
+        """The message ``d`` replies to, normalized for PlatformMessage.reply_to.
+
+        Discord usually sends it inline as ``referenced_message``. A null
+        value means it was deleted; a missing key means Discord left it
+        out, so it is fetched once. Forwards (reference type 1) are not
+        replies. A failed fetch never delays or drops the message.
+        """
+        ref = d.get("message_reference")
+        if not isinstance(ref, dict) or not ref.get("message_id"):
+            return None
+        if (ref.get("type") or 0) != 0:
+            return None
+        message_id = str(ref["message_id"])
+        channel_id = str(ref.get("channel_id") or d.get("channel_id") or "")
+        target = d.get("referenced_message")
+        if "referenced_message" not in d and channel_id:
+            try:
+                res = await asyncio.to_thread(self.get_message, channel_id, message_id)
+                target = res.get("result") if "error" not in res else None
+            except Exception as e:
+                logger.debug(f"[DISCORD] replied-to message {message_id} fetch failed: {e}")
+                target = None
+        reply: Dict[str, Any] = {"message_id": message_id, "channel_id": channel_id}
+        if not isinstance(target, dict):
+            reply["unavailable"] = True
+            return reply
+        author = target.get("author") or {}
+        sender_id = str(author.get("id") or "")
+        reply.update(
+            sender_id=sender_id,
+            sender_name=author.get("global_name") or author.get("username") or "",
+            text=target.get("content") or "",
+            attachments=self._extract_attachments(target),
+            is_own=bool(self._bot_user_id) and sender_id == self._bot_user_id,
+        )
+        return reply
 
     async def send_message(self, recipient: str, text: str, **kwargs) -> Result:
         return self.bot_send_message(channel_id=recipient, content=text, **kwargs)
@@ -631,6 +686,40 @@ class DiscordClient(BasePlatformClient):
                 ],
                 "count": len(messages),
             },
+        )
+
+    def get_message(self, channel_id: str, message_id: str) -> Result:
+        """One message by ID: a single small call instead of a channel scan."""
+
+        def _compact(m: Any) -> Dict[str, Any]:
+            m = m if isinstance(m, dict) else {}
+            author = m.get("author") or {}
+            out = {
+                "id": m.get("id"),
+                "channel_id": m.get("channel_id"),
+                "content": m.get("content"),
+                "author": {
+                    "id": author.get("id"),
+                    "username": author.get("username"),
+                    "global_name": author.get("global_name"),
+                    "bot": author.get("bot", False),
+                },
+                "timestamp": m.get("timestamp"),
+                "attachments": m.get("attachments", []),
+                "embeds": m.get("embeds", []),
+                "sticker_items": m.get("sticker_items", []),
+            }
+            ref = m.get("message_reference") or {}
+            if ref.get("message_id"):
+                out["reply_to_message_id"] = ref["message_id"]
+            return out
+
+        return http_request(
+            "GET",
+            f"{DISCORD_API_BASE}/channels/{channel_id}/messages/{message_id}",
+            headers=self._bot_headers(),
+            expected=(200,),
+            transform=_compact,
         )
 
     def edit_message(self, channel_id: str, message_id: str, content: str) -> Result:
