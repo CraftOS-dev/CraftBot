@@ -118,10 +118,11 @@ Linux needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`
 The CraftBot version the app installs is baked in as for the setup window:
 `CRAFTBOT_VERSION`, else a `VERSION` file, else "latest".
 
-`.github/workflows/desktop.yml` tests and builds the app on every platform
-for changes here and in `launcher/core`. On a `v*` tag it builds the
-installers, signs them when the Release workflow's signing secrets exist, and
-attaches them to the release.
+`.github/workflows/desktop-check.yml` lints and tests the app on Linux for
+pull requests that change it or `launcher/core`. It builds no installers.
+`.github/workflows/desktop.yml` runs only on a `v*` tag: it tests and builds
+the app on every platform, signs the installers when the Release workflow's
+signing secrets exist, and attaches them to the release.
 
 ### Debug builds
 

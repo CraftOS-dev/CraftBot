@@ -3,35 +3,18 @@ name: Desktop app
 # The CraftBot desktop app in desktop/ (Rust + Tauri), built on the
 # launcher's core (launcher/core/).
 #
-# On pushes and pull requests: test and build it on every platform it ships
-# for. On a v* tag: build the installers, sign them where the signing
+# Runs only on a v* tag, like the Release workflow: test the app, build the
+# installers on every platform it ships for, sign them where the signing
 # secrets exist (the same ones the Release workflow uses for the setup
 # window), and attach them to that tag's release once the Release workflow
 # has published it. It runs apart from Release so a failure here never holds
-# up the rest of a release.
+# up the rest of a release. Branch pushes and pull requests do not build it:
+# pull requests get lint and tests only, from desktop-check.yml.
 
 on:
   push:
-    # Branch pushes need naming as soon as tags are: with tags alone, GitHub
-    # runs the workflow for tags only. Paths are not checked for tags.
-    branches:
-      - "**"
     tags:
       - "v*"
-    paths:
-      - "desktop/**"
-      - "launcher/core/**"
-      - ".cargo/config.toml"
-      - "app/provision/python_downloads.json"
-      - ".github/workflows/desktop.yml"
-  pull_request:
-    paths:
-      - "desktop/**"
-      - "launcher/core/**"
-      - ".cargo/config.toml"
-      - "app/provision/python_downloads.json"
-      - ".github/workflows/desktop.yml"
-  workflow_dispatch:
 
 # Read-only by default: only the attach job, which uploads to the release,
 # is given write access.
