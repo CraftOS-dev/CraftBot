@@ -15,6 +15,7 @@ import sys
 from typing import Callable, Optional, List, Dict, Any, Tuple
 
 from agent_core.core.impl.action.chain import MAX_CHAIN_ACTIONS, split_chain
+from agent_core.core.impl.action.reply_stream import stray_after, stray_before
 
 from agent_core.core.hooks.usage import to_thread_with_usage
 from agent_core.core.state import StateSession, get_state, get_session_or_none
@@ -96,12 +97,27 @@ def _chain_of(
     )
 
 
-def _first_json_object(text: str) -> Optional[Dict[str, Any]]:
-    """The first balanced ``{...}`` in ``text`` that parses as a JSON object,
-    scanning with string awareness so braces inside JSON strings don't
-    confuse the match. None when none parses."""
+#: Why a decision reply with text written to be read outside its JSON object
+#: is asked again (see _parse_action_decision).
+STRAY_TEXT_ERROR = (
+    "the reply has text outside its JSON object. Only the JSON object is "
+    "read: text outside it is never shown to the user and never run. Put "
+    "anything the user should read in a send_message action inside the "
+    "object, and reply with that one object"
+)
+
+
+def _decision_object(text: str) -> Optional[Tuple[int, int, Dict[str, Any]]]:
+    """The decision in ``text``, with where it starts and ends: the first
+    balanced ``{...}`` that parses as a JSON object holding "actions" or
+    "action_name", else the first that parses as an object at all (its
+    format error then says what is wrong). Scans with string awareness so
+    braces inside JSON strings don't confuse the match. None when no object
+    parses."""
+    first = None
     start = text.find("{")
     while start != -1:
+        end = None
         depth, in_str, esc = 0, False, False
         for i in range(start, len(text)):
             ch = text[i]
@@ -120,13 +136,23 @@ def _first_json_object(text: str) -> Optional[Dict[str, Any]]:
             elif ch == "}":
                 depth -= 1
                 if depth == 0:
-                    try:
-                        obj = json.loads(text[start : i + 1])
-                    except json.JSONDecodeError:
-                        break  # try the next '{'
-                    return obj if isinstance(obj, dict) else None
-        start = text.find("{", start + 1)
-    return None
+                    end = i + 1
+                    break
+        obj = None
+        if end is not None:
+            try:
+                obj = json.loads(text[start:end])
+            except json.JSONDecodeError:
+                pass
+        if not isinstance(obj, dict):
+            start = text.find("{", start + 1)  # try the next '{'
+            continue
+        if "actions" in obj or "action_name" in obj:
+            return start, end, obj
+        if first is None:
+            first = (start, end, obj)
+        start = text.find("{", end)
+    return first
 
 
 def _is_visible_in_mode(action, GUI_mode: bool) -> bool:
@@ -1119,16 +1145,28 @@ class ActionRouter:
             try:
                 parsed = ast.literal_eval(normalized)
             except Exception as eval_error:
-                # Models often wrap the object in prose or a code fence
-                # ("I'll click the pill next. {...}"); the object itself is
-                # the decision, so take it instead of spending a retry.
-                parsed = _first_json_object(normalized)
-                if parsed is None:
+                # Models wrap the object in a code fence, or begin a tool
+                # call in their own format and then write the decision; the
+                # object is the decision then, taken without a retry.
+                found = _decision_object(normalized)
+                if found is None:
                     logger.error(f"Unable to parse action decision: {repr(normalized)}")
                     return (
                         None,
                         f"json error: {json_error}; literal_eval error: {eval_error}",
                     )
+                start, end, parsed = found
+                # Text written to be read outside the object (an answer, a
+                # corrected second decision) would be lost without a word,
+                # so the reply is asked for again.
+                stray = stray_before(normalized[:start]) or stray_after(
+                    normalized[end:]
+                )
+                if stray:
+                    logger.warning(
+                        f"Decision reply has text outside its JSON object: {stray[:300]!r}"
+                    )
+                    return None, STRAY_TEXT_ERROR
 
         if not isinstance(parsed, dict):
             logger.error(f"Parsed action decision is not a dict: {repr(normalized)}")

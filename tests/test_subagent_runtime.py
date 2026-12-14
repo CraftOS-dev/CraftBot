@@ -331,11 +331,22 @@ def test_a_reply_that_does_not_parse_is_corrected_as_the_next_turn(runtime):
     assert (sub.status, sub.iterations) == ("completed", 1)
 
 
-def test_prose_around_the_reply_costs_no_retry(runtime):
+def test_a_fence_around_the_reply_costs_no_retry(runtime):
     sub = _spawn(runtime)
-    runtime.llm.script(sub.id, f"I'll finish now.\n```json\n{_end()}\n```")
+    runtime.llm.script(sub.id, f"```json\n{_end()}\n```")
     _run(runtime, sub)
     assert len(runtime.llm.sent[sub.id]) == 1
+    assert sub.status == "completed"
+
+
+def test_prose_around_the_reply_is_asked_again(runtime):
+    # Nothing outside the JSON object reaches anyone: a report written there
+    # instead of in sub_task_end's result would be lost without a word.
+    sub = _spawn(runtime)
+    runtime.llm.script(sub.id, f"I'll finish now.\n```json\n{_end()}\n```", _end())
+    _run(runtime, sub)
+    assert len(runtime.llm.sent[sub.id]) == 2
+    assert router_module.STRAY_TEXT_ERROR in runtime.llm.sent[sub.id][1]["user"]
     assert sub.status == "completed"
 
 

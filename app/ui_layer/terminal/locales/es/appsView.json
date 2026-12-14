@@ -49,6 +49,7 @@
   "noParams": "No hacen falta datos. Pulsa Enter para ejecutar.",
   "confirmDestructive": "{{label}} cambia o elimina datos para siempre. ¿Ejecutar?",
   "confirmHint": "y ejecuta · cualquier otra tecla vuelve",
+  "awaitingApproval": "{{label}} necesita primero la aprobación de una persona. Apruébalo en {{url}} y vuelve a ejecutarlo para ver el resultado.",
   "destructive": "destructiva",
   "noActions": "No hay acciones para esta fila.",
   "paletteHint": "Escribe para buscar una operación",

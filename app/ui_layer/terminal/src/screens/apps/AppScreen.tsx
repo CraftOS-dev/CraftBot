@@ -47,7 +47,7 @@ type SystemTab = 'ops' | 'records' | 'requests' | 'settings'
 type Mode =
   | { kind: 'view' }
   | { kind: 'form'; form: FormState }
-  | { kind: 'confirm'; form: FormState; approvalKey: string }
+  | { kind: 'confirm'; form: FormState }
   | { kind: 'running'; label: string }
   | { kind: 'result'; label: string; data: unknown; error?: string }
   | { kind: 'row'; row: Record<string, unknown>; actions: Action[] }
@@ -241,7 +241,7 @@ export function AppScreen({ arg }: { arg?: string }) {
   }, [])
 
   const execute = useCallback(
-    async (form: FormState, approvalKey?: string) => {
+    async (form: FormState, confirmed = false) => {
       if (!loadedApp) return
       const label = opLabel(form.op)
       let params: Record<string, unknown>
@@ -251,18 +251,22 @@ export function AppScreen({ arg }: { arg?: string }) {
         setMode({ kind: 'form', form })
         return
       }
+      // A destructive op: the person confirms it here before anything is sent.
+      if (form.op.destructive && !confirmed) {
+        setMode({ kind: 'confirm', form })
+        return
+      }
       setMode({ kind: 'running', label })
       try {
-        const outcome = await runOp(loadedApp, form.op, params, approvalKey)
-        // A destructive op answers with an approval key: the person confirms first.
-        if (outcome.kind === 'approval') setMode({ kind: 'confirm', form, approvalKey: outcome.approvalKey })
+        const outcome = await runOp(loadedApp, form.op, params)
+        if (outcome.kind === 'approval') setMode({ kind: 'result', label, data: null, error: t('awaitingApproval', { label, url: outcome.url }) })
         else setMode({ kind: 'result', label, data: outcome.data })
       } catch (err) {
         setMode({ kind: 'result', label, data: null, error: err instanceof OpError ? err.message : errorText(err) })
       }
       void fetchScreen()
     },
-    [loadedApp, fetchScreen],
+    [loadedApp, fetchScreen, t],
   )
 
   const runAction = useCallback(
@@ -321,7 +325,7 @@ export function AppScreen({ arg }: { arg?: string }) {
       return true
     }
     if (mode.kind === 'confirm') {
-      if (input === 'y' || input === 'Y') void execute(mode.form, mode.approvalKey)
+      if (input === 'y' || input === 'Y') void execute(mode.form, true)
       else setMode({ kind: 'form', form: mode.form })
       return true
     }
