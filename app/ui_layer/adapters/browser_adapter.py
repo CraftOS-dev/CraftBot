@@ -1234,11 +1234,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         self._app.router.add_get("/ws", self._websocket_handler)
         self._app.router.add_get("/api/session-token", self._session_token_handler)
         self._app.router.add_get("/api/state", self._state_handler)
-        self._app.router.add_get("/api/debug/loop", self._debug_loop_handler)
-        if os.getenv("CRAFTBOT_DEBUG_ENDPOINTS") == "1":
-            # Dev-only load and stall generators; never registered otherwise.
-            self._app.router.add_post("/api/debug/flood", self._debug_flood_handler)
-            self._app.router.add_post("/api/debug/block", self._debug_block_handler)
+        self._register_debug_routes()
         self._app.router.add_get("/api/theme.css", self._theme_css_handler)
         self._app.router.add_get(
             "/api/workspace/{path:.*}", self._workspace_file_handler
@@ -9558,8 +9554,24 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             self._get_initial_state(*await self._initial_state_reads())
         )
 
+    def _register_debug_routes(self) -> None:
+        """Register the /api/debug/* routes, only with CRAFTBOT_DEBUG_ENDPOINTS=1.
+
+        The loop snapshot includes source file paths and stack samples, and
+        none of these routes check the /ws session token, so they are never
+        registered in a normal run.
+        """
+        if os.getenv("CRAFTBOT_DEBUG_ENDPOINTS") != "1":
+            return
+        self._app.router.add_get("/api/debug/loop", self._debug_loop_handler)
+        self._app.router.add_post("/api/debug/flood", self._debug_flood_handler)
+        self._app.router.add_post("/api/debug/block", self._debug_block_handler)
+
     async def _debug_loop_handler(self, request: "web.Request") -> "web.Response":
-        """Event-loop stall statistics (app/ui_layer/diagnostics/loop_monitor.py)."""
+        """Event-loop stall statistics (app/ui_layer/diagnostics/loop_monitor.py).
+
+        Registered only with CRAFTBOT_DEBUG_ENDPOINTS=1.
+        """
         from aiohttp import web
 
         return web.json_response(self._loop_monitor.snapshot())
