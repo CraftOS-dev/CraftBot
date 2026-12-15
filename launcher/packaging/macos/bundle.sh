@@ -22,7 +22,7 @@
 #   binary with no signature at all; an ad-hoc one runs once the user allows
 #   it in System Settings > Privacy & Security.
 #
-# LSMinimumSystemVersion comes from MIN_MACOS in src/preflight.rs, the same
+# LSMinimumSystemVersion comes from MIN_MACOS in core/src/preflight.rs, the same
 # constant the launcher checks before it downloads anything.
 set -euo pipefail
 
@@ -35,9 +35,9 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 app="$out/CraftBotInstaller.app"
 
-min_macos="$(sed -n 's/^pub const MIN_MACOS: &str = "\(.*\)";/\1/p' "$repo/launcher/src/preflight.rs")"
+min_macos="$(sed -n 's/^pub const MIN_MACOS: &str = "\(.*\)";/\1/p' "$repo/launcher/core/src/preflight.rs")"
 if [ -z "$min_macos" ]; then
-    echo "error: MIN_MACOS not found in launcher/src/preflight.rs" >&2
+    echo "error: MIN_MACOS not found in launcher/core/src/preflight.rs" >&2
     exit 1
 fi
 

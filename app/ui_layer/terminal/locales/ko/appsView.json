@@ -49,6 +49,7 @@
   "noParams": "입력할 내용이 없습니다. Enter를 눌러 실행하세요.",
   "confirmDestructive": "{{label}}은(는) 데이터를 영구적으로 변경하거나 삭제합니다. 실행할까요?",
   "confirmHint": "y 실행 · 다른 키는 돌아가기",
+  "awaitingApproval": "{{label}}은(는) 먼저 사람의 승인이 필요합니다. {{url}}에서 승인한 뒤 다시 실행하면 결과를 볼 수 있습니다.",
   "destructive": "파괴적",
   "noActions": "이 행에는 작업이 없습니다.",
   "paletteHint": "입력하여 작업 찾기",

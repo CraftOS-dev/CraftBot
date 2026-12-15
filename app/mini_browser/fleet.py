@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Set, Tuple
 
@@ -249,6 +250,21 @@ class BrowserFleet:
         await asyncio.gather(
             *(core.apply_adblock(enabled) for core in list(self.cores.values()))
         )
+
+    async def set_humanlike(self, enabled: bool) -> None:
+        """Human-like mouse and typing on/off in every browser, remembered
+        (saved once). Applies from the next agent action on."""
+        enabled = bool(enabled)
+        try:
+            await asyncio.to_thread(config.save_setting, "humanlike", enabled)
+        except Exception as exc:
+            logger.warning(
+                f"[MiniBrowser] Could not save the human-like setting: {type(exc).__name__}"
+            )
+        if self._settings is not None:
+            self._settings = replace(self._settings, humanlike=enabled)
+        for core in list(self.cores.values()):
+            core._apply_settings(replace(core.settings, humanlike=enabled))
 
     # ── helpers ──────────────────────────────────────────────────────────────
 

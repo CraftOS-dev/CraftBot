@@ -6,18 +6,17 @@ import type { MascotPose, MascotState } from './types'
 // arrives, consume the same vocabulary without depending on React.
 
 export const POSES: Record<MascotState, MascotPose> = {
-  idle:       { sleeping: true,  showBlush: false },
+  idle:       { sleeping: true },
   // 'resting' is the awake-but-quiet state used while the agent is idle
   // but hasn't been idle long enough to enter the sleeping pose yet.
-  resting:    { sleeping: false, showBlush: false },
-  stopped:    { sleeping: true,  showBlush: false },
-  thinking:   { sleeping: false, showBlush: false },
-  working:    { sleeping: false, showBlush: false },
-  creating:   { sleeping: false, showBlush: false },
-  launching:  { sleeping: false, showBlush: false },
-  waiting:    { sleeping: false, showBlush: false },
-  paused:     { sleeping: false, showBlush: false },
-  error:      { sleeping: true,  showBlush: false },
+  resting:    { sleeping: false },
+  stopped:    { sleeping: true },
+  thinking:   { sleeping: false },
+  working:    { sleeping: false },
+  launching:  { sleeping: false },
+  waiting:    { sleeping: false },
+  paused:     { sleeping: false },
+  error:      { sleeping: true },
 }
 
 export function getPose(state: MascotState): MascotPose {

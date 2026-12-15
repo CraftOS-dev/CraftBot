@@ -53,7 +53,7 @@ export interface ChatMessage {
   submissionError?: string
   attachments?: Attachment[]
   options?: ChatMessageOption[]
-  requiresChoice?: boolean  // True when options is a blocking choice (e.g. Continue/Stop) vs. convenience action links; absent/true means show "Please select a response to continue"
+  requiresChoice?: boolean  // True when options is a blocking choice vs. convenience action links; absent/true means show "Please select a response to continue"
   optionSelected?: string  // Value of the option that was selected
   clientId?: string  // Client-generated UUID for reconciling optimistic pending messages with server echo
   pending?: boolean  // True while an optimistic message is awaiting server acknowledgment
@@ -62,8 +62,8 @@ export interface ChatMessage {
   errorCode?: string  // Stable error code (e.g. "LLM_AUTH", "CONFIG_NO_API_KEY")
   errorSeverity?: 'info' | 'warning' | 'error' | 'critical'
   continueWork?: boolean  // True for a mid-run agent progress update (send_message continue_work=true): the run keeps going after this bubble, so it must NOT hide the "Working…" live row
-  isQuestion?: boolean  // True for an agent question with suggested responses: pinned above the composer until optionSelected is set (answer or dismissal)
-  allowFreeText?: boolean  // Question only: whether the pinned box also offers a free-text answer field
+  questions?: AgentQuestion[]  // The set of questions this agent message asks: a question card under the bubble, open until questionResponse is set
+  questionResponse?: QuestionResponse  // What the user did with the questions; absent while the set is open
   details?: string  // Expandable payload behind a disclosure (e.g. the raw body of an incoming integration message on the "📩 Incoming …" system stub)
 }
 
@@ -90,9 +90,27 @@ export interface ClosedGenerativeUIArtifact {
   closed: true
 }
 
-// Recorded as optionSelected when the user dismisses a pinned question
-// instead of answering. Mirrors QUESTION_DISMISSED_VALUE on the backend.
-export const QUESTION_DISMISSED = '__dismissed__'
+/** One question of a set the agent asks (send_message's questions). */
+export interface AgentQuestion {
+  question: string
+  options: string[]
+  /** Whether the user can also type their own answer. */
+  allowFreeText: boolean
+  /** A checklist: the user ticks every answer that applies. */
+  multiSelect?: boolean
+}
+
+/** One question's answer: the options picked (several on a checklist) and
+ *  at most one typed answer; null = skipped. */
+export type QuestionAnswer = string[] | null
+
+/** What the user did with a set of questions. */
+export interface QuestionResponse {
+  /** One per question. */
+  answers: QuestionAnswer[]
+  /** True when the user wrote in the chat input instead of answering. */
+  closed?: boolean
+}
 
 // ─────────────────────────────────────────────────────────────────────
 // Session Types
@@ -181,6 +199,21 @@ export interface LastFold {
 export type ActionStatus = 'running' | 'completed' | 'error' | 'pending' | 'cancelled' | 'waiting' | 'paused'
 export type ItemType = 'action' | 'reasoning'
 
+/** The background task an action run went on as (run_in_background): its
+ *  row stays running until the task ends. Live state from the backend's
+ *  task registry; fields arrive as they become known. */
+export interface BackgroundTaskInfo {
+  taskId?: string
+  /** The chat the task belongs to: its own session, or for a sub-agent's
+   *  task the chat that spawned the sub-agent. */
+  ownerSessionId?: string | null
+  /** The task's latest status line (newest output line, sub-agent step). */
+  detail?: string | null
+  /** The session the task drives (a sub-agent's), whose steps show under it. */
+  childSessionId?: string | null
+  startedAt?: number
+}
+
 export interface ActionItem {
   id: string
   name: string
@@ -194,6 +227,8 @@ export interface ActionItem {
   icon?: string
   /** Integration id whose logo is shown before the name. */
   integration?: string
+  /** Set when this run went on as a background task. */
+  background?: BackgroundTaskInfo
   parentId?: string
   createdAt?: number
   completedAt?: number
@@ -269,6 +304,7 @@ export type WSMessageType =
   | 'mini_browser_view'
   | 'mini_browser_control'
   | 'mini_browser_adblock'
+  | 'mini_browser_humanlike'
   | 'mini_browser_copy'
   | 'mini_browser_vault_add'
   | 'mini_browser_vault_update'
@@ -344,7 +380,6 @@ export type WSMessageType =
   // Agent App operations
   | 'agent_app_list'
   | 'agent_app_framework_list'
-  | 'agent_app_framework_open'
   | 'agent_app_framework_lifecycle'
   | 'prompt_enhanced'
 
@@ -362,6 +397,8 @@ export interface InitialState {
   sessions: SessionInfo[]
   /** Sessions with a run in flight — seeds the typing indicator on connect. */
   busySessions?: string[]
+  /** Runs waiting for their background tasks: session id -> task ids. */
+  waitingSessions?: Record<string, string[]>
   status: string
   dashboardMetrics?: DashboardMetrics
   needsHardOnboarding?: boolean
@@ -605,22 +642,6 @@ export interface Settings {
 // MCP Settings Types
 // ─────────────────────────────────────────────────────────────────────
 
-export interface MCPServerConfig {
-  name: string
-  description: string
-  enabled: boolean
-  transport: 'stdio' | 'sse' | 'websocket'
-  command?: string
-  action_set: string
-  env: Record<string, string>
-}
-
-export interface MCPListResponse {
-  success: boolean
-  servers?: MCPServerConfig[]
-  error?: string
-}
-
 export interface MCPActionResponse {
   success: boolean
   message?: string
@@ -766,6 +787,7 @@ export interface OnboardingStepOption {
   default: boolean
   icon?: string  // Lucide icon name
   requires_setup?: boolean  // Whether this option needs API key or additional setup
+  recommended?: boolean  // The option the user's earlier answers point to
 }
 
 export interface OnboardingFormField {
@@ -787,6 +809,7 @@ export interface OnboardingStep {
   options: OnboardingStepOption[]
   default: string | string[] | null
   provider?: string | null   // only present on the api_key step
+  goal?: string | null       // only present on the priority step: its goal's id
   // Subscription OAuth (ChatGPT Plus/Pro, SuperGrok) hints — only meaningful on
   // the api_key step. When true the step shows a "Sign in with <provider>"
   // button as an alternative to pasting an API key.
@@ -881,6 +904,8 @@ export interface OnboardingSubmitResponse {
 export interface OnboardingCompleteResponse {
   success: boolean
   agentName?: string
+  // The agent bundle "Personalize" chose, and whether it was installed.
+  agentBundle?: { slug: string; installed: boolean } | null
   error?: string
 }
 
@@ -923,6 +948,10 @@ export interface FrameworkRegistryApp {
   path: string
   status: 'running' | 'stopped' | 'missing' | 'unreachable'
   port?: number
+  /** The app's address; the list reports it only once the app answered as itself. */
+  url?: string | null
+  /** The app serves protocol pages at its port and its interface elsewhere (sidecar blueprint). */
+  separateView?: boolean
   connection?: FrameworkConnectedApp
   marketplace?: { id: string; location: string; ref?: string; repository?: string; commit?: string; path?: string }
   uiTheme?: import('../pages/AgentApp/themeCatalog').AgentAppTheme | null
@@ -945,13 +974,6 @@ export type FrameworkRegistryResponse =
   | { status: 'success'; data: { apps: FrameworkRegistryApp[]; connected: FrameworkConnectedApp[]; aliases?: Record<string, string> }; stderr?: string }
   | { status: 'error'; message: string }
 
-export interface FrameworkAppView {
-  id: string
-  path: string
-  name: string
-  url: string
-}
-
 export interface FrameworkLifecycleResult {
   requestId: string
   path: string
@@ -963,11 +985,6 @@ export interface FrameworkLifecycleResult {
   stderr?: string
   remaining?: boolean
 }
-
-export type FrameworkOpenResponse = { requestId: string } & (
-  | { status: 'success'; data: FrameworkAppView }
-  | { status: 'error'; code: string; message: string }
-)
 
 // ─────────────────────────────────────────────────────────────────────
 // Mini Browser — every chat session has a real Chromium of its own, shown

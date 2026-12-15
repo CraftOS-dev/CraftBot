@@ -23,7 +23,7 @@
   </a>
 
   <a href="https://deepwiki.com/CraftOS-dev/CraftBot">
-    <img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki">
+    <img src="https://img.shields.io/badge/Ask-DeepWiki-1F6FEB" alt="Ask DeepWiki">
   </a>
 </p>
 
@@ -35,6 +35,23 @@
 <p align="center">
   <a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.cn.md">简体中文</a> | <a href="README.ko.md">한국어</a> | <a href="README.es.md">Español</a> | <a href="README.pt-BR.md">Português</a> | <a href="README.fr.md">Français</a> | <a href="README.de.md">Deutsch</a>
 </p>
+
+**使用 npm 安裝**
+
+```bash
+npm install -g craftbot
+craftbot
+```
+
+**或下載桌面應用程式**
+
+<p align="center">
+  <a href="https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-windows-setup.exe"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Windows-0078D4?style=for-the-badge&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMy40NSA5LjgyIDIuMXY5LjQ3SDB6bTExLjAzLTEuNTJMMjQgMHYxMS40NUgxMS4wM3pNMCAxMi41NWg5LjgydjkuNDhMMCAyMC42OHptMTEuMDMuMTNIMjRWMjRsLTEyLjk3LTEuODN6Ii8+PC9zdmc+" alt="下載 Windows 版"></a>
+  <a href="https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-macos.dmg"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-macOS-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下載 macOS 版"></a>
+  <a href="https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-x86_64.AppImage"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下載 Linux 版"></a>
+</p>
+
+<p align="center">Linux ARM64 版、.deb 與 .rpm 套件、安裝程式等更多方式,請參閱<a href="#-安裝">安裝</a>。</p>
 
 ## ✨ 核心特色
 
@@ -53,85 +70,6 @@
 
 ---
 
-
-## 🧰 快速開始
-
-**環境需求**
-
-- Windows 10 或 11(x64)、macOS 12 或更新版本(Apple Silicon 或 Intel),或 Linux(x86_64 或 ARM64)
-- 至少 5 GB 可用磁碟空間
-- 一組 LLM 服務商的 API 金鑰(例如 OpenAI、Anthropic、Google Gemini 或 OpenRouter),或透過 Ollama 執行的本機模型
-- 僅原始碼安裝需要:Python 3.8 或更新版本。不需要安裝 Node.js。
-
-### 方式一:安裝程式(建議,不需要 Python 或 Git)
-
-從[最新發布頁面](https://github.com/CraftOS-dev/CraftBot/releases/latest)下載適合你系統的檔案:
-
-| 系統 | 檔案 |
-|---|---|
-| Windows(x64) | `CraftBotInstaller-windows.exe` |
-| macOS(Apple Silicon 與 Intel) | `CraftBotInstaller-macos.zip` |
-| Linux(x86_64) | `CraftBotInstaller-linux-x86_64` |
-| Linux(ARM64) | `CraftBotInstaller-linux-aarch64` |
-
-開啟後點選 **Install CraftBot**。安裝程式會下載 CraftBot 需要的所有內容,啟動 CraftBot,並在瀏覽器中開啟。
-
-安裝程式目前尚未進行程式碼簽署,因此第一次啟動需要多一個步驟:
-
-- **Windows:** 如果 SmartScreen 顯示「Windows 已保護您的電腦」,點選 **其他資訊**(More info),再點選 **仍要執行**(Run anyway)。
-- **macOS:** 解壓縮後開啟 `CraftBotInstaller.app`。在 macOS 15 或更新版本上,第一次開啟會被阻擋:開啟 **系統設定 > 隱私權與安全性**,在關於 CraftBotInstaller 的訊息旁點選 **強制打開**(Open Anyway)並確認。在 macOS 12 至 14 上,請在 App 上按右鍵並選擇 **打開**(Open)。
-- **Linux:** 為檔案加上執行權限,然後在桌面工作階段中執行(沒有桌面環境的伺服器請使用原始碼安裝):
-  ```bash
-  chmod +x CraftBotInstaller-linux-x86_64
-  ./CraftBotInstaller-linux-x86_64
-  ```
-
-### 方式二:從原始碼安裝
-
-電腦上已有的任何 Python 3.8 或更新版本都可以。CraftBot 會下載自己專用的 Python 3.10 與 Node.js 24,不會更動系統中已安裝的 Python 或 Node.js。
-
-```bash
-git clone --depth 1 https://github.com/CraftOS-dev/CraftBot.git
-cd CraftBot
-```
-
-接著執行對應系統的安裝指令:
-
-```bash
-# Windows
-python craftbot.py install        # 或:py craftbot.py install
-
-# macOS 與 Linux
-python3 craftbot.py install
-```
-
-- **沒有 Git?** 在[儲存庫頁面](https://github.com/CraftOS-dev/CraftBot)點選 **Code > Download ZIP**,解壓縮後在該資料夾開啟終端機,執行相同的指令。
-- **沒有 Python,或版本低於 3.8?** 請使用安裝程式(方式一)。
-
-第一次安裝約需下載 1 GB,在一般網路環境下需要幾分鐘。完成後,CraftBot 會在背景執行,在瀏覽器開啟 http://localhost:7925,並建立桌面捷徑。如果 7925 或 7926 連接埠已被占用,CraftBot 會改用下一個可用的連接埠,並顯示要開啟的網址。
-
-第一次啟動時,瀏覽器中的引導流程會請你輸入 LLM API 金鑰。CraftBot 會將金鑰儲存在 `app/config/settings.json`(之後可在設定中修改),不會從 `.env` 檔案讀取 API 金鑰。
-
-### 管理 CraftBot
-
-使用與安裝時相同的 `python` 或 `python3` 指令:
-
-```bash
-python craftbot.py start      # 在背景啟動 CraftBot
-python craftbot.py stop       # 停止 CraftBot
-python craftbot.py restart    # 重新啟動 CraftBot
-python craftbot.py status     # 查看執行狀態以及是否已啟用自動啟動
-python craftbot.py logs       # 顯示最近 50 行記錄(更多:logs -n 200)
-python craftbot.py uninstall  # 停止執行、移除自動啟動並解除安裝套件
-python run.py --tui           # 在終端機中執行,而不是在瀏覽器中
-```
-
-使用安裝程式的使用者可以在安裝程式視窗中完成相同的操作(**Start**、**Stop**、**Repair**、**Uninstall**)。
-
-> [!TIP]
-> 執行 `install` 或 `start` 之後,系統會自動建立 **CraftBot 桌面捷徑**。如果關閉了瀏覽器,雙擊捷徑即可重新開啟。
-
----
 
 ## 🌱 Agent App
 
@@ -195,106 +133,117 @@ CraftBot 嵌入在每一個 Agent App 中,並且**對其狀態保持感知**:
 
 ---
 
-## 🔧 疑難排解與常見問題
+## 🧰 安裝
 
-**先查看記錄。** `python craftbot.py logs` 會顯示最近 50 行記錄(更多:`logs -n 200`)。`install` 或 `start` 失敗時,會顯示記錄的最後幾行並以錯誤狀態結束。`python craftbot.py doctor` 會逐一檢查每個安裝步驟,不做任何變更。在安裝程式中可點選 **Open log**。
+**環境需求**
 
-**重新執行安裝是安全的。** `python craftbot.py install` 會略過已經成功的步驟,只重試其餘步驟。在安裝程式中可點選 **Repair**。
+- Windows 10 或 11(x64)、macOS 12 或更新版本(Apple Silicon 或 Intel),或 Linux(x86_64 或 ARM64)
+- 至少 5 GB 可用磁碟空間
+- 一組 LLM 服務商的 API 金鑰(例如 OpenAI、Anthropic、Google Gemini 或 OpenRouter),或透過 Ollama 執行的本機模型
+- 僅 npm 安裝需要:Node.js 18.17 或更新版本(只用來執行 `craftbot` 指令)
+- 僅原始碼安裝需要:Python 3.8 或更新版本。不需要安裝 Node.js。
 
-### 7925 或 7926 連接埠已被占用
-
-CraftBot 會改用下一個可用的連接埠,並顯示要開啟的網址。若要自行指定連接埠:
+### 方式一:npm(建議)
 
 ```bash
-python craftbot.py start --frontend-port 8925 --backend-port 8926
+npm install -g craftbot
+craftbot
 ```
 
-### Proxy 或公司網路
+第一次執行時會安裝並啟動 CraftBot,接著開啟它:已安裝桌面應用程式時會在其中開啟,否則會在瀏覽器中開啟。之後再執行 `craftbot` 就能重新開啟。如果只想執行一次、不安裝指令,可以使用 `npx craftbot`。
 
-所有下載(Python、pip、npm、Node.js)都會使用標準的 Proxy 環境變數。請在安裝前於同一個終端機中設定:
+CraftBot 會自備 Python 與 Node.js,不會更動你系統上已安裝的版本。它只會安裝在目前的使用者帳號下,不需要系統管理員權限。
 
 ```bash
+craftbot                                            # 視需要安裝,然後啟動並開啟
+craftbot uninstall                                  # 移除 CraftBot(你的資料與設定會保留)
+npm install -g craftbot@latest && craftbot update   # 將 CraftBot 更新到最新版本
+```
+
+### 方式二:桌面應用程式
+
+在獨立視窗中使用 CraftBot,並附有系統匣圖示。第一次開啟時會自動安裝 CraftBot,未執行時會自動啟動,關閉視窗後也會在背景繼續執行。
+
+| 系統 | 下載 |
+|---|---|
+| Windows 10 或 11(x64) | [CraftBot-windows-setup.exe](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-windows-setup.exe) |
+| macOS 12 或更新版本(Apple Silicon 與 Intel) | [CraftBot-macos.dmg](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-macos.dmg) |
+| Linux(x86_64) | [AppImage](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-x86_64.AppImage) · [.deb](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-x86_64.deb) · [.rpm](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-x86_64.rpm) |
+| Linux(ARM64) | [AppImage](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-aarch64.AppImage) · [.deb](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-aarch64.deb) · [.rpm](https://github.com/CraftOS-dev/CraftBot/releases/latest/download/CraftBot-linux-aarch64.rpm) |
+
+如果 Windows SmartScreen 或 macOS 阻擋了第一次啟動,請參閱[疑難排解](docs/TROUBLESHOOTING.zh-TW.md)。
+
+### 方式三:安裝程式(不需要 Python 或 Git)
+
+從[最新發布頁面](https://github.com/CraftOS-dev/CraftBot/releases/latest)下載適合你系統的檔案:
+
+| 系統 | 檔案 |
+|---|---|
+| Windows(x64) | `CraftBotInstaller-windows.exe` |
+| macOS(Apple Silicon 與 Intel) | `CraftBotInstaller-macos.zip` |
+| Linux(x86_64) | `CraftBotInstaller-linux-x86_64` |
+| Linux(ARM64) | `CraftBotInstaller-linux-aarch64` |
+
+開啟後點選 **Install CraftBot**。安裝程式會下載 CraftBot 需要的所有內容,啟動 CraftBot,並在瀏覽器中開啟。
+
+安裝程式目前尚未進行程式碼簽署,因此第一次啟動需要多一個步驟:
+
+- **Windows:** 如果 SmartScreen 顯示「Windows 已保護您的電腦」,點選 **其他資訊**(More info),再點選 **仍要執行**(Run anyway)。
+- **macOS:** 解壓縮後開啟 `CraftBotInstaller.app`。在 macOS 15 或更新版本上,第一次開啟會被阻擋:開啟 **系統設定 > 隱私權與安全性**,在關於 CraftBotInstaller 的訊息旁點選 **強制打開**(Open Anyway)並確認。在 macOS 12 至 14 上,請在 App 上按右鍵並選擇 **打開**(Open)。
+- **Linux:** 為檔案加上執行權限,然後在桌面工作階段中執行(沒有桌面環境的伺服器請使用原始碼安裝):
+  ```bash
+  chmod +x CraftBotInstaller-linux-x86_64
+  ./CraftBotInstaller-linux-x86_64
+  ```
+
+### 方式四:從原始碼安裝
+
+電腦上已有的任何 Python 3.8 或更新版本都可以。CraftBot 會下載自己專用的 Python 3.10 與 Node.js 24,不會更動系統中已安裝的 Python 或 Node.js。
+
+```bash
+git clone --depth 1 https://github.com/CraftOS-dev/CraftBot.git
+cd CraftBot
+```
+
+接著執行對應系統的安裝指令:
+
+```bash
+# Windows
+python craftbot.py install        # 或:py craftbot.py install
+
 # macOS 與 Linux
-export HTTPS_PROXY=http://proxy.example.com:8080
-export HTTP_PROXY=http://proxy.example.com:8080
-export NO_PROXY=localhost,127.0.0.1
 python3 craftbot.py install
 ```
 
-```powershell
-# Windows PowerShell
-$env:HTTPS_PROXY = "http://proxy.example.com:8080"
-$env:HTTP_PROXY = "http://proxy.example.com:8080"
-$env:NO_PROXY = "localhost,127.0.0.1"
-python craftbot.py install
-```
+- **沒有 Git?** 在[儲存庫頁面](https://github.com/CraftOS-dev/CraftBot)點選 **Code > Download ZIP**,解壓縮後在該資料夾開啟終端機,執行相同的指令。
+- **沒有 Python,或版本低於 3.8?** 請使用 npm(方式一)、桌面應用程式(方式二)或安裝程式(方式三)。
 
-會檢查 TLS 流量的網路不需要額外設定:CraftBot 會信任作業系統憑證存放區中的憑證。
+第一次安裝約需下載 1 GB,在一般網路環境下需要幾分鐘。完成後,CraftBot 會在背景執行,在瀏覽器開啟 http://localhost:7925,並建立桌面捷徑。如果 7925 或 7926 連接埠已被占用,CraftBot 會改用下一個可用的連接埠,並顯示要開啟的網址。
 
-### 下載緩慢或無法連線(例如在中國大陸)
+第一次啟動時,瀏覽器中的引導流程會請你輸入 LLM API 金鑰。CraftBot 會將金鑰儲存在 `app/config/settings.json`(之後可在設定中修改),不會從 `.env` 檔案讀取 API 金鑰。
 
-安裝前將下載來源指向鏡像站:
+### 管理 CraftBot
 
-| 變數 | 用途 | 範例 |
-|---|---|---|
-| `PIP_INDEX_URL` | Python 套件 | `https://pypi.tuna.tsinghua.edu.cn/simple` |
-| `npm_config_registry` | npm 套件 | `https://registry.npmmirror.com` |
-| `HF_ENDPOINT` | 嵌入模型 | `https://hf-mirror.com` |
-| `CRAFTBOT_MIRRORS` | Python、Node.js、PocketBase 與嵌入模型的下載 | 見下方 |
-
-`CRAFTBOT_MIRRORS` 是以分號分隔的 `prefix=replacement`(前綴=替換網址)URL 改寫規則:
+使用與安裝時相同的 `python` 或 `python3` 指令:
 
 ```bash
-export CRAFTBOT_MIRRORS="https://github.com/=https://<your-github-proxy>/https://github.com/;https://nodejs.org/dist/=https://npmmirror.com/mirrors/node/"
+python craftbot.py start      # 在背景啟動 CraftBot
+python craftbot.py stop       # 停止 CraftBot
+python craftbot.py restart    # 重新啟動 CraftBot
+python craftbot.py status     # 查看執行狀態以及是否已啟用自動啟動
+python craftbot.py logs       # 顯示最近 50 行記錄(更多:logs -n 200)
+python craftbot.py uninstall  # 停止執行、移除自動啟動並解除安裝套件
+python run.py --tui           # 在終端機中執行,而不是在瀏覽器中
 ```
 
-Python 套件、Python 和 Node.js 執行環境以及記憶嵌入模型都會以固定的 SHA-256 檢查碼驗證,因此鏡像站無法改變它們。在 Windows PowerShell 中,請用 `$env:NAME = "value"` 取代 `export` 來設定變數。
+如果是透過 npm 安裝,請改用 `craftbot <指令>`,例如 `craftbot stop` 或 `craftbot tui`。
 
-### 沒有桌面環境的伺服器
+使用安裝程式的使用者可以在安裝程式視窗中完成相同的操作(**Start**、**Stop**、**Repair**、**Uninstall**)。
 
-在伺服器上從原始碼安裝,且不開啟瀏覽器:
+> [!TIP]
+> 執行 `install` 或 `start` 之後,系統會自動建立 **CraftBot 桌面捷徑**。如果關閉了瀏覽器,雙擊捷徑即可重新開啟。
 
-```bash
-python3 craftbot.py install --no-open-browser
-```
-
-CraftBot 只監聽 `localhost`,並且只接受以 `localhost` 連線的瀏覽器。若要從自己的電腦使用,請建立以相同連接埠號碼轉送兩個連接埠的 SSH 通道,然後在自己的電腦上開啟 http://localhost:7925:
-
-```bash
-ssh -L 7925:localhost:7925 -L 7926:localhost:7926 user@server
-```
-
-`CRAFTBOT_BIND_HOST` 可讓 CraftBot 監聽其他網路介面(Docker 映像檔使用 `0.0.0.0`)。遠端存取仍應透過 SSH 通道進行。
-
-### Linux:重新開機後 CraftBot 沒有自動啟動
-
-自動啟動是一個 systemd 使用者服務,因此需要 systemd 使用者工作階段。若要在開機時不需登入即可啟動 CraftBot,並在登出後繼續執行,請執行一次:
-
-```bash
-loginctl enable-linger $USER
-```
-
-在沒有 systemd 的環境中(例如未啟用 systemd 的 WSL),請在每次開機後執行 `python3 craftbot.py start`。
-
-### macOS:安裝程式被阻擋
-
-安裝程式尚未進行程式碼簽署。在 macOS 15 或更新版本上,先嘗試開啟一次,然後開啟 **系統設定 > 隱私權與安全性** 並點選 **強制打開**(Open Anyway)。在 macOS 12 至 14 上,請在 App 上按右鍵並選擇 **打開**(Open)。
-
-### Windows:SmartScreen 阻擋安裝程式
-
-點選 **其他資訊**(More info),再點選 **仍要執行**(Run anyway)。出現這個警告是因為安裝程式尚未進行程式碼簽署。
-
-### Windows:輸入 `python` 卻開啟了 Microsoft Store
-
-表示系統中沒有安裝 Python。請使用安裝程式,或從 [python.org](https://www.python.org/downloads/) 安裝 Python 後執行 `py craftbot.py install`。
-
-### 將 CraftBot 的資料存放在其他位置
-
-安裝前將 `CRAFTBOT_HOME` 設為某個資料夾(例如容量較大的磁碟上的資料夾),CraftBot 的所有資料與下載的執行環境都會存放在那裡。自動啟動會保留這項設定。
-
-### 瀏覽器功能(Playwright)
-
-Mini Browser 與瀏覽器自動化使用 Playwright 的 Chromium。即使它下載失敗,CraftBot 的其他功能仍可正常使用。之後重新執行 `python craftbot.py install` 即可重試。
+遇到問題?請參閱[疑難排解與常見問題](docs/TROUBLESHOOTING.zh-TW.md)。
 
 ---
 
@@ -319,7 +268,7 @@ docker compose down                          # 停止(資料磁碟區會保留)
 git pull && docker compose up -d --build     # 更新到最新版本
 ```
 
-- 連接埠只發布在 `127.0.0.1` 上,因為 CraftBot 介面本身沒有登入機制。在遠端伺服器上請維持這個設定,並透過「疑難排解」中說明的 SSH 通道連線。主機連接埠請維持 7925 與 7926:CraftBot 只接受以 `localhost` 連線到這兩個連接埠的瀏覽器。
+- 連接埠只發布在 `127.0.0.1` 上,因為 CraftBot 介面本身沒有登入機制。在遠端伺服器上請維持這個設定,並透過[疑難排解](docs/TROUBLESHOOTING.zh-TW.md#沒有桌面環境的伺服器)中說明的 SSH 通道連線。主機連接埠請維持 7925 與 7926:CraftBot 只接受以 `localhost` 連線到這兩個連接埠的瀏覽器。
 - 在 shell 或 `docker-compose.yml` 同一資料夾的 `.env` 檔案中設定的 Proxy 與鏡像變數(`HTTPS_PROXY`、`PIP_INDEX_URL`、`HF_ENDPOINT`、`CRAFTBOT_MIRRORS`,以及 `.env.example` 中列出的其他變數)會傳入容器。
 - Agent App 在容器內的 3100 至 3199 連接埠執行,目前還無法從主機的瀏覽器開啟。若要使用 Agent App,請使用安裝程式或原始碼安裝。
 - 不使用 Compose 時:

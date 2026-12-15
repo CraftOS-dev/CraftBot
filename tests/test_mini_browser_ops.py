@@ -1205,6 +1205,8 @@ def test_ops_table_matches_the_spec():
         "upload_file",
         "login",
         "screenshot",
+        "extract",
+        "script",
     }
     assert "tabs" not in ops.OPS
 

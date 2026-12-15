@@ -36,10 +36,10 @@ _SESSION_TYPES = frozenset(
 
 # Types with a lane of their own.
 _TYPE_LANES = {
-    # Read-only framework view resolution must not queue behind legacy launches.
-    "agent_app_framework_open": "framework_view",
-    # A stop must never wait behind other work for the same session.
+    # A stop (a run's, or one background task's) must never wait behind
+    # other work.
     "session_stop": "session_stop",
+    "background_task_stop": "session_stop",
     "session_list": "sessions",
     "enhance_prompt": "enhance",
     "check_update": "update",
@@ -80,6 +80,7 @@ _PREFIX_LANES = (
     ("ollama_", "model"),
     ("openrouter_", "model"),
     ("slow_mode_", "model"),
+    ("decision_reasoning_", "model"),
     ("local_llm_", "local_llm"),
     ("onboarding_", "onboarding"),
     ("settings_", "settings"),

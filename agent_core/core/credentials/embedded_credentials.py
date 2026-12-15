@@ -65,6 +65,9 @@ _EMBEDDED_CREDENTIALS: dict[str, dict[str, list[str]]] = {
             "Tg2ZmQtMDZhNzI2N2FjNmRk",
         ],
     },
+    "dropbox": {
+        "app_key": ["dTJxaGJmbWF", "ja2EyMXhm"],
+    },
 }
 
 

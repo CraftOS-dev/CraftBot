@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import * as LucideIcons from 'lucide-react'
 import { ChevronRight, Wrench } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +8,7 @@ import type { ActionItem } from '../../types'
 import type { StreamAction, StreamReasoning } from '../../store/slices/streamSlice'
 import { normalizeActionName, extractTodos } from './actionNames'
 import { parseDict } from './parse'
+import { useAppSelector } from '../../store/hooks'
 import styles from './ActivityBlocks.module.css'
 
 // ─────────────────────────────────────────────────────────────────────
@@ -38,7 +39,7 @@ const ELAPSED_TICK_MS = 100
 // Live elapsed time since `since` (epoch ms). Ticks itself while mounted, so
 // only this text re-renders — not the row, and not the Chat around it. Rows
 // mount it only while their action or run is in flight.
-function Elapsed({ since }: { since: number }) {
+export function Elapsed({ since }: { since: number }) {
   const [, setTick] = useState(0)
   useEffect(() => {
     const id = setInterval(() => setTick(t => t + 1), ELAPSED_TICK_MS)
@@ -119,6 +120,7 @@ export function ChunkHeaderRow({
   working,
   status,
   startedAt,
+  background = 0,
   onToggle,
   rail,
 }: {
@@ -129,6 +131,8 @@ export function ChunkHeaderRow({
   status?: string
   /** Run start (epoch ms); shows a live timer while working. */
   startedAt?: number
+  /** How many of the block's actions still run as background tasks. */
+  background?: number
   onToggle: () => void
   rail?: Rail
 }) {
@@ -149,7 +153,7 @@ export function ChunkHeaderRow({
     >
       <RailLines rail={rail} icon="middle" />
       <span className={styles.actionRowStatus}>
-        {working
+        {working || background > 0
           ? <StatusIndicator status="running" size="sm" />
           : <StatusIndicator status="completed" size="sm" />}
       </span>
@@ -163,6 +167,12 @@ export function ChunkHeaderRow({
         <>
           <span className={styles.chunkLabel}>
             {t('activity:chunk.actionsExecuted', { count })}
+            {background > 0 && (
+              <span className={styles.chunkBackground}>
+                {' · '}
+                {t('activity:chunk.background', { count: background })}
+              </span>
+            )}
           </span>
           {chevron}
         </>
@@ -262,7 +272,7 @@ function firstLine(text: string): string {
 }
 
 // Human display name: "run_shell" → "Run shell".
-function displayActionName(name: string): string {
+export function displayActionName(name: string): string {
   const words = normalizeActionName(name).replace(/_/g, ' ')
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
@@ -281,7 +291,7 @@ function formatValue(value: unknown): string {
   return ''
 }
 
-function getActionPreview(item: ActionItem, inputObj: Record<string, unknown> | null): string {
+export function getActionPreview(item: ActionItem, inputObj: Record<string, unknown> | null): string {
   // update_todos summarizes progress: "3/5 done".
   if (normalizeActionName(item.name) === 'update_todos') {
     const todos = extractTodos(inputObj)
@@ -312,7 +322,7 @@ const LOGO_HINT: Record<string, string> = {
 const LUCIDE = LucideIcons as unknown as Record<string, ComponentType<{ size?: number }>>
 const LOGO_SIZE = 14
 
-function ActionLogo({ item }: { item: ActionItem }) {
+export function ActionLogo({ item }: { item: ActionItem }) {
   if (item.integration) {
     return (
       <span className={styles.actionRowLogo}>
@@ -328,18 +338,51 @@ function ActionLogo({ item }: { item: ActionItem }) {
   )
 }
 
+// The newest step of the session a background task drives (a sub-agent's):
+// its latest action as "Name · input". Undefined before it took one.
+export function useChildStep(childSessionId?: string | null): string | undefined {
+  const bucket = useAppSelector(state =>
+    childSessionId ? state.activity.bySession[childSessionId] : undefined,
+  )
+  return useMemo(() => {
+    if (!bucket) return undefined
+    for (let i = bucket.length - 1; i >= 0; i--) {
+      const step = bucket[i]
+      if (step.itemType !== 'action') continue
+      const input = getActionPreview(step, parseDict(step.input))
+      return input ? `${displayActionName(step.name)} · ${input}` : displayActionName(step.name)
+    }
+    return undefined
+  }, [bucket])
+}
+
+// What a running background task is doing now: its sub-agent's newest
+// step, else its own status line (its newest output line).
+export function useBackgroundDetail(item: ActionItem): string | undefined {
+  const background = item.status === 'running' ? item.background : undefined
+  const childStep = useChildStep(background?.childSessionId)
+  if (!background) return undefined
+  return childStep ?? (background.detail || undefined)
+}
+
 // Compact, Claude-Code-style action line — the ENTIRE rendering of an
 // action item: status icon + logo + name + muted one-line input preview,
 // plus a live timer on the right only while the action is running. Plain
 // and non-interactive; on errors only the status icon goes red, with the
-// error message's first line as the preview.
+// error message's first line as the preview. A run that went on as a
+// background task says so, and while it runs its preview adds what the
+// task is doing now; the chat input's task list holds its controls.
 export function ActionBlock({ item, rail }: { item: ActionItem; rail?: Rail }) {
+  const { t } = useTranslation(['activity'])
   const isError = item.status === 'error'
   const inputObj = parseDict(item.input)
-  const preview = isError && item.error
+  const inputPreview = isError && item.error
     ? firstLine(item.error)
     : getActionPreview(item, inputObj)
   const runningSince = getRunningSince(item)
+  const inBackground = item.status === 'running' && !!item.background
+  const detail = useBackgroundDetail(item)
+  const preview = [inputPreview, detail && firstLine(detail)].filter(Boolean).join(' · ')
 
   return (
     <div
@@ -353,6 +396,9 @@ export function ActionBlock({ item, rail }: { item: ActionItem; rail?: Rail }) {
       <ActionLogo item={item} />
       <span className={styles.actionRowName}>{displayActionName(item.name)}</span>
       {preview && <span className={styles.actionRowPreview}>{preview}</span>}
+      {inBackground && (
+        <span className={styles.actionRowTag}>{t('activity:row.background')}</span>
+      )}
       {runningSince != null && <Elapsed since={runningSince} />}
     </div>
   )

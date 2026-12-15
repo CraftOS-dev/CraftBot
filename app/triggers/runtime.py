@@ -16,11 +16,14 @@ when its loop picks the trigger up and acks/nacks when the turn settles.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
+import traceback
 from contextlib import nullcontext
 from typing import Awaitable, Callable, Dict, Optional, TYPE_CHECKING
 
 from agent_core.core.trigger import Trigger
+from agent_core.core.impl.event_stream.event_stream import user_message_for_query
 from agent_core.core.impl.trigger.session_queue import (
     SessionTriggerQueue,
     QueueClosed,
@@ -97,9 +100,19 @@ _IDENTITY_KEYS = ("project_id", "factory_mission_id")
 
 
 def _compatible_message_origins(base: Trigger, other: Trigger) -> bool:
-    """Telegram turns cannot inherit another contact's account or authority."""
+    """Whether two due triggers may share one turn. An Agent App task's run,
+    and the run a background task's wake continues, never share theirs with
+    another run's work. Telegram turns cannot inherit another contact's
+    account or authority."""
     left, right = base.payload or {}, other.payload or {}
     if left.get("framework_task_key") != right.get("framework_task_key"):
+        return False
+    # A wake carries the run_key of the run waiting for its task. Merged under
+    # another run's key it would be lost (a merge keeps the base's payload),
+    # and that run would wait for a task that already ended.
+    if TriggerSource.BACKGROUND_TASK.value in (base.source, other.source) and (
+        left.get("run_key") != right.get("run_key")
+    ):
         return False
     if "telegram_bot" not in (
         left.get("integration_type"),
@@ -148,16 +161,18 @@ def _merge_triggers(base: Trigger, extras: list[Trigger]) -> Trigger:
         p = t.payload or {}
         entries = p.get("queued_user_messages")
         if entries:
-            # Deferred user message(s): checklist shows the raw text.
+            # Deferred user message(s): checklist shows the raw text (a long
+            # one by reference to its event in the stream).
             for e in entries:
                 text = (e.get("display") or e.get("content") or "").strip()
-                items.append(f"[user message] {text}")
+                query = user_message_for_query(text, e.get("content"))
+                items.append(f"[user message] {query}")
                 user_texts.append((e.get("content") or text).strip())
             all_entries.extend(list(entries))
         elif t.source == TriggerSource.USER_MESSAGE.value and p.get("user_message"):
             # Pre-upgrade rehydrated user-message row.
             raw = (p.get("user_message") or "").strip()
-            items.append(f"[user message] {raw}")
+            items.append(f"[user message] {user_message_for_query(raw)}")
             user_texts.append(raw)
             all_entries.append(
                 {"label": "user message", "content": raw, "display": raw}
@@ -218,7 +233,11 @@ def _merge_triggers(base: Trigger, extras: list[Trigger]) -> Trigger:
         for key in _IDENTITY_KEYS:
             if p.get(key) and not base.payload.get(key):
                 base.payload[key] = p[key]
-        for list_key in ("workflow_skills", "workflow_action_sets"):
+        for list_key in (
+            "workflow_skills",
+            "workflow_action_sets",
+            "background_task_ids",
+        ):
             incoming = p.get(list_key)
             if incoming:
                 current = list(base.payload.get(list_key) or [])
@@ -320,6 +339,19 @@ class SessionRuntimeManager:
         queue = self._queues.get(session_id)
         return queue.has_pending() if queue else False
 
+    def has_user_message(self, session_id: str) -> bool:
+        """Whether the user sent the session a chat message no turn has read
+        yet (a third party's message does not count). From any thread: a
+        wait for the user ends when they write in the chat instead."""
+        queue = self._queues.get(session_id)
+        if queue is None:
+            return False
+        return any(
+            trig.source == TriggerSource.USER_MESSAGE.value
+            and (trig.payload or {}).get("is_self_message", True) is not False
+            for trig in queue.pending_triggers()
+        )
+
     # ─────────────────────── User force-stop ─────────────────────────────────
 
     async def request_stop(self, session_id: str, *, framework_task_key=None) -> bool:
@@ -327,8 +359,10 @@ class SessionRuntimeManager:
 
         Kills registered child processes, cancels the current turn task
         (the loop settles it: rows acked, stop finalizer called), and drops
-        queued RUN_CONTINUATION triggers — a run between turns exists only
-        as those rows. User messages and scheduled triggers stay queued.
+        queued RUN_CONTINUATION and BACKGROUND_TASK triggers: a run between
+        turns exists only as those rows (and, while it waits for background
+        tasks, as the host's waiting record, which the host clears). User
+        messages and scheduled triggers stay queued.
 
         Returns True when there was a run to stop. Awaits full settlement
         (bounded by STOP_SETTLE_TIMEOUT_S) before returning, so the caller
@@ -418,16 +452,25 @@ class SessionRuntimeManager:
     async def _purge_continuations(
         self, session_id: str, framework_task_key=None
     ) -> int:
-        """Drop a session's queued run-continuation triggers."""
+        """Drop a session's queued run-continuation triggers, and its
+        background-task notifications when the whole session's run stops
+        (a stopped run is not continued by a task that ends later)."""
         queue = self._queues.get(session_id)
         if queue is None:
             return 0
         return await queue.purge(
             lambda t: (
-                t.source == TriggerSource.RUN_CONTINUATION.value
-                and (
-                    framework_task_key is None
-                    or (t.payload or {}).get("framework_task_key") == framework_task_key
+                (
+                    t.source == TriggerSource.RUN_CONTINUATION.value
+                    and (
+                        framework_task_key is None
+                        or (t.payload or {}).get("framework_task_key")
+                        == framework_task_key
+                    )
+                )
+                or (
+                    t.source == TriggerSource.BACKGROUND_TASK.value
+                    and framework_task_key is None
                 )
             )
         )
@@ -472,10 +515,41 @@ class SessionRuntimeManager:
         if existing is not None and not existing.done():
             return
         queue = self._ensure_queue(session_id)
-        self._loops[session_id] = asyncio.create_task(
+        task = asyncio.create_task(
             self._consume(session_id, queue),
             name=f"session-loop-{session_id}",
         )
+        task.add_done_callback(functools.partial(self._log_loop_exit, session_id))
+        self._loops[session_id] = task
+
+    @staticmethod
+    def _log_loop_exit(session_id: str, task: asyncio.Task) -> None:
+        """Record why a session loop stopped.
+
+        A normal exit already logs "Loop ended" from ``_consume``. The other
+        two exits used to leave no trace: a cancelled loop, and a loop killed
+        by an exception (which ``stop()``/``remove_session()`` swallow when
+        they await the task). The task outcome is only read here, so this
+        changes no behaviour.
+        """
+        # This runs in the context of whoever started the loop, not the
+        # loop's own: bind the session (bind() overrides contextualize()) so
+        # the record lands in this session's log, not the caller's.
+        log = logger.bind(session=session_id) if hasattr(logger, "bind") else logger
+        if task.cancelled():
+            log.info(f"[SessionRuntime] Loop cancelled for session {session_id}")
+            return
+        exc = task.exception()
+        if exc is not None:
+            # Rendered by the standard library: code lines only, never the
+            # local variable values loguru's diagnose=True would print.
+            details = "".join(
+                traceback.format_exception(type(exc), exc, exc.__traceback__)
+            ).rstrip()
+            log.error(
+                f"[SessionRuntime] Loop for session {session_id} exited "
+                f"unexpectedly: {type(exc).__name__}: {exc}\n{details}"
+            )
 
     async def _run_turn(self, session_id: str, trig: Trigger) -> None:
         signal = self._stops.get(session_id)
@@ -602,10 +676,11 @@ class SessionRuntimeManager:
                             if self._on_stopped:
                                 await self._on_stopped(session_id)
                         except Exception as e:
+                            # No logger kwargs: loguru would str.format() the
+                            # message and raise on braces in the error text.
                             logger.error(
                                 f"[SessionRuntime] Stop finalize failed for "
-                                f"{session_id}: {e}",
-                                exc_info=True,
+                                f"{session_id}: {e}\n{traceback.format_exc().rstrip()}"
                             )
                         finally:
                             self._stops.pop(session_id, None)
@@ -615,9 +690,13 @@ class SessionRuntimeManager:
                     # rehydration reclaims them (at-least-once delivery).
                     raise
                 except Exception as e:
+                    # No logger kwargs: with any kwarg loguru str.format()s the
+                    # message, so an error text containing braces (a dict
+                    # repr, JSON) raised inside this handler and killed the
+                    # loop before the rows were nacked.
                     logger.error(
-                        f"[SessionRuntime] Turn failed for {session_id}: {e}",
-                        exc_info=True,
+                        f"[SessionRuntime] Turn failed for {session_id}: {e}\n"
+                        f"{traceback.format_exc().rstrip()}"
                     )
                     if self._service:
                         for t in group:

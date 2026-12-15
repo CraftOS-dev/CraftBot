@@ -33,7 +33,6 @@ RUNTIME_IMPORT_CHECKS = {
     "tenacity": "tenacity",
     "gradio_client": "gradio_client",
     "python-dotenv": "dotenv",
-    "scikit-learn": "sklearn",
     "watchdog": "watchdog",
     "croniter": "croniter",
 }

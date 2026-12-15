@@ -179,7 +179,7 @@ export async function startClient(): Promise<void> {
     let needsYou = 0
     for (const [sessionId, bucket] of Object.entries(state.messages.bySession)) {
       for (const m of bucket.items) {
-        if (!m.isQuestion || m.optionSelected) continue
+        if (!m.questions?.length || m.questionResponse) continue
         if (sessionId !== active) needsYou++
         if (sessionId !== active && !announced.has(m.messageId) && state.connection.connected) {
           announced.add(m.messageId)

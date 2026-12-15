@@ -173,14 +173,19 @@ async def agent_app_command(input_data: dict) -> dict:
         "Discover modules and operations, read current context, invoke operations, "
         "and report task progress/completion. args is a literal argument array, "
         "starting with the absolute app directory or remote URL. Start at the root "
-        "and follow its discovery screens; use --help for upstream syntax. Follow "
-        "framework-operator or framework-connect. No shell expansion. "
-        "For builds and lifecycle changes, load agent_app and use agent_app_command."
+        "and follow its discovery screens. An operation runs at the end of its "
+        "path, by the full name the screen lists, with params as --name value: "
+        '["/abs/app", "boards", "boards.get", "--board", "KB"] runs boards.get in '
+        "module boards; a record's operation runs at its record: "
+        '["/abs/app", "gear", "items", "<id>", "check-in"]. A rejected param names '
+        "the accepted ones. Follow framework-operator or framework-connect. No shell "
+        "expansion. For builds and lifecycle changes, load agent_app and use "
+        "agent_app_command."
     ),
     default=False,
     mode="CLI",
     action_sets=["a2app"],
-    parallelizable=False,
+    parallelizable=True,
     input_schema={
         "args": {"type": "array", "items": {"type": "string"}, "required": True},
         "cwd": {

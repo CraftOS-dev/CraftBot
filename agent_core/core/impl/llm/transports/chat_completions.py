@@ -52,6 +52,37 @@ def _strip_reasoning_tags(text: Optional[str]) -> str:
     return _THINK_RE.sub("", text or "").strip()
 
 
+def message_text(content: Any) -> str:
+    """The answer text of a message's or a stream delta's ``content``.
+
+    Usually a string. Mistral's reasoning models (Large 4, and Small 4 or
+    Medium 3.5 at reasoning_effort "high") send a list of chunks instead:
+    ``thinking`` chunks hold the reasoning and ``text`` chunks the answer, so
+    only the text chunks are kept
+    (https://docs.mistral.ai/llms/inference/conversations/reasoning/llms.txt).
+    """
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return str(content)
+    parts: List[str] = []
+    for chunk in content:
+        if isinstance(chunk, str):
+            parts.append(chunk)
+            continue
+        get = (
+            chunk.get
+            if isinstance(chunk, dict)
+            else (lambda key, c=chunk: getattr(c, key, None))
+        )
+        text = get("text")
+        if get("type") == "text" and isinstance(text, str):
+            parts.append(text)
+    return "".join(parts)
+
+
 def _stream_completion(client, request_kwargs: Dict[str, Any], sink) -> Any:
     """Send the request streamed, hand each text delta to ``sink``, and
     return the reply in the shape a non-streamed call returns.
@@ -78,7 +109,9 @@ def _stream_completion(client, request_kwargs: Dict[str, Any], sink) -> Any:
                     continue
                 saw_choice = True
                 delta = getattr(choice, "delta", None)
-                text = getattr(delta, "content", None) if delta is not None else None
+                text = message_text(
+                    getattr(delta, "content", None) if delta is not None else None
+                )
                 if text:
                     parts.append(text)
                     emit(sink, text)
@@ -301,7 +334,9 @@ def generate_openai(
             response = iface.client.chat.completions.create(**request_kwargs)
         if not response.choices:
             raise ValueError(f"Provider returned no choices (model={iface.model!r})")
-        content = _strip_reasoning_tags(response.choices[0].message.content)
+        content = _strip_reasoning_tags(
+            message_text(response.choices[0].message.content)
+        )
         cut_off = getattr(response.choices[0], "finish_reason", None) == "length"
         token_count_input = response.usage.prompt_tokens
         token_count_output = response.usage.completion_tokens

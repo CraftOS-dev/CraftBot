@@ -16,6 +16,12 @@ def test_stop_never_waits_behind_session_work():
     )
 
 
+def test_a_background_task_stop_never_waits_behind_general_work():
+    stop = message_lane({"type": "background_task_stop", "sessionId": "s1"})
+    assert stop == message_lane({"type": "session_stop", "sessionId": "s1"})
+    assert stop != message_lane({"type": "some_unclassified_request"})
+
+
 def test_agent_app_messages_are_serialized_per_project():
     assert (
         message_lane({"type": "agent_app_launch", "projectId": "p1"}) == "agent_app:p1"

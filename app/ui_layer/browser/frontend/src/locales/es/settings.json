@@ -84,9 +84,11 @@
       "loading": "Cargando {{file}}...",
       "badgeUserProfile": "Perfil de usuario",
       "badgePersonality": "Personalidad",
+      "badgeRole": "Rol",
       "badgeAgentManual": "Manual del agente",
       "userDescription": "Este archivo contiene tu información personal y tus preferencias, que ayudan al agente a entender cómo interactuar contigo. Editar este archivo cambiará cómo se dirige a ti el agente y cómo adapta sus respuestas a tus preferencias.",
       "soulDescription": "Este archivo define la personalidad, el tono y los rasgos de comportamiento del agente. Se inyecta directamente en el prompt del sistema y determina cómo se comunica el agente. Edítalo para darle a tu agente un carácter único.",
+      "roleDescription": "Este archivo define el rol del agente: el trabajo que hace y los manuales, plantillas y herramientas que usa para hacerlo. Se inyecta directamente en el prompt del sistema después de SOUL.md. Solo se incluyen los primeros 40.000 caracteres; el resto se recorta.",
       "agentDescription": "Este archivo es el manual de instrucciones del agente: describe cómo funciona el agente, incluida la gestión de archivos, la gestión de errores, los protocolos de automejora y las pautas de ejecución de tareas. El agente lo lee cuando lo necesita para entender sus propios mecanismos. Edítalo con cuidado.",
       "restoreConfirmTitle": "Restaurar {{file}}",
       "restoreConfirmMessage": "¿Seguro que quieres restaurar {{file}} a su plantilla predeterminada? Esto sobrescribirá tus personalizaciones actuales.",
@@ -108,6 +110,8 @@
     "title": "Configuración del modelo",
     "subtitle": "Configura el proveedor de IA y la clave de API",
     "provider": "Proveedor",
+    "providerSearch": "Buscar proveedores...",
+    "providerNoMatch": "Sin resultados",
     "llmModel": "Modelo LLM",
     "vlmModel": "Modelo VLM",
     "modelLabel": "Modelo",
@@ -125,6 +129,9 @@
       "slowModeEnabled": "Modo lento activado",
       "slowModeDisabled": "Modo lento desactivado",
       "slowModeFailed": "Error al actualizar el modo lento",
+      "decisionReasoningEnabled": "Razonamiento por paso activado",
+      "decisionReasoningDisabled": "Razonamiento por paso desactivado",
+      "decisionReasoningFailed": "Error al actualizar el razonamiento por paso",
       "installFailed": "Error de instalación",
       "openingBrowser": "Abriendo el navegador para iniciar sesión con {{provider}}…",
       "apiKeyRemoved": "Clave de API quitada",
@@ -207,6 +214,10 @@
     "slowMode": {
       "label": "Modo lento",
       "desc": "Limita el uso de tokens para mantenerse dentro de los límites de solicitudes de la API. Actívalo si experimentas errores por límite de solicitudes de tu proveedor."
+    },
+    "decisionReasoning": {
+      "label": "Razonamiento por paso",
+      "desc": "El agente escribe una nota breve sobre por qué da cada paso. Desactivado por defecto con Anthropic, cuyas salvaguardas pueden rechazar las solicitudes que piden esta nota."
     },
     "testResult": {
       "successConfig": "Conexión y configuración correctas",
@@ -544,12 +555,6 @@
     "validation": {
       "nameRequired": "La configuración debe incluir un campo \"name\"",
       "invalidJson": "Formato JSON no válido"
-    },
-    "env": {
-      "title": "Configurar {{name}}",
-      "desc": "Define las variables de entorno necesarias para este servidor MCP.",
-      "none": "No hay variables de entorno que configurar.",
-      "placeholder": "Introduce {{key}}..."
     }
   },
   "integrations": {
@@ -585,6 +590,7 @@
       "settingsFailed": "Error al guardar los ajustes",
       "qrFailed": "Error al obtener el código QR",
       "whatsappConnected": "WhatsApp conectado correctamente",
+      "wechatConnected": "WeChat conectado correctamente",
       "qrExpired": "El código QR caducó; inténtalo de nuevo.",
       "sessionFailed": "Error en la sesión"
     },
@@ -617,6 +623,29 @@
       "tryAgain": "Inténtalo de nuevo",
       "idleDesc": "Haz clic en el botón de abajo para generar un código QR para WhatsApp Web.",
       "generateQr": "Generar código QR"
+    },
+    "wechat": {
+      "starting": "Obteniendo un código QR de WeChat...",
+      "scanDesc": "Escanea este código QR con WeChat en tu teléfono para conectarte.",
+      "qrAlt": "Código QR de WeChat",
+      "linkHint": "Abre WeChat → toca + → Escanear",
+      "accountNote": "Requiere una cuenta de WeChat registrada con un número de teléfono de China continental (+86). Con otras cuentas, WeChat indica tras escanear que la cuenta no admite esta función.",
+      "refreshIn": "El código se actualiza en {{time}}",
+      "refreshing": "Actualizando el código…",
+      "scanned": "QR escaneado. Confirma la conexión en WeChat en tu teléfono.",
+      "promoting": "Casi listo; finalizando la conexión…",
+      "expired": "El código QR caducó antes de escanearse.",
+      "startAgain": "Empezar de nuevo",
+      "connectFailed": "Error al conectar con WeChat",
+      "tryAgain": "Inténtalo de nuevo",
+      "idleDesc": "Haz clic en el botón de abajo para generar un código QR para WeChat.",
+      "generateQr": "Generar código QR"
+    },
+    "qrCode": {
+      "label": "Número",
+      "desc": "{{name}} muestra un número en tu teléfono. Escríbelo aquí para continuar.",
+      "rejected": "Ese número no coincide. Vuelve a escribir el número que aparece en tu teléfono.",
+      "submit": "Continuar"
     },
     "manage": {
       "state": {

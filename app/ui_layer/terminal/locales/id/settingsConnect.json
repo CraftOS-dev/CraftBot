@@ -198,7 +198,15 @@
     "qrFailed": "Tidak dapat memulai WhatsApp",
     "qrExpired": "Kode kedaluwarsa. Tekan n untuk kode baru.",
     "qrSessionFailed": "Penautan gagal. Tekan n untuk mencoba lagi.",
-    "whatsappConnected": "WhatsApp tersambung"
+    "whatsappConnected": "WhatsApp tersambung",
+    "wechatQrStarting": "Mengambil kode WeChat...",
+    "wechatQrScanHelp": "Di ponsel Anda: WeChat > + > Pindai, lalu pindai.",
+    "wechatQrAccountNote": "Memerlukan akun WeChat yang terdaftar dengan nomor telepon Tiongkok daratan (+86). Untuk akun lain, WeChat menampilkan pesan bahwa akun tidak mendukung fitur ini setelah dipindai.",
+    "wechatQrFailed": "Tidak dapat memulai WeChat",
+    "wechatConnected": "WeChat tersambung",
+    "qrCodePrompt": "{{name}} menampilkan angka di ponsel Anda. Ketik di sini.",
+    "qrCodeRejected": "Angka tidak cocok. Ketik angka yang ditampilkan di ponsel Anda.",
+    "qrCodeLabel": "Angka"
   },
   "credentials": {
     "count_one": "{{count}} tersimpan",

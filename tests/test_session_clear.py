@@ -27,6 +27,21 @@ from agent_core.core.session import MAIN_SESSION_ID, Session, SessionType
 from agent_core.core.state.session import StateSession
 from app.models.factory import ModelFactory
 
+
+def _no_background():
+    """A hand-built agent's background-task state: no run waiting, no task."""
+
+    async def stop_session(session_id, reason, waiting_only=False):
+        return []
+
+    return {
+        "waiting_runs": {},
+        "action_manager": SimpleNamespace(
+            background=SimpleNamespace(stop_session=stop_session)
+        ),
+    }
+
+
 ACTION = LLMCallType.ACTION_SELECTION
 
 
@@ -201,9 +216,17 @@ def test_a_run_in_flight_is_stopped_before_the_clear_and_the_reset_is_saved():
         calls.append(("stop", session_id))
         return True
 
+    async def stop_session(session_id, reason, waiting_only=False):
+        calls.append(("tasks", session_id))
+        return []
+
     agent = SimpleNamespace(
         busy_sessions={"s1"},
         request_run_stop=request_run_stop,
+        # Its background tasks that outlive runs belong to the old session.
+        action_manager=SimpleNamespace(
+            background=SimpleNamespace(stop_session=stop_session)
+        ),
         session_manager=SimpleNamespace(
             clear_session=lambda session_id: calls.append(("clear", session_id)) or True
         ),
@@ -211,12 +234,12 @@ def test_a_run_in_flight_is_stopped_before_the_clear_and_the_reset_is_saved():
         _persist_llm_session=lambda session_id: calls.append(("save", session_id)),
     )
     assert asyncio.run(AgentBase.clear_session(agent, "s1"))
-    assert calls == [("stop", "s1"), ("clear", "s1"), ("save", "s1")]
+    assert calls == [("stop", "s1"), ("tasks", "s1"), ("clear", "s1"), ("save", "s1")]
 
     calls.clear()
     agent.busy_sessions = set()
     asyncio.run(AgentBase.clear_session(agent, "s1"))
-    assert calls == [("stop", "s1"), ("clear", "s1"), ("save", "s1")]
+    assert calls == [("stop", "s1"), ("tasks", "s1"), ("clear", "s1"), ("save", "s1")]
 
 
 def test_the_main_session_keeps_its_title(tmp_path):
@@ -256,6 +279,7 @@ def test_clear_settles_runtime_work_even_without_a_busy_marker(tmp_path, active)
             session_runtime=runtime,
             _emit_run_state=Mock(),
             _notify_mini_browser=Mock(),
+            **_no_background(),
             session_manager=SimpleNamespace(clear_session=Mock(return_value=True)),
             _persist_llm_session=Mock(),
         )
@@ -329,6 +353,7 @@ def test_clear_cancels_a_claimed_turn_waiting_for_capacity(tmp_path):
             session_runtime=runtime,
             _emit_run_state=Mock(),
             _notify_mini_browser=Mock(),
+            **_no_background(),
             session_manager=SimpleNamespace(clear_session=Mock(return_value=True)),
             _persist_llm_session=Mock(),
         )
@@ -420,6 +445,7 @@ def test_concurrent_stops_join_settlement_before_resetting_context(
             session_runtime=runtime,
             _emit_run_state=Mock(),
             _notify_mini_browser=Mock(),
+            **_no_background(),
             session_manager=SimpleNamespace(clear_session=Mock(return_value=True)),
             _persist_llm_session=Mock(),
         )
@@ -507,6 +533,7 @@ def test_clear_does_not_reset_context_after_a_stop_timeout(tmp_path, monkeypatch
             session_runtime=runtime,
             _emit_run_state=Mock(),
             _notify_mini_browser=Mock(),
+            **_no_background(),
             session_manager=SimpleNamespace(clear_session=Mock(return_value=True)),
             _persist_llm_session=Mock(),
         )
@@ -719,6 +746,7 @@ def test_fresh_work_waits_for_parked_run_finalization_and_context_reset(tmp_path
             session_runtime=runtime,
             _emit_run_state=Mock(),
             _notify_mini_browser=Mock(),
+            **_no_background(),
             _persist_llm_session=Mock(),
             session_manager=SimpleNamespace(clear_session=reset),
         )

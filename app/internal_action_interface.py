@@ -252,6 +252,9 @@ class InternalActionInterface:
     # Sub-agent runtime — set during AgentBase.__init__. Used by
     # spawn_subagent / sub_task_end actions.
     subagent_manager: Optional["SubAgentManager"] = None
+    # The per-session trigger runtime: the wait action ends when the user
+    # writes in the chat (user_message_waiting).
+    session_runtime: Optional[Any] = None
 
     @classmethod
     def initialize(
@@ -267,6 +270,7 @@ class InternalActionInterface:
         scheduler: Optional["SchedulerManager"] = None,
         ui_adapter: Optional[Any] = None,
         subagent_manager: Optional["SubAgentManager"] = None,
+        session_runtime: Optional[Any] = None,
     ):
         """
         Register the shared interfaces that actions depend on.
@@ -286,6 +290,16 @@ class InternalActionInterface:
         cls.scheduler = scheduler
         cls.ui_adapter = ui_adapter
         cls.subagent_manager = subagent_manager
+        cls.session_runtime = session_runtime
+
+    @classmethod
+    def user_message_waiting(cls, session_id: Optional[str]) -> bool:
+        """Whether the user sent the session a chat message no turn has read
+        yet: a wait ends then, so the agent reads it."""
+        runtime = cls.session_runtime
+        if runtime is None or not session_id:
+            return False
+        return runtime.has_user_message(session_id)
 
     @classmethod
     def set_ui_adapter(cls, ui_adapter: Any) -> None:
@@ -574,8 +588,7 @@ class InternalActionInterface:
         platform: Optional[str] = None,
         session_id: Optional[str] = None,
         continue_work: bool = False,
-        suggested_responses: Optional[List[str]] = None,
-        allow_free_text: bool = True,
+        questions: Optional[List[dict]] = None,
         ui_artifact: Optional[dict] = None,
     ) -> None:
         """Record an agent-authored chat message to the event stream.
@@ -588,11 +601,9 @@ class InternalActionInterface:
             session_id: Optional task/session ID for multi-task isolation.
             continue_work: True when this is a mid-run progress update and
                 the agent keeps working after sending it.
-            suggested_responses: When the message is a question, the one-click
-                answers to offer. A non-empty list marks the message as a
-                question the UI pins above the chat composer.
-            allow_free_text: Whether the pinned question also accepts a typed
-                custom answer (only meaningful with suggested_responses).
+            questions: The set of questions the message asks the user
+                (app.chat_questions.normalize_questions shape), shown as a
+                question card under the message.
         """
         if InternalActionInterface.state_manager is None:
             raise RuntimeError(
@@ -606,8 +617,7 @@ class InternalActionInterface:
             session_id=session_id,
             platform=resolved_platform,
             continue_work=continue_work,
-            suggested_responses=suggested_responses,
-            allow_free_text=allow_free_text,
+            questions=questions,
             ui_artifact=ui_artifact,
         )
 

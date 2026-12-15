@@ -49,6 +49,7 @@
   "noParams": "不需要填寫資料。按 Enter 執行。",
   "confirmDestructive": "{{label}} 會永久變更或刪除資料。要執行嗎？",
   "confirmHint": "y 執行 · 其他任意鍵返回",
+  "awaitingApproval": "{{label}} 需要先經人核准。請在 {{url}} 核准，然後再次執行即可查看結果。",
   "destructive": "破壞性",
   "noActions": "此列沒有可用的操作。",
   "paletteHint": "輸入以尋找操作",
