@@ -1,24 +1,18 @@
-import { useState, useEffect, useRef, type ComponentProps } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   ChevronRight,
   RotateCcw,
-  FileText,
-  AlertTriangle,
-  Check,
-  X,
   Loader2,
   Download,
   RefreshCw,
   Upload,
   Trash2,
-  Package,
   PackageOpen,
   Compass,
-  Save,
 } from 'lucide-react'
 import {
   Button,
-  Badge,
+  IconButton,
   ConfirmModal,
   ResetModal,
   ImportProfileModal,
@@ -26,8 +20,9 @@ import {
   type ProfileBundleManifest,
   type ProfileBundlePreview,
 } from '../../components/ui'
-import { useTranslation, Trans } from 'react-i18next'
+import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../contexts/ThemeContext'
+import { useToast } from '../../contexts/ToastContext'
 import {
   selectAgentProfilePictureHasCustom,
   selectAgentProfilePictureUrl,
@@ -38,6 +33,16 @@ import i18n, { setUiLanguage } from '../../i18n/config'
 import { SUPPORTED_LANGUAGES, resolveSupportedLanguage } from '../../i18n/languages'
 import { formatList } from '../../i18n/format'
 import styles from './SettingsPage.module.css'
+import {
+  SettingsPanel,
+  SettingsSection,
+  SettingsRow,
+  SettingsBlock,
+  SettingsFooter,
+  SettingsSelect,
+  SettingsInput,
+  settingsLayoutStyles as layout,
+} from './SettingsLayout'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { RemoteChangeHint } from './RemoteChangeHint'
 import type { RootState } from '../../store'
@@ -72,24 +77,27 @@ function getInitialLanguage(): string {
   return i18n.language || 'en'
 }
 
+// Tooltips are plain text: drop the <0>/<1> markup the inline copy carries.
+const plain = (text: string) => text.replace(/<\/?\d+>/g, '')
+
 type ConfirmFn = ReturnType<typeof useConfirmModal>['confirm']
 
 export function GeneralSettings() {
   const { t } = useTranslation(['settings', 'common'])
   const { send, onMessage, isConnected } = useSettingsWebSocket()
+  const { showToast } = useToast()
   const agentProfilePictureUrl = useAppSelector(selectAgentProfilePictureUrl)
   const agentProfilePictureHasCustom = useAppSelector(selectAgentProfilePictureHasCustom)
   const { startTour } = useTour()
   const version = useAppSelector(selectVersion)
   const dispatch = useAppDispatch()
-  // The theme is owned by ThemeContext (persisted UI state). This form edits a
-  // draft of the preference and applies it on Save.
+  // The theme is owned by ThemeContext (persisted UI state).
   const { preference: themePreference, setTheme: setThemePreference } = useTheme()
 
   // Saved name + language, cached in generalSettingsSlice and kept fresh by
-  // ResourceSync. The form fields are drafts over them: untouched fields
-  // follow changes made elsewhere (another tab, the TopBar theme toggle);
-  // edited ones keep the edit and show a "changed elsewhere" hint.
+  // ResourceSync. The fields are drafts over them: a change applies at once
+  // (the name when the field is left or Enter is pressed) and the server's
+  // reply settles the draft.
   const savedSettings = useAppSelector(selectGeneralSettingsValues)
   useResource(RESOURCES.generalSettings)
   // Server value is authoritative; normalize to a supported UI language.
@@ -100,28 +108,21 @@ export function GeneralSettings() {
   const themeDraft = useServerDraft<string>(themePreference)
   const languageDraft = useServerDraft(savedLanguage ?? getInitialLanguage())
   const { reset: settleAgentName } = agentNameDraft
+  const { reset: settleLanguage } = languageDraft
   const [isResetting, setIsResetting] = useState(false)
-  const [resetStatus, setResetStatus] = useState<'idle' | 'success' | 'error'>('idle')
-  const [resetError, setResetError] = useState('')
   const [showResetModal, setShowResetModal] = useState(false)
-  const [isSaving, setIsSaving] = useState(false)
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'success' | 'error'>('idle')
   // Set while this tab's settings_update is in flight; only its reply
-  // settles the drafts and shows the result.
+  // settles the drafts.
   const savingSettingsRef = useRef(false)
 
   // Agent profile picture
   const [profilePictureUrl, setProfilePictureUrl] = useState<string>(agentProfilePictureUrl)
   const [hasCustomPicture, setHasCustomPicture] = useState<boolean>(agentProfilePictureHasCustom)
-  const [pictureError, setPictureError] = useState<string | null>(null)
   const [isUploadingPicture, setIsUploadingPicture] = useState(false)
   const pictureInputRef = useRef<HTMLInputElement | null>(null)
 
   // Agent profile bundle (import/export)
   const [isExportingProfile, setIsExportingProfile] = useState(false)
-  const [profileStatus, setProfileStatus] = useState<
-    { type: 'success' | 'error' | 'info'; message: string } | null
-  >(null)
   const [showImportModal, setShowImportModal] = useState(false)
   const [importBundleToken, setImportBundleToken] = useState<string | null>(null)
   const [importManifest, setImportManifest] = useState<ProfileBundleManifest | null>(null)
@@ -145,7 +146,7 @@ export function GeneralSettings() {
   const latestVersion = useAppSelector(selectLatestVersion)
   // Non-empty only when this checkout is off the main update channel.
   const updateBranch = useAppSelector(selectUpdateBranch)
-  // Same tag, new commits on main — showing two identical versions reads as a
+  // Same tag, new commits on main: showing two identical versions reads as a
   // bug, so the copy talks about the channel instead.
   const isSameVersionUpdate = updateAvailable && latestVersion === version
   const updateCheckDone = useAppSelector(selectUpdateChecked)
@@ -155,11 +156,6 @@ export function GeneralSettings() {
 
   // Confirm modal
   const { modalProps: confirmModalProps, confirm } = useConfirmModal()
-
-  const isGeneralSettingsDirty = agentNameDraft.isDirty || themeDraft.isDirty || languageDraft.isDirty
-  const generalRemoteChanged =
-    agentNameDraft.remoteChanged || themeDraft.remoteChanged || languageDraft.remoteChanged
-  const { reset: settleLanguage } = languageDraft
 
   // The saved language drives the UI language.
   useEffect(() => {
@@ -175,9 +171,8 @@ export function GeneralSettings() {
         if (d.success && d.url) {
           setProfilePictureUrl(d.url)
           setHasCustomPicture(d.has_custom ?? true)
-          setPictureError(null)
         } else {
-          setPictureError(d.error || t('common:status.uploadFailed'))
+          showToast('error', d.error || t('common:status.uploadFailed'))
         }
       }),
       onMessage('agent_profile_picture_remove', (data: unknown) => {
@@ -185,29 +180,26 @@ export function GeneralSettings() {
         if (d.success) {
           setProfilePictureUrl(d.url || '/api/agent-profile-picture')
           setHasCustomPicture(d.has_custom ?? false)
-          setPictureError(null)
         } else {
-          setPictureError(d.error || t('common:status.removeFailed'))
+          showToast('error', d.error || t('common:status.removeFailed'))
         }
       }),
       onMessage('settings_update', (data: unknown) => {
         if (!savingSettingsRef.current) return
         savingSettingsRef.current = false
         const d = data as { success: boolean }
-        setIsSaving(false)
         if (d.success) {
           settleAgentName()
           settleLanguage()
+        } else {
+          showToast('error', t('common:status.saveFailed'))
         }
-        setSaveStatus(d.success ? 'success' : 'error')
-        setTimeout(() => setSaveStatus('idle'), 3000)
       }),
       onMessage('reset', (data: unknown) => {
         const d = data as { success: boolean; error?: string }
         setIsResetting(false)
-        setResetError(d.error || '')
-        setResetStatus(d.success ? 'success' : 'error')
-        if (d.success) setTimeout(() => setResetStatus('idle'), 3000)
+        if (d.success) showToast('success', t('settings:general.reset.success'))
+        else showToast('error', d.error || t('settings:general.reset.failed'))
       }),
       // update_check_result is handled by generalSettingsSlice via the registry.
       onMessage('update_progress', (data: unknown) => {
@@ -219,7 +211,7 @@ export function GeneralSettings() {
     return () => {
       cleanups.forEach(cleanup => cleanup())
     }
-  }, [onMessage, settleAgentName, settleLanguage])
+  }, [onMessage, settleAgentName, settleLanguage, showToast, t])
 
   // Auto-check for updates (only on first mount of this session)
   useEffect(() => {
@@ -227,35 +219,30 @@ export function GeneralSettings() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isConnected, send])
 
-  const handleSaveSettings = () => {
-    setIsSaving(true)
-    const agentName = agentNameDraft.value
-    const theme = themeDraft.value
-    const language = languageDraft.value
+  /** Saves name, theme and language; `next` carries the value just changed. */
+  const saveSettings = (next: { agentName?: string; theme?: string; language?: string } = {}) => {
+    const agentName = (next.agentName ?? agentNameDraft.value).trim() || getInitialAgentName()
+    const theme = next.theme ?? themeDraft.value
+    const language = next.language ?? languageDraft.value
 
-    // Persist agent name to localStorage
     localStorage.setItem('craftbot-agent-name', agentName)
-
     // ThemeContext applies (and resolves 'system') and persists the choice.
     setThemePreference(theme as ThemePreference)
     themeDraft.reset()
-
-    // Language is applied live on selection; persist the choice on save.
     setUiLanguage(language)
 
-    // Send to backend; its reply settles the name and language drafts.
+    // The backend's reply settles the name and language drafts.
     savingSettingsRef.current = true
     send('settings_update', { settings: { agentName, theme, language } })
   }
 
-  const loadLatestGeneralSettings = () => {
-    agentNameDraft.acceptRemote()
-    themeDraft.acceptRemote()
-    languageDraft.acceptRemote()
-  }
-
-  const handlePictureSelect = () => {
-    pictureInputRef.current?.click()
+  const commitAgentName = () => {
+    if (!agentNameDraft.isDirty) return
+    if (!agentNameDraft.value.trim()) {
+      agentNameDraft.acceptRemote()
+      return
+    }
+    saveSettings()
   }
 
   const handlePictureChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -263,7 +250,6 @@ export function GeneralSettings() {
     e.target.value = ''  // allow re-selecting the same file later
     if (!file) return
 
-    setPictureError(null)
     setIsUploadingPicture(true)
 
     const reader = new FileReader()
@@ -279,18 +265,9 @@ export function GeneralSettings() {
     }
     reader.onerror = () => {
       setIsUploadingPicture(false)
-      setPictureError(t('common:status.couldNotReadFile'))
+      showToast('error', t('common:status.couldNotReadFile'))
     }
     reader.readAsDataURL(file)
-  }
-
-  const handlePictureRemove = () => {
-    setPictureError(null)
-    send('agent_profile_picture_remove')
-  }
-
-  const handleReset = () => {
-    setShowResetModal(true)
   }
 
   const handleResetConfirm = (components: string[]) => {
@@ -325,7 +302,6 @@ export function GeneralSettings() {
 
   const handleExportProfile = async () => {
     setIsExportingProfile(true)
-    setProfileStatus(null)
     try {
       const response = await fetch('/api/profile/export')
       if (!response.ok) {
@@ -346,18 +322,12 @@ export function GeneralSettings() {
       link.remove()
       URL.revokeObjectURL(url)
 
-      setProfileStatus({ type: 'success', message: t('settings:general.profile.exported') })
+      showToast('success', t('settings:general.profile.exported'))
     } catch (err) {
-      const msg = err instanceof Error ? err.message : t('settings:general.profile.exportFailed')
-      setProfileStatus({ type: 'error', message: msg })
+      showToast('error', err instanceof Error ? err.message : t('settings:general.profile.exportFailed'))
     } finally {
       setIsExportingProfile(false)
-      setTimeout(() => setProfileStatus(null), 4000)
     }
-  }
-
-  const handleImportProfileClick = () => {
-    profileImportInputRef.current?.click()
   }
 
   const handleProfileFileSelected = async (
@@ -367,7 +337,6 @@ export function GeneralSettings() {
     e.target.value = ''
     if (!file) return
 
-    setProfileStatus(null)
     setImportManifest(null)
     setImportPreview(null)
     setImportError(null)
@@ -432,15 +401,21 @@ export function GeneralSettings() {
       }
       const what = parts.length > 0 ? formatList(parts) : t('settings:general.profile.profileWord')
 
-      setProfileStatus({
-        type: data.framework_install_errors?.length ? 'error' : 'success',
-        message:
-          (mode === 'overwrite'
-            ? t('settings:general.profile.importedOverwrite', { what })
-            : t('settings:general.profile.importedMerge', { what })) +
-          (data.framework_install_message ? ` ${data.framework_install_message}` : '') +
-          (data.framework_install_errors?.length ? ` ${data.framework_install_errors.map((e: { package: { from?: string }; error: string }) => `${e.package.from || 'App'}: ${e.error}`).join('; ')}` : ''),
-      })
+      showToast(
+        data.framework_install_errors?.length ? 'error' : 'success',
+        mode === 'overwrite'
+          ? t('settings:general.profile.importedOverwrite', { what })
+          : t('settings:general.profile.importedMerge', { what }),
+        undefined,
+        {
+          detail: [
+            data.framework_install_message,
+            ...(data.framework_install_errors || []).map(
+              (e: { package: { from?: string }; error: string }) => `${e.package.from || 'App'}: ${e.error}`,
+            ),
+          ].filter(Boolean).join(' ') || undefined,
+        },
+      )
       setShowImportModal(false)
       setImportManifest(null)
       setImportPreview(null)
@@ -453,262 +428,133 @@ export function GeneralSettings() {
     }
   }
 
+  // ─── Updates row ────────────────────────────────────────────────────
+
+  const updateTip: string[] | undefined = updateCheckDone && updateAvailable
+    ? [
+        ...(isSameVersionUpdate ? [] : [t('settings:general.update.latestVersion', { latestVersion })]),
+        isSameVersionUpdate
+          ? t('settings:general.update.availableBodyMain')
+          : t('settings:general.update.availableBodyGeneric'),
+      ]
+    : updateCheckDone && updateBranch
+      ? [plain(t('settings:general.update.onBranch', { branch: updateBranch }))]
+      : undefined
+
+  const updateControl = isCheckingUpdate ? (
+    <Button variant="secondary" disabled icon={<Loader2 size={14} className={styles.spinning} />}>
+      {t('settings:general.update.checkingButton')}
+    </Button>
+  ) : updateAvailable ? (
+    <Button
+      variant="primary"
+      onClick={handleDoUpdate}
+      disabled={isUpdating}
+      icon={isUpdating ? <Loader2 size={14} className={styles.spinning} /> : <Download size={14} />}
+    >
+      {isUpdating
+        ? t('settings:general.update.updatingButton')
+        : isSameVersionUpdate
+          ? t('settings:general.update.updateToLatest')
+          : t('settings:general.update.updateButton', { latestVersion })}
+    </Button>
+  ) : (
+    <Button variant="secondary" onClick={handleCheckUpdate} icon={<RefreshCw size={14} />}>
+      {t('settings:general.update.checkButton')}
+    </Button>
+  )
+
   return (
-    <div className={styles.settingsSection}>
-      <div className={styles.sectionHeader}>
-        <h3>{t('settings:general.title')}</h3>
-        <p>{t('settings:general.subtitle')}</p>
-      </div>
-
-      <div className={styles.settingsForm}>
-        <div className={styles.formGroup}>
-          <label>{t('settings:general.avatar.label')}</label>
-          <div className={styles.profilePictureRow}>
-            <img
-              src={profilePictureUrl}
-              alt={t('settings:general.avatar.alt')}
-              className={styles.profilePreview}
-            />
-            <div className={styles.profilePictureActions}>
-              <input
-                ref={pictureInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                onChange={handlePictureChange}
-                style={{ display: 'none' }}
-              />
-              <Button
-                variant="secondary"
-                onClick={handlePictureSelect}
-                disabled={isUploadingPicture}
-                icon={
-                  isUploadingPicture ? (
-                    <Loader2 size={14} className={styles.spinning} />
-                  ) : (
-                    <Upload size={14} />
-                  )
-                }
-              >
-                {isUploadingPicture ? t('common:status.uploading') : t('common:actions.upload')}
-              </Button>
-              {hasCustomPicture && (
-                <Button
-                  variant="secondary"
-                  onClick={handlePictureRemove}
-                  disabled={isUploadingPicture}
-                  icon={<Trash2 size={14} />}
-                >
-                  {t('common:actions.remove')}
-                </Button>
-              )}
-            </div>
-          </div>
-          <span className={styles.hint}>
-            {t('settings:general.avatar.hint')}
-          </span>
-          {pictureError && (
-            <span className={styles.statusError}>
-              <X size={14} /> {pictureError}
-            </span>
-          )}
-        </div>
-
-        <div className={styles.formGroup}>
-          <label>{t('settings:general.agentName.label')}</label>
+    <SettingsPanel title={t('settings:nav.general')}>
+      <SettingsSection title={t('settings:general.sections.agent')}>
+        <SettingsRow label={t('settings:general.avatar.label')} tip={t('settings:general.avatar.hint')}>
+          <img src={profilePictureUrl} alt={t('settings:general.avatar.alt')} className={layout.thumb} />
           <input
+            ref={pictureInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            onChange={handlePictureChange}
+            style={{ display: 'none' }}
+          />
+          {hasCustomPicture && (
+            <Button
+              variant="secondary"
+              onClick={() => send('agent_profile_picture_remove')}
+              disabled={isUploadingPicture}
+              icon={<Trash2 size={14} />}
+            >
+              {t('common:actions.remove')}
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            onClick={() => pictureInputRef.current?.click()}
+            disabled={isUploadingPicture}
+            icon={isUploadingPicture ? <Loader2 size={14} className={styles.spinning} /> : <Upload size={14} />}
+          >
+            {isUploadingPicture ? t('common:status.uploading') : t('common:actions.upload')}
+          </Button>
+        </SettingsRow>
+        <SettingsRow label={t('settings:general.agentName.label')}>
+          <SettingsInput
             type="text"
             value={agentNameDraft.value}
             onChange={(e) => agentNameDraft.set(e.target.value)}
+            onBlur={commitAgentName}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
             placeholder={t('settings:general.agentName.placeholder')}
           />
-          <span className={styles.hint}>{t('settings:general.agentName.hint')}</span>
-        </div>
+        </SettingsRow>
+      </SettingsSection>
 
-        <div className={styles.formGroup}>
-          <label>{t('settings:general.theme.label')}</label>
-          <select value={themeDraft.value} onChange={(e) => themeDraft.set(e.target.value)}>
+      <SettingsSection title={t('settings:general.sections.interface')}>
+        <SettingsRow label={t('settings:general.theme.label')}>
+          <SettingsSelect
+            value={themeDraft.value}
+            onChange={(e) => { themeDraft.set(e.target.value); saveSettings({ theme: e.target.value }) }}
+          >
             <option value="dark">{t('settings:general.theme.dark')}</option>
             <option value="light">{t('settings:general.theme.light')}</option>
             <option value="system">{t('settings:general.theme.system')}</option>
-          </select>
-        </div>
-
-        <div className={styles.formGroup}>
-          <label>{t('settings:general.language.label')}</label>
-          <select
+          </SettingsSelect>
+        </SettingsRow>
+        <SettingsRow label={t('settings:general.language.label')}>
+          <SettingsSelect
             value={languageDraft.value}
-            onChange={(e) => languageDraft.set(e.target.value)}
+            onChange={(e) => { languageDraft.set(e.target.value); saveSettings({ language: e.target.value }) }}
           >
             {SUPPORTED_LANGUAGES.map(l => (
               <option key={l.code} value={l.code}>{l.label}</option>
             ))}
-          </select>
-          <span className={styles.hint}>{t('settings:general.language.hint')}</span>
-        </div>
-
-        <div className={styles.formGroup}>
-          <label>{t('settings:general.tour.label')}</label>
-          <div>
-            <Button
-              variant="secondary"
-              icon={<Compass size={14} />}
-              onClick={() => startTour('core', { restart: true })}
-            >
-              {t('settings:general.tour.button')}
-            </Button>
-          </div>
-          <span className={styles.hint}>
-            {t('settings:general.tour.hint')}
-          </span>
-        </div>
-      </div>
-
-      <div className={styles.generalSaveRow}>
-        <Button
-          variant="primary"
-          onClick={handleSaveSettings}
-          disabled={isSaving || !isGeneralSettingsDirty}
-          icon={isSaving ? <Loader2 size={14} className={styles.spinning} /> : <Save size={14} />}
-        >
-          {isSaving ? t('common:status.saving') : t('common:actions.saveChanges')}
-        </Button>
-        {saveStatus === 'success' && (
-          <span className={styles.statusSuccess}>
-            <Check size={14} /> {t('common:status.settingsSaved')}
-          </span>
-        )}
-        {saveStatus === 'error' && (
-          <span className={styles.statusError}>
-            <X size={14} /> {t('common:status.saveFailed')}
-          </span>
-        )}
-        {saveStatus === 'idle' && generalRemoteChanged && (
-          <RemoteChangeHint onLoadLatest={loadLatestGeneralSettings} />
-        )}
-      </div>
-
-      <div className={styles.generalDivider} />
-
-      {/* Version & Updates Section */}
-      <div className={styles.dangerZone} style={{ background: 'rgba(59, 130, 246, 0.05)', borderColor: 'rgba(59, 130, 246, 0.2)' }}>
-        <div className={styles.dangerHeader}>
-          <Download size={18} style={{ color: 'var(--text-primary)' }} />
-          <h4 style={{ color: 'var(--text-primary)' }}>{t('settings:general.update.title')}</h4>
-        </div>
-        <p className={styles.dangerDescription}>
-          {isCheckingUpdate ? (<>
-            {t('settings:general.update.currentVersion', { version })}<br />
-            {t('settings:general.update.checking')}
-          </>) : updateCheckDone && updateAvailable ? (<>
-            {t('settings:general.update.currentVersion', { version })}<br />
-            {!isSameVersionUpdate && <>{t('settings:general.update.latestVersion', { latestVersion })}<br /></>}
-            {isSameVersionUpdate
-              ? t('settings:general.update.availableBodyMain')
-              : t('settings:general.update.availableBodyGeneric')}
-          </>) : updateCheckDone && updateBranch ? (<>
-            {t('settings:general.update.currentVersion', { version })}<br />
-            <Trans
-              ns="settings"
-              i18nKey="general.update.onBranch"
-              values={{ branch: updateBranch }}
-              components={{ 1: <strong /> }}
-            />
-          </>) : updateCheckDone ? (<>
-            {t('settings:general.update.currentVersion', { version })}<br />
-            {t('settings:general.update.upToDate')}
-          </>) : (<>
-            {t('settings:general.update.currentVersion', { version })}<br />
-            {t('settings:general.update.checkPrompt')}
-          </>)}
-        </p>
-        {isCheckingUpdate ? (
+          </SettingsSelect>
+        </SettingsRow>
+        <SettingsRow label={t('settings:general.tour.label')}>
           <Button
             variant="secondary"
-            disabled
-            icon={<Loader2 size={14} className={styles.spinning} />}
+            icon={<Compass size={14} />}
+            onClick={() => startTour('core', { restart: true })}
           >
-            {t('settings:general.update.checkingButton')}
+            {t('settings:general.tour.button')}
           </Button>
-        ) : updateCheckDone && updateAvailable ? (
-          <Button
-            variant="primary"
-            onClick={handleDoUpdate}
-            disabled={isUpdating}
-            icon={isUpdating ? <Loader2 size={14} className={styles.spinning} /> : <Download size={14} />}
-          >
-            {isUpdating
-              ? t('settings:general.update.updatingButton')
-              : isSameVersionUpdate
-                ? t('settings:general.update.updateToLatest')
-                : t('settings:general.update.updateButton', { latestVersion })}
-          </Button>
-        ) : (
-          <Button
-            variant="secondary"
-            onClick={handleCheckUpdate}
-            icon={<RefreshCw size={14} />}
-          >
-            {t('settings:general.update.checkButton')}
-          </Button>
-        )}
+        </SettingsRow>
+      </SettingsSection>
+
+      <SettingsSection title={t('settings:general.update.title')}>
+        <SettingsRow label={t('settings:general.update.currentVersion', { version })} tip={updateTip}>
+          {updateControl}
+        </SettingsRow>
         {updateMessages.length > 0 && (
-          <div style={{
-            marginTop: 'var(--space-3)',
-            padding: 'var(--space-2) var(--space-3)',
-            background: 'var(--bg-tertiary)',
-            borderRadius: 'var(--radius-sm)',
-            maxHeight: '150px',
-            overflowY: 'auto',
-            fontSize: 'var(--text-xs)',
-            fontFamily: 'monospace',
-            color: 'var(--text-secondary)',
-          }}>
-            {updateMessages.map((msg, i) => (
-              <div key={i}>{msg}</div>
-            ))}
-          </div>
+          <SettingsBlock>
+            <div className={layout.log}>{updateMessages.join('\n')}</div>
+          </SettingsBlock>
         )}
-      </div>
+      </SettingsSection>
 
-      {/* Reset Section */}
-      <div className={styles.dangerZone}>
-        <div className={styles.dangerHeader}>
-          <AlertTriangle size={18} className={styles.dangerIcon} />
-          <h4>{t('settings:general.reset.title')}</h4>
-        </div>
-        <p className={styles.dangerDescription}>
-          {t('settings:general.reset.description')}
-        </p>
-        <Button
-          variant="danger"
-          onClick={handleReset}
-          disabled={isResetting}
-          icon={isResetting ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
+      <SettingsSection title={t('settings:general.sections.data')}>
+        <SettingsRow
+          label={t('settings:general.profile.title')}
+          tip={plain(t('settings:general.profile.description'))}
         >
-          {isResetting ? t('settings:general.reset.resetting') : t('settings:general.reset.button')}
-        </Button>
-        {resetStatus === 'success' && (
-          <span className={styles.statusSuccess}>
-            <Check size={14} /> {t('settings:general.reset.success')}
-          </span>
-        )}
-        {resetStatus === 'error' && (
-          <span className={styles.statusError}>
-            <X size={14} /> {resetError || t('settings:general.reset.failed')}
-          </span>
-        )}
-      </div>
-
-      {/* Agent Profile (import/export) */}
-      <div className={styles.profileSection}>
-        <div className={styles.profileHeader}>
-          <Package size={18} className={styles.profileIcon} />
-          <h4>{t('settings:general.profile.title')}</h4>
-        </div>
-        <p className={styles.profileDescription}>
-          <Trans ns="settings" i18nKey="general.profile.description" components={{ 0: <code /> }} />
-        </p>
-        <div className={styles.profileActions}>
           <input
             ref={profileImportInputRef}
             type="file"
@@ -717,68 +563,56 @@ export function GeneralSettings() {
             style={{ display: 'none' }}
           />
           <Button
-            variant="primary"
-            onClick={handleExportProfile}
-            disabled={isExportingProfile}
-            icon={
-              isExportingProfile ? (
-                <Loader2 size={14} className={styles.spinning} />
-              ) : (
-                <Download size={14} />
-              )
-            }
-          >
-            {isExportingProfile ? t('common:status.exporting') : t('settings:general.profile.export')}
-          </Button>
-          <Button
             variant="secondary"
-            onClick={handleImportProfileClick}
+            onClick={() => profileImportInputRef.current?.click()}
             disabled={isApplyingImport}
             icon={<PackageOpen size={14} />}
           >
             {t('settings:general.profile.import')}
           </Button>
-          {profileStatus?.type === 'success' && (
-            <span className={styles.statusSuccess}>
-              <Check size={14} /> {profileStatus.message}
-            </span>
-          )}
-          {profileStatus?.type === 'error' && (
-            <span className={styles.statusError}>
-              <X size={14} /> {profileStatus.message}
-            </span>
-          )}
-        </div>
-      </div>
+          <Button
+            variant="secondary"
+            onClick={handleExportProfile}
+            disabled={isExportingProfile}
+            icon={isExportingProfile ? <Loader2 size={14} className={styles.spinning} /> : <Download size={14} />}
+          >
+            {isExportingProfile ? t('common:status.exporting') : t('settings:general.profile.export')}
+          </Button>
+        </SettingsRow>
+        <SettingsRow label={t('settings:general.reset.title')} tip={t('settings:general.reset.description')}>
+          <Button
+            variant="danger"
+            onClick={() => setShowResetModal(true)}
+            disabled={isResetting}
+            icon={isResetting ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
+          >
+            {isResetting ? t('settings:general.reset.resetting') : t('common:actions.reset')}
+          </Button>
+        </SettingsRow>
+      </SettingsSection>
 
-      {/* Advanced Section */}
-      <div className={styles.advancedSection}>
-        <button
-          className={styles.advancedToggle}
-          onClick={() => setShowAdvanced(!showAdvanced)}
-        >
-          <FileText size={18} />
-          <span>{t('settings:general.advanced.toggle')}</span>
-          <ChevronRight
-            size={14}
-            className={`${styles.advancedChevron} ${showAdvanced ? styles.open : ''}`}
+      <SettingsSection title={t('settings:general.sections.advanced')}>
+        <SettingsRow label={t('settings:general.advanced.files')}>
+          <IconButton
+            variant="secondary"
+            icon={<ChevronRight size={16} className={`${styles.advancedChevron} ${showAdvanced ? styles.open : ''}`} />}
+            tooltip={t('settings:general.advanced.files')}
+            aria-expanded={showAdvanced}
+            onClick={() => setShowAdvanced(!showAdvanced)}
           />
-        </button>
+        </SettingsRow>
+      </SettingsSection>
 
-        {showAdvanced && <AgentFilesSection confirm={confirm} />}
-      </div>
+      {showAdvanced && <AgentFilesSection confirm={confirm} />}
 
-      {/* Confirm Modal */}
       <ConfirmModal {...confirmModalProps} />
 
-      {/* Reset Agent checklist */}
       <ResetModal
         isOpen={showResetModal}
         onConfirm={handleResetConfirm}
         onCancel={() => setShowResetModal(false)}
       />
 
-      {/* Import Profile Modal */}
       <ImportProfileModal
         isOpen={showImportModal}
         manifest={importManifest}
@@ -788,7 +622,7 @@ export function GeneralSettings() {
         onCancel={handleImportCancel}
         onApply={handleImportApply}
       />
-    </div>
+    </SettingsPanel>
   )
 }
 
@@ -802,40 +636,32 @@ function AgentFilesSection({ confirm }: { confirm: ConfirmFn }) {
   useResource(RESOURCES.agentFiles)
 
   return (
-    <div className={styles.advancedContent}>
+    <>
       <AgentFileEditor
         filename="USER.md"
-        badge={t('settings:general.advanced.badgeUserProfile')}
-        badgeVariant="info"
-        description={t('settings:general.advanced.userDescription')}
+        tip={t('settings:general.advanced.userDescription')}
         restoreMessage={t('settings:general.advanced.restoreConfirmMessage', { file: 'USER.md' })}
         confirm={confirm}
       />
       <AgentFileEditor
         filename="SOUL.md"
-        badge={t('settings:general.advanced.badgePersonality')}
-        badgeVariant="success"
-        description={t('settings:general.advanced.soulDescription')}
+        tip={t('settings:general.advanced.soulDescription')}
         restoreMessage={t('settings:general.advanced.restoreConfirmMessageSoul')}
         confirm={confirm}
       />
       <AgentFileEditor
         filename="ROLE.md"
-        badge={t('settings:general.advanced.badgeRole')}
-        badgeVariant="primary"
-        description={t('settings:general.advanced.roleDescription')}
+        tip={t('settings:general.advanced.roleDescription')}
         restoreMessage={t('settings:general.advanced.restoreConfirmMessage', { file: 'ROLE.md' })}
         confirm={confirm}
       />
       <AgentFileEditor
         filename="AGENT.md"
-        badge={t('settings:general.advanced.badgeAgentManual')}
-        badgeVariant="warning"
-        description={t('settings:general.advanced.agentDescription')}
+        tip={t('settings:general.advanced.agentDescription')}
         restoreMessage={t('settings:general.advanced.restoreConfirmMessage', { file: 'AGENT.md' })}
         confirm={confirm}
       />
-    </div>
+    </>
   )
 }
 
@@ -853,16 +679,15 @@ const AGENT_FILE_SELECTORS: Record<
 
 interface AgentFileEditorProps {
   filename: AgentFileName
-  badge: string
-  badgeVariant: ComponentProps<typeof Badge>['variant']
-  description: string
+  tip: string
   restoreMessage: string
   confirm: ConfirmFn
 }
 
-function AgentFileEditor({ filename, badge, badgeVariant, description, restoreMessage, confirm }: AgentFileEditorProps) {
+function AgentFileEditor({ filename, tip, restoreMessage, confirm }: AgentFileEditorProps) {
   const { t } = useTranslation(['settings', 'common'])
   const { send, onMessage } = useSettingsWebSocket()
+  const { showToast } = useToast()
 
   const savedContent = useAppSelector(AGENT_FILE_SELECTORS[filename].content)
   const hasLoaded = useAppSelector(AGENT_FILE_SELECTORS[filename].hasLoaded)
@@ -877,17 +702,12 @@ function AgentFileEditor({ filename, badge, badgeVariant, description, restoreMe
   const isLoading = !hasLoaded && !readFailed
   const [isSaving, setIsSaving] = useState(false)
   const [isRestoring, setIsRestoring] = useState(false)
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'success' | 'error'>('idle')
   // This tab's in-flight requests: the content it saved, and whether it
   // restored. Replies to other tabs' requests only update data.
   const savingContentRef = useRef<string | null>(null)
   const restoringRef = useRef(false)
 
   useEffect(() => {
-    const flashStatus = (status: 'success' | 'error') => {
-      setSaveStatus(status)
-      setTimeout(() => setSaveStatus('idle'), 3000)
-    }
     const cleanups = [
       onMessage('agent_file_read', (data: unknown) => {
         // Content goes to the slice; a failed read just stops the spinner.
@@ -902,7 +722,8 @@ function AgentFileEditor({ filename, badge, badgeVariant, description, restoreMe
         setIsSaving(false)
         // Typing that continued during the save stays an unsaved edit.
         if (d.success && draftValueRef.current === sent) settleDraft()
-        flashStatus(d.success ? 'success' : 'error')
+        if (d.success) showToast('success', `${filename}: ${t('common:status.saved')}`)
+        else showToast('error', `${filename}: ${t('common:status.saveFailed')}`)
       }),
       onMessage('agent_file_restore', (data: unknown) => {
         // Content goes to the slice; this tab drops its edit for the default.
@@ -910,14 +731,11 @@ function AgentFileEditor({ filename, badge, badgeVariant, description, restoreMe
         if (d.filename !== filename || !restoringRef.current) return
         restoringRef.current = false
         setIsRestoring(false)
-        if (d.success) {
-          loadLatest()
-          flashStatus('success')
-        }
+        if (d.success) loadLatest()
       }),
     ]
     return () => cleanups.forEach(c => c())
-  }, [filename, onMessage, settleDraft, loadLatest])
+  }, [filename, onMessage, settleDraft, loadLatest, showToast, t])
 
   const handleSave = () => {
     savingContentRef.current = draft.value
@@ -939,17 +757,8 @@ function AgentFileEditor({ filename, badge, badgeVariant, description, restoreMe
   }
 
   return (
-    <div className={styles.fileEditorCard}>
-      <div className={styles.fileEditorHeader}>
-        <div className={styles.fileEditorTitle}>
-          <h4>{filename}</h4>
-          <Badge variant={badgeVariant}>{badge}</Badge>
-        </div>
-        <p className={styles.fileEditorDescription}>
-          {description}
-        </p>
-      </div>
-      <div className={styles.fileEditorContent}>
+    <SettingsSection title={filename} tip={tip}>
+      <SettingsBlock>
         {isLoading ? (
           <div className={styles.fileLoading}>
             <Loader2 size={20} className={styles.spinning} />
@@ -957,18 +766,18 @@ function AgentFileEditor({ filename, badge, badgeVariant, description, restoreMe
           </div>
         ) : (
           <textarea
-            className={styles.fileTextarea}
+            className={layout.textarea}
             value={draft.value}
             onChange={(e) => draft.set(e.target.value)}
             placeholder={t('common:status.loading')}
             spellCheck={false}
           />
         )}
-      </div>
-      <div className={styles.fileEditorActions}>
+      </SettingsBlock>
+      <SettingsFooter>
+        {draft.remoteChanged && <RemoteChangeHint onLoadLatest={loadLatest} />}
         <Button
           variant="secondary"
-          size="sm"
           onClick={handleRestore}
           disabled={isRestoring || isLoading}
           icon={isRestoring ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
@@ -977,30 +786,12 @@ function AgentFileEditor({ filename, badge, badgeVariant, description, restoreMe
         </Button>
         <Button
           variant="primary"
-          size="sm"
           onClick={handleSave}
           disabled={isSaving || isLoading || !draft.isDirty}
         >
           {isSaving ? t('common:status.saving') : t('common:actions.save')}
         </Button>
-        {saveStatus === 'success' && (
-          <span className={styles.statusSuccess}>
-            <Check size={14} /> {t('common:status.saved')}
-          </span>
-        )}
-        {saveStatus === 'error' && (
-          <span className={styles.statusError}>
-            <X size={14} /> {t('common:status.saveFailed')}
-          </span>
-        )}
-        {saveStatus === 'idle' && (draft.remoteChanged ? (
-          <RemoteChangeHint onLoadLatest={loadLatest} />
-        ) : draft.isDirty && (
-          <span className={styles.statusWarning}>
-            {t('common:status.unsavedChanges')}
-          </span>
-        ))}
-      </div>
-    </div>
+      </SettingsFooter>
+    </SettingsSection>
   )
 }

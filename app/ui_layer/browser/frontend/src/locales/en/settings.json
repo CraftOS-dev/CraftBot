@@ -92,7 +92,14 @@
       "agentDescription": "This file is the agent's instruction manual — it describes how the agent works, including file handling, error handling, self-improvement protocols, and task execution guidelines. The agent reads this on demand when it needs to understand its own mechanisms. Edit with caution.",
       "restoreConfirmTitle": "Restore {{file}}",
       "restoreConfirmMessage": "Are you sure you want to restore {{file}} to its default template? This will overwrite your current customizations.",
-      "restoreConfirmMessageSoul": "Are you sure you want to restore SOUL.md to its default template? This will overwrite your current personality customizations."
+      "restoreConfirmMessageSoul": "Are you sure you want to restore SOUL.md to its default template? This will overwrite your current personality customizations.",
+      "files": "Agent configuration files"
+    },
+    "sections": {
+      "agent": "Agent",
+      "interface": "Interface",
+      "data": "Data",
+      "advanced": "Advanced"
     }
   },
   "nav": {
@@ -151,7 +158,8 @@
       "recommended": "Recommended",
       "download": "Download",
       "downloading": "Downloading {{model}}...",
-      "startingShort": "Starting..."
+      "startingShort": "Starting...",
+      "downloadLabel": "Download a model"
     },
     "subscription": {
       "recoveryHint": "This saved subscription is still selected. Disconnect it to use an API key, or sign in again.",
@@ -264,7 +272,12 @@
       "pasteSlug": "Or paste a slug:"
     },
     "inUse": "In use",
-    "notInUse": "Not in use"
+    "notInUse": "Not in use",
+    "sections": {
+      "agent": "Agent model",
+      "behavior": "Behavior"
+    },
+    "credits": "Credits"
   },
   "proactive": {
     "title": "Proactive Behavior",
@@ -455,7 +468,11 @@
     "processConfirmMessage": "This will process all unprocessed events into long-term memory. Continue?",
     "processConfirmButton": "Process",
     "resetConfirmTitle": "Reset Memory",
-    "resetConfirmMessage": "Are you sure you want to reset all memory? This will clear all memory items and unprocessed events. This action cannot be undone."
+    "resetConfirmMessage": "Are you sure you want to reset all memory? This will clear all memory items and unprocessed events. This action cannot be undone.",
+    "sections": {
+      "general": "General",
+      "data": "Data"
+    }
   },
   "skills": {
     "title": "Skills",
@@ -771,6 +788,9 @@
       "disconnecting": "Disconnecting {{label}}…",
       "connecting": "Connecting {{label}}…",
       "takesTime": "This can take up to 30 seconds."
+    },
+    "sections": {
+      "accounts": "Accounts"
     }
   },
   "agentApp": {
@@ -855,5 +875,14 @@
     "createLanLink": "Create LAN Link",
     "starting": "Starting...",
     "createTunnel": "Create Tunnel"
+  },
+  "credentials": {
+    "sections": {
+      "vault": "Vault"
+    }
+  },
+  "layout": {
+    "about": "About {{name}}",
+    "attention": "{{name}} needs attention"
   }
 }

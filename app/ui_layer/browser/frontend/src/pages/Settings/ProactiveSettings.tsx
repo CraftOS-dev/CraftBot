@@ -1,27 +1,30 @@
 import React, { useState, useEffect } from 'react'
 import {
-  AlertTriangle,
-  Bell,
-  BellOff,
-  Clock,
-  Flag,
-  History,
   Loader2,
-  MessageSquare,
-  MessageSquareOff,
   Plus,
   Edit2,
   Trash2,
   RotateCcw,
-  RotateCw,
   X,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Button, ConfirmModal, InfoTip } from '../../components/ui'
+import { Button, ConfirmModal, IconButton } from '../../components/ui'
 import { useConfirmModal, usePersistedState, useServerDraft } from '../../hooks'
 import i18n from '../../i18n/config'
 import { formatNumber, formatDateTime } from '../../i18n/format'
 import styles from './SettingsPage.module.css'
+import tabStyles from './ProactiveSettings.module.css'
+import {
+  SettingsPanel,
+  SettingsSection,
+  SettingsRow,
+  SettingsBlock,
+  SettingsEmpty,
+  SettingsToggle,
+  SettingsSelect,
+  SettingsInput,
+  settingsLayoutStyles as layout,
+} from './SettingsLayout'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { RemoteChangeHint } from './RemoteChangeHint'
 import { useToast } from '../../contexts/ToastContext'
@@ -81,13 +84,13 @@ function formatInterval(minutes: number): string {
     : i18n.t('settings:proactive.heartbeat.everyHours', { count: minutes / 60 })
 }
 
-// Recurring task (cron job) card helpers
+// Recurring task (cron job) row helpers
 const FREQUENCY_ORDER = ['hourly', 'daily', 'weekly', 'monthly'] as const
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
-// When a job runs within its frequency group (the group names the
-// frequency): ":15", "13:00", "Friday, 17:00", "Day 1, 09:00". Read as
-// the scheduler does: no time is 00:00, no weekday Monday, no day the 1st.
+// When a job runs within its frequency: ":15", "13:00", "Friday, 17:00",
+// "Day 1, 09:00". Read as the scheduler does: no time is 00:00, no weekday
+// Monday, no day the 1st.
 function jobWhen(job: CronJob): string {
   const [h, m] = clockParts(job.time || '00:00')
   const time = `${pad2(h)}:${pad2(m)}`
@@ -122,9 +125,13 @@ function jobChat(job: CronJob): string {
   return job.sessionTitle || i18n.t('settings:proactive.cronJobs.untitledChat')
 }
 
-// Within a group: time of day, then name.
+// Frequency first (hourly to monthly), then time of day, then name.
 function compareJobs(a: CronJob, b: CronJob): number {
-  return (a.time || '00:00').localeCompare(b.time || '00:00') || a.name.localeCompare(b.name)
+  const fa = FREQUENCY_ORDER.indexOf(a.frequency as typeof FREQUENCY_ORDER[number])
+  const fb = FREQUENCY_ORDER.indexOf(b.frequency as typeof FREQUENCY_ORDER[number])
+  return fa - fb
+    || (a.time || '00:00').localeCompare(b.time || '00:00')
+    || a.name.localeCompare(b.name)
 }
 
 // Priority level mappings
@@ -213,109 +220,100 @@ function CronJobFormModal({ job, onClose, onSave }: CronJobFormModalProps) {
           </button>
         </div>
         <form onSubmit={handleSubmit}>
-          <div className={styles.modalBody}>
-            <div className={styles.formGroup}>
-              <label>{t('settings:proactive.cronJobForm.name')}</label>
-              <input
-                type="text"
-                value={name}
-                onChange={e => setName(e.target.value)}
-                placeholder={t('settings:proactive.cronJobForm.namePlaceholder')}
-                required
-              />
-            </div>
-
-            <div className={styles.formRow}>
-              <div className={styles.formGroup}>
-                <label>{t('settings:proactive.cronJobForm.frequency')}</label>
-                <select value={frequency} onChange={e => setFrequency(e.target.value)}>
+          <div className={`${styles.modalBody} ${tabStyles.modalBody}`}>
+            <SettingsSection>
+              <SettingsRow label={t('settings:proactive.cronJobForm.name')}>
+                <SettingsInput
+                  type="text"
+                  aria-label={t('settings:proactive.cronJobForm.name')}
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                  placeholder={t('settings:proactive.cronJobForm.namePlaceholder')}
+                  required
+                />
+              </SettingsRow>
+              <SettingsRow label={t('settings:proactive.cronJobForm.frequency')}>
+                <SettingsSelect
+                  aria-label={t('settings:proactive.cronJobForm.frequency')}
+                  value={frequency}
+                  onChange={e => setFrequency(e.target.value)}
+                >
                   <option value="hourly">{t('settings:proactive.frequency.hourly')}</option>
                   <option value="daily">{t('settings:proactive.frequency.daily')}</option>
                   <option value="weekly">{t('settings:proactive.frequency.weekly')}</option>
                   <option value="monthly">{t('settings:proactive.frequency.monthly')}</option>
-                </select>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>{t('settings:proactive.cronJobForm.priority')} <span className={styles.labelHint}>{t('settings:proactive.cronJobForm.priorityHint')}</span></label>
-                <select value={priorityLevel} onChange={e => setPriorityLevel(e.target.value as PriorityLevel)}>
-                  <option value="high">{t('settings:proactive.priority.high')}</option>
-                  <option value="medium">{t('settings:proactive.priority.medium')}</option>
-                  <option value="low">{t('settings:proactive.priority.low')}</option>
-                </select>
-              </div>
-            </div>
-
-            <div className={styles.formRow}>
+                </SettingsSelect>
+              </SettingsRow>
               {frequency !== 'hourly' && (
-                <div className={styles.formGroup}>
-                  <label>{t('settings:proactive.cronJobForm.time')}</label>
-                  <input
+                <SettingsRow label={t('settings:proactive.cronJobForm.time')}>
+                  <SettingsInput
                     type="time"
+                    aria-label={t('settings:proactive.cronJobForm.time')}
                     value={time}
                     onChange={e => setTime(e.target.value)}
                   />
-                </div>
+                </SettingsRow>
               )}
-
               {frequency === 'weekly' && (
-                <div className={styles.formGroup}>
-                  <label>{t('settings:proactive.cronJobForm.dayOfWeek')}</label>
-                  <select value={day} onChange={e => setDay(e.target.value)}>
+                <SettingsRow label={t('settings:proactive.cronJobForm.dayOfWeek')}>
+                  <SettingsSelect
+                    aria-label={t('settings:proactive.cronJobForm.dayOfWeek')}
+                    value={day}
+                    onChange={e => setDay(e.target.value)}
+                  >
                     <option value="">{t('settings:proactive.cronJobForm.selectDay')}</option>
-                    <option value="monday">{t('settings:proactive.weekdays.monday')}</option>
-                    <option value="tuesday">{t('settings:proactive.weekdays.tuesday')}</option>
-                    <option value="wednesday">{t('settings:proactive.weekdays.wednesday')}</option>
-                    <option value="thursday">{t('settings:proactive.weekdays.thursday')}</option>
-                    <option value="friday">{t('settings:proactive.weekdays.friday')}</option>
-                    <option value="saturday">{t('settings:proactive.weekdays.saturday')}</option>
-                    <option value="sunday">{t('settings:proactive.weekdays.sunday')}</option>
-                  </select>
-                </div>
+                    {WEEKDAYS.map(d => (
+                      <option key={d} value={d}>{t(`settings:proactive.weekdays.${d}`)}</option>
+                    ))}
+                  </SettingsSelect>
+                </SettingsRow>
               )}
-            </div>
+              <SettingsRow label={t('settings:proactive.cronJobForm.priority')}>
+                <SettingsSelect
+                  aria-label={t('settings:proactive.cronJobForm.priority')}
+                  value={priorityLevel}
+                  onChange={e => setPriorityLevel(e.target.value as PriorityLevel)}
+                >
+                  <option value="high">{t('settings:proactive.priority.high')}</option>
+                  <option value="medium">{t('settings:proactive.priority.medium')}</option>
+                  <option value="low">{t('settings:proactive.priority.low')}</option>
+                </SettingsSelect>
+              </SettingsRow>
+              <SettingsRow
+                label={t('settings:proactive.cronJobForm.notifyLabel')}
+                tip={t('settings:proactive.cronJobForm.notifyDesc')}
+              >
+                <SettingsToggle
+                  label={t('settings:proactive.cronJobForm.notifyLabel')}
+                  checked={notifyBeforeRunning}
+                  onChange={setNotifyBeforeRunning}
+                />
+              </SettingsRow>
+              <SettingsRow label={t('settings:proactive.cronJobForm.enabledLabel')}>
+                <SettingsToggle
+                  label={t('settings:proactive.cronJobForm.enabledLabel')}
+                  checked={enabled}
+                  onChange={setEnabled}
+                />
+              </SettingsRow>
+            </SettingsSection>
 
-            <div className={styles.toggleGroup}>
-              <div className={styles.toggleInfo}>
-                <span className={styles.toggleLabel}>{t('settings:proactive.cronJobForm.notifyLabel')}</span>
-                <span className={styles.toggleDesc}>
-                  {t('settings:proactive.cronJobForm.notifyDesc')}
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                className={styles.toggle}
-                checked={notifyBeforeRunning}
-                onChange={e => setNotifyBeforeRunning(e.target.checked)}
-              />
-            </div>
-
-            <div className={styles.formGroup}>
-              <label>{t('settings:proactive.cronJobForm.instruction')}</label>
-              <textarea
-                value={instruction}
-                onChange={e => setInstruction(e.target.value)}
-                placeholder={t('settings:proactive.cronJobForm.instructionPlaceholder')}
-                rows={4}
-                required
-              />
-              <span className={styles.hint}>
-                {t('settings:proactive.cronJobForm.instructionHint')}
-              </span>
-            </div>
-
-            <div className={styles.toggleGroup}>
-              <div className={styles.toggleInfo}>
-                <span className={styles.toggleLabel}>{t('settings:proactive.cronJobForm.enabledLabel')}</span>
-                <span className={styles.toggleDesc}>{t('settings:proactive.cronJobForm.enabledDesc')}</span>
-              </div>
-              <input
-                type="checkbox"
-                className={styles.toggle}
-                checked={enabled}
-                onChange={e => setEnabled(e.target.checked)}
-              />
-            </div>
+            <SettingsSection
+              title={t('settings:proactive.cronJobForm.instruction')}
+              tip={t('settings:proactive.cronJobForm.instructionHint')}
+            >
+              <SettingsBlock>
+                <textarea
+                  className={layout.textarea}
+                  aria-label={t('settings:proactive.cronJobForm.instruction')}
+                  value={instruction}
+                  onChange={e => setInstruction(e.target.value)}
+                  placeholder={t('settings:proactive.cronJobForm.instructionPlaceholder')}
+                  rows={4}
+                  required
+                />
+              </SettingsBlock>
+            </SettingsSection>
           </div>
 
           <div className={styles.modalFooter}>
@@ -571,353 +569,241 @@ export function ProactiveSettings() {
       )
     : cronJobs
 
-  const jobGroups = FREQUENCY_ORDER
-    .map(frequency => ({ frequency, jobs: filteredJobs.filter(j => j.frequency === frequency).sort(compareJobs) }))
-    .filter(group => group.jobs.length > 0)
+  // Every known frequency, hourly to monthly, then by time of day.
+  const listedJobs = filteredJobs
+    .filter(job => (FREQUENCY_ORDER as readonly string[]).includes(job.frequency))
+    .sort(compareJobs)
 
-  const plannerRows: { id: PlannerId; label: string; desc: string }[] = [
-    { id: 'day-planner', label: t('settings:proactive.planners.dayLabel'), desc: t('settings:proactive.planners.dayDesc') },
-    { id: 'week-planner', label: t('settings:proactive.planners.weekLabel'), desc: t('settings:proactive.planners.weekDesc') },
-    { id: 'month-planner', label: t('settings:proactive.planners.monthLabel'), desc: t('settings:proactive.planners.monthDesc') },
+  // "Daily · 09:00": the schedule, shown muted beside the task's controls.
+  const jobSchedule = (job: CronJob) =>
+    `${t(`settings:proactive.frequency.${job.frequency as typeof FREQUENCY_ORDER[number]}`)} · ${jobWhen(job)}`
+
+  // The task's details stay one hover away: its instruction, its chat, its runs.
+  const jobTip = (job: CronJob): string[] => [
+    job.instruction,
+    ...(job.available ? [t('settings:proactive.cronJobs.runsIn', { chat: jobChat(job) })] : []),
+    job.runCount > 0
+      ? `${jobLastRun(job)} · ${t('settings:proactive.cronJobs.runs', { count: job.runCount })}`
+      : jobLastRun(job),
   ]
 
-  // A section title with its ⓘ: the page keeps the plain description, the
-  // tooltip says how it works and where it's stored.
-  const sectionTitle = (section: 'cronJobs' | 'heartbeat' | 'planners', title: string) => (
-    <div className={styles.titleRow}>
-      <h4 className={styles.subsectionTitle}>{title}</h4>
-      <InfoTip
-        label={t(`settings:proactive.${section}.tip.aria`)}
-        title={t(`settings:proactive.${section}.tip.title`)}
-        lines={[
-          t(`settings:proactive.${section}.tip.line1`),
-          t(`settings:proactive.${section}.tip.line2`),
-          t(`settings:proactive.${section}.tip.line3`),
-        ]}
-      />
-    </div>
-  )
+  const sectionTip = (section: 'cronJobs' | 'heartbeat' | 'planners') => [
+    t(`settings:proactive.${section}.tip.line1`),
+    t(`settings:proactive.${section}.tip.line2`),
+    t(`settings:proactive.${section}.tip.line3`),
+  ]
 
-  // A planner row's "Runs on" and "Time" cells, plus its out-of-date hint.
-  const plannerCells = (id: PlannerId, label: string, disabled: boolean) => {
+  const plannerRows: { id: PlannerId; label: string }[] = [
+    { id: 'day-planner', label: t('settings:proactive.planners.dayLabel') },
+    { id: 'week-planner', label: t('settings:proactive.planners.weekLabel') },
+    { id: 'month-planner', label: t('settings:proactive.planners.monthLabel') },
+  ]
+
+  // A planner row's controls: its day (weekly, monthly), its time, and its
+  // out-of-date hint.
+  const plannerControls = (id: PlannerId, label: string, disabled: boolean) => {
     const runsOnLabel = `${label}: ${t('settings:proactive.planners.runsOn')}`
     const timeLabel = `${label}: ${t('settings:proactive.planners.time')}`
     if (id === 'day-planner') {
-      return {
-        runsOn: <span className={styles.plannerStatic}>{t('settings:proactive.planners.everyDay')}</span>,
-        time: <input type="time" className={styles.plannerInput} aria-label={timeLabel} value={dayDraft.value} onChange={e => dayDraft.set(e.target.value)} disabled={disabled} />,
-        hint: dayDraft.remoteChanged && <RemoteChangeHint onLoadLatest={dayDraft.acceptRemote} />,
-      }
+      return (
+        <>
+          {dayDraft.remoteChanged && <RemoteChangeHint onLoadLatest={dayDraft.acceptRemote} />}
+          <SettingsInput type="time" aria-label={timeLabel} value={dayDraft.value} onChange={e => dayDraft.set(e.target.value)} disabled={disabled} />
+        </>
+      )
     }
     if (id === 'week-planner') {
-      return {
-        runsOn: (
-          <select className={styles.plannerInput} aria-label={runsOnLabel} value={weekDraft.value.day} onChange={e => weekDraft.set(v => ({ ...v, day: e.target.value }))} disabled={disabled}>
+      return (
+        <>
+          {weekDraft.remoteChanged && <RemoteChangeHint onLoadLatest={weekDraft.acceptRemote} />}
+          <SettingsSelect aria-label={runsOnLabel} value={weekDraft.value.day} onChange={e => weekDraft.set(v => ({ ...v, day: e.target.value }))} disabled={disabled}>
             {WEEKDAYS.map(day => <option key={day} value={day}>{t(`settings:proactive.weekdays.${day}`)}</option>)}
-          </select>
-        ),
-        time: <input type="time" className={styles.plannerInput} aria-label={timeLabel} value={weekDraft.value.time} onChange={e => weekDraft.set(v => ({ ...v, time: e.target.value }))} disabled={disabled} />,
-        hint: weekDraft.remoteChanged && <RemoteChangeHint onLoadLatest={weekDraft.acceptRemote} />,
-      }
+          </SettingsSelect>
+          <SettingsInput type="time" aria-label={timeLabel} value={weekDraft.value.time} onChange={e => weekDraft.set(v => ({ ...v, time: e.target.value }))} disabled={disabled} />
+        </>
+      )
     }
-    return {
-      runsOn: (
-        <select className={styles.plannerInput} aria-label={runsOnLabel} title={t('settings:proactive.planners.monthDayHint')} value={monthDraft.value.day} onChange={e => monthDraft.set(v => ({ ...v, day: Number(e.target.value) }))} disabled={disabled}>
+    return (
+      <>
+        {monthDraft.remoteChanged && <RemoteChangeHint onLoadLatest={monthDraft.acceptRemote} />}
+        <SettingsSelect aria-label={runsOnLabel} title={t('settings:proactive.planners.monthDayHint')} value={monthDraft.value.day} onChange={e => monthDraft.set(v => ({ ...v, day: Number(e.target.value) }))} disabled={disabled}>
           {MONTH_DAYS.map(day => <option key={day} value={day}>{t('settings:proactive.planners.monthDay', { day: formatNumber(day) })}</option>)}
-        </select>
-      ),
-      time: <input type="time" className={styles.plannerInput} aria-label={timeLabel} value={monthDraft.value.time} onChange={e => monthDraft.set(v => ({ ...v, time: e.target.value }))} disabled={disabled} />,
-      hint: monthDraft.remoteChanged && <RemoteChangeHint onLoadLatest={monthDraft.acceptRemote} />,
-    }
+        </SettingsSelect>
+        <SettingsInput type="time" aria-label={timeLabel} value={monthDraft.value.time} onChange={e => monthDraft.set(v => ({ ...v, time: e.target.value }))} disabled={disabled} />
+      </>
+    )
   }
 
-  return (
-    <div className={styles.settingsSection}>
-      <div className={styles.sectionHeader}>
-        <h3>{t('settings:proactive.title')}</h3>
-        <p>{t('settings:proactive.subtitle')}</p>
-      </div>
+  const heartbeatEnabled = getSchedule('heartbeat')?.enabled ?? false
+  const checklistEmpty = !checklistDraft.value.trim()
 
-      {/* Master Toggle: the one switch for recurring tasks, heartbeat and planners */}
-      <div className={styles.settingsForm}>
-        <div className={styles.toggleGroup}>
-          <div className={styles.toggleInfo}>
-            <span className={styles.toggleLabel}>{t('settings:proactive.enableLabel')}</span>
-            <span className={`${styles.toggleDesc} ${styles.readableDesc}`}>
-              {t('settings:proactive.enableDesc')}
-            </span>
-          </div>
-          <input
-            type="checkbox"
-            className={styles.toggle}
-            aria-label={t('settings:proactive.enableLabel')}
+  return (
+    <SettingsPanel title={t('settings:nav.proactive')}>
+      {/* Master toggle: the one switch for recurring tasks, heartbeat and planners */}
+      <SettingsSection>
+        <SettingsRow label={t('settings:proactive.enableLabel')}>
+          <SettingsToggle
+            label={t('settings:proactive.enableLabel')}
             checked={schedulerEnabled}
-            onChange={(e) => handleToggleScheduler(e.target.checked)}
+            onChange={handleToggleScheduler}
             disabled={isLoadingScheduler}
           />
-        </div>
-      </div>
+        </SettingsRow>
+      </SettingsSection>
 
-      {/* Toggleable Content */}
-      <div className={`${styles.toggleableContent} ${!schedulerEnabled ? styles.disabledContent : ''}`}>
-        {/* Recurring Tasks (cron jobs) */}
-        <div className={styles.subsection}>
-          <div className={styles.subsectionHeader}>
-            <div>
-              {sectionTitle('cronJobs', t('settings:proactive.cronJobs.title'))}
-              <p className={styles.subsectionDesc}>
-                {t('settings:proactive.cronJobs.desc')}
-              </p>
-            </div>
-            <Button variant="primary" size="sm" onClick={handleAddJob} icon={<Plus size={14} />} disabled={!schedulerEnabled}>
+      {/* Everything below runs only while proactive mode is on */}
+      <div className={schedulerEnabled ? undefined : tabStyles.off}>
+        <SettingsSection
+          title={t('settings:proactive.cronJobs.title')}
+          tip={sectionTip('cronJobs')}
+          actions={
+            <Button variant="secondary" onClick={handleAddJob} icon={<Plus size={14} />} disabled={!schedulerEnabled}>
               {t('settings:proactive.cronJobs.add')}
             </Button>
-          </div>
-
+          }
+        >
           {cronJobs.length > 0 && (
-            <div className={styles.searchContainer}>
-              <input
-                type="text"
+            <SettingsBlock>
+              <SettingsInput
+                wide
+                type="search"
+                aria-label={t('settings:proactive.cronJobs.search')}
                 placeholder={t('settings:proactive.cronJobs.search')}
                 value={jobSearchQuery}
                 onChange={(e) => setJobSearchQuery(e.target.value)}
-                className={styles.searchInput}
               />
-              {jobSearchQuery && (
-                <span className={styles.searchCount}>
-                  {t('settings:proactive.cronJobs.searchCount', { shown: filteredJobs.length, total: cronJobs.length })}
-                </span>
-              )}
-            </div>
+            </SettingsBlock>
           )}
-
           {isLoadingJobs ? (
-            <div className={styles.loadingState}>
-              <Loader2 size={20} className={styles.spinning} />
-              <span>{t('settings:proactive.cronJobs.loading')}</span>
-            </div>
-          ) : cronJobs.length === 0 ? (
-            <div className={styles.emptyState}>
-              <p>{t('settings:proactive.cronJobs.empty')}</p>
-              <Button variant="secondary" size="sm" onClick={handleAddJob} disabled={!schedulerEnabled}>
-                {t('settings:proactive.cronJobs.createFirst')}
-              </Button>
-            </div>
+            <SettingsEmpty>{t('settings:proactive.cronJobs.loading')}</SettingsEmpty>
+          ) : listedJobs.length === 0 ? (
+            <SettingsEmpty>{t('settings:proactive.cronJobs.empty')}</SettingsEmpty>
           ) : (
-            // One group per frequency; one compact card per task: name and
-            // controls, the instruction, then the details with icons.
-            <div className={styles.jobGroups}>
-              {jobGroups.map(group => (
-                <div key={group.frequency} className={styles.jobGroup}>
-                  <div className={styles.jobGroupHeader}>
-                    <span className={styles.jobGroupLabel}>{t(`settings:proactive.frequency.${group.frequency}`)}</span>
-                    <span className={styles.jobGroupCount}>{t('settings:proactive.cronJobs.count', { count: group.jobs.length })}</span>
-                  </div>
-                  {group.jobs.map(job => (
-                    <div key={job.id} className={`${styles.jobCard} ${!job.enabled || !job.available ? styles.jobOff : ''}`}>
-                      <div className={styles.jobHead}>
-                        <div className={styles.jobTitle}>
-                          <span className={styles.jobName}>{job.name}</span>
-                          {job.available && (
-                            <span className={styles.jobChat} title={t('settings:proactive.cronJobs.runsIn', { chat: jobChat(job) })}>
-                              <MessageSquare size={12} />
-                              <span className={styles.jobChatName}>{jobChat(job)}</span>
-                            </span>
-                          )}
-                        </div>
-                        <div className={styles.jobControls}>
-                          <input
-                            type="checkbox"
-                            className={styles.toggle}
-                            aria-label={job.name}
-                            checked={job.enabled}
-                            onChange={(e) => handleToggleJob(job.id, e.target.checked)}
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`${t('common:actions.edit')}: ${job.name}`}
-                            title={t('common:actions.edit')}
-                            onClick={() => handleEditJob(job)}
-                            icon={<Edit2 size={14} />}
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`${t('common:actions.delete')}: ${job.name}`}
-                            title={t('common:actions.delete')}
-                            onClick={() => handleDeleteJob(job.id)}
-                            icon={<Trash2 size={14} />}
-                          />
-                        </div>
-                      </div>
-                      <p className={styles.jobInstruction}>{job.instruction}</p>
-                      <div className={styles.jobMeta}>
-                        <span className={styles.jobMetaItem}><Clock size={13} />{jobWhen(job)}</span>
-                        <span className={styles.jobMetaItem}><History size={13} />{jobLastRun(job)}</span>
-                        {job.runCount > 0 && (
-                          <span className={styles.jobMetaItem}>
-                            <RotateCw size={13} />{t('settings:proactive.cronJobs.runs', { count: job.runCount })}
-                          </span>
-                        )}
-                        {/* Reporting and priority sit on the right. */}
-                        <span className={styles.jobMetaEnd}>
-                          <span className={styles.jobMetaItem}>
-                            {job.permissionTier >= 1 ? <Bell size={13} /> : <BellOff size={13} />}
-                            {job.permissionTier >= 1 ? t('settings:proactive.notify.notifies') : t('settings:proactive.notify.silent')}
-                          </span>
-                          <span className={styles.jobMetaItem}>
-                            <Flag size={13} />{t(`settings:proactive.cronJobs.priority.${getPriorityLevel(job.priority)}`)}
-                          </span>
-                        </span>
-                      </div>
-                      {!job.available && (
-                        <div className={styles.jobNotice} role="status">
-                          <MessageSquareOff size={14} className={styles.jobNoticeIcon} />
-                          <span>{t('settings:proactive.cronJobs.unavailable')}</span>
-                          <Button variant="secondary" size="sm" onClick={() => handleMoveJobToMain(job.id)}>
-                            {t('settings:proactive.cronJobs.moveToMain')}
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
+            listedJobs.map(job => (
+              <SettingsRow
+                key={job.id}
+                label={job.name}
+                tip={jobTip(job)}
+                warning={job.available ? undefined : t('settings:proactive.cronJobs.unavailable')}
+                muted={!job.enabled || !job.available}
+              >
+                {job.available ? (
+                  <span className={layout.meta}>{jobSchedule(job)}</span>
+                ) : (
+                  <Button variant="secondary" onClick={() => handleMoveJobToMain(job.id)}>
+                    {t('settings:proactive.cronJobs.moveToMain')}
+                  </Button>
+                )}
+                <IconButton
+                  icon={<Edit2 size={16} />}
+                  tooltip={t('common:actions.edit')}
+                  aria-label={`${t('common:actions.edit')}: ${job.name}`}
+                  onClick={() => handleEditJob(job)}
+                />
+                <IconButton
+                  icon={<Trash2 size={16} />}
+                  tooltip={t('common:actions.delete')}
+                  aria-label={`${t('common:actions.delete')}: ${job.name}`}
+                  onClick={() => handleDeleteJob(job.id)}
+                />
+                <SettingsToggle
+                  label={job.name}
+                  checked={job.enabled}
+                  onChange={(checked) => handleToggleJob(job.id, checked)}
+                />
+              </SettingsRow>
+            ))
           )}
-
-        </div>
+        </SettingsSection>
 
         {/* Heartbeat: on every tick the agent reads the checklist below */}
-        <div className={styles.subsection}>
-          {sectionTitle('heartbeat', t('settings:proactive.heartbeat.title'))}
-          <p className={styles.subsectionDesc}>
-            {t('settings:proactive.heartbeat.desc')}
-          </p>
-          {hasLoadedTiming && hasLoadedChecklist && (() => {
-            const heartbeatEnabled = getSchedule('heartbeat')?.enabled ?? false
-            const checklistEmpty = !checklistDraft.value.trim()
-            return (
-              <div className={styles.plannerTable}>
-                <div className={`${styles.plannerRow} ${!heartbeatEnabled ? styles.plannerOff : ''}`}>
-                  <div className={styles.plannerText}>
-                    <span className={styles.plannerName}>{t('settings:proactive.heartbeat.label')}</span>
-                    <span className={styles.plannerDesc}>
-                      {checklistEmpty ? t('settings:proactive.heartbeat.idle') : t('settings:proactive.heartbeat.rowDesc')}
-                    </span>
-                    {heartbeatDraft.remoteChanged && <RemoteChangeHint onLoadLatest={heartbeatDraft.acceptRemote} />}
-                  </div>
-                  <select
-                    className={`${styles.plannerInput} ${styles.plannerSpan}`}
-                    aria-label={t('settings:proactive.heartbeat.interval')}
-                    value={heartbeatDraft.value}
-                    onChange={e => heartbeatDraft.set(Number(e.target.value))}
-                    disabled={!schedulerEnabled || !heartbeatEnabled}
-                  >
-                    {heartbeatOptions.map(minutes => (
-                      <option key={minutes} value={minutes}>{formatInterval(minutes)}</option>
-                    ))}
-                  </select>
-                  <input
-                    type="checkbox"
-                    className={styles.toggle}
-                    aria-label={t('settings:proactive.heartbeat.label')}
-                    checked={heartbeatEnabled}
-                    onChange={(e) => handleToggleSchedule('heartbeat', e.target.checked)}
+        {hasLoadedTiming && hasLoadedChecklist && (
+          <>
+            <SettingsSection title={t('settings:proactive.heartbeat.title')} tip={sectionTip('heartbeat')}>
+              <SettingsRow
+                label={t('settings:proactive.heartbeat.label')}
+                warning={heartbeatEnabled && checklistEmpty ? t('settings:proactive.heartbeat.idle') : undefined}
+              >
+                <SettingsToggle
+                  label={t('settings:proactive.heartbeat.label')}
+                  checked={heartbeatEnabled}
+                  onChange={(checked) => handleToggleSchedule('heartbeat', checked)}
+                  disabled={isLoadingScheduler || !schedulerEnabled}
+                />
+              </SettingsRow>
+              <SettingsRow label={t('settings:proactive.heartbeat.interval')}>
+                {heartbeatDraft.remoteChanged && <RemoteChangeHint onLoadLatest={heartbeatDraft.acceptRemote} />}
+                <SettingsSelect
+                  aria-label={t('settings:proactive.heartbeat.interval')}
+                  value={heartbeatDraft.value}
+                  onChange={e => heartbeatDraft.set(Number(e.target.value))}
+                  disabled={!schedulerEnabled || !heartbeatEnabled}
+                >
+                  {heartbeatOptions.map(minutes => (
+                    <option key={minutes} value={minutes}>{formatInterval(minutes)}</option>
+                  ))}
+                </SettingsSelect>
+              </SettingsRow>
+            </SettingsSection>
+
+            <SettingsSection
+              title={t('settings:proactive.heartbeat.checklistLabel')}
+              tip={t('settings:proactive.heartbeat.checklistHint')}
+            >
+              <SettingsBlock>
+                <textarea
+                  className={layout.textarea}
+                  aria-label={t('settings:proactive.heartbeat.checklistLabel')}
+                  rows={5}
+                  placeholder={t('settings:proactive.heartbeat.checklistPlaceholder')}
+                  value={checklistDraft.value}
+                  onChange={e => checklistDraft.set(e.target.value)}
+                  onBlur={saveChecklist}
+                  disabled={!schedulerEnabled}
+                />
+                {checklistDraft.remoteChanged && <RemoteChangeHint onLoadLatest={checklistDraft.acceptRemote} />}
+              </SettingsBlock>
+            </SettingsSection>
+          </>
+        )}
+
+        {/* Planners: one row each (name, day, time, on/off) */}
+        {hasLoadedTiming && (
+          <SettingsSection title={t('settings:proactive.plannersTitle')} tip={sectionTip('planners')}>
+            {plannerRows.map(item => {
+              const enabled = getSchedule(item.id)?.enabled ?? false
+              return (
+                <SettingsRow key={item.id} label={item.label} muted={!enabled}>
+                  {plannerControls(item.id, item.label, !schedulerEnabled || !enabled)}
+                  <SettingsToggle
+                    label={item.label}
+                    checked={enabled}
+                    onChange={(checked) => handleToggleSchedule(item.id, checked)}
                     disabled={isLoadingScheduler || !schedulerEnabled}
                   />
-                </div>
-                <div className={styles.checklistCard}>
-                  <div className={styles.checklistHead}>
-                    <label htmlFor="heartbeat-checklist" className={styles.plannerName}>
-                      {t('settings:proactive.heartbeat.checklistLabel')}
-                    </label>
-                  </div>
-                  <textarea
-                    id="heartbeat-checklist"
-                    className={styles.checklistInput}
-                    rows={5}
-                    placeholder={t('settings:proactive.heartbeat.checklistPlaceholder')}
-                    value={checklistDraft.value}
-                    onChange={e => checklistDraft.set(e.target.value)}
-                    onBlur={saveChecklist}
-                    disabled={!schedulerEnabled}
-                  />
-                  <span className={styles.plannerDesc}>{t('settings:proactive.heartbeat.checklistHint')}</span>
-                  {checklistDraft.remoteChanged && <RemoteChangeHint onLoadLatest={checklistDraft.acceptRemote} />}
-                </div>
-              </div>
-            )
-          })()}
-        </div>
-
-        {/* Planners: one aligned row each (name, runs on, time, on/off) */}
-        <div className={styles.subsection}>
-          {sectionTitle('planners', t('settings:proactive.plannersTitle'))}
-          <p className={styles.subsectionDesc}>
-            {t('settings:proactive.plannersDesc')}
-          </p>
-          {hasLoadedTiming && (
-            <div className={styles.plannerTable}>
-              <div className={styles.plannerHead} aria-hidden="true">
-                <span />
-                <span>{t('settings:proactive.planners.runsOn')}</span>
-                <span>{t('settings:proactive.planners.time')}</span>
-                <span />
-              </div>
-              {plannerRows.map(item => {
-                const schedule = getSchedule(item.id)
-                const enabled = schedule?.enabled ?? false
-                const cells = plannerCells(item.id, item.label, !schedulerEnabled || !enabled)
-                return (
-                  <div key={item.id} className={`${styles.plannerRow} ${!enabled ? styles.plannerOff : ''}`}>
-                    <div className={styles.plannerText}>
-                      <span className={styles.plannerName}>{item.label}</span>
-                      <span className={styles.plannerDesc}>{item.desc}</span>
-                      {cells.hint}
-                    </div>
-                    {cells.runsOn}
-                    {cells.time}
-                    <input
-                      type="checkbox"
-                      className={styles.toggle}
-                      aria-label={item.label}
-                      checked={enabled}
-                      onChange={(e) => handleToggleSchedule(item.id, e.target.checked)}
-                      disabled={isLoadingScheduler || !schedulerEnabled}
-                    />
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
+                </SettingsRow>
+              )
+            })}
+          </SettingsSection>
+        )}
       </div>
 
       {/* Reset to default: restores PROACTIVE.md from the template */}
-      <div className={styles.dangerZone}>
-        <div className={styles.dangerHeader}>
-          <AlertTriangle size={18} className={styles.dangerIcon} />
-          <h4>{t('settings:proactive.reset.title')}</h4>
-          <InfoTip
-            label={t('settings:proactive.reset.tip.aria')}
-            title={t('settings:proactive.reset.tip.title')}
-            lines={[t('settings:proactive.reset.tip.line1'), t('settings:proactive.reset.tip.line2')]}
-          />
-        </div>
-        <p className={styles.dangerDescription}>
-          {t('settings:proactive.reset.desc')}
-        </p>
-        <Button
-          variant="danger"
-          onClick={handleResetJobs}
-          disabled={isResettingJobs}
-          icon={isResettingJobs ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
+      <SettingsSection>
+        <SettingsRow
+          label={t('settings:proactive.reset.title')}
+          tip={[t('settings:proactive.reset.desc'), t('settings:proactive.reset.tip.line2')]}
         >
-          {isResettingJobs ? t('settings:proactive.reset.resetting') : t('settings:proactive.reset.button')}
-        </Button>
-      </div>
+          <Button
+            variant="danger"
+            onClick={handleResetJobs}
+            disabled={isResettingJobs}
+            icon={isResettingJobs ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
+          >
+            {isResettingJobs ? t('settings:proactive.reset.resetting') : t('common:actions.reset')}
+          </Button>
+        </SettingsRow>
+      </SettingsSection>
 
       {/* Cron Job Form Modal */}
       {showJobForm && (
@@ -940,6 +826,6 @@ export function ProactiveSettings() {
 
       {/* Confirm Modal */}
       <ConfirmModal {...confirmModalProps} />
-    </div>
+    </SettingsPanel>
   )
 }

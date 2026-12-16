@@ -92,7 +92,14 @@
       "agentDescription": "Este archivo es el manual de instrucciones del agente: describe cómo funciona el agente, incluida la gestión de archivos, la gestión de errores, los protocolos de automejora y las pautas de ejecución de tareas. El agente lo lee cuando lo necesita para entender sus propios mecanismos. Edítalo con cuidado.",
       "restoreConfirmTitle": "Restaurar {{file}}",
       "restoreConfirmMessage": "¿Seguro que quieres restaurar {{file}} a su plantilla predeterminada? Esto sobrescribirá tus personalizaciones actuales.",
-      "restoreConfirmMessageSoul": "¿Seguro que quieres restaurar SOUL.md a su plantilla predeterminada? Esto sobrescribirá tus personalizaciones de personalidad actuales."
+      "restoreConfirmMessageSoul": "¿Seguro que quieres restaurar SOUL.md a su plantilla predeterminada? Esto sobrescribirá tus personalizaciones de personalidad actuales.",
+      "files": "Archivos de configuración del agente"
+    },
+    "sections": {
+      "agent": "Agente",
+      "interface": "Interfaz",
+      "data": "Datos",
+      "advanced": "Avanzado"
     }
   },
   "nav": {
@@ -151,7 +158,8 @@
       "recommended": "Recomendado",
       "download": "Descargar",
       "downloading": "Descargando {{model}}...",
-      "startingShort": "Iniciando..."
+      "startingShort": "Iniciando...",
+      "downloadLabel": "Descargar un modelo"
     },
     "subscription": {
       "label": "Suscripción",
@@ -260,7 +268,12 @@
       "pasteSlug": "O pega un slug:"
     },
     "inUse": "En uso",
-    "notInUse": "Sin usar"
+    "notInUse": "Sin usar",
+    "sections": {
+      "agent": "Modelo del agente",
+      "behavior": "Comportamiento"
+    },
+    "credits": "Saldo"
   },
   "proactive": {
     "title": "Comportamiento proactivo",
@@ -451,7 +464,11 @@
     "processConfirmMessage": "Esto procesará todos los eventos sin procesar en la memoria a largo plazo. ¿Continuar?",
     "processConfirmButton": "Procesar",
     "resetConfirmTitle": "Restablecer memoria",
-    "resetConfirmMessage": "¿Seguro que quieres restablecer toda la memoria? Esto borrará todos los elementos de memoria y los eventos sin procesar. Esta acción no se puede deshacer."
+    "resetConfirmMessage": "¿Seguro que quieres restablecer toda la memoria? Esto borrará todos los elementos de memoria y los eventos sin procesar. Esta acción no se puede deshacer.",
+    "sections": {
+      "general": "General",
+      "data": "Datos"
+    }
   },
   "skills": {
     "title": "Habilidades",
@@ -706,6 +723,9 @@
       "disconnecting": "Desconectando {{label}}…",
       "connecting": "Conectando {{label}}…",
       "takesTime": "Esto puede tardar hasta 30 segundos."
+    },
+    "sections": {
+      "accounts": "Cuentas"
     }
   },
   "agentApp": {
@@ -790,5 +810,14 @@
     "createLanLink": "Crear enlace LAN",
     "starting": "Iniciando...",
     "createTunnel": "Crear túnel"
+  },
+  "credentials": {
+    "sections": {
+      "vault": "Bóveda"
+    }
+  },
+  "layout": {
+    "about": "Acerca de {{name}}",
+    "attention": "{{name}} requiere atención"
   }
 }

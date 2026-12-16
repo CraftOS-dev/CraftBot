@@ -92,7 +92,14 @@
       "agentDescription": "此檔案是代理的操作手冊 — 描述代理的運作方式，包括檔案處理、錯誤處理、自我改進協定與任務執行準則。代理在需要瞭解自身機制時會依需求讀取。請謹慎編輯。",
       "restoreConfirmTitle": "還原 {{file}}",
       "restoreConfirmMessage": "確定要將 {{file}} 還原為預設範本嗎？這會覆寫你目前的自訂內容。",
-      "restoreConfirmMessageSoul": "確定要將 SOUL.md 還原為預設範本嗎？這會覆寫你目前的個性自訂內容。"
+      "restoreConfirmMessageSoul": "確定要將 SOUL.md 還原為預設範本嗎？這會覆寫你目前的個性自訂內容。",
+      "files": "代理設定檔案"
+    },
+    "sections": {
+      "agent": "代理",
+      "interface": "介面",
+      "data": "資料",
+      "advanced": "進階"
     }
   },
   "nav": {
@@ -151,7 +158,8 @@
       "recommended": "建議",
       "download": "下載",
       "downloading": "正在下載 {{model}}…",
-      "startingShort": "啟動中…"
+      "startingShort": "啟動中…",
+      "downloadLabel": "下載模型"
     },
     "subscription": {
       "label": "訂閱",
@@ -260,7 +268,12 @@
       "pasteSlug": "或貼上 slug："
     },
     "inUse": "使用中",
-    "notInUse": "未使用"
+    "notInUse": "未使用",
+    "sections": {
+      "agent": "代理模型",
+      "behavior": "行為"
+    },
+    "credits": "額度"
   },
   "proactive": {
     "title": "主動行為",
@@ -451,7 +464,11 @@
     "processConfirmMessage": "這會將所有未處理的事件處理成長期記憶。要繼續嗎？",
     "processConfirmButton": "處理",
     "resetConfirmTitle": "重設記憶",
-    "resetConfirmMessage": "確定要重設所有記憶嗎？這會清除所有記憶項目與未處理的事件。此操作無法復原。"
+    "resetConfirmMessage": "確定要重設所有記憶嗎？這會清除所有記憶項目與未處理的事件。此操作無法復原。",
+    "sections": {
+      "general": "一般",
+      "data": "資料"
+    }
   },
   "skills": {
     "title": "技能",
@@ -706,6 +723,9 @@
       "disconnecting": "正在中斷 {{label}} 的連接…",
       "connecting": "正在連接 {{label}}…",
       "takesTime": "這可能需要最多 30 秒。"
+    },
+    "sections": {
+      "accounts": "帳戶"
     }
   },
   "agentApp": {
@@ -790,5 +810,14 @@
     "createLanLink": "建立區域網路連結",
     "starting": "啟動中…",
     "createTunnel": "建立通道"
+  },
+  "credentials": {
+    "sections": {
+      "vault": "密碼庫"
+    }
+  },
+  "layout": {
+    "about": "關於{{name}}",
+    "attention": "{{name}}需要處理"
   }
 }

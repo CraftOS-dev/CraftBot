@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
-  Package,
   AlertTriangle,
   Loader2,
   Plus,
@@ -14,13 +13,27 @@ import {
 } from 'lucide-react'
 import { IntegrationIcon } from '../../components/integrations/IntegrationIcon'
 import { useTranslation } from 'react-i18next'
-import { Button, Badge, ConfirmModal } from '../../components/ui'
+import { Button, ConfirmModal, IconButton } from '../../components/ui'
 import { useToast } from '../../contexts/ToastContext'
 import { useConfirmModal, usePersistedState } from '../../hooks'
 import { UI_STATE } from '../../store/uiState'
 import { RESOURCES, useResource } from '../../store/resources'
 import { formatNumber, localeCompare } from '../../i18n/format'
 import styles from './SettingsPage.module.css'
+import tabStyles from './IntegrationsSettings.module.css'
+import {
+  SettingsPanel,
+  SettingsSearch,
+  SettingsSection,
+  SettingsRow,
+  SettingsBlock,
+  SettingsFooter,
+  SettingsEmpty,
+  SettingsToggle,
+  SettingsSelect,
+  SettingsInput,
+  settingsLayoutStyles as layout,
+} from './SettingsLayout'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { FigmaCanvasSettings } from './FigmaCanvasSettings'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
@@ -58,39 +71,41 @@ import {
   selectIntegrationsHasLoaded,
 } from '../../store/selectors/integrationsSettings'
 
-// Schema-driven settings fields for the integration-settings page of the
-// Manage modal. Renders one control per ``ConfigField`` and flushes values
-// back to the parent via ``onChange``; the single Save lives in the modal
-// footer, so this component has no save button of its own. Checkboxes render
-// as the same label+description toggle row used across the Settings tabs;
-// every other type is a labeled input.
+// Schema-driven settings for the Manage modal's main page: one card under
+// the "<name> settings" heading, one row per ``ConfigField`` (a textarea gets
+// its label row and the box under it). Values flush back to the parent via
+// ``onChange``; the single Save lives in the modal footer.
 const ConfigFields = ({
   integrationId,
+  title,
+  tip,
+  loading,
   schema,
   values,
   onChange,
 }: {
   integrationId: string
+  title: string
+  tip: string
+  loading: boolean
   schema: ConfigField[]
   values: Record<string, any>
   onChange: (values: Record<string, any>) => void
 }) => {
+  const { t } = useTranslation('settings')
   const setField = (key: string, value: any) => {
     onChange({ ...values, [key]: value })
   }
 
-  const renderInput = (field: ConfigField, id: string) => {
+  const renderControl = (field: ConfigField, id: string) => {
     const cur = values[field.key]
     switch (field.type) {
-      case 'textarea':
+      case 'checkbox':
         return (
-          <textarea
-            id={id}
-            className={styles.input}
-            placeholder={field.placeholder}
-            value={cur ?? ''}
-            onChange={e => setField(field.key, e.target.value)}
-            rows={4}
+          <SettingsToggle
+            label={field.label}
+            checked={Boolean(cur)}
+            onChange={checked => setField(field.key, checked)}
           />
         )
 
@@ -101,10 +116,10 @@ const ConfigFields = ({
         // strip trailing commas and stop the user typing a second item.
         const display = Array.isArray(cur) ? cur.join(', ') : (cur ?? '')
         return (
-          <input
+          <SettingsInput
             id={id}
             type="text"
-            className={styles.input}
+            aria-label={field.label}
             placeholder={field.placeholder}
             value={display}
             onChange={e => setField(field.key, e.target.value)}
@@ -114,24 +129,24 @@ const ConfigFields = ({
 
       case 'select':
         return (
-          <select
+          <SettingsSelect
             id={id}
-            className={styles.input}
+            aria-label={field.label}
             value={cur ?? ''}
             onChange={e => setField(field.key, e.target.value)}
           >
             {(field.options ?? []).map(opt => (
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
-          </select>
+          </SettingsSelect>
         )
 
       case 'number':
         return (
-          <input
+          <SettingsInput
             id={id}
             type="number"
-            className={styles.input}
+            aria-label={field.label}
             placeholder={field.placeholder}
             value={cur ?? ''}
             onChange={e => setField(field.key, e.target.value)}
@@ -141,10 +156,10 @@ const ConfigFields = ({
       case 'text':
       default:
         return (
-          <input
+          <SettingsInput
             id={id}
             type="text"
-            className={styles.input}
+            aria-label={field.label}
             placeholder={field.placeholder}
             value={cur ?? ''}
             onChange={e => setField(field.key, e.target.value)}
@@ -154,35 +169,36 @@ const ConfigFields = ({
   }
 
   return (
-    <div className={styles.mSettingsList}>
-      {schema.map(field => {
+    <SettingsSection title={title} tip={tip}>
+      {loading ? (
+        <SettingsEmpty>{t('integrations.manage.loadingSettings')}</SettingsEmpty>
+      ) : schema.map(field => {
         const id = `cfg-${integrationId}-${field.key}`
-        if (field.type === 'checkbox') {
+        if (field.type === 'textarea') {
           return (
-            <label key={field.key} htmlFor={id} className={styles.toggleGroup}>
-              <div className={styles.toggleInfo}>
-                <span className={styles.toggleLabel}>{field.label}</span>
-                {field.help && <span className={styles.toggleDesc}>{field.help}</span>}
-              </div>
-              <input
-                id={id}
-                type="checkbox"
-                className={styles.toggle}
-                checked={Boolean(values[field.key])}
-                onChange={e => setField(field.key, e.target.checked)}
-              />
-            </label>
+            <React.Fragment key={field.key}>
+              <SettingsRow label={field.label} tip={field.help || undefined} />
+              <SettingsBlock>
+                <textarea
+                  id={id}
+                  className={layout.textarea}
+                  aria-label={field.label}
+                  placeholder={field.placeholder}
+                  value={values[field.key] ?? ''}
+                  onChange={e => setField(field.key, e.target.value)}
+                  rows={4}
+                />
+              </SettingsBlock>
+            </React.Fragment>
           )
         }
         return (
-          <div key={field.key} className={styles.formGroup}>
-            <label htmlFor={id}>{field.label}</label>
-            {renderInput(field, id)}
-            {field.help && <p className={styles.hint}>{field.help}</p>}
-          </div>
+          <SettingsRow key={field.key} label={field.label} tip={field.help || undefined}>
+            {renderControl(field, id)}
+          </SettingsRow>
         )
       })}
-    </div>
+    </SettingsSection>
   )
 }
 
@@ -205,7 +221,7 @@ const QR_ACCOUNT_NOTE: Partial<Record<QrCopyNs, 'settings:integrations.wechat.ac
   wechat: 'settings:integrations.wechat.accountNote',
 }
 
-export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: boolean } = {}) {
+export function IntegrationsSettings() {
   const { t } = useTranslation(['settings', 'common'])
   const { send, onMessage } = useSettingsWebSocket()
   const { showToast } = useToast()
@@ -234,7 +250,6 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
   const [showConnectModal, setShowConnectModal] = useState(false)
   const [selectedIntegration, setSelectedIntegration] = useState<Integration | null>(null)
   const [credentials, setCredentials] = useState<Record<string, string>>({})
-  const [connectError, setConnectError] = useState('')
   const [isConnecting, setIsConnecting] = useState(false)
   const [showConnectHelp, setShowConnectHelp] = useState(false)
   // Mirrors ``selectedIntegration`` for the WebSocket handlers below, whose
@@ -277,7 +292,6 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
   // modal close path; pruned when identities vanish from refreshed lists.
   const [stagedEdits, setStagedEdits] = useState<Record<string, StagedAccountEdits>>({})
   const [accountsSaving, setAccountsSaving] = useState(false)
-  const [accountsError, setAccountsError] = useState('')
   // Integration id with an "Add account" OAuth flow in flight. Deliberately
   // NOT cleared on modal close (the OAuth flow keeps running server-side and
   // can take minutes); cleared only by the matching result broadcast.
@@ -336,7 +350,6 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
     setManagingIntegration(null)
     setManagedAccounts(null)
     setAccountsSaving(false)
-    setAccountsError('')
     setStagedEdits({})
     setManagePage('list')
     setSelectedAccountIdentity(null)
@@ -444,7 +457,6 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
           showToast('success', d.message || t('settings:integrations.toast.connected'))
           setShowConnectModal(false)
           setCredentials({})
-          setConnectError('')
           const just = selectedIntegrationRef.current
           if (just && just.has_config && (just.config_fields?.length ?? 0) > 0) {
             // Deliberate modal open: follow-up to the user's own connect.
@@ -452,7 +464,7 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
             send('integration_info', { id: just.id })
           }
         } else {
-          setConnectError(d.error || d.message || t('settings:integrations.toast.connectionFailed'))
+          showToast('error', d.error || d.message || t('settings:integrations.toast.connectionFailed'))
         }
       }),
       onMessage('integration_disconnect_result', (data: unknown) => {
@@ -561,14 +573,11 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
         pendingApplyRef.current.delete(d.requestId)
         setAccountsSaving(false)
         if (d.ok) {
-          setAccountsError('')
           showToast('success', t('settings:integrations.toast.accountChangesSaved'))
         } else {
           // Failure keeps the staged edits (nothing cleared above) so the
-          // user can retry; surface the error inline and as a toast.
-          const msg = d.error || t('settings:integrations.toast.accountChangesFailed')
-          setAccountsError(msg)
-          showToast('error', msg)
+          // user can retry; the error is a toast.
+          showToast('error', d.error || t('settings:integrations.toast.accountChangesFailed'))
         }
       }),
       // Per-integration runtime config (schema-driven; works for every
@@ -721,7 +730,6 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
   const handleOpenConnect = (integration: Integration) => {
     setSelectedIntegration(integration)
     setCredentials({})
-    setConnectError('')
     setShowConnectHelp(false)
     setShowConnectModal(true)
 
@@ -903,7 +911,6 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
     }
     pendingApplyRef.current.set(requestId, managingIntegration.id)
     setAccountsSaving(true)
-    setAccountsError('')
     send('integration_apply_account_changes', {
       integration_id: managingIntegration.id,
       request_id: requestId,
@@ -914,7 +921,6 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
   const handleConnectToken = () => {
     if (!selectedIntegration) return
     setIsConnecting(true)
-    setConnectError('')
     send('integration_connect_token', {
       id: selectedIntegration.id,
       credentials,
@@ -924,14 +930,12 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
   const handleConnectOAuth = () => {
     if (!selectedIntegration) return
     setIsConnecting(true)
-    setConnectError('')
     send('integration_connect_oauth', { id: selectedIntegration.id })
   }
 
   const handleConnectInteractive = () => {
     if (!selectedIntegration) return
     setIsConnecting(true)
-    setConnectError('')
     send('integration_connect_interactive', { id: selectedIntegration.id })
   }
 
@@ -961,127 +965,106 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
     })
     .sort((a, b) => localeCompare(a.name, b.name))
 
-  if (isLoading) {
-    return (
-      <div className={styles.settingsSection}>
-        <div className={styles.loadingState}>
-          <Loader2 className={styles.spinner} />
-          <span>{t('settings:integrations.loading')}</span>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className={styles.settingsSection}>
-      {/* Header */}
-      {!hideHeader && (
-        <div className={styles.sectionHeader}>
-          <div className={styles.sectionTitleRow}>
-            <h3>{t('settings:integrations.title')}</h3>
-            <Badge variant="default">{t('settings:integrations.connectedBadge', { connected: formatNumber(connectedCount), total: formatNumber(totalIntegrations) })}</Badge>
-          </div>
-          <p>{t('settings:integrations.subtitle')}</p>
-        </div>
-      )}
-
-      {/* Toolbar */}
-      <div className={styles.integrationsToolbar}>
-        <div className={styles.integrationsSearch}>
-          <input
-            type="text"
-            className={styles.searchInput}
-            placeholder={t('settings:integrations.search')}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+  // One row per integration: its logo and name; Manage and Disconnect when
+  // connected, Connect when not.
+  const integrationRow = (integration: Integration) => (
+    <SettingsRow
+      key={integration.id}
+      label={integration.name}
+      icon={<IntegrationIcon id={integration.id} icon={integration.icon} size={20} />}
+    >
+      {integration.connected ? (
+        <>
+          <IconButton
+            icon={<Wrench size={16} />}
+            tooltip={t('settings:integrations.manageAccounts')}
+            aria-label={`${t('settings:integrations.manageAccounts')}: ${integration.name}`}
+            onClick={() => handleOpenManage(integration)}
           />
-        </div>
+          <IconButton
+            icon={<Power size={16} />}
+            tooltip={t('settings:integrations.disconnectTitle')}
+            aria-label={`${t('settings:integrations.disconnectTitle')}: ${integration.name}`}
+            onClick={() => {
+              confirm({
+                title: t('settings:integrations.disconnectConfirmTitle'),
+                message: t('settings:integrations.disconnectConfirmMessage', { name: integration.name }),
+                confirmText: t('common:actions.disconnect'),
+                variant: 'danger',
+              }, () => {
+                handleDisconnectAll(integration)
+              })
+            }}
+          />
+        </>
+      ) : (
         <Button
           variant="secondary"
-          size="sm"
+          onClick={() => handleOpenConnect(integration)}
+          icon={<Plus size={14} />}
+        >
+          {t('settings:integrations.connect.connect')}
+        </Button>
+      )}
+    </SettingsRow>
+  )
+
+  const spinner = (busy: boolean) => (busy ? <Loader2 size={14} className={styles.spinning} /> : undefined)
+
+  return (
+    <SettingsPanel
+      title={t('settings:nav.integrations')}
+      count={isLoading ? undefined : `${formatNumber(connectedCount)} / ${formatNumber(totalIntegrations)}`}
+      actions={
+        <Button
+          variant="secondary"
           onClick={handleReload}
           disabled={isReloading}
           icon={<RotateCcw size={14} className={isReloading ? styles.spinning : ''} />}
         >
           {t('settings:integrations.reload')}
         </Button>
-      </div>
+      }
+    >
+      <SettingsSearch
+        value={searchQuery}
+        onChange={setSearchQuery}
+        placeholder={t('settings:integrations.search')}
+      />
 
-      {/* Integrations list */}
-      <div className={styles.integrationsList}>
-        {filteredIntegrations.length === 0 ? (
-          <div className={styles.emptyState}>
-            <Package size={24} />
-            <span>
-              {searchQuery ? t('settings:integrations.noMatch') : t('settings:integrations.noneAvailable')}
-            </span>
-          </div>
-        ) : (
-          filteredIntegrations.map(integration => (
-            <div
-              key={integration.id}
-              className={`${styles.integrationItem} ${!integration.connected ? styles.integrationItemDisabled : ''}`}
-            >
-              <div className={styles.integrationItemIcon}>
-                <IntegrationIcon id={integration.id} icon={integration.icon} size={24} />
-              </div>
-              <div className={styles.integrationItemMain}>
-                <div className={styles.integrationItemHeader}>
-                  <span className={styles.integrationItemName}>{integration.name}</span>
-                  <Badge variant={integration.connected ? 'success' : 'default'}>
-                    {integration.connected ? t('settings:integrations.connected') : t('settings:integrations.notConnected')}
-                  </Badge>
-                  {integration.connected && integration.accounts.length > 0 && (
-                    <Badge variant="info">{t('settings:integrations.accountCount', { count: integration.accounts.length })}</Badge>
-                  )}
-                </div>
-                <p className={styles.integrationItemDesc}>{integration.description}</p>
-              </div>
-              <div className={styles.integrationItemActions}>
-                {integration.connected ? (
-                  <>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleOpenManage(integration)}
-                      icon={<Wrench size={14} />}
-                      title={t('settings:integrations.manageAccounts')}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        confirm({
-                          title: t('settings:integrations.disconnectConfirmTitle'),
-                          message: t('settings:integrations.disconnectConfirmMessage', { name: integration.name }),
-                          confirmText: t('common:actions.disconnect'),
-                          variant: 'danger',
-                        }, () => {
-                          handleDisconnectAll(integration)
-                        })
-                      }}
-                      icon={<Power size={14} />}
-                      title={t('settings:integrations.disconnectTitle')}
-                    />
-                  </>
-                ) : (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => handleOpenConnect(integration)}
-                    icon={<Plus size={14} />}
-                  >
-                    {t('settings:integrations.connect.connect')}
-                  </Button>
-                )}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+      {isLoading ? (
+        <SettingsSection>
+          <SettingsEmpty>{t('settings:integrations.loading')}</SettingsEmpty>
+        </SettingsSection>
+      ) : filteredIntegrations.length === 0 ? (
+        <SettingsSection>
+          <SettingsEmpty>
+            {searchQuery ? t('settings:integrations.noMatch') : t('settings:integrations.noneAvailable')}
+          </SettingsEmpty>
+        </SettingsSection>
+      ) : (
+        <SettingsSection>
+          {filteredIntegrations.map(integrationRow)}
+        </SettingsSection>
+      )}
 
       {/* Connect Modal */}
-      {showConnectModal && selectedIntegration && (
+      {showConnectModal && selectedIntegration && (() => {
+        const credentialRows = selectedIntegration.fields.map(field => (
+          <SettingsRow key={field.key} label={field.label}>
+            <SettingsInput
+              type={field.password ? 'password' : 'text'}
+              aria-label={field.label}
+              placeholder={field.placeholder}
+              value={credentials[field.key] || ''}
+              onChange={(e) => setCredentials(prev => ({
+                ...prev,
+                [field.key]: e.target.value
+              }))}
+            />
+          </SettingsRow>
+        ))
+        return (
         <div className={styles.modalOverlay} onClick={() => setShowConnectModal(false)}>
           <div className={styles.modalContent} onClick={e => e.stopPropagation()}>
             <div className={styles.modalHeader}>
@@ -1102,223 +1085,141 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                 </button>
               </div>
             </div>
-            {showConnectHelp && (selectedIntegration.connect_help?.length ?? 0) > 0 && (
-              <div
-                style={{
-                  margin: '0 var(--space-4, 1rem)',
-                  marginTop: '12px',
-                  padding: 'var(--space-3, 0.75rem) var(--space-4, 1rem)',
-                  background: 'var(--bg-tertiary)',
-                  border: '1px solid var(--border-primary)',
-                  borderRadius: 'var(--radius-md, 6px)',
-                  color: 'var(--text-primary)',
-                  fontSize: 'var(--text-sm, 0.85rem)',
-                  lineHeight: 1.5,
-                }}
-              >
-                <div style={{ fontWeight: 600, marginBottom: 6, color: 'var(--text-primary)' }}>
-                  {t('settings:integrations.connect.helpTitle', { name: selectedIntegration.name })}
-                </div>
-                <ol style={{ margin: 0, paddingLeft: '1.25rem', color: 'var(--text-secondary)' }}>
-                  {selectedIntegration.connect_help!.map((step, i) => (
-                    <li key={i} style={{ marginBottom: 2 }}>{step}</li>
-                  ))}
-                </ol>
-              </div>
-            )}
-            <div className={styles.modalBody}>
+            <div className={`${styles.modalBody} ${tabStyles.modalBody}`}>
+              {showConnectHelp && (selectedIntegration.connect_help?.length ?? 0) > 0 && (
+                <SettingsSection title={t('settings:integrations.connect.helpTitle', { name: selectedIntegration.name })}>
+                  <SettingsBlock>
+                    <ol className={tabStyles.steps}>
+                      {selectedIntegration.connect_help!.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ol>
+                  </SettingsBlock>
+                </SettingsSection>
+              )}
+
               {/* OAuth-only integrations */}
               {selectedIntegration.auth_type === 'oauth' && (
-                <div className={styles.connectForm}>
-                  <p className={styles.connectDesc}>
-                    {t('settings:integrations.connect.oauthDesc', { name: selectedIntegration.name })}
-                  </p>
-                  {connectError && (
-                    <div className={styles.formError}>{connectError}</div>
-                  )}
-                  <Button
-                    variant="primary"
-                    onClick={handleConnectOAuth}
-                    disabled={isConnecting}
+                <SettingsSection>
+                  <SettingsRow
+                    label={selectedIntegration.name}
+                    icon={<IntegrationIcon id={selectedIntegration.id} icon={selectedIntegration.icon} size={20} />}
+                    tip={t('settings:integrations.connect.oauthDesc', { name: selectedIntegration.name })}
                   >
-                    {isConnecting ? (
-                      <>
-                        <Loader2 size={16} className={styles.spinning} />
-                        {t('common:status.connecting')}
-                      </>
-                    ) : (
-                      <>{t('settings:integrations.connect.signInWith', { name: selectedIntegration.name })}</>
-                    )}
-                  </Button>
-                </div>
+                    <Button
+                      variant="primary"
+                      onClick={handleConnectOAuth}
+                      disabled={isConnecting}
+                      icon={spinner(isConnecting)}
+                    >
+                      {isConnecting
+                        ? t('common:status.connecting')
+                        : t('settings:integrations.connect.signInWith', { name: selectedIntegration.name })}
+                    </Button>
+                  </SettingsRow>
+                </SettingsSection>
               )}
 
               {/* Token-only integrations */}
               {selectedIntegration.auth_type === 'token' && (
-                <div className={styles.connectForm}>
-                  {selectedIntegration.fields.map(field => (
-                    <div key={field.key} className={styles.formGroup}>
-                      <label className={styles.formLabel}>{field.label}</label>
-                      <input
-                        type={field.password ? 'password' : 'text'}
-                        className={styles.formInput}
-                        placeholder={field.placeholder}
-                        value={credentials[field.key] || ''}
-                        onChange={(e) => setCredentials(prev => ({
-                          ...prev,
-                          [field.key]: e.target.value
-                        }))}
-                      />
-                    </div>
-                  ))}
-                  {connectError && (
-                    <div className={styles.formError}>{connectError}</div>
-                  )}
-                  <Button
-                    variant="primary"
-                    onClick={handleConnectToken}
-                    disabled={isConnecting}
-                  >
-                    {isConnecting ? (
-                      <>
-                        <Loader2 size={16} className={styles.spinning} />
-                        {t('common:status.connecting')}
-                      </>
-                    ) : (
-                      t('settings:integrations.connect.connect')
-                    )}
-                  </Button>
-                </div>
+                <SettingsSection>
+                  {credentialRows}
+                  <SettingsFooter>
+                    <Button
+                      variant="primary"
+                      onClick={handleConnectToken}
+                      disabled={isConnecting}
+                      icon={spinner(isConnecting)}
+                    >
+                      {isConnecting ? t('common:status.connecting') : t('settings:integrations.connect.connect')}
+                    </Button>
+                  </SettingsFooter>
+                </SettingsSection>
               )}
 
               {/* Both OAuth and Token integrations */}
               {selectedIntegration.auth_type === 'both' && (
-                <div className={styles.connectForm}>
-                  {selectedIntegration.fields.map(field => (
-                    <div key={field.key} className={styles.formGroup}>
-                      <label className={styles.formLabel}>{field.label}</label>
-                      <input
-                        type={field.password ? 'password' : 'text'}
-                        className={styles.formInput}
-                        placeholder={field.placeholder}
-                        value={credentials[field.key] || ''}
-                        onChange={(e) => setCredentials(prev => ({
-                          ...prev,
-                          [field.key]: e.target.value
-                        }))}
-                      />
-                    </div>
-                  ))}
-                  {connectError && (
-                    <div className={styles.formError}>{connectError}</div>
-                  )}
-                  <Button
-                    variant="primary"
-                    onClick={handleConnectToken}
-                    disabled={isConnecting}
-                  >
-                    {isConnecting ? (
-                      <>
-                        <Loader2 size={16} className={styles.spinning} />
-                        {t('common:status.connecting')}
-                      </>
-                    ) : (
-                      t('settings:integrations.connect.connectWithToken')
-                    )}
-                  </Button>
-                  <div className={styles.connectFormDivider}>{t('settings:integrations.or')}</div>
-                  <Button
-                    variant="secondary"
-                    onClick={handleConnectOAuth}
-                    disabled={isConnecting}
-                  >
-                    {t('settings:integrations.connect.useOAuth')}
-                  </Button>
-                </div>
+                <SettingsSection>
+                  {credentialRows}
+                  <SettingsFooter>
+                    <Button
+                      variant="secondary"
+                      onClick={handleConnectOAuth}
+                      disabled={isConnecting}
+                    >
+                      {t('settings:integrations.connect.useOAuth')}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      onClick={handleConnectToken}
+                      disabled={isConnecting}
+                      icon={spinner(isConnecting)}
+                    >
+                      {isConnecting ? t('common:status.connecting') : t('settings:integrations.connect.connectWithToken')}
+                    </Button>
+                  </SettingsFooter>
+                </SettingsSection>
               )}
 
               {/* Token + Interactive QR integrations (Telegram) */}
               {selectedIntegration.auth_type === 'token_with_interactive' && (
-                <div className={styles.connectForm}>
-                  {selectedIntegration.fields.map(field => (
-                    <div key={field.key} className={styles.formGroup}>
-                      <label className={styles.formLabel}>{field.label}</label>
-                      <input
-                        type={field.password ? 'password' : 'text'}
-                        className={styles.formInput}
-                        placeholder={field.placeholder}
-                        value={credentials[field.key] || ''}
-                        onChange={(e) => setCredentials(prev => ({
-                          ...prev,
-                          [field.key]: e.target.value
-                        }))}
-                      />
-                    </div>
-                  ))}
-                  {connectError && (
-                    <div className={styles.formError}>{connectError}</div>
-                  )}
-                  <Button
-                    variant="primary"
-                    onClick={handleConnectToken}
-                    disabled={isConnecting}
-                  >
-                    {isConnecting ? (
-                      <>
-                        <Loader2 size={16} className={styles.spinning} />
-                        {t('common:status.connecting')}
-                      </>
-                    ) : (
-                      t('settings:integrations.connect.connectBot')
-                    )}
-                  </Button>
-                  <div className={styles.connectFormDivider}>{t('settings:integrations.or')}</div>
-                  <p className={styles.connectDesc}>
-                    {t('settings:integrations.connect.qrDesc')}
-                  </p>
-                  <Button
-                    variant="secondary"
-                    onClick={handleConnectInteractive}
-                    disabled={isConnecting}
-                  >
-                    {isConnecting ? (
-                      <>
-                        <Loader2 size={16} className={styles.spinning} />
-                        {t('settings:integrations.connect.waitingQrScan')}
-                      </>
-                    ) : (
-                      t('settings:integrations.connect.connectUserQr')
-                    )}
-                  </Button>
-                </div>
+                <>
+                  <SettingsSection>
+                    {credentialRows}
+                    <SettingsFooter>
+                      <Button
+                        variant="primary"
+                        onClick={handleConnectToken}
+                        disabled={isConnecting}
+                        icon={spinner(isConnecting)}
+                      >
+                        {isConnecting ? t('common:status.connecting') : t('settings:integrations.connect.connectBot')}
+                      </Button>
+                    </SettingsFooter>
+                  </SettingsSection>
+                  <SettingsSection>
+                    <SettingsRow
+                      label={t('settings:integrations.connect.connectUserQr')}
+                      tip={t('settings:integrations.connect.qrDesc')}
+                    >
+                      <Button
+                        variant="secondary"
+                        onClick={handleConnectInteractive}
+                        disabled={isConnecting}
+                        icon={spinner(isConnecting)}
+                      >
+                        {isConnecting ? t('settings:integrations.connect.waitingQrScan') : t('settings:integrations.connect.connect')}
+                      </Button>
+                    </SettingsRow>
+                  </SettingsSection>
+                </>
               )}
 
               {/* Interactive integrations: generic dispatcher for non-QR logins */}
               {selectedIntegration.auth_type === 'interactive' && !selectedIntegration.qr_login && (
-                <div className={styles.connectForm}>
-                  <p className={styles.connectDesc}>
-                    {selectedIntegration.description}
-                  </p>
-                  <Button
-                    variant="primary"
-                    onClick={handleConnectInteractive}
-                    disabled={isConnecting}
+                <SettingsSection>
+                  <SettingsRow
+                    label={selectedIntegration.name}
+                    icon={<IntegrationIcon id={selectedIntegration.id} icon={selectedIntegration.icon} size={20} />}
+                    tip={selectedIntegration.description}
                   >
-                    {isConnecting ? (
-                      <><Loader2 size={16} className={styles.spinning} /> {t('common:status.connecting')}</>
-                    ) : (
-                      <>{t('settings:integrations.connect.connectNamed', { name: selectedIntegration.name })}</>
-                    )}
-                  </Button>
-                  {connectError && (
-                    <div className={styles.connectError}>{connectError}</div>
-                  )}
-                </div>
+                    <Button
+                      variant="primary"
+                      onClick={handleConnectInteractive}
+                      disabled={isConnecting}
+                      icon={spinner(isConnecting)}
+                    >
+                      {isConnecting
+                        ? t('common:status.connecting')
+                        : t('settings:integrations.connect.connectNamed', { name: selectedIntegration.name })}
+                    </Button>
+                  </SettingsRow>
+                </SettingsSection>
               )}
 
-              {/* QR login (whatsapp_web, wechat) */}
+              {/* QR login (whatsapp_web, wechat, messenger's sign-in window) */}
               {selectedIntegration.auth_type === 'interactive' && selectedIntegration.qr_login && (
-                <div className={styles.connectForm}>
+                <>
                   {qrStatus === 'loading' && (
                     <div className={styles.whatsappLoading}>
                       <Loader2 size={32} className={styles.spinning} />
@@ -1372,29 +1273,31 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                   )}
 
                   {qrStatus === 'code_required' && (
-                    <div className={styles.whatsappQrContainer}>
+                    <>
                       <p className={styles.connectDesc}>
                         {qrPinRejected
                           ? t('settings:integrations.qrCode.rejected')
                           : t('settings:integrations.qrCode.desc', { name: selectedIntegration.name })}
                       </p>
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel}>{t('settings:integrations.qrCode.label')}</label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          autoFocus
-                          className={styles.formInput}
-                          value={qrPin}
-                          onChange={(e) => setQrPin(e.target.value.replace(/\D/g, ''))}
-                          onKeyDown={(e) => { if (e.key === 'Enter') handleSubmitQrPin() }}
-                        />
-                      </div>
-                      <Button variant="primary" onClick={handleSubmitQrPin} disabled={!qrPin}>
-                        {t('settings:integrations.qrCode.submit')}
-                      </Button>
-                    </div>
+                      <SettingsSection>
+                        <SettingsRow label={t('settings:integrations.qrCode.label')}>
+                          <SettingsInput
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            autoFocus
+                            className={tabStyles.code}
+                            aria-label={t('settings:integrations.qrCode.label')}
+                            value={qrPin}
+                            onChange={(e) => setQrPin(e.target.value.replace(/\D/g, ''))}
+                            onKeyDown={(e) => { if (e.key === 'Enter') handleSubmitQrPin() }}
+                          />
+                          <Button variant="primary" onClick={handleSubmitQrPin} disabled={!qrPin}>
+                            {t('settings:integrations.qrCode.submit')}
+                          </Button>
+                        </SettingsRow>
+                      </SettingsSection>
+                    </>
                   )}
 
                   {qrStatus === 'timeout' && (
@@ -1433,15 +1336,16 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                       {t('common:actions.cancel')}
                     </Button>
                   )}
-                </div>
+                </>
               )}
             </div>
           </div>
         </div>
-      )}
+        )
+      })()}
 
-      {/* Manage Modal — the accounts list + integration settings live on the
-          main page; tapping an account opens its own detail page. One Save in
+      {/* Manage Modal: the accounts list + integration settings live on the
+          main page; an account's Edit opens its own detail page. One Save in
           the footer commits everything that's changed. */}
       {showManageModal && managingIntegration && (() => {
         const integration = managingIntegration
@@ -1454,6 +1358,7 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
         const busy = accountsSaving || configSaving
         const hasConfig =
           integration.has_config && (integration.config_fields?.length ?? 0) > 0
+        const adding = addingAccountFor === integration.id
 
         // Effective primary = staged override falling back to the real one.
         const realPrimary = accounts.find(a => a.isPrimary)?.identity ?? null
@@ -1475,12 +1380,13 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
         }
         const isProblem = (a: ManagedAccount): boolean =>
           a.sessionState === 'needs_relink' || a.sessionState === 'failed'
-        // Status dot color: green = live, amber = transient, red = needs you.
+        // Status dot: green = live, amber = transient, red = needs you.
         const dotClass = (a: ManagedAccount): string => {
-          if (isProblem(a)) return styles.mLiveBad
-          if (a.sessionState === 'reconnecting' || a.sessionState === 'launching') return styles.mLiveWarn
-          return styles.mLiveOk
+          if (isProblem(a)) return layout.dotError
+          if (a.sessionState === 'reconnecting' || a.sessionState === 'launching') return layout.dotWarn
+          return layout.dotOn
         }
+        const accountDot = (a: ManagedAccount) => <span className={`${layout.dot} ${dotClass(a)}`} />
 
         const selectedAccount =
           accounts.find(a => a.identity === selectedAccountIdentity) ?? null
@@ -1526,7 +1432,6 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
             const { [integration.id]: _gone, ...rest } = prev
             return rest
           })
-          setAccountsError('')
           setConfigValues(configBaseline)
         }
 
@@ -1551,17 +1456,31 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
               </button>
             </div>
 
-            <div className={styles.modalBody}>
+            <div className={`${styles.modalBody} ${tabStyles.modalBody}`}>
               {managedAccounts === null ? (
-                <p className={styles.noAccounts}>
-                  {t('settings:integrations.manage.loadFailed')}
-                </p>
+                <SettingsSection>
+                  <SettingsEmpty>{t('settings:integrations.manage.loadFailed')}</SettingsEmpty>
+                </SettingsSection>
               ) : page === 'list' ? (
                 /* ---- Main page: account list + integration settings ---- */
                 <>
-                  <div className={styles.mList}>
+                  <SettingsSection
+                    title={t('settings:integrations.sections.accounts')}
+                    actions={
+                      <Button
+                        variant="secondary"
+                        onClick={handleAddAccount}
+                        disabled={adding}
+                        icon={adding ? <Loader2 size={14} className={styles.spinning} /> : <Plus size={14} />}
+                      >
+                        {adding
+                          ? t('settings:integrations.manage.waitingSignIn')
+                          : t('settings:integrations.manage.addAccount')}
+                      </Button>
+                    }
+                  >
                     {accounts.length === 0 && (
-                      <p className={styles.noAccounts}>{t('settings:integrations.manage.noAccounts')}</p>
+                      <SettingsEmpty>{t('settings:integrations.manage.noAccounts')}</SettingsEmpty>
                     )}
                     {accounts.map(account => {
                       const marked = staged?.disconnect.includes(account.identity) ?? false
@@ -1569,76 +1488,48 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                         ? t('settings:integrations.manage.default')
                         : marked
                           ? t('settings:integrations.manage.willDisconnect')
-                          : isProblem(account) || account.sessionState === 'reconnecting'
-                            ? stateLabel(account)
-                            : ''
+                          : ''
                       // Nickname first (staged edit wins); the identity can be an
                       // opaque id (e.g. a token fingerprint), so it stays in the tooltip.
                       const nickname = staged && account.identity in staged.aliases
                         ? staged.aliases[account.identity]
                         : account.alias
+                      const name = nickname || account.identity
                       return (
-                        <button
+                        <SettingsRow
                           key={account.identity}
-                          className={styles.mRow}
-                          onClick={() => {
-                            setSelectedAccountIdentity(account.identity)
-                            setManagePage('account')
-                          }}
+                          label={<span title={account.identity}>{name}</span>}
+                          icon={accountDot(account)}
+                          warning={isProblem(account) || account.sessionState === 'reconnecting' ? stateLabel(account) : undefined}
+                          muted={marked}
                         >
-                          <span className={`${styles.mLive} ${dotClass(account)}`} />
-                          <span className={styles.mRowId} title={account.identity}>
-                            {nickname || account.identity}
-                          </span>
-                          <span className={styles.mRowSpacer} />
-                          {meta && <span className={styles.mRowMeta}>{meta}</span>}
-                          <ChevronRight size={16} className={styles.mChev} />
-                        </button>
+                          {meta && <span className={layout.meta}>{meta}</span>}
+                          <IconButton
+                            icon={<ChevronRight size={16} />}
+                            tooltip={t('common:actions.edit')}
+                            aria-label={`${t('common:actions.edit')}: ${name}`}
+                            onClick={() => {
+                              setSelectedAccountIdentity(account.identity)
+                              setManagePage('account')
+                            }}
+                          />
+                        </SettingsRow>
                       )
                     })}
-
-                    <button
-                      className={styles.mAddRow}
-                      onClick={handleAddAccount}
-                      disabled={addingAccountFor === integration.id}
-                    >
-                      {addingAccountFor === integration.id
-                        ? <Loader2 size={15} className={styles.spinning} />
-                        : <Plus size={16} />}
-                      <span>
-                        {addingAccountFor === integration.id
-                          ? t('settings:integrations.manage.waitingSignIn')
-                          : t('settings:integrations.manage.addAccount')}
-                      </span>
-                    </button>
-
-                    {accountsError && <div className={styles.formError}>{accountsError}</div>}
-                  </div>
+                  </SettingsSection>
 
                   {integration.id === 'figma' && <FigmaCanvasSettings accounts={accounts.filter(a => !staged?.disconnect.includes(a.identity))} />}
 
                   {hasConfig && (
-                    <div className={styles.mSettings}>
-                      <div>
-                        <h4 className={styles.mSettingsHeading}>{t('settings:integrations.manage.settingsHeading', { name: integration.name })}</h4>
-                        <p className={styles.mSettingsScope}>
-                          {t('settings:integrations.manage.settingsScope', { name: integration.name })}
-                        </p>
-                      </div>
-                      {configLoading ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: 0.7 }}>
-                          <Loader2 size={16} className={styles.spinning} />
-                          <span>{t('settings:integrations.manage.loadingSettings')}</span>
-                        </div>
-                      ) : (
-                        <ConfigFields
-                          integrationId={integration.id}
-                          schema={integration.config_fields ?? []}
-                          values={configValues}
-                          onChange={setConfigValues}
-                        />
-                      )}
-                    </div>
+                    <ConfigFields
+                      integrationId={integration.id}
+                      title={t('settings:integrations.manage.settingsHeading', { name: integration.name })}
+                      tip={t('settings:integrations.manage.settingsScope', { name: integration.name })}
+                      loading={configLoading}
+                      schema={integration.config_fields ?? []}
+                      values={configValues}
+                      onChange={setConfigValues}
+                    />
                   )}
                 </>
               ) : selectedAccount ? (
@@ -1653,72 +1544,68 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                       ? staged.listen[selectedAccount.identity]
                       : selectedAccount.listen
                   const isDefault = selectedAccount.identity === effectivePrimary
+                  const attention = [
+                    ...(isProblem(selectedAccount) || selectedAccount.sessionState === 'reconnecting' ? [stateLabel(selectedAccount)] : []),
+                    ...(selectedMarked ? [t('settings:integrations.manage.willDisconnectNote')] : []),
+                  ]
                   return (
-                    <div className={styles.mDetail}>
-                      <div className={styles.mDetailHead}>
-                        <div className={styles.mDetailHeadMain}>
-                          <div className={styles.mDetailId}>{selectedAccount.identity}</div>
-                          <div className={styles.mDetailState}>{stateLabel(selectedAccount)}</div>
-                        </div>
+                    <SettingsSection>
+                      <SettingsRow
+                        label={<span title={selectedAccount.identity}>{selectedAccount.identity}</span>}
+                        icon={accountDot(selectedAccount)}
+                        warning={attention.length ? attention : undefined}
+                        muted={selectedMarked}
+                      >
                         {isDefault ? (
-                          <span className={styles.mDefaultTag}>{t('settings:integrations.manage.default')}</span>
-                        ) : !selectedMarked ? (
-                          <button
-                            className={styles.mMakeDefault}
+                          <span className={layout.meta}>{t('settings:integrations.manage.default')}</span>
+                        ) : selectedMarked ? (
+                          <span className={layout.meta}>{t('settings:integrations.manage.willDisconnect')}</span>
+                        ) : (
+                          <Button
+                            variant="secondary"
                             onClick={() => stagePrimary(integration.id, selectedAccount)}
                           >
                             {t('settings:integrations.manage.makeDefault')}
-                          </button>
-                        ) : null}
-                      </div>
+                          </Button>
+                        )}
+                      </SettingsRow>
 
                       {selectedAccount.sessionState === 'needs_relink' && (
-                        <div className={styles.mNotice}>
-                          <span>{t('settings:integrations.manage.relinkNotice')}</span>
-                          <Button variant="primary" size="sm" onClick={relink}>{t('settings:integrations.manage.relink')}</Button>
-                        </div>
+                        <SettingsRow
+                          label={stateLabel(selectedAccount)}
+                          warning={t('settings:integrations.manage.relinkNotice')}
+                        >
+                          <Button variant="primary" onClick={relink}>{t('settings:integrations.manage.relink')}</Button>
+                        </SettingsRow>
                       )}
 
-                      <div className={styles.formGroup}>
-                        <label htmlFor={`alias-${selectedAccount.identity}`}>{t('settings:integrations.manage.nickname')}</label>
-                        <input
+                      <SettingsRow
+                        label={t('settings:integrations.manage.nickname')}
+                        tip={t('settings:integrations.manage.nicknameHint')}
+                      >
+                        <SettingsInput
                           id={`alias-${selectedAccount.identity}`}
                           type="text"
-                          className={styles.input}
+                          aria-label={t('settings:integrations.manage.nickname')}
                           placeholder={t('settings:integrations.manage.nicknamePlaceholder')}
                           value={aliasValue}
                           onChange={e => stageAlias(integration.id, selectedAccount, e.target.value)}
                         />
-                        <p className={styles.hint}>
-                          {t('settings:integrations.manage.nicknameHint')}
-                        </p>
-                      </div>
+                      </SettingsRow>
 
-                      {integration.supports_listening !== false && <label
-                        className={styles.toggleGroup}
-                        htmlFor={`listen-${selectedAccount.identity}`}
-                      >
-                        <div className={styles.toggleInfo}>
-                          <span className={styles.toggleLabel}>{t('settings:integrations.manage.listenLabel')}</span>
-                          <span className={styles.toggleDesc}>
-                            {t('settings:integrations.manage.listenDesc')}
-                          </span>
-                        </div>
-                        <input
-                          id={`listen-${selectedAccount.identity}`}
-                          type="checkbox"
-                          className={styles.toggle}
-                          checked={listenValue}
-                          onChange={e => stageListen(integration.id, selectedAccount, e.target.checked)}
-                        />
-                      </label>}
-
-                      {selectedMarked && (
-                        <p className={styles.mRemovalNote}>
-                          {t('settings:integrations.manage.willDisconnectNote')}
-                        </p>
+                      {integration.supports_listening !== false && (
+                        <SettingsRow
+                          label={t('settings:integrations.manage.listenLabel')}
+                          tip={t('settings:integrations.manage.listenDesc')}
+                        >
+                          <SettingsToggle
+                            label={t('settings:integrations.manage.listenLabel')}
+                            checked={listenValue}
+                            onChange={checked => stageListen(integration.id, selectedAccount, checked)}
+                          />
+                        </SettingsRow>
                       )}
-                    </div>
+                    </SettingsSection>
                   )
                 })()
               ) : null}
@@ -1729,12 +1616,8 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                 Discard and Save. */}
             {managedAccounts !== null && (
               <div className={styles.modalFooter}>
-                <span className={styles.mFootStatus}>
-                  {anyDirty ? t('settings:integrations.manage.unsavedChanges') : t('settings:integrations.manage.allSaved')}
-                </span>
                 <Button
-                  variant="ghost"
-                  size="sm"
+                  variant="secondary"
                   onClick={discardAll}
                   disabled={!anyDirty || busy}
                 >
@@ -1744,7 +1627,6 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                   selectedMarked ? (
                     <Button
                       variant="secondary"
-                      size="sm"
                       onClick={() => stageDisconnect(integration.id, selectedAccount.identity, false)}
                       disabled={busy}
                     >
@@ -1752,9 +1634,7 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                     </Button>
                   ) : (
                     <Button
-                      variant="secondary"
-                      size="sm"
-                      className={styles.mDisconnectBtn}
+                      variant="danger"
                       onClick={() => stageDisconnect(integration.id, selectedAccount.identity, true)}
                       disabled={busy}
                     >
@@ -1764,11 +1644,11 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                 )}
                 <Button
                   variant="primary"
-                  size="sm"
                   onClick={saveAll}
                   disabled={!anyDirty || busy}
+                  icon={spinner(busy)}
                 >
-                  {busy ? <><Loader2 size={14} className={styles.spinning} /> {t('common:status.saving')}</> : t('common:actions.save')}
+                  {busy ? t('common:status.saving') : t('common:actions.save')}
                 </Button>
               </div>
             )}
@@ -1777,7 +1657,6 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
         )
       })()}
 
-      {/* Confirm Modal */}
       {/* Slow-disconnect overlay — shown until the backend confirms via
           ``integration_disconnect_result``. */}
       {pendingOp && (
@@ -1796,7 +1675,8 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
         </div>
       )}
 
+      {/* Confirm Modal */}
       <ConfirmModal {...confirmModalProps} />
-    </div>
+    </SettingsPanel>
   )
 }

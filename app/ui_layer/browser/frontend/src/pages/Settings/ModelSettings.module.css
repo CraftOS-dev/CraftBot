@@ -1,0 +1,278 @@
+/* Model tab: the pieces SettingsLayout does not cover (rich pickers in a
+ * row, progress bars, the Ollama and OpenRouter model lists). Layout comes
+ * from SettingsLayout. */
+
+/* ProviderSelect / ModelCombobox in a row: the same width as a row input. */
+.picker {
+  width: 240px;
+  min-width: 0;
+}
+
+/* Signed-in account beside its Disconnect button. */
+.identity {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A field and its action on one line inside a block (paste-back code). */
+.inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.inline > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ─── Progress (Ollama install, model download) ───────────────────── */
+
+.progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-tertiary);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--text-primary);
+  transition: width 0.3s ease;
+}
+
+.progressInfo {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── Selectable model lists (Ollama download, OpenRouter catalog) ── */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+}
+
+.listStatus {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.listError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--color-warning);
+}
+
+/* Ollama: one radio option per downloadable model. */
+.pullItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.pullItem + .pullItem {
+  border-top: 1px solid var(--border-primary);
+}
+
+.pullItem:hover {
+  background: var(--bg-tertiary);
+}
+
+.pullItemSelected {
+  background: var(--color-primary-subtle);
+}
+
+.pullName {
+  flex: 1;
+  min-width: 0;
+}
+
+.pullSize {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* ─── OpenRouter catalog ──────────────────────────────────────────── */
+
+.orToolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.orToolbar > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.orFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Toggle filters, one control height with the rest of Settings. */
+.orChip {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  user-select: none;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.orChip:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.orChip:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.orChipActive {
+  background: var(--bg-selected);
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.orUpstream {
+  margin-left: auto;
+}
+
+.orRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 10px var(--space-3);
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.orRow + .orRow {
+  border-top: 1px solid var(--border-primary);
+}
+
+.orRow:hover {
+  background: var(--bg-tertiary);
+}
+
+.orRowSelected {
+  background: var(--color-primary-light);
+  box-shadow: inset 3px 0 0 var(--text-primary);
+}
+
+.orRowLeft {
+  flex: 1;
+  min-width: 0;
+}
+
+.orRowName {
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.orRowSlug {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.orRowRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+  min-width: 160px;
+  text-align: right;
+}
+
+.orRowMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.orCap {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+}
+
+.orRowPrice {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.orPriceUnit {
+  color: var(--text-tertiary);
+}
+
+.orFree {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--color-success-light);
+  color: var(--color-success);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* Slug field: element + class to outrank the shared .input rule. */
+input.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}

@@ -92,7 +92,14 @@
       "agentDescription": "このファイルはエージェントの取扱説明書です。ファイル処理、エラー処理、自己改善プロトコル、タスク実行のガイドラインなど、エージェントの動作方法を記述します。エージェントは自身の仕組みを理解する必要があるときに、必要に応じてこれを読みます。編集は慎重に行ってください。",
       "restoreConfirmTitle": "{{file}} を復元",
       "restoreConfirmMessage": "{{file}} をデフォルトのテンプレートに復元してもよろしいですか？現在のカスタマイズ内容が上書きされます。",
-      "restoreConfirmMessageSoul": "SOUL.md をデフォルトのテンプレートに復元してもよろしいですか？現在の性格のカスタマイズ内容が上書きされます。"
+      "restoreConfirmMessageSoul": "SOUL.md をデフォルトのテンプレートに復元してもよろしいですか？現在の性格のカスタマイズ内容が上書きされます。",
+      "files": "エージェント設定ファイル"
+    },
+    "sections": {
+      "agent": "エージェント",
+      "interface": "インターフェース",
+      "data": "データ",
+      "advanced": "詳細"
     }
   },
   "nav": {
@@ -151,7 +158,8 @@
       "recommended": "おすすめ",
       "download": "ダウンロード",
       "downloading": "{{model}} をダウンロード中...",
-      "startingShort": "起動中..."
+      "startingShort": "起動中...",
+      "downloadLabel": "モデルをダウンロード"
     },
     "subscription": {
       "label": "サブスクリプション",
@@ -260,7 +268,12 @@
       "pasteSlug": "またはスラッグを貼り付け:"
     },
     "inUse": "使用中",
-    "notInUse": "未使用"
+    "notInUse": "未使用",
+    "sections": {
+      "agent": "エージェントのモデル",
+      "behavior": "動作"
+    },
+    "credits": "クレジット"
   },
   "proactive": {
     "title": "プロアクティブな動作",
@@ -451,7 +464,11 @@
     "processConfirmMessage": "未処理のすべてのイベントを長期メモリーに処理します。続行しますか？",
     "processConfirmButton": "処理",
     "resetConfirmTitle": "メモリーをリセット",
-    "resetConfirmMessage": "すべてのメモリーをリセットしてもよろしいですか？すべてのメモリー項目と未処理のイベントがクリアされます。この操作は元に戻せません。"
+    "resetConfirmMessage": "すべてのメモリーをリセットしてもよろしいですか？すべてのメモリー項目と未処理のイベントがクリアされます。この操作は元に戻せません。",
+    "sections": {
+      "general": "一般",
+      "data": "データ"
+    }
   },
   "skills": {
     "title": "スキル",
@@ -706,6 +723,9 @@
       "disconnecting": "{{label}} を切断中…",
       "connecting": "{{label}} に接続中…",
       "takesTime": "最大 30 秒かかることがあります。"
+    },
+    "sections": {
+      "accounts": "アカウント"
     }
   },
   "agentApp": {
@@ -790,5 +810,14 @@
     "createLanLink": "LANリンクを作成",
     "starting": "起動中...",
     "createTunnel": "トンネルを作成"
+  },
+  "credentials": {
+    "sections": {
+      "vault": "保管庫"
+    }
+  },
+  "layout": {
+    "about": "{{name}}について",
+    "attention": "{{name}}の確認が必要です"
   }
 }

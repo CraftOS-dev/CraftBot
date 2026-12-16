@@ -10,6 +10,8 @@ export interface InfoTipProps {
   title?: string
   /** One paragraph per entry. */
   lines: string[]
+  /** Replaces the ⓘ icon, e.g. a warning triangle for a state that needs attention. */
+  icon?: ReactNode
 }
 
 /**
@@ -18,7 +20,7 @@ export interface InfoTipProps {
  * <body> so a card's edges can't clip it; it opens below the icon, flips
  * above it when there's no room, and shifts left at the window's edge.
  */
-export function InfoTip({ label, title, lines }: InfoTipProps) {
+export function InfoTip({ label, title, lines, icon }: InfoTipProps) {
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
   const tooltipId = useId()
   const show = (el: HTMLElement) => setAnchor(el.getBoundingClientRect())
@@ -35,7 +37,7 @@ export function InfoTip({ label, title, lines }: InfoTipProps) {
       onFocus={e => show(e.currentTarget)}
       onBlur={hide}
     >
-      <Info size={13} />
+      {icon ?? <Info size={13} />}
       {anchor && (
         <TipPopover anchor={anchor} id={tooltipId}>
           {title && <strong>{title}</strong>}

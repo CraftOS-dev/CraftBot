@@ -1,0 +1,30 @@
+/* Skills tab: only what the shared SettingsLayout pieces do not cover. */
+
+/* Modal body holding settings sections: the last card ends the body. */
+.modalBody > section:last-child {
+  margin-bottom: 0;
+}
+
+/* Empty 32px slot where a row has no Remove button, so icons stay in columns. */
+.iconSlot {
+  width: 32px;
+  flex-shrink: 0;
+}
+
+/* A read-only value in a details row; long text wraps inside the control. */
+.detailValue {
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* The SKILL.md instructions preview keeps its line breaks. */
+.instructions {
+  margin: 0;
+}

@@ -92,7 +92,14 @@
       "agentDescription": "此文件是智能体的使用手册——它描述智能体的工作方式，包括文件处理、错误处理、自我改进规程和任务执行准则。智能体在需要了解自身机制时会按需读取。请谨慎编辑。",
       "restoreConfirmTitle": "恢复 {{file}}",
       "restoreConfirmMessage": "确定要将 {{file}} 恢复到其默认模板吗？这将覆盖你当前的自定义内容。",
-      "restoreConfirmMessageSoul": "确定要将 SOUL.md 恢复到其默认模板吗？这将覆盖你当前的个性自定义内容。"
+      "restoreConfirmMessageSoul": "确定要将 SOUL.md 恢复到其默认模板吗？这将覆盖你当前的个性自定义内容。",
+      "files": "智能体配置文件"
+    },
+    "sections": {
+      "agent": "智能体",
+      "interface": "界面",
+      "data": "数据",
+      "advanced": "高级"
     }
   },
   "nav": {
@@ -151,7 +158,8 @@
       "recommended": "推荐",
       "download": "下载",
       "downloading": "正在下载 {{model}}…",
-      "startingShort": "启动中…"
+      "startingShort": "启动中…",
+      "downloadLabel": "下载模型"
     },
     "subscription": {
       "label": "订阅",
@@ -260,7 +268,12 @@
       "pasteSlug": "或粘贴一个 slug："
     },
     "inUse": "使用中",
-    "notInUse": "未使用"
+    "notInUse": "未使用",
+    "sections": {
+      "agent": "智能体模型",
+      "behavior": "行为"
+    },
+    "credits": "额度"
   },
   "proactive": {
     "title": "主动行为",
@@ -451,7 +464,11 @@
     "processConfirmMessage": "这将把所有未处理事件处理为长期记忆。是否继续？",
     "processConfirmButton": "处理",
     "resetConfirmTitle": "重置记忆",
-    "resetConfirmMessage": "确定要重置所有记忆吗？这将清除所有记忆条目和未处理事件。此操作无法撤销。"
+    "resetConfirmMessage": "确定要重置所有记忆吗？这将清除所有记忆条目和未处理事件。此操作无法撤销。",
+    "sections": {
+      "general": "常规",
+      "data": "数据"
+    }
   },
   "skills": {
     "title": "技能",
@@ -706,6 +723,9 @@
       "disconnecting": "正在断开 {{label}}…",
       "connecting": "正在连接 {{label}}…",
       "takesTime": "这可能需要最多 30 秒。"
+    },
+    "sections": {
+      "accounts": "账户"
     }
   },
   "agentApp": {
@@ -790,5 +810,14 @@
     "createLanLink": "创建局域网链接",
     "starting": "启动中…",
     "createTunnel": "创建隧道"
+  },
+  "credentials": {
+    "sections": {
+      "vault": "密码库"
+    }
+  },
+  "layout": {
+    "about": "关于{{name}}",
+    "attention": "{{name}}需要处理"
   }
 }

@@ -1,0 +1,15 @@
+/* Proactive tab: only what the shared SettingsLayout pieces do not cover. */
+
+/* Everything under the master switch while proactive mode is off. */
+.off {
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity var(--transition-fast);
+}
+
+/* Modal body holding settings sections: the body's gap spaces them. */
+.modalBody > section {
+  margin-bottom: 0;
+}
+

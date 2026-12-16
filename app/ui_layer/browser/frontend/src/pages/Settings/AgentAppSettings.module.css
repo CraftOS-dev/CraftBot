@@ -1,0 +1,66 @@
+/* Agent App tab: only what the shared SettingsLayout pieces do not cover. */
+
+/* An expanded app's settings: its sections, spaced like the page's. */
+.appPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.appPanel > section {
+  margin-bottom: 0;
+}
+
+/* Expand / collapse chevron. */
+.chevron {
+  transition: transform var(--transition-fast);
+}
+
+.chevronOpen {
+  transform: rotate(90deg);
+}
+
+/* Start / Stop at the row's control height. */
+/* One fixed width for Launch and Stop (the longest label in every language
+   fits), so the icons before it stay in the same columns on every row. */
+.lifecycle {
+  display: inline-flex;
+  width: 112px;
+  flex-shrink: 0;
+}
+
+.lifecycle > button {
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--space-3);
+  justify-content: center;
+  font-size: var(--text-sm);
+}
+
+.warn {
+  color: var(--color-warning);
+}
+
+/* A read-only value in a row (port, id, folder, share link): one line,
+   shortened with an ellipsis when it does not fit. */
+.value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* Backups to keep (input.number outranks the shared field's width). */
+input.number {
+  width: 80px;
+}
+
+/* A status line or list inside a section card, lined up with the rows. */
+.extra {
+  padding: 10px var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
