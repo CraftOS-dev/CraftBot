@@ -591,6 +591,7 @@
       "qrFailed": "QR 코드를 가져오지 못했습니다",
       "whatsappConnected": "WhatsApp이 성공적으로 연결되었습니다",
       "wechatConnected": "WeChat이 성공적으로 연결되었습니다",
+      "messengerConnected": "Facebook Messenger가 성공적으로 연결되었습니다",
       "qrExpired": "QR 코드가 만료되었습니다 — 다시 시도하세요.",
       "sessionFailed": "세션 실패"
     },
@@ -640,6 +641,24 @@
       "tryAgain": "다시 시도",
       "idleDesc": "아래 버튼을 클릭하여 WeChat용 QR 코드를 생성하세요.",
       "generateQr": "QR 코드 생성"
+    },
+    "messenger": {
+      "starting": "Facebook 로그인 창을 여는 중…",
+      "signInDesc": "이 컴퓨터에 열린 창에서 Facebook에 로그인하세요.",
+      "signInHint": "로그인이 끝나면 창이 자동으로 닫힙니다. 2단계 인증 코드와 보안 확인도 그 창에서 진행됩니다.",
+      "scanDesc": "이 컴퓨터에 열린 창에서 Facebook에 로그인하세요.",
+      "qrAlt": "Facebook 로그인",
+      "linkHint": "로그인이 끝나면 창이 자동으로 닫힙니다.",
+      "refreshIn": "남은 시간: {{time}}",
+      "refreshing": "로그인 창을 다시 여는 중…",
+      "scanned": "로그인했습니다. Messenger에 연결하는 중…",
+      "promoting": "로그인했습니다. Messenger에 연결하는 중…",
+      "expired": "로그인하기 전에 로그인 창이 닫혔습니다.",
+      "startAgain": "다시 시작",
+      "connectFailed": "Messenger에 연결하지 못했습니다",
+      "tryAgain": "다시 시도",
+      "idleDesc": "아래 버튼을 클릭하여 Facebook 로그인 창을 여세요.",
+      "generateQr": "로그인 창 열기"
     },
     "qrCode": {
       "label": "숫자",

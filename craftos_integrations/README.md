@@ -1,6 +1,6 @@
 # craftos_integrations
 
-A plug-and-play package of 31 external integrations (Discord, Dropbox, Evernote, monday.com, Obsidian, Slack, Telegram Bot + User, GitHub, Jira, Stripe, HubSpot, Notion, LinkedIn, Outlook, PostHog, Supabase, Figma, Twitter, WhatsApp Web/Business, WeChat, LINE, Lark + Lark Calendar/Drive, plus per-service Google: Gmail / Calendar / Drive / Docs / YouTube) that any Python host can drop in.
+A plug-and-play package of 32 external integrations (Discord, Dropbox, Evernote, Facebook Messenger, monday.com, Obsidian, Slack, Telegram Bot + User, GitHub, Jira, Stripe, HubSpot, Notion, LinkedIn, Outlook, PostHog, Supabase, Figma, Twitter, WhatsApp Web/Business, WeChat, LINE, Lark + Lark Calendar/Drive, plus per-service Google: Gmail / Calendar / Drive / Docs / YouTube) that any Python host can drop in.
 
 The package owns:
 
@@ -202,6 +202,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | telegram_user     | interactive | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`                                   |
 | whatsapp_web      | interactive | (none — uses Node bridge + QR scan)                                      |
 | wechat            | interactive | (none — QR scan with WeChat; Tencent iLink bot API)                      |
+| messenger         | interactive | (none: Facebook sign-in window; personal account via fbchat-v2)           |
 | dropbox           | token → oauth | `DROPBOX_SHARED_APP_KEY` (one-click; PKCE, no secret). Until set, users enter their own Dropbox app's App key |
 | evernote          | oauth       | (none: each install registers its own client with Evernote; PKCE, no secret; paid Evernote plans only) |
 | monday            | token → both | `MONDAY_SHARED_CLIENT_ID`, `MONDAY_SHARED_CLIENT_SECRET` (one-click OAuth 2.1 + PKCE once set). Until then users paste their personal API token |

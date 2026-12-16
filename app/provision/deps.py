@@ -338,7 +338,15 @@ class PythonDepsStage:
 
     #: Enough of the set to prove the install landed, without importing the
     #: slow ones. A partial install is the common failure, not a total one.
-    PROBE = ("chromadb", "openai", "anthropic", "rank_bm25", "pdfplumber", "pypdf")
+    PROBE = (
+        "chromadb",
+        "openai",
+        "anthropic",
+        "rank_bm25",
+        "pdfplumber",
+        "pypdf",
+        "fbchat_v2",
+    )
 
     def check(self, ctx: Context) -> StageResult:
         py = ctx.python()

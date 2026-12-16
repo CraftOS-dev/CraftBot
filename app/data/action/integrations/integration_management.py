@@ -104,7 +104,8 @@ def list_available_integrations(input_data: dict) -> dict:
         "For OAuth integrations (Google, LinkedIn, Slack invite), this will start the OAuth "
         "flow and provide a URL for the user to open in their browser. "
         "For interactive integrations (WhatsApp Web, WeChat), this will start a QR code "
-        "session that the user needs to scan with their phone. "
+        "session that the user needs to scan with their phone; for Facebook Messenger "
+        "it opens a Facebook sign-in window on this computer (status signing_in). "
         "IMPORTANT: Before calling this action, first use list_available_integrations to "
         "check which integrations are available and their auth requirements, then ask the "
         "user for any required credentials."
@@ -118,8 +119,9 @@ def list_available_integrations(input_data: dict) -> dict:
             "required": True,
             "description": (
                 "The integration to connect, using its exact id. Valid values: slack, "
-                "discord, telegram, whatsapp, whatsapp_business, wechat, notion, "
-                "linkedin, posthog, supabase, dropbox, evernote, monday, obsidian, and "
+                "discord, telegram, whatsapp, whatsapp_business, wechat, messenger, "
+                "notion, linkedin, posthog, supabase, dropbox, evernote, monday, "
+                "obsidian, and "
                 "the Google Workspace apps as SEPARATE ids — gmail, google_drive, "
                 "google_docs, google_calendar, google_youtube (there is no single "
                 "'google' integration). Call list_available_integrations if unsure."
@@ -165,7 +167,9 @@ def list_available_integrations(input_data: dict) -> dict:
         "status": {
             "type": "string",
             "example": "success",
-            "description": "Result status: success, error, qr_ready, or oauth_started.",
+            "description": (
+                "Result status: success, error, qr_ready, signing_in, or oauth_started."
+            ),
         },
         "message": {
             "type": "string",
@@ -386,6 +390,15 @@ def connect_integration(input_data: dict) -> dict:
                         ),
                         "auth_type": "interactive",
                         "qr_code": result.get("qr_code", ""),
+                        "session_id": result.get("session_id", ""),
+                    }
+                elif result.get("success") and result.get("status") == "signing_in":
+                    # Sign-in window providers (messenger): the person signs
+                    # in on this computer; poll with the session_id.
+                    return {
+                        "status": "signing_in",
+                        "message": result.get("message", ""),
+                        "auth_type": "interactive",
                         "session_id": result.get("session_id", ""),
                     }
                 elif result.get("success") and result.get("status") == "connected":
