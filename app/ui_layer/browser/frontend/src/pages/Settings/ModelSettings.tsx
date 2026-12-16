@@ -1552,7 +1552,7 @@ export function ModelSettings() {
                 testBeforeSave ? (
                   <span style={{ textAlign: 'center', display: 'block' }}>
                     <span>{testResult.message}</span>
-                    <span style={{ marginTop: 12, fontWeight: 600, color: '#10b981', display: 'block' }}>
+                    <span style={{ marginTop: 12, fontWeight: 600, color: 'var(--color-success)', display: 'block' }}>
                       &#x2713; {t('settings:model.testResult.configSaved')}
                     </span>
                   </span>

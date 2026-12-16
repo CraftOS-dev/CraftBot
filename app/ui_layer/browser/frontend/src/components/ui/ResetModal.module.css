@@ -22,19 +22,19 @@
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+  border: 1px solid var(--border-primary);
   border-radius: var(--radius-md, 8px);
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .item:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--bg-hover);
 }
 
 .itemChecked {
-  border-color: var(--color-primary, #6366f1);
-  background: rgba(99, 102, 241, 0.06);
+  border-color: var(--border-hover);
+  background: var(--bg-selected);
 }
 
 .checkbox {

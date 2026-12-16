@@ -197,7 +197,8 @@
   width: 80px;
   height: 80px;
   /* Square with the same fillet as chat bubbles */
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   object-fit: cover;
   background: var(--bg-tertiary);
   border: 1px solid var(--border-primary);
@@ -1768,7 +1769,8 @@ input[type="time"].plannerInput {
 .modalContent {
   background: var(--bg-secondary);
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   width: 100%;
   max-width: 500px;
   max-height: 90vh;
@@ -2082,7 +2084,8 @@ input[type="time"].plannerInput {
 /* Test Result Modal */
 .testResultModal {
   background: var(--bg-primary);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   padding: var(--space-6);
   max-width: 360px;
   width: 90%;

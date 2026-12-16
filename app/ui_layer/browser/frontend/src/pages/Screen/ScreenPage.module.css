@@ -46,7 +46,8 @@
 .screenWrapper {
   max-width: 100%;
   max-height: 100%;
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   overflow: hidden;
   box-shadow: var(--shadow-lg);
 }
@@ -75,7 +76,8 @@
   width: 80px;
   height: 80px;
   margin-bottom: var(--space-4);
-  border-radius: var(--radius-xl);
+  border-radius: calc(var(--radius-xl) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   background: var(--bg-tertiary);
   color: var(--text-muted);
 }

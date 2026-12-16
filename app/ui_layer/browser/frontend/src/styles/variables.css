@@ -19,6 +19,9 @@
  */
 
 :root {
+  /* Native controls (checkboxes, selects, pickers) follow the theme. */
+  color-scheme: dark;
+
   /* ─────────────────────────────────────────────────────────────────────
    * Brand (used sparingly)
    * ───────────────────────────────────────────────────────────────────── */
@@ -158,6 +161,18 @@
   --radius-xl: 12px;
   --radius-full: 9999px;
 
+  /* Continuous corners (Apple-style). Rounded rectangles of 8px and up draw
+   * a superellipse that eases into the straight edge instead of a circular
+   * arc. The curve spans 1.5x the nominal radius, so its deepest point sits
+   * where the round corner's was and the corner looks just as round.
+   * Use the pair together:
+   *   border-radius: calc(var(--radius-lg) * var(--corner-scale));
+   *   corner-shape: var(--corner-continuous);
+   * Pills and circles keep round ends. Browsers without corner-shape draw
+   * the nominal round corner (scale 1). */
+  --corner-scale: 1;
+  --corner-continuous: round;
+
   /* ─────────────────────────────────────────────────────────────────────
    * Shadows (Notion-style: softer, lower contrast)
    * ───────────────────────────────────────────────────────────────────── */
@@ -185,11 +200,20 @@
   --z-toast: 500;
 }
 
+@supports (corner-shape: superellipse(1.7)) {
+  :root {
+    --corner-scale: 1.5;
+    --corner-continuous: superellipse(1.7);
+  }
+}
+
 /* ─────────────────────────────────────────────────────────────────────
  * Light Theme Override — Notion-style light
  * ───────────────────────────────────────────────────────────────────── */
 
 [data-theme="light"] {
+  color-scheme: light;
+
   /* Panel surfaces sit very close to pure white. Hierarchy is carried by
    * stronger borders and stronger text — not by gradations of gray —
    * because users were finding the previous warm panels too close in
