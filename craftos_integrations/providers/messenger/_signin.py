@@ -180,6 +180,9 @@ def _run(signin: _SignIn, launcher: Optional[Callable[..., Any]]) -> None:
 
 
 def _run_browser(signin: _SignIn, profile: str) -> Optional[Dict[str, str]]:
+    # Before the window opens: a sign-in is useless without the library, and
+    # signing in only to be told so afterwards wastes the person's effort.
+    import fbchat_v2  # noqa: F401
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:

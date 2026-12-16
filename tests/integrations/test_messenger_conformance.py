@@ -17,8 +17,10 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import sys
 import threading
 import time
+import types
 from typing import Any, Dict
 
 import pytest
@@ -277,6 +279,18 @@ def test_missing_library_says_restart(monkeypatch):
         lambda: signin_mod.status(result["session_id"])["status"] == "error"
     )
     assert "Restart CraftBot" in signin_mod.status(result["session_id"])["message"]
+
+
+def test_missing_library_is_reported_before_any_window_opens(monkeypatch):
+    opened = []
+    fake_playwright = types.ModuleType("playwright.sync_api")
+    fake_playwright.sync_playwright = lambda: opened.append(True)
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", fake_playwright)
+    monkeypatch.setitem(sys.modules, "fbchat_v2", None)  # import raises
+    result = signin_mod.start()
+    assert result["status"] == "error"
+    assert "Restart CraftBot" in result["message"]
+    assert not opened
 
 
 def test_a_new_sign_in_cancels_the_open_one_and_cancel_works():
