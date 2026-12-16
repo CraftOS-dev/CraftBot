@@ -591,6 +591,7 @@
       "qrFailed": "QR コードの取得に失敗しました",
       "whatsappConnected": "WhatsApp に接続しました",
       "wechatConnected": "WeChat に接続しました",
+      "messengerConnected": "Facebook Messenger に接続しました",
       "qrExpired": "QR コードの有効期限が切れました — もう一度お試しください。",
       "sessionFailed": "セッションに失敗しました"
     },
@@ -640,6 +641,24 @@
       "tryAgain": "もう一度試す",
       "idleDesc": "下のボタンをクリックして WeChat の QR コードを生成します。",
       "generateQr": "QR コードを生成"
+    },
+    "messenger": {
+      "starting": "Facebook のサインイン画面を開いています…",
+      "signInDesc": "このパソコンで開いた画面から Facebook にサインインしてください。",
+      "signInHint": "サインインが終わると画面は自動で閉じます。2 段階認証のコード入力やセキュリティ確認も、その画面で行えます。",
+      "scanDesc": "このパソコンで開いた画面から Facebook にサインインしてください。",
+      "qrAlt": "Facebook サインイン",
+      "linkHint": "サインインが終わると画面は自動で閉じます。",
+      "refreshIn": "残り時間: {{time}}",
+      "refreshing": "サインイン画面を開き直しています…",
+      "scanned": "サインインしました。Messenger に接続しています…",
+      "promoting": "サインインしました。Messenger に接続しています…",
+      "expired": "サインインする前に画面が閉じられました。",
+      "startAgain": "もう一度開始",
+      "connectFailed": "Messenger への接続に失敗しました",
+      "tryAgain": "もう一度試す",
+      "idleDesc": "下のボタンをクリックして Facebook のサインイン画面を開きます。",
+      "generateQr": "サインイン画面を開く"
     },
     "qrCode": {
       "label": "番号",

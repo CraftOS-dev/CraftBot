@@ -591,6 +591,7 @@
       "qrFailed": "Error al obtener el código QR",
       "whatsappConnected": "WhatsApp conectado correctamente",
       "wechatConnected": "WeChat conectado correctamente",
+      "messengerConnected": "Facebook Messenger conectado correctamente",
       "qrExpired": "El código QR caducó; inténtalo de nuevo.",
       "sessionFailed": "Error en la sesión"
     },
@@ -640,6 +641,24 @@
       "tryAgain": "Inténtalo de nuevo",
       "idleDesc": "Haz clic en el botón de abajo para generar un código QR para WeChat.",
       "generateQr": "Generar código QR"
+    },
+    "messenger": {
+      "starting": "Abriendo una ventana de inicio de sesión de Facebook…",
+      "signInDesc": "Inicia sesión en Facebook en la ventana que se abrió en este equipo.",
+      "signInHint": "La ventana se cierra sola cuando hayas iniciado sesión. Los códigos de verificación en dos pasos y las comprobaciones de seguridad se completan en esa ventana.",
+      "scanDesc": "Inicia sesión en Facebook en la ventana que se abrió en este equipo.",
+      "qrAlt": "Inicio de sesión de Facebook",
+      "linkHint": "La ventana se cierra sola cuando hayas iniciado sesión.",
+      "refreshIn": "Tiempo restante: {{time}}",
+      "refreshing": "Volviendo a abrir la ventana de inicio de sesión…",
+      "scanned": "Sesión iniciada. Conectando con Messenger…",
+      "promoting": "Sesión iniciada. Conectando con Messenger…",
+      "expired": "La ventana de inicio de sesión se cerró antes de que iniciaras sesión.",
+      "startAgain": "Empezar de nuevo",
+      "connectFailed": "Error al conectar con Messenger",
+      "tryAgain": "Inténtalo de nuevo",
+      "idleDesc": "Haz clic en el botón de abajo para abrir una ventana de inicio de sesión de Facebook.",
+      "generateQr": "Abrir ventana de inicio de sesión"
     },
     "qrCode": {
       "label": "Número",

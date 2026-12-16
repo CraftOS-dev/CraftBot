@@ -16,7 +16,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from app import paths
 from app.provision import locktag, proc
@@ -170,6 +170,61 @@ def npm_tree_stale(tree_dir: str) -> Optional[str]:
             return f"{filename} changed after the last npm install"
 
     return None
+
+
+_PIN_LINE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+)")
+
+# One line on purpose: `conda run` rejects arguments containing newlines.
+_INSTALLED_NAMES_PROBE = (
+    "import json,re,importlib.metadata as m;"
+    "print(json.dumps(sorted({re.sub(r'[-_.]+','-',d.metadata['Name'] or '').lower()"
+    " for d in m.distributions()})))"
+)
+
+
+def _normalize(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def lock_entries(lock: Path) -> Dict[str, str]:
+    """Each pinned package of a lock, by normalized name, as its verbatim
+    block: the `name==version` line plus its `--hash` lines."""
+    entries: Dict[str, str] = {}
+    current: Optional[str] = None
+    for line in lock.read_text(encoding="utf-8").splitlines():
+        match = _PIN_LINE.match(line)
+        if match:
+            current = _normalize(match.group(1))
+            entries[current] = line
+        elif current and line[:1].isspace() and line.strip():
+            entries[current] += "\n" + line
+        else:
+            current = None
+    return entries
+
+
+def missing_pins(python: List[str], lock: Path) -> Optional[List[str]]:
+    """The lock's packages that are not installed in `python`, or None when
+    the interpreter could not be asked.
+
+    The lock is the list of what CraftBot needs, so this is the one complete
+    answer. Importing a hand-picked few modules (PythonDepsStage.PROBE) proves
+    the install landed but cannot see a package added to the lock later: an
+    update pulled the new code, skipped the install, and the feature needing
+    the package failed at runtime. Checked during installation only; startup
+    never pays for it.
+    """
+    import json
+
+    res = proc.python(python, _INSTALLED_NAMES_PROBE, timeout=120)
+    lines = (res.stdout or "").strip().splitlines()
+    if res.returncode != 0 or not lines:
+        return None
+    try:
+        installed = set(json.loads(lines[-1]))
+    except ValueError:
+        return None
+    return sorted(name for name in lock_entries(lock) if name not in installed)
 
 
 class PipStage:
@@ -338,7 +393,14 @@ class PythonDepsStage:
 
     #: Enough of the set to prove the install landed, without importing the
     #: slow ones. A partial install is the common failure, not a total one.
-    PROBE = ("chromadb", "openai", "anthropic", "rank_bm25", "pdfplumber", "pypdf")
+    PROBE = (
+        "chromadb",
+        "openai",
+        "anthropic",
+        "rank_bm25",
+        "pdfplumber",
+        "pypdf",
+    )
 
     def check(self, ctx: Context) -> StageResult:
         py = ctx.python()
@@ -352,12 +414,17 @@ class PythonDepsStage:
         res = proc.run(
             py + ["-c", probe + "; print('ok')"], lambda _m: None, timeout=180
         )
-        if res.returncode == 0:
+        if res.returncode != 0:
+            missing = (res.stderr or "").strip().splitlines()[-1:] or ["import failed"]
+            return StageResult(Status.MISSING, missing[0][:160], {"lock": str(lock)})
+        absent = missing_pins(py, lock)
+        if absent:
             return StageResult(
-                Status.SATISFIED, f"lock {lock.name}", {"lock": str(lock)}
+                Status.MISSING,
+                f"not installed: {', '.join(absent)}"[:160],
+                {"lock": str(lock), "missing": absent},
             )
-        missing = (res.stderr or "").strip().splitlines()[-1:] or ["import failed"]
-        return StageResult(Status.MISSING, missing[0][:160], {"lock": str(lock)})
+        return StageResult(Status.SATISFIED, f"lock {lock.name}", {"lock": str(lock)})
 
     def apply(self, ctx: Context, log: LogFn) -> StageResult:
         py = ctx.python()

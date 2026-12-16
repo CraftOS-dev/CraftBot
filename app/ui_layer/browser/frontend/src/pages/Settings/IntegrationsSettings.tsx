@@ -194,7 +194,7 @@ const ConfigFields = ({
 // Connect-panel copy for each QR-login integration lives under
 // settings:integrations.<namespace>.*; add a namespace (in every locale)
 // when adding a QR-login integration.
-const QR_COPY_NS = { whatsapp_web: 'whatsapp', wechat: 'wechat' } as const
+const QR_COPY_NS = { whatsapp_web: 'whatsapp', wechat: 'wechat', messenger: 'messenger' } as const
 type QrCopyNs = (typeof QR_COPY_NS)[keyof typeof QR_COPY_NS]
 function qrCopyNs(id: string | null | undefined): QrCopyNs {
   return id && id in QR_COPY_NS ? QR_COPY_NS[id as keyof typeof QR_COPY_NS] : 'whatsapp'
@@ -376,7 +376,7 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
   // code_required (the phone shows a number to type here) and timeout/error.
   const [qrImage, setQrImage] = useState<string | null>(null)
   const [qrSessionId, setQrSessionId] = useState<string | null>(null)
-  const [qrStatus, setQrStatus] = useState<'idle' | 'loading' | 'qr_ready' | 'scanned' | 'promoting' | 'code_required' | 'connected' | 'timeout' | 'error'>('idle')
+  const [qrStatus, setQrStatus] = useState<'idle' | 'loading' | 'qr_ready' | 'signing_in' | 'scanned' | 'promoting' | 'code_required' | 'connected' | 'timeout' | 'error'>('idle')
   const [qrError, setQrError] = useState<string | null>(null)
   // Seconds left in the current QR window (the backend refreshes the code
   // in cycles); updated on every poll result.
@@ -625,6 +625,12 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
           setQrStatus('qr_ready')
           setQrError(null)
           setQrExpiresIn(typeof d.expires_in === 'number' ? d.expires_in : null)
+        } else if (d.success && d.status === 'signing_in') {
+          // Sign-in window logins (messenger): no code to show, the person
+          // signs in in the window that opened on this computer.
+          setQrSessionId(d.session_id || null)
+          setQrStatus('signing_in')
+          setQrError(null)
         } else {
           setQrStatus('error')
           setQrError(d.message || t('settings:integrations.toast.qrFailed'))
@@ -660,7 +666,7 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
           if (d.qr_code) setQrImage(d.qr_code)
           if (typeof d.expires_in === 'number') setQrExpiresIn(d.expires_in)
           setQrStatus('qr_ready')
-        } else if (d.status === 'scanned' || d.status === 'promoting') {
+        } else if (d.status === 'scanned' || d.status === 'promoting' || d.status === 'signing_in') {
           // Keep polling — completion arrives as `connected`.
           setQrStatus(d.status)
         } else if (d.status === 'code_required') {
@@ -693,7 +699,7 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
   // Poll while a login flow is live (QR pending, scanned, promoting, or
   // waiting for the phone's number).
   useEffect(() => {
-    const live = qrStatus === 'qr_ready' || qrStatus === 'scanned' || qrStatus === 'promoting' || qrStatus === 'code_required'
+    const live = qrStatus === 'qr_ready' || qrStatus === 'signing_in' || qrStatus === 'scanned' || qrStatus === 'promoting' || qrStatus === 'code_required'
     if (live && qrSessionId) {
       startQrPolling(qrSessionId)
     }
@@ -1344,6 +1350,16 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                     </div>
                   )}
 
+                  {qrStatus === 'signing_in' && (
+                    <div className={styles.whatsappLoading}>
+                      <Loader2 size={32} className={styles.spinning} />
+                      <p>{t('settings:integrations.messenger.signInDesc')}</p>
+                      <p className={styles.whatsappQrHint}>
+                        {t('settings:integrations.messenger.signInHint')}
+                      </p>
+                    </div>
+                  )}
+
                   {(qrStatus === 'scanned' || qrStatus === 'promoting') && (
                     <div className={styles.whatsappLoading}>
                       <Loader2 size={32} className={styles.spinning} />
@@ -1412,7 +1428,7 @@ export function IntegrationsSettings({ hideHeader = false }: { hideHeader?: bool
                     </div>
                   )}
 
-                  {(qrStatus === 'loading' || qrStatus === 'qr_ready' || qrStatus === 'scanned' || qrStatus === 'code_required') && (
+                  {(qrStatus === 'loading' || qrStatus === 'qr_ready' || qrStatus === 'signing_in' || qrStatus === 'scanned' || qrStatus === 'code_required') && (
                     <Button variant="secondary" onClick={handleCancelQr}>
                       {t('common:actions.cancel')}
                     </Button>

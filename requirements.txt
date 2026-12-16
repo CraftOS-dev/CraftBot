@@ -56,6 +56,10 @@ python-dotenv
 watchdog
 telethon
 lark-oapi
+# Facebook Messenger (personal account). Pinned: the package pins the
+# SHA-256 of the encrypted-chat helper it downloads, so an upgrade is a
+# deliberate, reviewed bump.
+fbchat-v2==2.4.1
 croniter>=2.0.0
 playwright
 opencv-python-headless

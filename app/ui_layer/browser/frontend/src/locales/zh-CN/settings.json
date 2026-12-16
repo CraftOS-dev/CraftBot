@@ -591,6 +591,7 @@
       "qrFailed": "获取二维码失败",
       "whatsappConnected": "WhatsApp 连接成功",
       "wechatConnected": "微信连接成功",
+      "messengerConnected": "Facebook Messenger 连接成功",
       "qrExpired": "二维码已过期——请重试。",
       "sessionFailed": "会话失败"
     },
@@ -640,6 +641,24 @@
       "tryAgain": "重试",
       "idleDesc": "点击下方按钮生成微信二维码。",
       "generateQr": "生成二维码"
+    },
+    "messenger": {
+      "starting": "正在打开 Facebook 登录窗口…",
+      "signInDesc": "请在这台电脑上打开的窗口中登录 Facebook。",
+      "signInHint": "登录完成后窗口会自动关闭。两步验证码和安全检查也在该窗口中完成。",
+      "scanDesc": "请在这台电脑上打开的窗口中登录 Facebook。",
+      "qrAlt": "Facebook 登录",
+      "linkHint": "登录完成后窗口会自动关闭。",
+      "refreshIn": "剩余时间：{{time}}",
+      "refreshing": "正在重新打开登录窗口…",
+      "scanned": "已登录，正在连接 Messenger…",
+      "promoting": "已登录，正在连接 Messenger…",
+      "expired": "登录前窗口已关闭。",
+      "startAgain": "重新开始",
+      "connectFailed": "连接 Messenger 失败",
+      "tryAgain": "重试",
+      "idleDesc": "点击下方按钮打开 Facebook 登录窗口。",
+      "generateQr": "打开登录窗口"
     },
     "qrCode": {
       "label": "数字",

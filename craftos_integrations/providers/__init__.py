@@ -34,6 +34,7 @@ def default_providers() -> List[Provider]:
     from .lark_drive import LarkDriveProvider
     from .line import LineProvider
     from .linkedin import LinkedInProvider
+    from .messenger import MessengerProvider
     from .monday import MondayProvider
     from .notion import NotionProvider
     from .obsidian import ObsidianProvider
@@ -61,6 +62,7 @@ def default_providers() -> List[Provider]:
         GoogleYoutubeProvider(),
         HubSpotProvider(),
         LinkedInProvider(),
+        MessengerProvider(),
         MondayProvider(),
         NotionProvider(),
         ObsidianProvider(),

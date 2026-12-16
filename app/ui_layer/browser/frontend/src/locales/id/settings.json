@@ -591,6 +591,7 @@
       "qrFailed": "Gagal mendapatkan kode QR",
       "whatsappConnected": "WhatsApp berhasil tersambung",
       "wechatConnected": "WeChat berhasil tersambung",
+      "messengerConnected": "Facebook Messenger berhasil tersambung",
       "qrExpired": "Kode QR kedaluwarsa — coba lagi.",
       "sessionFailed": "Sesi gagal"
     },
@@ -640,6 +641,24 @@
       "tryAgain": "Coba Lagi",
       "idleDesc": "Klik tombol di bawah untuk membuat kode QR untuk WeChat.",
       "generateQr": "Buat Kode QR"
+    },
+    "messenger": {
+      "starting": "Membuka jendela masuk Facebook…",
+      "signInDesc": "Masuk ke Facebook di jendela yang terbuka di komputer ini.",
+      "signInHint": "Jendela tertutup sendiri setelah Anda masuk. Kode verifikasi dua langkah dan pemeriksaan keamanan diselesaikan di jendela tersebut.",
+      "scanDesc": "Masuk ke Facebook di jendela yang terbuka di komputer ini.",
+      "qrAlt": "Masuk Facebook",
+      "linkHint": "Jendela tertutup sendiri setelah Anda masuk.",
+      "refreshIn": "Sisa waktu: {{time}}",
+      "refreshing": "Membuka ulang jendela masuk…",
+      "scanned": "Berhasil masuk. Menyambungkan ke Messenger…",
+      "promoting": "Berhasil masuk. Menyambungkan ke Messenger…",
+      "expired": "Jendela masuk tertutup sebelum Anda masuk.",
+      "startAgain": "Mulai Lagi",
+      "connectFailed": "Gagal tersambung ke Messenger",
+      "tryAgain": "Coba Lagi",
+      "idleDesc": "Klik tombol di bawah untuk membuka jendela masuk Facebook.",
+      "generateQr": "Buka Jendela Masuk"
     },
     "qrCode": {
       "label": "Angka",

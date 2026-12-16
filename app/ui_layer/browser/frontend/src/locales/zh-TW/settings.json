@@ -591,6 +591,7 @@
       "qrFailed": "取得 QR 碼失敗",
       "whatsappConnected": "WhatsApp 已成功連接",
       "wechatConnected": "微信已成功連接",
+      "messengerConnected": "Facebook Messenger 已成功連接",
       "qrExpired": "QR 碼已過期 — 請再試一次。",
       "sessionFailed": "工作階段失敗"
     },
@@ -640,6 +641,24 @@
       "tryAgain": "再試一次",
       "idleDesc": "點按下方按鈕以產生微信的 QR 碼。",
       "generateQr": "產生 QR 碼"
+    },
+    "messenger": {
+      "starting": "正在開啟 Facebook 登入視窗…",
+      "signInDesc": "請在這台電腦上開啟的視窗中登入 Facebook。",
+      "signInHint": "登入完成後視窗會自動關閉。雙重驗證碼和安全性檢查也在該視窗中完成。",
+      "scanDesc": "請在這台電腦上開啟的視窗中登入 Facebook。",
+      "qrAlt": "Facebook 登入",
+      "linkHint": "登入完成後視窗會自動關閉。",
+      "refreshIn": "剩餘時間：{{time}}",
+      "refreshing": "正在重新開啟登入視窗…",
+      "scanned": "已登入，正在連接 Messenger…",
+      "promoting": "已登入，正在連接 Messenger…",
+      "expired": "登入前視窗已關閉。",
+      "startAgain": "重新開始",
+      "connectFailed": "連接 Messenger 失敗",
+      "tryAgain": "再試一次",
+      "idleDesc": "點按下方按鈕以開啟 Facebook 登入視窗。",
+      "generateQr": "開啟登入視窗"
     },
     "qrCode": {
       "label": "數字",
