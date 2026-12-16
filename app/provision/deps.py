@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -211,7 +210,9 @@ def missing_pins(python: List[str], lock: Path) -> Optional[List[str]]:
     The lock is the list of what CraftBot needs, so this is the one complete
     answer. Importing a hand-picked few modules (PythonDepsStage.PROBE) proves
     the install landed but cannot see a package added to the lock later: an
-    update pulled the new code and the feature needing it failed at runtime.
+    update pulled the new code, skipped the install, and the feature needing
+    the package failed at runtime. Checked during installation only; startup
+    never pays for it.
     """
     import json
 
@@ -224,36 +225,6 @@ def missing_pins(python: List[str], lock: Path) -> Optional[List[str]]:
     except ValueError:
         return None
     return sorted(name for name in lock_entries(lock) if name not in installed)
-
-
-def install_missing_pins(
-    python: List[str], lock: Path, names: List[str], log: LogFn
-) -> subprocess.CompletedProcess:
-    """Install just `names` from the lock: exact versions, hash-checked,
-    nothing else in the environment touched."""
-    import tempfile
-
-    entries = lock_entries(lock)
-    body = "\n".join(entries[name] for name in names if name in entries)
-    with tempfile.TemporaryDirectory(prefix="craftbot-deps-") as tmp:
-        req = Path(tmp) / "missing.txt"
-        req.write_text(body + "\n", encoding="utf-8")
-        return proc.run(
-            python
-            + [
-                "-m",
-                "pip",
-                "install",
-                "--no-deps",
-                "--require-hashes",
-                "--disable-pip-version-check",
-                "--no-input",
-                "-r",
-                str(req),
-            ],
-            log,
-            stream=True,
-        )
 
 
 class PipStage:

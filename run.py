@@ -1100,52 +1100,6 @@ def wait_for_backend(timeout: int = 60) -> bool:
     return False
 
 
-def _agent_python(env_name: Optional[str], use_conda: bool) -> List[str]:
-    """The interpreter command the agent backend runs on."""
-    if use_conda and env_name:
-        conda_exe = get_conda_command()
-        cmd = [conda_exe, "run", "--no-capture-output", "-n", env_name, "python"]
-        # On Windows, wrap .bat files with cmd.exe
-        if sys.platform == "win32" and conda_exe.lower().endswith((".bat", ".cmd")):
-            cmd = ["cmd.exe", "/d", "/c"] + cmd
-        return cmd
-    return [python_runtime.resolve() or sys.executable]
-
-
-def _ensure_python_deps_installed(python: List[str]) -> None:
-    """Install the lock's packages that the agent's interpreter is missing.
-
-    The Python counterpart of _ensure_frontend_deps_fresh: pulling or switching
-    to code whose lock gained a package (a new integration's library) left it
-    uninstalled until someone re-ran the installer, and the feature failed at
-    the moment a person tried to use it. Only the missing packages are
-    installed, at the lock's exact versions and hashes; nothing already in
-    the environment changes. Never blocks startup: a failed install is
-    reported and the agent starts anyway.
-    """
-    try:
-        from app.provision.deps import find_lock, install_missing_pins, missing_pins
-    except Exception:
-        return
-    try:
-        lock = find_lock(BASE_DIR, python)
-        missing = missing_pins(python, lock) if lock else None
-    except Exception as e:
-        print(f"\nWarning: could not check Python packages: {e}")
-        return
-    if not missing:
-        return
-    print(f"\nInstalling missing Python packages: {', '.join(missing)}")
-    res = install_missing_pins(python, lock, missing, print)
-    if res.returncode != 0:
-        from app.provision.proc import failure_detail
-
-        print("Warning: installing them failed: " + failure_detail(res, "pip failed"))
-        print("  Fix manually: python craftbot.py install")
-    else:
-        print("Python packages installed.")
-
-
 def launch_agent_background(
     env_name: Optional[str],
     use_conda: bool,
@@ -1252,7 +1206,28 @@ def launch_agent_background(
         return dummy
 
     # Build command
-    cmd = _agent_python(env_name, use_conda) + ["-u", main_script] + pass_args
+    if use_conda and env_name:
+        conda_exe = get_conda_command()
+        cmd = [
+            conda_exe,
+            "run",
+            "--no-capture-output",
+            "-n",
+            env_name,
+            "python",
+            "-u",
+            main_script,
+        ] + pass_args
+
+        # On Windows, wrap .bat files with cmd.exe
+        if sys.platform == "win32" and conda_exe.lower().endswith((".bat", ".cmd")):
+            cmd = ["cmd.exe", "/d", "/c"] + cmd
+    else:
+        cmd = [
+            python_runtime.resolve() or sys.executable,
+            "-u",
+            main_script,
+        ] + pass_args
 
     io_kwargs: dict = {"stdout": sys.stdout, "stderr": sys.stderr}
     log_fh = None
@@ -2038,7 +2013,6 @@ if __name__ == "__main__":
         conda_command=get_conda_command() if use_conda else "conda",
     )
     mark_runtime_dependencies_checked()
-    _ensure_python_deps_installed(_agent_python(env_name, use_conda))
 
     # Start OmniParser only if GUI mode and it was installed
     if gui_mode and gui_installed:
