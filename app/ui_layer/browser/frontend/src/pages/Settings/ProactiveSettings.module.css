@@ -8,8 +8,3 @@
   transition: opacity var(--transition-fast);
 }
 
-/* Modal body holding settings sections: the body's gap spaces them. */
-.modalBody > section {
-  margin-bottom: 0;
-}
-

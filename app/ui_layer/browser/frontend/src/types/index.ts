@@ -952,6 +952,8 @@ export interface FrameworkRegistryApp {
   url?: string | null
   /** The app serves protocol pages at its port and its interface elsewhere (sidecar blueprint). */
   separateView?: boolean
+  /** The app's screenshot (thumbnail.png in its folder), when it has one. */
+  thumbnail?: string
   connection?: FrameworkConnectedApp
   marketplace?: { id: string; location: string; ref?: string; repository?: string; commit?: string; path?: string }
   uiTheme?: import('../pages/AgentApp/themeCatalog').AgentAppTheme | null

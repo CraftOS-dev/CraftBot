@@ -92,8 +92,7 @@
       "agentDescription": "このファイルはエージェントの取扱説明書です。ファイル処理、エラー処理、自己改善プロトコル、タスク実行のガイドラインなど、エージェントの動作方法を記述します。エージェントは自身の仕組みを理解する必要があるときに、必要に応じてこれを読みます。編集は慎重に行ってください。",
       "restoreConfirmTitle": "{{file}} を復元",
       "restoreConfirmMessage": "{{file}} をデフォルトのテンプレートに復元してもよろしいですか？現在のカスタマイズ内容が上書きされます。",
-      "restoreConfirmMessageSoul": "SOUL.md をデフォルトのテンプレートに復元してもよろしいですか？現在の性格のカスタマイズ内容が上書きされます。",
-      "files": "エージェント設定ファイル"
+      "restoreConfirmMessageSoul": "SOUL.md をデフォルトのテンプレートに復元してもよろしいですか？現在の性格のカスタマイズ内容が上書きされます。"
     },
     "sections": {
       "agent": "エージェント",
@@ -175,8 +174,7 @@
       "updateClaudeCode": "Claude Code を更新",
       "installingClaudeCode": "Claude Code をインストール中…",
       "updatingClaudeCode": "Claude Code を更新中…",
-      "signInWith": "{{provider}} でサインイン",
-      "useApiKeyInstead": "代わりに API キーを使用"
+      "signInWith": "{{provider}} でサインイン"
     },
     "apiKey": {
       "label": "API キー",
@@ -273,7 +271,13 @@
       "agent": "エージェントのモデル",
       "behavior": "動作"
     },
-    "credits": "クレジット"
+    "credits": "クレジット",
+    "auth": {
+      "label": "接続方法",
+      "onlyOne": "どちらか一方だけで使えます。両方を保存した場合はサブスクリプションが使われます。",
+      "inUse": "使用中",
+      "required": "サブスクリプションでサインインするか、API キーを入力してください。"
+    }
   },
   "proactive": {
     "title": "プロアクティブな動作",
@@ -401,7 +405,9 @@
       "instructionPlaceholder": "エージェントに何をさせたいか記述...",
       "instructionHint": "具体的で実行可能な内容にしてください。エージェントは実行のたびにこの指示に従います。",
       "enabledLabel": "有効",
-      "enabledDesc": "タスクは予定時刻に実行されます"
+      "enabledDesc": "タスクは予定時刻に実行されます",
+      "schedule": "スケジュール",
+      "options": "オプション"
     },
     "reset": {
       "title": "初期状態に戻す",
@@ -434,10 +440,6 @@
     "minEvents": "実行する最小イベント数",
     "unprocessedEvents_one": "未処理のイベント {{count}} 件",
     "unprocessedEvents_other": "未処理のイベント {{count}} 件",
-    "readoutNoMin": "{{events}} / 最小なし",
-    "readoutWithMin": "{{events}} / 実行に最小 {{threshold}}",
-    "legendUnprocessed": "未処理のイベント",
-    "legendMinimum": "実行の最小数",
     "gateReady": "十分なイベントが蓄積されました。メモリーは {{when}} に処理されます。",
     "gateNoEvents": "待機中のイベントはありません。次のスケジュールされた実行はスキップされます。",
     "eventsNeeded_one": "あと {{count}} 件のイベントが必要です。それまでスケジュールされた実行はスキップされます。",
@@ -468,7 +470,11 @@
     "sections": {
       "general": "一般",
       "data": "データ"
-    }
+    },
+    "readoutNoMin": "{{events}} / 最小なし",
+    "readoutWithMin": "{{events}} / 実行に最小 {{threshold}}",
+    "legendUnprocessed": "未処理のイベント",
+    "legendMinimum": "実行の最小数"
   },
   "skills": {
     "title": "スキル",
@@ -572,6 +578,9 @@
     "validation": {
       "nameRequired": "設定には「name」フィールドが必要です",
       "invalidJson": "JSON 形式が無効です"
+    },
+    "editor": {
+      "connection": "接続"
     }
   },
   "integrations": {
@@ -745,7 +754,6 @@
       "notRunning": "停止中"
     },
     "stop": "停止",
-    "launch": "起動",
     "exportProject": "プロジェクトをエクスポート",
     "deleteProject": "プロジェクトを削除",
     "copyPath": "パスをコピー",
@@ -809,7 +817,13 @@
     "publicHint": "インターネット上の誰でも(リンクが必要)",
     "createLanLink": "LANリンクを作成",
     "starting": "起動中...",
-    "createTunnel": "トンネルを作成"
+    "createTunnel": "トンネルを作成",
+    "sections": {
+      "details": "詳細",
+      "data": "データ"
+    },
+    "export": "エクスポート",
+    "openSettings": "{{name}} の設定"
   },
   "credentials": {
     "sections": {

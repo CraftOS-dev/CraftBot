@@ -1261,6 +1261,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         self._app.router.add_post(
             "/api/agent-app/import", self._agent_app_import_handler
         )
+        self._app.router.add_get(
+            "/api/agent-app/thumbnail", self._agent_app_thumbnail_handler
+        )
         self._app.router.add_post("/api/agent-app/stage", self._agent_app_stage_handler)
 
         # Workspace and chat HTTP upload routes
@@ -3183,6 +3186,13 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         if version < getattr(self, "_framework_app_list_version", 0):
             return
         self._framework_app_list_version = version
+        if result.get("status") == "success":
+            # The thumbnail route serves only folders of registered apps.
+            self._framework_app_folders = {
+                (row["path"], row["id"])
+                for row in result["data"]["apps"]
+                if isinstance(row.get("path"), str) and isinstance(row.get("id"), str)
+            }
         host = getattr(self, "_framework_host", None)
         if result.get("status") == "success" and host is not None:
             # Theme choices belong to this CraftBot profile, not app manifests.
@@ -3214,6 +3224,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 "data": {**result["data"], "apps": apps, "aliases": aliases},
             }
         await self._broadcast({"type": "agent_app_framework_list", "data": result})
+        if result.get("status") == "success":
+            # Running apps get a fresh screenshot when theirs is missing, stale,
+            # or older than their latest change; a new one republishes the list.
+            from app.agent_app import thumbnails
+
+            thumbnails.keep_current(
+                result["data"]["apps"], republish=self._schedule_framework_app_list
+            )
 
     async def _agent_app_stage_handler(self, request: "web.Request") -> "web.Response":
         """Stage a reference file (sketch/screenshot/doc) for a NEW Agent App.
@@ -3253,6 +3271,32 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             return web.json_response({"path": saved})
         except Exception as e:
             return web.json_response({"error": str(e)}, status=500)
+
+    async def _agent_app_thumbnail_handler(
+        self, request: "web.Request"
+    ) -> "web.Response":
+        """Serve a registered Agent App's ``thumbnail.png`` (its screenshot).
+
+        Only the exact (path, id) pairs of the last registry listing are served,
+        and only that one file name, so the route cannot read anything else.
+        The URL carries the file's mtime, so the response can be cached for good.
+        """
+        from aiohttp import web
+
+        path = request.query.get("path", "")
+        app_id = request.query.get("id", "")
+        if (path, app_id) not in getattr(self, "_framework_app_folders", set()):
+            raise web.HTTPNotFound()
+        target = Path(path) / "thumbnail.png"
+        if not await asyncio.to_thread(target.is_file):
+            raise web.HTTPNotFound()
+        return web.FileResponse(
+            target,
+            headers={
+                "Content-Type": "image/png",
+                "Cache-Control": "private, max-age=31536000, immutable",
+            },
+        )
 
     async def _agent_app_import_handler(self, request: "web.Request") -> "web.Response":
         """HTTP handler: stage a ZIP file upload and return the temp path.

@@ -92,8 +92,7 @@
       "agentDescription": "Berkas ini adalah buku panduan agen — menjelaskan cara agen bekerja, termasuk penanganan berkas, penanganan kesalahan, protokol peningkatan diri, dan panduan pelaksanaan tugas. Agen membaca ini sesuai kebutuhan saat perlu memahami mekanismenya sendiri. Edit dengan hati-hati.",
       "restoreConfirmTitle": "Pulihkan {{file}}",
       "restoreConfirmMessage": "Apakah Anda yakin ingin memulihkan {{file}} ke templat defaultnya? Ini akan menimpa penyesuaian Anda saat ini.",
-      "restoreConfirmMessageSoul": "Apakah Anda yakin ingin memulihkan SOUL.md ke templat defaultnya? Ini akan menimpa penyesuaian kepribadian Anda saat ini.",
-      "files": "Berkas konfigurasi agen"
+      "restoreConfirmMessageSoul": "Apakah Anda yakin ingin memulihkan SOUL.md ke templat defaultnya? Ini akan menimpa penyesuaian kepribadian Anda saat ini."
     },
     "sections": {
       "agent": "Agen",
@@ -175,8 +174,7 @@
       "updateClaudeCode": "Perbarui Claude Code",
       "installingClaudeCode": "Menginstal Claude Code…",
       "updatingClaudeCode": "Memperbarui Claude Code…",
-      "signInWith": "Masuk dengan {{provider}}",
-      "useApiKeyInstead": "Gunakan kunci API sebagai gantinya"
+      "signInWith": "Masuk dengan {{provider}}"
     },
     "apiKey": {
       "label": "Kunci API",
@@ -273,7 +271,13 @@
       "agent": "Model agen",
       "behavior": "Perilaku"
     },
-    "credits": "Kredit"
+    "credits": "Kredit",
+    "auth": {
+      "label": "Hubungkan dengan",
+      "onlyOne": "Cukup salah satu. Jika keduanya tersimpan, langganan yang digunakan.",
+      "inUse": "Digunakan",
+      "required": "Masuk dengan langganan atau masukkan kunci API."
+    }
   },
   "proactive": {
     "title": "Perilaku Proaktif",
@@ -401,7 +405,9 @@
       "instructionPlaceholder": "Jelaskan apa yang harus dilakukan agen...",
       "instructionHint": "Tulis secara spesifik dan dapat ditindaklanjuti. Agen mengikuti instruksi ini pada setiap proses.",
       "enabledLabel": "Aktif",
-      "enabledDesc": "Tugas berjalan pada waktu terjadwalnya"
+      "enabledDesc": "Tugas berjalan pada waktu terjadwalnya",
+      "schedule": "Jadwal",
+      "options": "Opsi"
     },
     "reset": {
       "title": "Atur ulang ke bawaan",
@@ -434,10 +440,6 @@
     "minEvents": "Peristiwa minimum untuk berjalan",
     "unprocessedEvents_one": "{{count}} peristiwa belum diproses",
     "unprocessedEvents_other": "{{count}} peristiwa belum diproses",
-    "readoutNoMin": "{{events}} / tanpa minimum",
-    "readoutWithMin": "{{events}} / minimum {{threshold}} untuk berjalan",
-    "legendUnprocessed": "peristiwa belum diproses",
-    "legendMinimum": "minimum untuk berjalan",
     "gateReady": "Peristiwa yang terkumpul sudah cukup: memori akan diproses {{when}}.",
     "gateNoEvents": "Tidak ada peristiwa yang menunggu. Proses terjadwal berikutnya akan dilewati.",
     "eventsNeeded_one": "{{count}} peristiwa lagi diperlukan. Proses terjadwal dilewati hingga saat itu.",
@@ -468,7 +470,11 @@
     "sections": {
       "general": "Umum",
       "data": "Data"
-    }
+    },
+    "readoutNoMin": "{{events}} / tanpa minimum",
+    "readoutWithMin": "{{events}} / minimum {{threshold}} untuk berjalan",
+    "legendUnprocessed": "peristiwa belum diproses",
+    "legendMinimum": "minimum untuk berjalan"
   },
   "skills": {
     "title": "Keahlian",
@@ -572,6 +578,9 @@
     "validation": {
       "nameRequired": "Konfigurasi harus menyertakan bidang \"name\"",
       "invalidJson": "Format JSON tidak valid"
+    },
+    "editor": {
+      "connection": "Koneksi"
     }
   },
   "integrations": {
@@ -745,7 +754,6 @@
       "notRunning": "Tidak berjalan"
     },
     "stop": "Hentikan",
-    "launch": "Luncurkan",
     "exportProject": "Ekspor proyek",
     "deleteProject": "Hapus proyek",
     "copyPath": "Salin path",
@@ -809,7 +817,13 @@
     "publicHint": "Siapa pun di internet, dengan tautan",
     "createLanLink": "Buat Tautan LAN",
     "starting": "Memulai...",
-    "createTunnel": "Buat Tunnel"
+    "createTunnel": "Buat Tunnel",
+    "sections": {
+      "details": "Detail",
+      "data": "Data"
+    },
+    "export": "Ekspor",
+    "openSettings": "Pengaturan {{name}}"
   },
   "credentials": {
     "sections": {

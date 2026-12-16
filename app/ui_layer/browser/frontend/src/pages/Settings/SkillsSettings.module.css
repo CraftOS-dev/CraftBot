@@ -1,10 +1,5 @@
 /* Skills tab: only what the shared SettingsLayout pieces do not cover. */
 
-/* Modal body holding settings sections: the last card ends the body. */
-.modalBody > section:last-child {
-  margin-bottom: 0;
-}
-
 /* Empty 32px slot where a row has no Remove button, so icons stay in columns. */
 .iconSlot {
   width: 32px;
@@ -15,6 +10,15 @@
 .detailValue {
   min-width: 0;
   font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* A skill's description, under its label. */
+.detailText {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }

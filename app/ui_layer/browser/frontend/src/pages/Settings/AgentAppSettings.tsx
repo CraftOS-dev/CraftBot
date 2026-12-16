@@ -1,14 +1,8 @@
-import { useTranslation } from 'react-i18next'
 import { RESOURCES, useResource } from '../../store/resources'
 import { FrameworkSettingsCards } from '../../features/agentApps/FrameworkSettingsCards'
-import { SettingsPanel } from './SettingsLayout'
 
+/** Settings → Agent App: the app gallery, or one app's settings page. */
 export function AgentAppSettings() {
-  const { t } = useTranslation('settings')
   useResource(RESOURCES.agentAppsList)
-  return (
-    <SettingsPanel title={t('nav.agent_app')}>
-      <FrameworkSettingsCards />
-    </SettingsPanel>
-  )
+  return <FrameworkSettingsCards />
 }

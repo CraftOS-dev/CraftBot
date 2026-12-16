@@ -27,6 +27,7 @@ import {
   SettingsSection,
   SettingsRow,
   SettingsBlock,
+  SettingsField,
   SettingsFooter,
   SettingsEmpty,
   SettingsToggle,
@@ -71,9 +72,9 @@ import {
   selectIntegrationsHasLoaded,
 } from '../../store/selectors/integrationsSettings'
 
-// Schema-driven settings for the Manage modal's main page: one card under
+// Schema-driven settings for the Manage modal's main page: one group under
 // the "<name> settings" heading, one row per ``ConfigField`` (a textarea gets
-// its label row and the box under it). Values flush back to the parent via
+// its label with the box under it). Values flush back to the parent via
 // ``onChange``; the single Save lives in the modal footer.
 const ConfigFields = ({
   integrationId,
@@ -176,20 +177,17 @@ const ConfigFields = ({
         const id = `cfg-${integrationId}-${field.key}`
         if (field.type === 'textarea') {
           return (
-            <React.Fragment key={field.key}>
-              <SettingsRow label={field.label} tip={field.help || undefined} />
-              <SettingsBlock>
-                <textarea
-                  id={id}
-                  className={layout.textarea}
-                  aria-label={field.label}
-                  placeholder={field.placeholder}
-                  value={values[field.key] ?? ''}
-                  onChange={e => setField(field.key, e.target.value)}
-                  rows={4}
-                />
-              </SettingsBlock>
-            </React.Fragment>
+            <SettingsField key={field.key} label={field.label} tip={field.help || undefined}>
+              <textarea
+                id={id}
+                className={layout.textarea}
+                aria-label={field.label}
+                placeholder={field.placeholder}
+                value={values[field.key] ?? ''}
+                onChange={e => setField(field.key, e.target.value)}
+                rows={4}
+              />
+            </SettingsField>
           )
         }
         return (
@@ -1064,6 +1062,42 @@ export function IntegrationsSettings() {
             />
           </SettingsRow>
         ))
+        const qrInProgress = qrStatus === 'loading' || qrStatus === 'qr_ready' || qrStatus === 'signing_in'
+          || qrStatus === 'scanned' || qrStatus === 'code_required'
+        // The dialog's one action (or the QR flow's Cancel) sits in its footer.
+        const connectFooter =
+          selectedIntegration.auth_type === 'token' ? (
+            <Button
+              variant="primary"
+              onClick={handleConnectToken}
+              disabled={isConnecting}
+              icon={spinner(isConnecting)}
+            >
+              {isConnecting ? t('common:status.connecting') : t('settings:integrations.connect.connect')}
+            </Button>
+          ) : selectedIntegration.auth_type === 'both' ? (
+            <>
+              <Button
+                variant="secondary"
+                onClick={handleConnectOAuth}
+                disabled={isConnecting}
+              >
+                {t('settings:integrations.connect.useOAuth')}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={handleConnectToken}
+                disabled={isConnecting}
+                icon={spinner(isConnecting)}
+              >
+                {isConnecting ? t('common:status.connecting') : t('settings:integrations.connect.connectWithToken')}
+              </Button>
+            </>
+          ) : selectedIntegration.auth_type === 'interactive' && selectedIntegration.qr_login && qrInProgress ? (
+            <Button variant="secondary" onClick={handleCancelQr}>
+              {t('common:actions.cancel')}
+            </Button>
+          ) : null
         return (
         <div className={styles.modalOverlay} onClick={() => setShowConnectModal(false)}>
           <div className={styles.modalContent} onClick={e => e.stopPropagation()}>
@@ -1085,7 +1119,7 @@ export function IntegrationsSettings() {
                 </button>
               </div>
             </div>
-            <div className={`${styles.modalBody} ${tabStyles.modalBody}`}>
+            <div className={`${styles.modalBody} ${layout.inModal}`}>
               {showConnectHelp && (selectedIntegration.connect_help?.length ?? 0) > 0 && (
                 <SettingsSection title={t('settings:integrations.connect.helpTitle', { name: selectedIntegration.name })}>
                   <SettingsBlock>
@@ -1122,43 +1156,12 @@ export function IntegrationsSettings() {
 
               {/* Token-only integrations */}
               {selectedIntegration.auth_type === 'token' && (
-                <SettingsSection>
-                  {credentialRows}
-                  <SettingsFooter>
-                    <Button
-                      variant="primary"
-                      onClick={handleConnectToken}
-                      disabled={isConnecting}
-                      icon={spinner(isConnecting)}
-                    >
-                      {isConnecting ? t('common:status.connecting') : t('settings:integrations.connect.connect')}
-                    </Button>
-                  </SettingsFooter>
-                </SettingsSection>
+                <SettingsSection>{credentialRows}</SettingsSection>
               )}
 
               {/* Both OAuth and Token integrations */}
               {selectedIntegration.auth_type === 'both' && (
-                <SettingsSection>
-                  {credentialRows}
-                  <SettingsFooter>
-                    <Button
-                      variant="secondary"
-                      onClick={handleConnectOAuth}
-                      disabled={isConnecting}
-                    >
-                      {t('settings:integrations.connect.useOAuth')}
-                    </Button>
-                    <Button
-                      variant="primary"
-                      onClick={handleConnectToken}
-                      disabled={isConnecting}
-                      icon={spinner(isConnecting)}
-                    >
-                      {isConnecting ? t('common:status.connecting') : t('settings:integrations.connect.connectWithToken')}
-                    </Button>
-                  </SettingsFooter>
-                </SettingsSection>
+                <SettingsSection>{credentialRows}</SettingsSection>
               )}
 
               {/* Token + Interactive QR integrations (Telegram) */}
@@ -1331,14 +1334,10 @@ export function IntegrationsSettings() {
                     </div>
                   )}
 
-                  {(qrStatus === 'loading' || qrStatus === 'qr_ready' || qrStatus === 'signing_in' || qrStatus === 'scanned' || qrStatus === 'code_required') && (
-                    <Button variant="secondary" onClick={handleCancelQr}>
-                      {t('common:actions.cancel')}
-                    </Button>
-                  )}
                 </>
               )}
             </div>
+            {connectFooter && <div className={styles.modalFooter}>{connectFooter}</div>}
           </div>
         </div>
         )
@@ -1456,7 +1455,7 @@ export function IntegrationsSettings() {
               </button>
             </div>
 
-            <div className={`${styles.modalBody} ${tabStyles.modalBody}`}>
+            <div className={`${styles.modalBody} ${layout.inModal}`}>
               {managedAccounts === null ? (
                 <SettingsSection>
                   <SettingsEmpty>{t('settings:integrations.manage.loadFailed')}</SettingsEmpty>
@@ -1495,6 +1494,10 @@ export function IntegrationsSettings() {
                         ? staged.aliases[account.identity]
                         : account.alias
                       const name = nickname || account.identity
+                      const open = () => {
+                        setSelectedAccountIdentity(account.identity)
+                        setManagePage('account')
+                      }
                       return (
                         <SettingsRow
                           key={account.identity}
@@ -1502,15 +1505,16 @@ export function IntegrationsSettings() {
                           icon={accountDot(account)}
                           warning={isProblem(account) || account.sessionState === 'reconnecting' ? stateLabel(account) : undefined}
                           muted={marked}
+                          onClick={open}
                         >
                           {meta && <span className={layout.meta}>{meta}</span>}
                           <IconButton
                             icon={<ChevronRight size={16} />}
                             tooltip={t('common:actions.edit')}
                             aria-label={`${t('common:actions.edit')}: ${name}`}
-                            onClick={() => {
-                              setSelectedAccountIdentity(account.identity)
-                              setManagePage('account')
+                            onClick={e => {
+                              e.stopPropagation()
+                              open()
                             }}
                           />
                         </SettingsRow>
@@ -1549,6 +1553,7 @@ export function IntegrationsSettings() {
                     ...(selectedMarked ? [t('settings:integrations.manage.willDisconnectNote')] : []),
                   ]
                   return (
+                    <>
                     <SettingsSection>
                       <SettingsRow
                         label={<span title={selectedAccount.identity}>{selectedAccount.identity}</span>}
@@ -1578,7 +1583,9 @@ export function IntegrationsSettings() {
                           <Button variant="primary" onClick={relink}>{t('settings:integrations.manage.relink')}</Button>
                         </SettingsRow>
                       )}
+                    </SettingsSection>
 
+                    <SettingsSection>
                       <SettingsRow
                         label={t('settings:integrations.manage.nickname')}
                         tip={t('settings:integrations.manage.nicknameHint')}
@@ -1606,16 +1613,38 @@ export function IntegrationsSettings() {
                         </SettingsRow>
                       )}
                     </SettingsSection>
+                    </>
                   )
                 })()
               ) : null}
             </div>
 
             {/* One footer for the whole modal: Save commits account changes and
-                settings together. On an account page, Disconnect sits between
-                Discard and Save. */}
+                settings together. On an account page, Disconnect (or Keep
+                account) sits at the left end of the same row. */}
             {managedAccounts !== null && (
               <div className={styles.modalFooter}>
+                {page === 'account' && selectedAccount && (
+                  <div className={tabStyles.footerStart}>
+                    {selectedMarked ? (
+                      <Button
+                        variant="secondary"
+                        onClick={() => stageDisconnect(integration.id, selectedAccount.identity, false)}
+                        disabled={busy}
+                      >
+                        {t('settings:integrations.manage.keepAccount')}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="danger"
+                        onClick={() => stageDisconnect(integration.id, selectedAccount.identity, true)}
+                        disabled={busy}
+                      >
+                        {t('settings:integrations.manage.disconnect')}
+                      </Button>
+                    )}
+                  </div>
+                )}
                 <Button
                   variant="secondary"
                   onClick={discardAll}
@@ -1623,25 +1652,6 @@ export function IntegrationsSettings() {
                 >
                   {t('settings:integrations.manage.discard')}
                 </Button>
-                {page === 'account' && selectedAccount && (
-                  selectedMarked ? (
-                    <Button
-                      variant="secondary"
-                      onClick={() => stageDisconnect(integration.id, selectedAccount.identity, false)}
-                      disabled={busy}
-                    >
-                      {t('settings:integrations.manage.keepAccount')}
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="danger"
-                      onClick={() => stageDisconnect(integration.id, selectedAccount.identity, true)}
-                      disabled={busy}
-                    >
-                      {t('settings:integrations.manage.disconnect')}
-                    </Button>
-                  )
-                )}
                 <Button
                   variant="primary"
                   onClick={saveAll}

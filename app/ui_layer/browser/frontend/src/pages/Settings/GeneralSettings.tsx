@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import {
-  ChevronRight,
+  FileText,
   RotateCcw,
   Loader2,
   Download,
@@ -38,7 +38,8 @@ import {
   SettingsSection,
   SettingsRow,
   SettingsBlock,
-  SettingsFooter,
+  SettingsBlockActions,
+  SettingsChevron,
   SettingsSelect,
   SettingsInput,
   settingsLayoutStyles as layout,
@@ -591,19 +592,15 @@ export function GeneralSettings() {
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection title={t('settings:general.sections.advanced')}>
-        <SettingsRow label={t('settings:general.advanced.files')}>
-          <IconButton
-            variant="secondary"
-            icon={<ChevronRight size={16} className={`${styles.advancedChevron} ${showAdvanced ? styles.open : ''}`} />}
-            tooltip={t('settings:general.advanced.files')}
-            aria-expanded={showAdvanced}
-            onClick={() => setShowAdvanced(!showAdvanced)}
-          />
-        </SettingsRow>
+      {/* Advanced: a partition for advanced users, closed by default. Its
+          content (the agent's configuration files) opens inside it. */}
+      <SettingsSection
+        title={t('settings:general.sections.advanced')}
+        collapsed={!showAdvanced}
+        onToggle={() => setShowAdvanced(!showAdvanced)}
+      >
+        <AgentFilesSection confirm={confirm} />
       </SettingsSection>
-
-      {showAdvanced && <AgentFilesSection confirm={confirm} />}
 
       <ConfirmModal {...confirmModalProps} />
 
@@ -628,39 +625,53 @@ export function GeneralSettings() {
 
 // ── Agent files (Advanced) ─────────────────────────────────────────
 
-/** The USER.md / SOUL.md / ROLE.md / AGENT.md editors; loads the files while shown. */
+/**
+ * The USER.md / SOUL.md / ROLE.md / AGENT.md files, one row each inside the
+ * Advanced card; a file's editor opens under its row, one at a time. Loads
+ * the files while shown.
+ */
 function AgentFilesSection({ confirm }: { confirm: ConfirmFn }) {
   const { t } = useTranslation(['settings', 'common'])
   // Cached in generalSettingsSlice; fetched on first open and refetched when
   // a file is saved or restored from any tab.
   useResource(RESOURCES.agentFiles)
+  const [openFile, setOpenFile] = useState<AgentFileName | null>(null)
+  const toggle = (file: AgentFileName) => setOpenFile(current => (current === file ? null : file))
+
+  const files: { filename: AgentFileName; tip: string; restoreMessage: string }[] = [
+    {
+      filename: 'USER.md',
+      tip: t('settings:general.advanced.userDescription'),
+      restoreMessage: t('settings:general.advanced.restoreConfirmMessage', { file: 'USER.md' }),
+    },
+    {
+      filename: 'SOUL.md',
+      tip: t('settings:general.advanced.soulDescription'),
+      restoreMessage: t('settings:general.advanced.restoreConfirmMessageSoul'),
+    },
+    {
+      filename: 'ROLE.md',
+      tip: t('settings:general.advanced.roleDescription'),
+      restoreMessage: t('settings:general.advanced.restoreConfirmMessage', { file: 'ROLE.md' }),
+    },
+    {
+      filename: 'AGENT.md',
+      tip: t('settings:general.advanced.agentDescription'),
+      restoreMessage: t('settings:general.advanced.restoreConfirmMessage', { file: 'AGENT.md' }),
+    },
+  ]
 
   return (
     <>
-      <AgentFileEditor
-        filename="USER.md"
-        tip={t('settings:general.advanced.userDescription')}
-        restoreMessage={t('settings:general.advanced.restoreConfirmMessage', { file: 'USER.md' })}
-        confirm={confirm}
-      />
-      <AgentFileEditor
-        filename="SOUL.md"
-        tip={t('settings:general.advanced.soulDescription')}
-        restoreMessage={t('settings:general.advanced.restoreConfirmMessageSoul')}
-        confirm={confirm}
-      />
-      <AgentFileEditor
-        filename="ROLE.md"
-        tip={t('settings:general.advanced.roleDescription')}
-        restoreMessage={t('settings:general.advanced.restoreConfirmMessage', { file: 'ROLE.md' })}
-        confirm={confirm}
-      />
-      <AgentFileEditor
-        filename="AGENT.md"
-        tip={t('settings:general.advanced.agentDescription')}
-        restoreMessage={t('settings:general.advanced.restoreConfirmMessage', { file: 'AGENT.md' })}
-        confirm={confirm}
-      />
+      {files.map(file => (
+        <AgentFileEditor
+          key={file.filename}
+          {...file}
+          open={openFile === file.filename}
+          onToggle={() => toggle(file.filename)}
+          confirm={confirm}
+        />
+      ))}
     </>
   )
 }
@@ -681,10 +692,13 @@ interface AgentFileEditorProps {
   filename: AgentFileName
   tip: string
   restoreMessage: string
+  open: boolean
+  onToggle: () => void
   confirm: ConfirmFn
 }
 
-function AgentFileEditor({ filename, tip, restoreMessage, confirm }: AgentFileEditorProps) {
+/** A file's row; open, its editor under it. The draft survives closing. */
+function AgentFileEditor({ filename, tip, restoreMessage, open, onToggle, confirm }: AgentFileEditorProps) {
   const { t } = useTranslation(['settings', 'common'])
   const { send, onMessage } = useSettingsWebSocket()
   const { showToast } = useToast()
@@ -757,41 +771,61 @@ function AgentFileEditor({ filename, tip, restoreMessage, confirm }: AgentFileEd
   }
 
   return (
-    <SettingsSection title={filename} tip={tip}>
-      <SettingsBlock>
-        {isLoading ? (
-          <div className={styles.fileLoading}>
-            <Loader2 size={20} className={styles.spinning} />
-            <span>{t('settings:general.advanced.loading', { file: filename })}</span>
-          </div>
-        ) : (
-          <textarea
-            className={layout.textarea}
-            value={draft.value}
-            onChange={(e) => draft.set(e.target.value)}
-            placeholder={t('common:status.loading')}
-            spellCheck={false}
+    <>
+      <SettingsRow icon={<FileText size={16} />} label={filename} tip={tip} onClick={onToggle}>
+        {draft.isDirty && !open && (
+          <span
+            className={`${layout.dot} ${layout.dotWarn}`}
+            role="img"
+            aria-label={t('common:status.unsavedChanges')}
+            title={t('common:status.unsavedChanges')}
           />
         )}
-      </SettingsBlock>
-      <SettingsFooter>
-        {draft.remoteChanged && <RemoteChangeHint onLoadLatest={loadLatest} />}
-        <Button
-          variant="secondary"
-          onClick={handleRestore}
-          disabled={isRestoring || isLoading}
-          icon={isRestoring ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
-        >
-          {isRestoring ? t('common:status.restoring') : t('common:actions.restoreDefault')}
-        </Button>
-        <Button
-          variant="primary"
-          onClick={handleSave}
-          disabled={isSaving || isLoading || !draft.isDirty}
-        >
-          {isSaving ? t('common:status.saving') : t('common:actions.save')}
-        </Button>
-      </SettingsFooter>
-    </SettingsSection>
+        <IconButton
+          icon={<SettingsChevron open={open} />}
+          tooltip={filename}
+          aria-label={filename}
+          aria-expanded={open}
+          onClick={(e) => { e.stopPropagation(); onToggle() }}
+        />
+      </SettingsRow>
+      {open && (
+        <SettingsBlock>
+          {isLoading ? (
+            <div className={styles.fileLoading}>
+              <Loader2 size={20} className={styles.spinning} />
+              <span>{t('settings:general.advanced.loading', { file: filename })}</span>
+            </div>
+          ) : (
+            <textarea
+              className={`${layout.textarea} ${layout.textareaTall}`}
+              value={draft.value}
+              onChange={(e) => draft.set(e.target.value)}
+              placeholder={t('common:status.loading')}
+              aria-label={filename}
+              spellCheck={false}
+            />
+          )}
+          <SettingsBlockActions>
+            {draft.remoteChanged && <RemoteChangeHint onLoadLatest={loadLatest} />}
+            <Button
+              variant="secondary"
+              onClick={handleRestore}
+              disabled={isRestoring || isLoading}
+              icon={isRestoring ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
+            >
+              {isRestoring ? t('common:status.restoring') : t('common:actions.restoreDefault')}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={handleSave}
+              disabled={isSaving || isLoading || !draft.isDirty}
+            >
+              {isSaving ? t('common:status.saving') : t('common:actions.save')}
+            </Button>
+          </SettingsBlockActions>
+        </SettingsBlock>
+      )}
+    </>
   )
 }

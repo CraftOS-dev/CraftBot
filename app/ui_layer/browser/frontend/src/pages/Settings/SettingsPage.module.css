@@ -237,15 +237,6 @@
   }
 }
 
-.advancedChevron {
-  transition: transform var(--transition-fast);
-  color: var(--text-muted);
-}
-
-.advancedChevron.open {
-  transform: rotate(90deg);
-}
-
 .fileLoading {
   display: flex;
   align-items: center;
@@ -277,7 +268,8 @@
   border-radius: calc(var(--radius-lg) * var(--corner-scale));
   corner-shape: var(--corner-continuous);
   width: 100%;
-  max-width: 500px;
+  /* The shared dialog's "md" width, so every Settings dialog is one size. */
+  max-width: 600px;
   max-height: 90vh;
   overflow: hidden;
   display: flex;

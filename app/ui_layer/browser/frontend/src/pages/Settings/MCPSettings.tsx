@@ -8,19 +8,17 @@ import {
   Braces,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Button, IconButton, ConfirmModal, Modal, ModalBody } from '../../components/ui'
+import { Button, IconButton, ConfirmModal, Modal, ModalBody, ModalFooter } from '../../components/ui'
 import { useToast } from '../../contexts/ToastContext'
 import { useConfirmModal, usePersistedState } from '../../hooks'
 import { formatNumber, localeCompare } from '../../i18n/format'
 import styles from './SettingsPage.module.css'
-import tabStyles from './MCPSettings.module.css'
 import {
   SettingsPanel,
   SettingsSearch,
   SettingsSection,
   SettingsRow,
-  SettingsBlock,
-  SettingsFooter,
+  SettingsField,
   SettingsEmpty,
   SettingsToggle,
   settingsLayoutStyles as layout,
@@ -267,9 +265,9 @@ export function MCPSettings() {
         size="md"
         title={t('settings:mcp.add.title')}
       >
-        <ModalBody className={tabStyles.modalBody}>
-          <SettingsSection title={t('settings:mcp.add.label')} tip={t('settings:mcp.add.desc')}>
-            <SettingsBlock>
+        <ModalBody className={layout.inModal}>
+          <SettingsSection>
+            <SettingsField label={t('settings:mcp.add.label')} tip={t('settings:mcp.add.desc')}>
               <textarea
                 className={layout.textarea}
                 aria-label={t('settings:mcp.add.label')}
@@ -286,21 +284,21 @@ export function MCPSettings() {
                 rows={10}
                 spellCheck={false}
               />
-            </SettingsBlock>
-            <SettingsFooter>
-              <Button variant="secondary" onClick={() => setShowAddModal(false)}>
-                {t('common:actions.cancel')}
-              </Button>
-              <Button
-                variant="primary"
-                onClick={handleAddCustomServer}
-                disabled={isAdding || !customJsonConfig.trim()}
-              >
-                {isAdding ? t('settings:mcp.add.adding') : t('settings:mcp.add.submit')}
-              </Button>
-            </SettingsFooter>
+            </SettingsField>
           </SettingsSection>
         </ModalBody>
+        <ModalFooter>
+          <Button variant="secondary" onClick={() => setShowAddModal(false)}>
+            {t('common:actions.cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={handleAddCustomServer}
+            disabled={isAdding || !customJsonConfig.trim()}
+          >
+            {isAdding ? t('settings:mcp.add.adding') : t('settings:mcp.add.submit')}
+          </Button>
+        </ModalFooter>
       </Modal>
 
       {editor && (

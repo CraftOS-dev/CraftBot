@@ -7,17 +7,22 @@
  *   SettingsSection  small heading above one card
  *   SettingsRow      label on the left, its control on the right
  *   SettingsBlock    a large control (editor, list, slider) under its heading
+ *   SettingsField    a long value (textarea, list) under its own label
  *   SettingsFooter   card-bottom action row (Save, Test), right-aligned
  *   SettingsEmpty    the card body when a list has nothing to show
  *
- * Controls: SettingsToggle, SettingsSelect, SettingsInput.
+ * Controls: SettingsToggle, SettingsSelect, SettingsSegmented, SettingsInput.
  *
  * Rules: labels do the explaining. No secondary description lines; when a
  * setting genuinely needs more, pass `tip` and it shows as an (i) tooltip.
  * Transient results (saved, failed) are toasts, never inline text.
+ *
+ * In a dialog, give the body `settingsLayoutStyles.inModal`: sections become
+ * plain groups on the dialog (no cards), set apart by space, and the
+ * dialog's actions go in its footer.
  */
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
-import { AlertTriangle, ChevronDown, Search } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { InfoTip } from '../../components/ui'
 import styles from './SettingsLayout.module.css'
@@ -46,11 +51,14 @@ const labelText = (label: ReactNode) => (typeof label === 'string' ? label : '')
 
 export function SettingsPanel({
   title,
+  parent,
   count,
   actions,
   children,
 }: {
   title: string
+  /** A breadcrumb back to the page this one was opened from ("Agent App › Restaurant OS"). */
+  parent?: { label: string; onClick: () => void }
   /** Muted figure next to the title, e.g. "12 / 32". */
   count?: ReactNode
   actions?: ReactNode
@@ -60,6 +68,12 @@ export function SettingsPanel({
     <div className={styles.panel}>
       <header className={styles.panelHeader}>
         <h2 className={styles.panelTitle}>
+          {parent && (
+            <>
+              <button type="button" className={styles.crumb} onClick={parent.onClick}>{parent.label}</button>
+              <ChevronRight size={16} className={styles.crumbSeparator} aria-hidden />
+            </>
+          )}
           {title}
           {count !== undefined && count !== null && <span className={styles.panelCount}>{count}</span>}
         </h2>
@@ -102,17 +116,36 @@ export function SettingsSection({
   title,
   tip,
   actions,
+  collapsed,
+  onToggle,
   children,
 }: {
   title?: string
   tip?: Tip
   /** Small controls on the heading line, right-aligned (e.g. "Add rule"). */
   actions?: ReactNode
+  /**
+   * A collapsible partition (e.g. Advanced): the heading is the toggle and the
+   * card shows only while open.
+   */
+  collapsed?: boolean
+  onToggle?: () => void
   children: ReactNode
 }) {
+  const collapsible = !!onToggle && !!title
   return (
     <section className={styles.section}>
-      {(title || actions) && (
+      {collapsible ? (
+        <button
+          type="button"
+          className={styles.sectionToggle}
+          aria-expanded={!collapsed}
+          onClick={onToggle}
+        >
+          <h3 className={styles.sectionTitle}>{title}</h3>
+          <ChevronRight size={14} className={`${styles.chevron} ${collapsed ? '' : styles.chevronOpen}`} />
+        </button>
+      ) : (title || actions) && (
         <div className={styles.sectionHeading}>
           {title && (
             <h3 className={styles.sectionTitle}>
@@ -123,7 +156,7 @@ export function SettingsSection({
           {actions && <div className={styles.sectionActions}>{actions}</div>}
         </div>
       )}
-      <div className={styles.card}>{children}</div>
+      {!(collapsible && collapsed) && <div className={styles.card}>{children}</div>}
     </section>
   )
 }
@@ -134,6 +167,7 @@ export function SettingsRow({
   warning,
   icon,
   muted,
+  onClick,
   children,
 }: {
   label: ReactNode
@@ -144,10 +178,12 @@ export function SettingsRow({
   icon?: ReactNode
   /** Dims the label, e.g. a disabled item in a list. */
   muted?: boolean
+  /** Makes the whole row toggle something (an accordion item); its own button stays the keyboard target. */
+  onClick?: () => void
   children?: ReactNode
 }) {
   return (
-    <div className={styles.row}>
+    <div className={`${styles.row} ${onClick ? styles.rowClickable : ''}`} onClick={onClick}>
       <div className={`${styles.rowLabel} ${muted ? styles.rowLabelMuted : ''}`}>
         {icon && <span className={styles.rowIcon}>{icon}</span>}
         <span className={styles.rowLabelText}>{label}</span>
@@ -161,6 +197,37 @@ export function SettingsRow({
 
 export function SettingsBlock({ children }: { children: ReactNode }) {
   return <div className={styles.block}>{children}</div>
+}
+
+/** A long value (a textarea, a list) under its own label, in a section with other rows. */
+export function SettingsField({
+  label,
+  tip,
+  children,
+}: {
+  label: string
+  tip?: Tip
+  children: ReactNode
+}) {
+  return (
+    <div className={styles.field}>
+      <div className={styles.fieldLabel}>
+        {label}
+        {tip && <TipIcon label={label} tip={tip} />}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/** Actions under a block's content (an inline editor's Restore and Save), right-aligned. */
+export function SettingsBlockActions({ children }: { children: ReactNode }) {
+  return <div className={styles.blockActions}>{children}</div>
+}
+
+/** The disclosure chevron: right when closed, down when open. */
+export function SettingsChevron({ open }: { open: boolean }) {
+  return <ChevronRight size={16} className={`${styles.chevron} ${open ? styles.chevronOpen : ''}`} />
 }
 
 export function SettingsFooter({ children }: { children: ReactNode }) {
@@ -193,6 +260,60 @@ export function SettingsToggle({
       aria-label={label}
       onChange={e => onChange(e.target.checked)}
     />
+  )
+}
+
+/**
+ * Two or three mutually exclusive choices (a radio group drawn as a
+ * segmented control). An option can carry a status dot, e.g. the one in use.
+ */
+export function SettingsSegmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T
+  options: { value: T; label: string; dot?: 'on' | 'warn'; dotLabel?: string }[]
+  onChange: (value: T) => void
+  /** Accessible name of the group. */
+  label: string
+}) {
+  const move = (from: number, step: number) => {
+    const next = options[(from + step + options.length) % options.length]
+    onChange(next.value)
+  }
+  return (
+    <div className={styles.segmented} role="radiogroup" aria-label={label}>
+      {options.map((option, index) => {
+        const selected = option.value === value
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            tabIndex={selected ? 0 : -1}
+            className={`${styles.segment} ${selected ? styles.segmentOn : ''}`}
+            onClick={() => onChange(option.value)}
+            onKeyDown={e => {
+              if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); move(index, 1) }
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); move(index, -1) }
+            }}
+          >
+            {option.dot && (
+              <span
+                className={`${styles.segmentDot} ${option.dot === 'warn' ? styles.dotWarn : styles.dotOn}`}
+                title={option.dotLabel}
+                aria-label={option.dotLabel}
+                role="img"
+              />
+            )}
+            {option.label}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 

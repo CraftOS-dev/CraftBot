@@ -1,8 +1,10 @@
 /* Integrations tab: only what the shared SettingsLayout pieces do not cover. */
 
-/* Modal body holding settings sections: the body's gap spaces them. */
-.modalBody > section {
-  margin-bottom: 0;
+/* An account's Disconnect: the left end of the footer row, apart from
+   Discard and Save on the right. */
+.footerStart {
+  display: flex;
+  margin-right: auto;
 }
 
 /* Where-to-find-credentials steps in the Connect modal. */

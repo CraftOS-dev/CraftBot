@@ -92,8 +92,7 @@
       "agentDescription": "Este archivo es el manual de instrucciones del agente: describe cómo funciona el agente, incluida la gestión de archivos, la gestión de errores, los protocolos de automejora y las pautas de ejecución de tareas. El agente lo lee cuando lo necesita para entender sus propios mecanismos. Edítalo con cuidado.",
       "restoreConfirmTitle": "Restaurar {{file}}",
       "restoreConfirmMessage": "¿Seguro que quieres restaurar {{file}} a su plantilla predeterminada? Esto sobrescribirá tus personalizaciones actuales.",
-      "restoreConfirmMessageSoul": "¿Seguro que quieres restaurar SOUL.md a su plantilla predeterminada? Esto sobrescribirá tus personalizaciones de personalidad actuales.",
-      "files": "Archivos de configuración del agente"
+      "restoreConfirmMessageSoul": "¿Seguro que quieres restaurar SOUL.md a su plantilla predeterminada? Esto sobrescribirá tus personalizaciones de personalidad actuales."
     },
     "sections": {
       "agent": "Agente",
@@ -175,8 +174,7 @@
       "updateClaudeCode": "Actualizar Claude Code",
       "installingClaudeCode": "Instalando Claude Code…",
       "updatingClaudeCode": "Actualizando Claude Code…",
-      "signInWith": "Iniciar sesión con {{provider}}",
-      "useApiKeyInstead": "Usar una clave de API en su lugar"
+      "signInWith": "Iniciar sesión con {{provider}}"
     },
     "apiKey": {
       "label": "Clave de API",
@@ -273,7 +271,13 @@
       "agent": "Modelo del agente",
       "behavior": "Comportamiento"
     },
-    "credits": "Saldo"
+    "credits": "Saldo",
+    "auth": {
+      "label": "Conectar con",
+      "onlyOne": "Solo se necesita uno. Si ambos están guardados, se usa la suscripción.",
+      "inUse": "En uso",
+      "required": "Inicia sesión con una suscripción o introduce una clave de API."
+    }
   },
   "proactive": {
     "title": "Comportamiento proactivo",
@@ -401,7 +405,9 @@
       "instructionPlaceholder": "Describe lo que debe hacer el agente...",
       "instructionHint": "Sé específico y concreto. El agente sigue estas instrucciones en cada ejecución.",
       "enabledLabel": "Activada",
-      "enabledDesc": "La tarea se ejecuta a su hora programada"
+      "enabledDesc": "La tarea se ejecuta a su hora programada",
+      "schedule": "Programación",
+      "options": "Opciones"
     },
     "reset": {
       "title": "Restablecer valores predeterminados",
@@ -434,10 +440,6 @@
     "minEvents": "Mínimo de eventos para ejecutar",
     "unprocessedEvents_one": "{{count}} evento sin procesar",
     "unprocessedEvents_other": "{{count}} eventos sin procesar",
-    "readoutNoMin": "{{events}} / sin mínimo",
-    "readoutWithMin": "{{events}} / {{threshold}} mínimo para ejecutar",
-    "legendUnprocessed": "eventos sin procesar",
-    "legendMinimum": "mínimo para ejecutar",
     "gateReady": "Se han acumulado suficientes eventos: la memoria se procesará {{when}}.",
     "gateNoEvents": "No hay eventos pendientes. Se omitirá la próxima ejecución programada.",
     "eventsNeeded_one": "Falta {{count}} evento más. Las ejecuciones programadas se omiten hasta entonces.",
@@ -468,7 +470,11 @@
     "sections": {
       "general": "General",
       "data": "Datos"
-    }
+    },
+    "readoutNoMin": "{{events}} / sin mínimo",
+    "readoutWithMin": "{{events}} / {{threshold}} mínimo para ejecutar",
+    "legendUnprocessed": "eventos sin procesar",
+    "legendMinimum": "mínimo para ejecutar"
   },
   "skills": {
     "title": "Habilidades",
@@ -572,6 +578,9 @@
     "validation": {
       "nameRequired": "La configuración debe incluir un campo \"name\"",
       "invalidJson": "Formato JSON no válido"
+    },
+    "editor": {
+      "connection": "Conexión"
     }
   },
   "integrations": {
@@ -745,7 +754,6 @@
       "notRunning": "No en ejecución"
     },
     "stop": "Detener",
-    "launch": "Iniciar",
     "exportProject": "Exportar proyecto",
     "deleteProject": "Eliminar proyecto",
     "copyPath": "Copiar ruta",
@@ -809,7 +817,13 @@
     "publicHint": "Cualquiera en internet, con el enlace",
     "createLanLink": "Crear enlace LAN",
     "starting": "Iniciando...",
-    "createTunnel": "Crear túnel"
+    "createTunnel": "Crear túnel",
+    "sections": {
+      "details": "Detalles",
+      "data": "Datos"
+    },
+    "export": "Exportar",
+    "openSettings": "Configuración de {{name}}"
   },
   "credentials": {
     "sections": {

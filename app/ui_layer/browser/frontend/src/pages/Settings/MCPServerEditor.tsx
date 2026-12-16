@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Button, IconButton, InfoTip, Modal, ModalBody } from '../../components/ui'
+import { Button, IconButton, InfoTip, Modal, ModalBody, ModalFooter } from '../../components/ui'
 import { useToast } from '../../contexts/ToastContext'
 import {
   SettingsSection,
   SettingsRow,
   SettingsBlock,
-  SettingsFooter,
+  SettingsField,
   SettingsToggle,
   SettingsSelect,
   SettingsInput,
@@ -183,7 +183,7 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
         ? t('settings:mcp.editor.createTitle')
         : t('settings:mcp.editor.editTitle', { name: server?.name })}
     >
-      <ModalBody className={tabStyles.modalBody}>
+      <ModalBody className={layout.inModal}>
         <SettingsSection>
           <SettingsRow label={t('settings:mcp.editor.name')}>
             <SettingsInput
@@ -194,6 +194,18 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
               onChange={e => setName(e.target.value)}
             />
           </SettingsRow>
+          <SettingsField label={t('settings:mcp.editor.description')}>
+            <textarea
+              className={`${layout.textarea} ${layout.textareaProse}`}
+              aria-label={t('settings:mcp.editor.description')}
+              rows={3}
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+            />
+          </SettingsField>
+        </SettingsSection>
+
+        <SettingsSection title={t('settings:mcp.editor.connection')}>
           <SettingsRow
             label={t('settings:mcp.editor.transport')}
             warning={keptHeaders > 0 ? t('settings:mcp.editor.headersKept', { count: keptHeaders }) : undefined}
@@ -209,14 +221,6 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
                 </option>
               ))}
             </SettingsSelect>
-          </SettingsRow>
-          <SettingsRow label={t('settings:mcp.editor.description')}>
-            <SettingsInput
-              type="text"
-              aria-label={t('settings:mcp.editor.description')}
-              value={description}
-              onChange={e => setDescription(e.target.value)}
-            />
           </SettingsRow>
           {isUrlTransport ? (
             <SettingsRow
@@ -255,13 +259,10 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
               />
             </SettingsRow>
           )}
-        </SettingsSection>
-
-        {!isUrlTransport && (
-          <SettingsSection title={t('settings:mcp.editor.args')}>
-            <SettingsBlock>
+          {!isUrlTransport && (
+            <SettingsField label={t('settings:mcp.editor.args')}>
               <textarea
-                className={layout.textarea}
+                className={`${layout.textarea} ${layout.textareaCompact}`}
                 aria-label={t('settings:mcp.editor.args')}
                 rows={3}
                 value={args}
@@ -269,18 +270,18 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
                 onChange={e => setArgs(e.target.value)}
                 spellCheck={false}
               />
-            </SettingsBlock>
-            {savedArgs > 0 && !args.trim() && (
-              <SettingsRow label={t('settings:mcp.editor.clearArgs', { count: savedArgs })}>
-                <SettingsToggle
-                  checked={clearArgs}
-                  onChange={setClearArgs}
-                  label={t('settings:mcp.editor.clearArgs', { count: savedArgs })}
-                />
-              </SettingsRow>
-            )}
-          </SettingsSection>
-        )}
+            </SettingsField>
+          )}
+          {!isUrlTransport && savedArgs > 0 && !args.trim() && (
+            <SettingsRow label={t('settings:mcp.editor.clearArgs', { count: savedArgs })}>
+              <SettingsToggle
+                checked={clearArgs}
+                onChange={setClearArgs}
+                label={t('settings:mcp.editor.clearArgs', { count: savedArgs })}
+              />
+            </SettingsRow>
+          )}
+        </SettingsSection>
 
         {transport === 'http' && (
           <SettingsSection title={t('settings:mcp.editor.headers')} tip={t('settings:mcp.editor.headersHint')}>
@@ -302,16 +303,16 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
             t('settings:mcp.editor.envValue'),
             t('settings:mcp.editor.addEnv'),
           )}
-          <SettingsFooter>
-            <Button variant="secondary" onClick={onClose}>
-              {t('common:actions.cancel')}
-            </Button>
-            <Button variant="primary" onClick={submit} disabled={saving}>
-              {saving ? t('common:status.saving') : t('common:actions.save')}
-            </Button>
-          </SettingsFooter>
         </SettingsSection>
       </ModalBody>
+      <ModalFooter>
+        <Button variant="secondary" onClick={onClose}>
+          {t('common:actions.cancel')}
+        </Button>
+        <Button variant="primary" onClick={submit} disabled={saving}>
+          {saving ? t('common:status.saving') : t('common:actions.save')}
+        </Button>
+      </ModalFooter>
     </Modal>
   )
 }

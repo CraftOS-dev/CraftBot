@@ -92,8 +92,7 @@
       "agentDescription": "此檔案是代理的操作手冊 — 描述代理的運作方式，包括檔案處理、錯誤處理、自我改進協定與任務執行準則。代理在需要瞭解自身機制時會依需求讀取。請謹慎編輯。",
       "restoreConfirmTitle": "還原 {{file}}",
       "restoreConfirmMessage": "確定要將 {{file}} 還原為預設範本嗎？這會覆寫你目前的自訂內容。",
-      "restoreConfirmMessageSoul": "確定要將 SOUL.md 還原為預設範本嗎？這會覆寫你目前的個性自訂內容。",
-      "files": "代理設定檔案"
+      "restoreConfirmMessageSoul": "確定要將 SOUL.md 還原為預設範本嗎？這會覆寫你目前的個性自訂內容。"
     },
     "sections": {
       "agent": "代理",
@@ -175,8 +174,7 @@
       "updateClaudeCode": "更新 Claude Code",
       "installingClaudeCode": "正在安裝 Claude Code…",
       "updatingClaudeCode": "正在更新 Claude Code…",
-      "signInWith": "使用 {{provider}} 登入",
-      "useApiKeyInstead": "改用 API 金鑰"
+      "signInWith": "使用 {{provider}} 登入"
     },
     "apiKey": {
       "label": "API 金鑰",
@@ -273,7 +271,13 @@
       "agent": "代理模型",
       "behavior": "行為"
     },
-    "credits": "額度"
+    "credits": "額度",
+    "auth": {
+      "label": "連線方式",
+      "onlyOne": "只需其中一種。兩者都已儲存時，將使用訂閱。",
+      "inUse": "使用中",
+      "required": "請使用訂閱登入，或輸入 API 金鑰。"
+    }
   },
   "proactive": {
     "title": "主動行為",
@@ -401,7 +405,9 @@
       "instructionPlaceholder": "描述代理應執行的內容…",
       "instructionHint": "請具體且可執行。代理每次執行時都會依循這些指示。",
       "enabledLabel": "已啟用",
-      "enabledDesc": "任務會在排程時間執行"
+      "enabledDesc": "任務會在排程時間執行",
+      "schedule": "時間安排",
+      "options": "選項"
     },
     "reset": {
       "title": "還原預設",
@@ -434,10 +440,6 @@
     "minEvents": "執行所需的最少事件數",
     "unprocessedEvents_one": "{{count}} 個未處理事件",
     "unprocessedEvents_other": "{{count}} 個未處理事件",
-    "readoutNoMin": "{{events}} / 無最低門檻",
-    "readoutWithMin": "{{events}} / 執行門檻 {{threshold}}",
-    "legendUnprocessed": "未處理事件",
-    "legendMinimum": "執行門檻",
     "gateReady": "已累積足夠的事件：記憶將於{{when}}處理。",
     "gateNoEvents": "沒有待處理的事件。下次排程的執行會被略過。",
     "eventsNeeded_one": "還需要 {{count}} 個事件。在此之前，排程執行會被略過。",
@@ -468,7 +470,11 @@
     "sections": {
       "general": "一般",
       "data": "資料"
-    }
+    },
+    "readoutNoMin": "{{events}} / 無最低門檻",
+    "readoutWithMin": "{{events}} / 執行門檻 {{threshold}}",
+    "legendUnprocessed": "未處理事件",
+    "legendMinimum": "執行門檻"
   },
   "skills": {
     "title": "技能",
@@ -572,6 +578,9 @@
     "validation": {
       "nameRequired": "設定必須包含「name」欄位",
       "invalidJson": "JSON 格式無效"
+    },
+    "editor": {
+      "connection": "連線"
     }
   },
   "integrations": {
@@ -745,7 +754,6 @@
       "notRunning": "未在執行中"
     },
     "stop": "停止",
-    "launch": "啟動",
     "exportProject": "匯出專案",
     "deleteProject": "刪除專案",
     "copyPath": "複製路徑",
@@ -809,7 +817,13 @@
     "publicHint": "網際網路上的任何人(需憑連結)",
     "createLanLink": "建立區域網路連結",
     "starting": "啟動中…",
-    "createTunnel": "建立通道"
+    "createTunnel": "建立通道",
+    "sections": {
+      "details": "詳細資訊",
+      "data": "資料"
+    },
+    "export": "匯出",
+    "openSettings": "{{name}} 設定"
   },
   "credentials": {
     "sections": {

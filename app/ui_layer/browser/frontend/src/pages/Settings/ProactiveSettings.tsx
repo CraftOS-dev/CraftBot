@@ -19,6 +19,7 @@ import {
   SettingsSection,
   SettingsRow,
   SettingsBlock,
+  SettingsField,
   SettingsEmpty,
   SettingsToggle,
   SettingsSelect,
@@ -220,7 +221,7 @@ function CronJobFormModal({ job, onClose, onSave }: CronJobFormModalProps) {
           </button>
         </div>
         <form onSubmit={handleSubmit}>
-          <div className={`${styles.modalBody} ${tabStyles.modalBody}`}>
+          <div className={`${styles.modalBody} ${layout.inModal}`}>
             <SettingsSection>
               <SettingsRow label={t('settings:proactive.cronJobForm.name')}>
                 <SettingsInput
@@ -232,6 +233,23 @@ function CronJobFormModal({ job, onClose, onSave }: CronJobFormModalProps) {
                   required
                 />
               </SettingsRow>
+              <SettingsField
+                label={t('settings:proactive.cronJobForm.instruction')}
+                tip={t('settings:proactive.cronJobForm.instructionHint')}
+              >
+                <textarea
+                  className={layout.textarea}
+                  aria-label={t('settings:proactive.cronJobForm.instruction')}
+                  value={instruction}
+                  onChange={e => setInstruction(e.target.value)}
+                  placeholder={t('settings:proactive.cronJobForm.instructionPlaceholder')}
+                  rows={4}
+                  required
+                />
+              </SettingsField>
+            </SettingsSection>
+
+            <SettingsSection title={t('settings:proactive.cronJobForm.schedule')}>
               <SettingsRow label={t('settings:proactive.cronJobForm.frequency')}>
                 <SettingsSelect
                   aria-label={t('settings:proactive.cronJobForm.frequency')}
@@ -268,6 +286,9 @@ function CronJobFormModal({ job, onClose, onSave }: CronJobFormModalProps) {
                   </SettingsSelect>
                 </SettingsRow>
               )}
+            </SettingsSection>
+
+            <SettingsSection title={t('settings:proactive.cronJobForm.options')}>
               <SettingsRow label={t('settings:proactive.cronJobForm.priority')}>
                 <SettingsSelect
                   aria-label={t('settings:proactive.cronJobForm.priority')}
@@ -296,23 +317,6 @@ function CronJobFormModal({ job, onClose, onSave }: CronJobFormModalProps) {
                   onChange={setEnabled}
                 />
               </SettingsRow>
-            </SettingsSection>
-
-            <SettingsSection
-              title={t('settings:proactive.cronJobForm.instruction')}
-              tip={t('settings:proactive.cronJobForm.instructionHint')}
-            >
-              <SettingsBlock>
-                <textarea
-                  className={layout.textarea}
-                  aria-label={t('settings:proactive.cronJobForm.instruction')}
-                  value={instruction}
-                  onChange={e => setInstruction(e.target.value)}
-                  placeholder={t('settings:proactive.cronJobForm.instructionPlaceholder')}
-                  rows={4}
-                  required
-                />
-              </SettingsBlock>
             </SettingsSection>
           </div>
 

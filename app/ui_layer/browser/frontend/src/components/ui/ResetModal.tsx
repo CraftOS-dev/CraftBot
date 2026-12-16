@@ -87,7 +87,7 @@ export function ResetModal({ isOpen, onConfirm, onCancel }: ResetModalProps) {
             return (
               <label
                 key={item.id}
-                className={`${styles.item} ${checked ? styles.itemChecked : ''}`}
+                className={styles.item}
               >
                 <input
                   type="checkbox"

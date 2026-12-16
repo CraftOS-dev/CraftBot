@@ -31,6 +31,34 @@
   color: var(--text-primary);
 }
 
+/* Breadcrumb: the page this one was opened from, then this page. */
+.crumb {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--transition-fast);
+}
+
+.crumb:hover {
+  color: var(--text-primary);
+}
+
+.crumb:focus-visible {
+  outline: 1px solid var(--border-hover);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.crumbSeparator {
+  align-self: center;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
 .panelCount {
   font-size: var(--text-sm);
   font-weight: var(--font-normal);
@@ -93,6 +121,48 @@
   margin-bottom: var(--space-2);
 }
 
+/* A collapsible partition's heading: the whole line is the toggle. */
+.sectionToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 24px;
+  margin-bottom: var(--space-2);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.sectionToggle:hover .sectionTitle,
+.sectionToggle:hover .chevron {
+  color: var(--text-primary);
+}
+
+.sectionToggle:focus-visible {
+  outline: 1px solid var(--border-hover);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* A collapsed partition keeps the gap before what follows small. */
+.sectionToggle[aria-expanded="false"] {
+  margin-bottom: 0;
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition: transform var(--transition-fast), color var(--transition-fast);
+}
+
+.chevronOpen {
+  transform: rotate(90deg);
+}
+
 .sectionTitle {
   display: flex;
   align-items: center;
@@ -126,6 +196,10 @@
   gap: var(--space-4);
   min-height: 44px;
   padding: 6px var(--space-4);
+}
+
+.rowClickable {
+  cursor: pointer;
 }
 
 .rowLabel {
@@ -180,6 +254,32 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: 6px var(--space-4);
+}
+
+.blockActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* ─── Field: a long value under its own label (textarea, list) ────── */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 6px var(--space-4);
+}
+
+.fieldLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
 }
 
 /* ─── Footer: card-bottom actions ─────────────────────────────────── */
@@ -248,6 +348,56 @@
 .toggle:focus-visible {
   outline: 1px solid var(--border-hover);
   outline-offset: 2px;
+}
+
+/* Segmented choice (a radio group): CraftBot's period-selector look at the
+   standard 32px height. */
+.segmented {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 32px;
+  padding: 3px;
+  background: var(--bg-tertiary);
+  border-radius: var(--radius-md);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.segment:hover {
+  color: var(--text-primary);
+}
+
+.segmentOn {
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  box-shadow: 0 0 0 1px var(--border-primary);
+}
+
+.segment:focus-visible {
+  outline: 1px solid var(--border-hover);
+  outline-offset: 1px;
+}
+
+.segmentDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .selectWrap {
@@ -344,8 +494,119 @@
   opacity: 0.5;
 }
 
+/* One field width in a dialog (see .inModal), so text fields and menus share
+   both edges. Same weight as .input: a wide field, a time field or a tab's
+   short code field still wins. */
+:where(.inModal) .input {
+  width: 300px;
+}
+
+:where(.inModal) .select {
+  min-width: 300px;
+  max-width: 300px;
+}
+
+:where(.inModal) .input[type="time"] {
+  width: 300px;
+}
+
 .inputWide {
   width: 100%;
+}
+
+/* ─── Inside a modal ──────────────────────────────────────────────── */
+
+/* The dialog is the container: no cards inside it. Each section is one
+   chunk (its heading, then its items close together), a band across the
+   dialog divided from the next chunk by a full-width line, like the lines
+   under the header and above the footer. Content lines up with the dialog
+   title. Actions belong in the dialog footer, never inside a chunk. */
+div.inModal {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.inModal > .section {
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-4);
+}
+
+.inModal > .section:first-child {
+  padding-top: 0;
+}
+
+.inModal > .section:last-child {
+  padding-bottom: 0;
+}
+
+.inModal > .section + .section {
+  border-top: 1px solid var(--border-primary);
+}
+
+/* Anything else in a dialog body (a QR code, a status line) keeps its own
+   space from its neighbours. */
+.inModal > :not(.section) + *,
+.inModal > * + :not(.section) {
+  margin-top: var(--space-4);
+}
+
+/* A heading keeps a gap above its first item, so a heading action (Add
+   account) never touches the row under it. */
+.inModal .sectionHeading {
+  margin-bottom: var(--space-2);
+}
+
+/* Items in a chunk sit close together. */
+.inModal .row {
+  min-height: 40px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.inModal .field {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.inModal .card {
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+.inModal .row,
+.inModal .block,
+.inModal .field,
+.inModal .footer {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* A long label wraps instead of being cut off beside its field. */
+.inModal .rowLabelText {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A row that opens something (an account): its hover reaches a little past
+   the text column so the text stays aligned with everything else. */
+.inModal .rowClickable {
+  margin: 0 calc(-1 * var(--space-2));
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+  border-radius: var(--radius-md);
+  transition: background var(--transition-fast);
+}
+
+.inModal .rowClickable:hover {
+  background: var(--bg-hover);
+}
+
+.inModal .empty {
+  padding: var(--space-3) 0;
+  text-align: left;
 }
 
 /* ─── Shared pieces used inside blocks and rows ───────────────────── */
@@ -367,6 +628,23 @@
 
 .textarea:focus {
   border-color: var(--border-hover);
+}
+
+/* A whole file (agent configuration files). */
+.textareaTall {
+  min-height: 320px;
+}
+
+/* A few short lines (command arguments). */
+.textareaCompact {
+  min-height: 96px;
+}
+
+/* Plain text (a description), in the body font. */
+.textareaProse {
+  min-height: 76px;
+  font-family: inherit;
+  font-size: var(--text-sm);
 }
 
 /* Monospaced progress log (update output, install output). */

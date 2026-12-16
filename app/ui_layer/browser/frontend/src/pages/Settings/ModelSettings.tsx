@@ -1,14 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
 import {
   Check,
-  ChevronRight,
   Download,
   ExternalLink,
   X,
   Loader2,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Button, Badge, ConfirmModal, IconButton } from '../../components/ui'
+import { Button, Badge, ConfirmModal } from '../../components/ui'
 import { useToast } from '../../contexts/ToastContext'
 import { useConfirmModal, usePersistedState, useServerDraft } from '../../hooks'
 import styles from './SettingsPage.module.css'
@@ -19,6 +18,7 @@ import {
   SettingsRow,
   SettingsBlock,
   SettingsFooter,
+  SettingsSegmented,
   SettingsEmpty,
   SettingsToggle,
   SettingsInput,
@@ -120,7 +120,7 @@ export function ModelSettings() {
   // subtle "Use API key instead" toggle so it's clear only one method is
   // needed. This tracks per-provider user intent to expand it manually
   // (a persisted preference).
-  const [apiKeyExpandedByUser, setApiKeyExpandedByUser] = usePersistedState(UI_STATE.settings.modelApiKeyExpanded)
+  const [authViewByProvider, setAuthViewByProvider] = usePersistedState(UI_STATE.settings.modelAuthView)
   const isLoading = !hasLoadedProviders
   const isLoadingSlowMode = !hasLoadedSlowMode
 
@@ -845,15 +845,25 @@ export function ModelSettings() {
   const codeValue = pastebackInput[provider] || ''
   const hasStoredKey = !!apiKeys[provider]?.has_key
   const requiresKey = !!currentProvider?.requires_api_key
-  // With both a sign-in and a saved key, say which one is used.
-  const subscriptionInUse = supportsSub && hasStoredKey && subscriptionOwnsAuth(provider)
-  // When the subscription is connected, the API-key row stays closed by
-  // default behind an expand button, so it's clear only one method is
-  // needed. It can still be opened to change or clear a stored key.
-  const apiKeyExpanded =
-    apiKeyExpandedByUser[provider] ?? (!isSubConnected || hasStoredKey)
+  // Providers that take either a subscription or an API key: one is
+  // enough. A saved subscription is used whenever it exists (the model
+  // factory prefers it); the key is used only without one.
+  const offersBoth = supportsSub && requiresKey
+  const authInUse: 'subscription' | 'apiKey' | null =
+    supportsSub && subscriptionOwnsAuth(provider) ? 'subscription' : hasStoredKey ? 'apiKey' : null
+  // A saved key the subscription overrides.
+  const subscriptionInUse = authInUse === 'subscription' && hasStoredKey
+  // The method shown: the user's pick, else the one in use.
+  const authView = authViewByProvider[provider] ?? authInUse ?? 'subscription'
+
+  // Acting on the subscription keeps its view open, so the sign-in button
+  // stays put after a disconnect while the in-use dot moves to the key.
+  const keepSubscriptionView = () => {
+    if (offersBoth) setAuthViewByProvider({ ...authViewByProvider, [provider]: 'subscription' })
+  }
 
   const disconnectSubscription = () => {
+    keepSubscriptionView()
     dispatch(setSubscriptionPending({ provider, pending: true }))
     send('model_subscription_disconnect', { provider })
   }
@@ -957,6 +967,7 @@ export function ModelSettings() {
               disabled={isSubPending}
               icon={isSubPending ? spinner : undefined}
               onClick={() => {
+                keepSubscriptionView()
                 dispatch(setSubscriptionPending({ provider, pending: true }))
                 // OpenAI's OAuth uses a proper loopback callback
                 // (http://localhost:1455/auth/callback): the browser
@@ -1031,23 +1042,38 @@ export function ModelSettings() {
     <SettingsRow
       label={t('settings:model.apiKey.label')}
       tip={apiKeyTip.length > 0 ? apiKeyTip : undefined}
-      warning={!hasStoredKey && !isSubConnected ? t('settings:model.apiKey.required') : undefined}
+      warning={!hasStoredKey && !isSubConnected && !offersBoth ? t('settings:model.apiKey.required') : undefined}
       muted={subscriptionInUse}
     >
       {renderKeyField(provider, newApiKey, (value) => { setNewApiKey(value); setHasChanges(true) })}
     </SettingsRow>
   )
 
-  // Subscription connected and no key saved: the key row opens on request.
-  const apiKeyCollapsedRow = supportsSub && isSubConnected && !apiKeyExpanded && requiresKey && (
-    <SettingsRow label={t('settings:model.apiKey.label')}>
-      <IconButton
-        variant="secondary"
-        icon={<ChevronRight size={16} />}
-        tooltip={t('settings:model.subscription.useApiKeyInstead')}
-        aria-label={t('settings:model.subscription.useApiKeyInstead')}
-        aria-expanded={false}
-        onClick={() => setApiKeyExpandedByUser({ ...apiKeyExpandedByUser, [provider]: true })}
+  // Subscription or API key: one choice, the one in use marked by a dot.
+  const authRow = offersBoth && (
+    <SettingsRow
+      label={t('settings:model.auth.label')}
+      tip={t('settings:model.auth.onlyOne')}
+      warning={authInUse === null ? t('settings:model.auth.required') : undefined}
+    >
+      <SettingsSegmented
+        label={t('settings:model.auth.label')}
+        value={authView}
+        onChange={(view) => setAuthViewByProvider({ ...authViewByProvider, [provider]: view })}
+        options={[
+          {
+            value: 'subscription',
+            label: t('settings:model.subscription.label'),
+            dot: authInUse === 'subscription' ? (isSubConnected ? 'on' : 'warn') : undefined,
+            dotLabel: t('settings:model.auth.inUse'),
+          },
+          {
+            value: 'apiKey',
+            label: t('settings:model.apiKey.label'),
+            dot: authInUse === 'apiKey' ? 'on' : undefined,
+            dotLabel: t('settings:model.auth.inUse'),
+          },
+        ]}
       />
     </SettingsRow>
   )
@@ -1220,9 +1246,9 @@ export function ModelSettings() {
                 />
               </div>
             </SettingsRow>
-            {subscriptionRows}
-            {apiKeyCollapsedRow}
-            {(apiKeyExpanded || !isSubConnected) && apiKeyRow}
+            {authRow}
+            {(!offersBoth || authView === 'subscription') && subscriptionRows}
+            {(!offersBoth || authView === 'apiKey') && apiKeyRow}
             {/* OpenRouter credits (catalog providers only) */}
             {currentProvider?.supports_catalog && (
               <OpenRouterCreditsBanner

@@ -92,8 +92,7 @@
       "agentDescription": "This file is the agent's instruction manual — it describes how the agent works, including file handling, error handling, self-improvement protocols, and task execution guidelines. The agent reads this on demand when it needs to understand its own mechanisms. Edit with caution.",
       "restoreConfirmTitle": "Restore {{file}}",
       "restoreConfirmMessage": "Are you sure you want to restore {{file}} to its default template? This will overwrite your current customizations.",
-      "restoreConfirmMessageSoul": "Are you sure you want to restore SOUL.md to its default template? This will overwrite your current personality customizations.",
-      "files": "Agent configuration files"
+      "restoreConfirmMessageSoul": "Are you sure you want to restore SOUL.md to its default template? This will overwrite your current personality customizations."
     },
     "sections": {
       "agent": "Agent",
@@ -179,8 +178,7 @@
       "updateClaudeCode": "Update Claude Code",
       "installingClaudeCode": "Installing Claude Code…",
       "updatingClaudeCode": "Updating Claude Code…",
-      "signInWith": "Sign in with {{provider}}",
-      "useApiKeyInstead": "Use API key instead"
+      "signInWith": "Sign in with {{provider}}"
     },
     "apiKey": {
       "label": "API Key",
@@ -277,7 +275,13 @@
       "agent": "Agent model",
       "behavior": "Behavior"
     },
-    "credits": "Credits"
+    "credits": "Credits",
+    "auth": {
+      "label": "Connect with",
+      "onlyOne": "Only one is needed. When both are saved, the subscription is used.",
+      "inUse": "In use",
+      "required": "Sign in with a subscription or enter an API key."
+    }
   },
   "proactive": {
     "title": "Proactive Behavior",
@@ -405,7 +409,9 @@
       "instructionPlaceholder": "Describe what the agent should do...",
       "instructionHint": "Be specific and actionable. The agent follows these instructions on every run.",
       "enabledLabel": "Enabled",
-      "enabledDesc": "The task runs at its scheduled time"
+      "enabledDesc": "The task runs at its scheduled time",
+      "schedule": "Schedule",
+      "options": "Options"
     },
     "reset": {
       "title": "Reset to default",
@@ -438,10 +444,6 @@
     "minEvents": "Minimum events to run",
     "unprocessedEvents_one": "{{count}} unprocessed event",
     "unprocessedEvents_other": "{{count}} unprocessed events",
-    "readoutNoMin": "{{events}} / no minimum",
-    "readoutWithMin": "{{events}} / {{threshold}} minimum to run",
-    "legendUnprocessed": "unprocessed events",
-    "legendMinimum": "minimum to run",
     "gateReady": "Enough events have accumulated: memory will be processed {{when}}.",
     "gateNoEvents": "No events waiting. The next scheduled run will be skipped.",
     "eventsNeeded_one": "{{count}} more event needed. Scheduled runs are skipped until then.",
@@ -472,7 +474,11 @@
     "sections": {
       "general": "General",
       "data": "Data"
-    }
+    },
+    "readoutNoMin": "{{events}} / no minimum",
+    "readoutWithMin": "{{events}} / {{threshold}} minimum to run",
+    "legendUnprocessed": "unprocessed events",
+    "legendMinimum": "minimum to run"
   },
   "skills": {
     "title": "Skills",
@@ -616,7 +622,8 @@
       "keepValue": "Saved; leave empty to keep",
       "uses": "Uses {{keys}}",
       "duplicate": "\"{{name}}\" is listed twice; remove one of the rows",
-      "headersKept": "{{count}} saved HTTP headers are kept, but only sent with Streamable HTTP"
+      "headersKept": "{{count}} saved HTTP headers are kept, but only sent with Streamable HTTP",
+      "connection": "Connection"
     }
   },
   "integrations": {
@@ -810,7 +817,6 @@
       "notRunning": "Not running"
     },
     "stop": "Stop",
-    "launch": "Launch",
     "exportProject": "Export project",
     "deleteProject": "Delete project",
     "copyPath": "Copy path",
@@ -874,7 +880,13 @@
     "publicHint": "Anyone on the internet, with the link",
     "createLanLink": "Create LAN Link",
     "starting": "Starting...",
-    "createTunnel": "Create Tunnel"
+    "createTunnel": "Create Tunnel",
+    "sections": {
+      "details": "Details",
+      "data": "Data"
+    },
+    "export": "Export",
+    "openSettings": "{{name}} settings"
   },
   "credentials": {
     "sections": {

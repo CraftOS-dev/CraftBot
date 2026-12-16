@@ -1,40 +1,174 @@
-/* Agent App tab: only what the shared SettingsLayout pieces do not cover. */
+/* Agent App tab: the app gallery and one app's page. Rows, sections and
+   controls come from SettingsLayout. */
 
-/* An expanded app's settings: its sections, spaced like the page's. */
-.appPanel {
+/* ─── Gallery: one card per app ───────────────────────────────────── */
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+@media (max-width: 560px) {
+  .gallery {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The card is one button (opens the app's settings); Launch/Stop sits over
+   its footer, outside that button. */
+.card {
+  position: relative;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+  overflow: hidden;
+  transition: border-color var(--transition-fast);
+}
+
+.card:hover {
+  border-color: var(--border-hover);
+}
+
+.cardOpen {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.appPanel > section {
-  margin-bottom: 0;
+.cardOpen:focus-visible {
+  outline: 1px solid var(--border-hover);
+  outline-offset: -2px;
 }
 
-/* Expand / collapse chevron. */
-.chevron {
-  transition: transform var(--transition-fast);
+.cardThumb {
+  width: 100%;
+  border-bottom: 1px solid var(--border-primary);
 }
 
-.chevronOpen {
-  transform: rotate(90deg);
+/* Name row; right padding leaves room for Launch/Stop. */
+.cardFoot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 52px;
+  padding: var(--space-2) calc(32px + var(--space-3) * 2) var(--space-2) var(--space-3);
 }
 
-/* Start / Stop at the row's control height. */
-/* One fixed width for Launch and Stop (the longest label in every language
-   fits), so the icons before it stay in the same columns on every row. */
+.cardName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+}
+
+.cardNameMuted {
+  color: var(--text-tertiary);
+}
+
+.cardLifecycle {
+  position: absolute;
+  right: var(--space-3);
+  bottom: 10px;
+}
+
+/* ─── Thumbnail (16:9 screenshot or a neutral tile) ───────────────── */
+
+.thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--bg-tertiary);
+}
+
+.thumbImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  display: block;
+}
+
+.thumbIcon {
+  color: var(--text-tertiary);
+}
+
+/* ─── App page: its screenshot, state and actions ─────────────────── */
+
+.hero {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.heroThumb {
+  width: 240px;
+  flex-shrink: 0;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+}
+
+/* Screenshots are mostly white: a stronger edge in light mode. */
+:global([data-theme='light']) .heroThumb,
+:global([data-theme='light']) .cardThumb {
+  border-color: var(--border-secondary);
+}
+
+.heroSide {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.heroState {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-secondary);
+}
+
+.heroActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (max-width: 560px) {
+  .hero {
+    flex-direction: column;
+  }
+
+  .heroThumb {
+    width: 100%;
+  }
+
+  .heroSide {
+    align-items: stretch;
+  }
+}
+
+/* Launch / Stop: a plain icon button at the control height. */
 .lifecycle {
   display: inline-flex;
-  width: 112px;
+  width: 32px;
   flex-shrink: 0;
-}
-
-.lifecycle > button {
-  width: 100%;
-  height: 32px;
-  padding: 0 var(--space-3);
-  justify-content: center;
-  font-size: var(--text-sm);
 }
 
 .warn {

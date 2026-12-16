@@ -1,10 +1,5 @@
 /* MCPs tab: only what the shared SettingsLayout pieces do not cover. */
 
-/* Modal body holding settings sections: the last card ends the body. */
-.modalBody > section:last-child {
-  margin-bottom: 0;
-}
-
 /* Name / value / remove: one header or environment variable. */
 .kvRow {
   display: grid;

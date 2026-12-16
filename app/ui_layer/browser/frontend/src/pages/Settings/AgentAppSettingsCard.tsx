@@ -10,10 +10,10 @@ import tabStyles from './AgentAppSettings.module.css'
 // app runtimes. They render the shared SettingsLayout sections and rows.
 
 /** The app's facts (ports, id, account) and its folder, one row each. */
-export function AppSettingsInfo({ rows, path }: { rows: { label: string; value: ReactNode }[]; path: string }) {
+export function AppSettingsInfo({ title, rows, path }: { title?: string; rows: { label: string; value: ReactNode }[]; path: string }) {
   const { t } = useTranslation('settings')
   return (
-    <SettingsSection>
+    <SettingsSection title={title}>
       {rows.map(row => (
         <SettingsRow key={row.label} label={row.label}>
           <span className={tabStyles.value}>{row.value}</span>
