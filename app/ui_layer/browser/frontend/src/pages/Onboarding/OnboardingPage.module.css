@@ -279,7 +279,8 @@
   padding: var(--space-3) var(--space-4);
   background: var(--bg-tertiary);
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   color: var(--text-primary);
   font-size: var(--text-base);
   font-family: var(--font-sans);
@@ -350,7 +351,8 @@
   padding: var(--space-3) var(--space-4);
   background: var(--color-error-light);
   border: 1px solid var(--color-error);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   color: var(--color-error);
   font-size: var(--text-sm);
   margin-bottom: var(--space-4);
@@ -433,7 +435,8 @@
   .card {
     padding: var(--space-4);
     max-height: calc(100vh - 80px);
-    border-radius: var(--radius-lg);
+    border-radius: calc(var(--radius-lg) * var(--corner-scale));
+    corner-shape: var(--corner-continuous);
     width: 100%;
     max-width: 100%;
   }
@@ -469,7 +472,14 @@
   padding: var(--space-4);
   background: var(--bg-tertiary);
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+}
+
+/* Subscription-connected card on the API key step. */
+.subConnectedCard {
+  border-radius: calc(10px * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
 }
 
 .ollamaStatusRow {

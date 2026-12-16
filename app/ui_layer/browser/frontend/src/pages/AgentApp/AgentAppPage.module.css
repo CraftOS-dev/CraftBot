@@ -435,7 +435,8 @@
 /* Message bubble */
 .message {
   padding: var(--space-3);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   background: var(--bg-tertiary);
   width: 100%;
 }

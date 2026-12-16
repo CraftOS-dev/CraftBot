@@ -23,7 +23,8 @@
   padding: var(--space-3) var(--space-4);
   background: transparent;
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   color: var(--text-primary);
   cursor: pointer;
   transition: border-color var(--transition-base), background var(--transition-base);

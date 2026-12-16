@@ -158,6 +158,18 @@
   --radius-xl: 12px;
   --radius-full: 9999px;
 
+  /* Continuous corners (Apple-style). Rounded rectangles of 8px and up draw
+   * a superellipse that eases into the straight edge instead of a circular
+   * arc. The curve spans 1.5x the nominal radius, so its deepest point sits
+   * where the round corner's was and the corner looks just as round.
+   * Use the pair together:
+   *   border-radius: calc(var(--radius-lg) * var(--corner-scale));
+   *   corner-shape: var(--corner-continuous);
+   * Pills and circles keep round ends. Browsers without corner-shape draw
+   * the nominal round corner (scale 1). */
+  --corner-scale: 1;
+  --corner-continuous: round;
+
   /* ─────────────────────────────────────────────────────────────────────
    * Shadows (Notion-style: softer, lower contrast)
    * ───────────────────────────────────────────────────────────────────── */
@@ -183,6 +195,13 @@
   --z-modal: 300;
   --z-tooltip: 400;
   --z-toast: 500;
+}
+
+@supports (corner-shape: superellipse(1.7)) {
+  :root {
+    --corner-scale: 1.5;
+    --corner-continuous: superellipse(1.7);
+  }
 }
 
 /* ─────────────────────────────────────────────────────────────────────

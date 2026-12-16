@@ -977,6 +977,7 @@ export function OnboardingPage() {
       <div className={styles.formGroup}>
         {isSubConnected ? (
           <div
+            className={styles.subConnectedCard}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -984,7 +985,6 @@ export function OnboardingPage() {
               gap: 12,
               padding: '14px 16px',
               border: '1px solid var(--border-color, #333)',
-              borderRadius: 10,
               background: 'var(--bg-elevated, rgba(255,255,255,0.03))',
             }}
           >

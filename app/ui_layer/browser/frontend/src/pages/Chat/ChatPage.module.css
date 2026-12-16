@@ -113,7 +113,8 @@
   width: 32px;
   height: 32px;
   /* Square with the same fillet as the chat bubble */
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   object-fit: cover;
   flex-shrink: 0;
   background: var(--bg-tertiary);
@@ -123,7 +124,8 @@
 /* Messages */
 .message {
   padding: var(--space-3);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   background: var(--bg-tertiary);
   width: 100%;
   /* Never exceed the wrapper's clamped width. Without this the bubble grows
@@ -375,7 +377,8 @@
   overflow-y: auto;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: var(--text-sm);
@@ -534,7 +537,8 @@
 .previewModal {
   background: var(--bg-secondary);
   border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-xl);
+  border-radius: calc(var(--radius-xl) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   /* Size fits content — each body type controls its own dimensions */
   width: fit-content;
   min-width: 320px;
