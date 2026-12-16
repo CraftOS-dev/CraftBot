@@ -297,8 +297,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   border: none;
   background: var(--color-primary, #f04a00);
@@ -619,7 +619,7 @@
   border: none;
   color: var(--text-secondary);
   cursor: pointer;
-  padding: 6px;
+  padding: 3px;
   border-radius: calc(var(--radius-lg) * var(--corner-scale)) 0 0 calc(var(--radius-lg) * var(--corner-scale));
   corner-shape: var(--corner-continuous);
   outline: none;

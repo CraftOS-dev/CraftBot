@@ -19,6 +19,9 @@
  */
 
 :root {
+  /* Native controls (checkboxes, selects, pickers) follow the theme. */
+  color-scheme: dark;
+
   /* ─────────────────────────────────────────────────────────────────────
    * Brand (used sparingly)
    * ───────────────────────────────────────────────────────────────────── */
@@ -209,6 +212,8 @@
  * ───────────────────────────────────────────────────────────────────── */
 
 [data-theme="light"] {
+  color-scheme: light;
+
   /* Panel surfaces sit very close to pure white. Hierarchy is carried by
    * stronger borders and stronger text — not by gradations of gray —
    * because users were finding the previous warm panels too close in

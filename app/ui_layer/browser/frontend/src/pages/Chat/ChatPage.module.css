@@ -183,6 +183,17 @@
   border: 1px solid var(--border-primary);
 }
 
+/* Markdown code uses --bg-tertiary, the agent bubble's own color, so code
+   needs its own surface here to stay visible. */
+.message.agent pre,
+.message.agent code {
+  background: var(--bg-primary);
+}
+
+.message.agent pre code {
+  background: transparent;
+}
+
 .message.system {
   background: var(--bg-secondary);
   /* Light theme's --bg-secondary is near-white, so the border is what

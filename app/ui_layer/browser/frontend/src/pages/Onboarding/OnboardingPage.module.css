@@ -137,7 +137,7 @@
 
 .dotActive {
   width: 22px;
-  background: #FF4F18;
+  background: var(--color-primary);
 }
 
 /* iOS-style wheel picker (provider selection). Motion is driven in JS via a

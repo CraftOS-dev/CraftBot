@@ -817,7 +817,7 @@
   align-items: center;
   gap: 8px;
   padding-bottom: 2px;
-  border-bottom: 1px solid var(--border-color, rgba(0, 0, 0, 0.05));
+  border-bottom: 1px solid var(--border-primary);
 }
 
 .backButton {
@@ -831,7 +831,7 @@
   font-size: calc(var(--w-text-xs) * 0.8);
   font-weight: 600;
   letter-spacing: -0.005em;
-  border: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+  border: 1px solid var(--border-primary);
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -849,7 +849,7 @@
   overflow: hidden;
   border-radius: var(--radius-sm);
   background: var(--bg-tertiary);
-  border: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+  border: 1px solid var(--border-primary);
 }
 
 .bannerScrollContainer {
@@ -974,7 +974,7 @@
   padding: clamp(2px, calc(1px + 0.6cqmin), 4px) clamp(8px, calc(5px + 1.2cqmin), 12px);
   border-radius: 9999px;
   background: var(--bg-secondary);
-  border: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+  border: 1px solid var(--border-primary);
   white-space: nowrap;
 }
 
@@ -996,7 +996,7 @@
   padding: clamp(6px, calc(3px + 1.2cqmin), 10px) clamp(10px, calc(6px + 1.5cqmin), 14px);
   border-radius: var(--radius-sm, 8px);
   background: var(--bg-secondary);
-  border: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+  border: 1px solid var(--border-primary);
   text-decoration: none;
   transition: border-color 0.15s ease;
 }
@@ -1071,7 +1071,7 @@
   padding: 3px 8px;
   background: var(--bg-tertiary);
   border-radius: 12px;
-  border: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+  border: 1px solid var(--border-primary);
 }
 
 .heroDot {

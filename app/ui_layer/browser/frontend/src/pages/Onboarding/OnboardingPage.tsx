@@ -962,9 +962,9 @@ export function OnboardingPage() {
 
     const dividerRow = (label: string) => (
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '18px 0 14px' }}>
-        <div style={{ flex: 1, height: 1, background: 'var(--border-color, #333)' }} />
+        <div style={{ flex: 1, height: 1, background: 'var(--border-primary)' }} />
         <span style={{ fontSize: '0.75rem', letterSpacing: '0.04em', textTransform: 'uppercase', opacity: 0.5 }}>{label}</span>
-        <div style={{ flex: 1, height: 1, background: 'var(--border-color, #333)' }} />
+        <div style={{ flex: 1, height: 1, background: 'var(--border-primary)' }} />
       </div>
     )
 
@@ -984,7 +984,7 @@ export function OnboardingPage() {
               justifyContent: 'space-between',
               gap: 12,
               padding: '14px 16px',
-              border: '1px solid var(--border-color, #333)',
+              border: '1px solid var(--border-primary)',
               background: 'var(--bg-elevated, rgba(255,255,255,0.03))',
             }}
           >
@@ -997,8 +997,8 @@ export function OnboardingPage() {
                   width: 28,
                   height: 28,
                   borderRadius: '50%',
-                  background: 'var(--success-bg, rgba(63,185,80,0.15))',
-                  color: 'var(--success, #3fb950)',
+                  background: 'var(--color-success-bg)',
+                  color: 'var(--color-success)',
                   flexShrink: 0,
                 }}
               >
@@ -1077,7 +1077,7 @@ export function OnboardingPage() {
               )}
             </div>
             {subPasteback?.errorMessage && (
-              <div style={{ color: 'var(--error, #e5484d)', fontSize: '0.82rem', marginTop: 8 }}>{subPasteback.errorMessage}</div>
+              <div style={{ color: 'var(--color-error)', fontSize: '0.82rem', marginTop: 8 }}>{subPasteback.errorMessage}</div>
             )}
           </div>
         ) : subStatus?.setup ? (

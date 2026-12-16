@@ -298,7 +298,7 @@
 .modalOverlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -309,7 +309,7 @@
   width: min(440px, calc(100vw - 32px));
   background: var(--bg-secondary);
   border: 1px solid var(--border-primary);
-  border-radius: calc(12px * var(--corner-scale));
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
   corner-shape: var(--corner-continuous);
   overflow: hidden;
   animation: detailIn 0.16s ease;
