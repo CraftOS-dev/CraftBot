@@ -115,13 +115,12 @@ class _SchemaStream:
 
 
 class _Output:
-    """What a call's output lines say: its result line, and the text and
+    """What a call's output lines say: its result line, and the
     StructuredOutput calls of the model's messages."""
 
     def __init__(self) -> None:
         self.final: dict | None = None
         self.attempts: list = []
-        self.texts: list[str] = []
         #: Each API request's usage, by message id, in order.
         self.requests: dict = {}
 
@@ -141,8 +140,6 @@ class _Output:
                     and block.get("name") == STRUCTURED_OUTPUT
                 ):
                     self.attempts.append(block.get("input"))
-                elif block.get("type") == "text" and block.get("text"):
-                    self.texts.append(block["text"])
 
     def structured(self, returncode: int):
         """The object the CLI accepted as matching the schema, or None."""
@@ -153,21 +150,24 @@ class _Output:
         return value if isinstance(value, dict) else None
 
     def fallback_text(self):
-        """What the model wrote when no reply matched the schema: its last
-        StructuredOutput input as JSON, else its text; None when nothing."""
-        if self.attempts:
-            last = self.attempts[-1]
-            return (
-                last if isinstance(last, str) else json.dumps(last, ensure_ascii=False)
-            )
-        text = "".join(self.texts).strip()
-        return text or None
+        """The model's last StructuredOutput input as JSON; None when it made
+        no attempt."""
+        if not self.attempts:
+            return None
+        last = self.attempts[-1]
+        return last if isinstance(last, str) else json.dumps(last, ensure_ascii=False)
+
+
+#: Result subtypes meaning the model replied but no reply matched the schema.
+SCHEMA_FAILURES = frozenset({"error_max_turns", "error_max_structured_output_retries"})
 
 
 def _schema_reply(output: _Output, returncode: int):
     """The reply text of a call with a schema: the accepted object as JSON;
-    when no reply matched, what the model wrote, so the caller's own checks
-    ask for a correction; None when it wrote nothing (the call failed)."""
+    after a schema validation failure, the model's last attempt, so the
+    caller's own checks ask for a correction. None for anything else, so the
+    call fails as it would without a schema (usage limits, API and auth
+    errors must not reach the caller as decision text)."""
     subtype = (output.final or {}).get("subtype", "no result")
     logger.debug(
         f"[CLAUDE CODE] {STRUCTURED_OUTPUT} attempts: {len(output.attempts)} ({subtype})"
@@ -175,6 +175,8 @@ def _schema_reply(output: _Output, returncode: int):
     structured = output.structured(returncode)
     if structured is not None:
         return json.dumps(structured, ensure_ascii=False)
+    if subtype not in SCHEMA_FAILURES or not output.attempts:
+        return None
     text = output.fallback_text()
     if text is not None:
         logger.warning(

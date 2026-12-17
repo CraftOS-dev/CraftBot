@@ -350,11 +350,10 @@ def test_a_new_attempt_after_actions_already_started_fails_the_call(cli):
             1,
         ),
         (_result(subtype="error_max_structured_output_retries", is_error=True), 1),
-        (_result(), 0),  # success without structured_output
     ],
 )
 @pytest.mark.parametrize("streamed", [False, True])
-def test_no_matching_reply_returns_the_models_last_attempt_for_correction(
+def test_a_validation_failure_returns_the_models_last_attempt_for_correction(
     cli, logs, final, code, streamed
 ):
     cli.lines = [*_attempt_lines(1, "t1", FIRST), final]
@@ -364,22 +363,62 @@ def test_no_matching_reply_returns_the_models_last_attempt_for_correction(
     assert any(level == "warning" for level, _ in logs)
 
 
-def test_no_matching_reply_and_no_call_returns_the_models_text(cli):
+def test_a_success_without_structured_output_returns_the_result_as_before(cli):
     cli.lines = [
         _assistant({"type": "text", "text": "Hello there!"}),
-        _result(),
+        _result(result="Hello there!"),
     ]
     assert _ask().content[0].text == "Hello there!"
+
+
+USAGE_LIMIT = "You've hit your 5-hour limit · resets 11pm"
+
+
+@pytest.mark.parametrize("code", [0, 1])
+@pytest.mark.parametrize("streamed", [False, True])
+def test_a_usage_limit_fails_the_call_instead_of_becoming_the_reply(
+    cli, code, streamed
+):
+    # What the CLI wrote when the subscription hit its limit: the limit as
+    # assistant text, then an is_error result, with no StructuredOutput call.
+    cli.lines = [
+        _assistant({"type": "text", "text": USAGE_LIMIT}),
+        _result(is_error=True, result=USAGE_LIMIT),
+    ]
+    cli.code = code
+    with pytest.raises(RuntimeError, match="5-hour limit"):
+        _ask(sink=_Collect() if streamed else None)
 
 
 @pytest.mark.parametrize(
     "lines,code",
     [
+        (  # auth failure
+            [
+                _assistant(
+                    {"type": "text", "text": "Invalid API key · Please run /login"}
+                ),
+                _result(is_error=True, result="Invalid API key · Please run /login"),
+            ],
+            1,
+        ),
+        (  # API error
+            [
+                _result(
+                    subtype="error_during_execution",
+                    is_error=True,
+                    errors=["overloaded"],
+                )
+            ],
+            1,
+        ),
         ([_result(is_error=True, result="rate limited")], 0),
-        ([], 1),
+        # a schema-failure subtype, but the model never called StructuredOutput
+        ([_result(subtype="error_max_turns", is_error=True, result="max turns")], 1),
+        ([], 1),  # non-zero exit, no output
     ],
 )
-def test_a_failure_with_nothing_written_still_fails_the_call(cli, lines, code):
+def test_any_other_failure_still_fails_the_call(cli, lines, code):
     cli.lines, cli.code = lines, code
     with pytest.raises(RuntimeError, match="Claude Code"):
         _ask()
