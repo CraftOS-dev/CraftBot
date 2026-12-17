@@ -79,7 +79,7 @@ AGENT_APP_*                   other workflow sources
 RESTART_NOTICE                app restarted; react() returns early
 ```
 
-Trigger producers: the scheduler ([app/config/scheduler_config.json](app/config/scheduler_config.json)), UI and external-comms listeners (user messages), and the framework itself — `_finalize_turn` queues a RUN_CONTINUATION whenever your turn does not end the run. Actions do not enqueue triggers. `wait` is a literal in-turn sleep capped at 60 seconds.
+Trigger producers: the scheduler ([app/config/scheduler_config.json](app/config/scheduler_config.json)), UI and external-comms listeners (user messages), and the framework itself — `_finalize_turn` queues a RUN_CONTINUATION whenever your turn does not end the run. Actions do not enqueue triggers. `wait` is a background task capped at 60 seconds: the call returns at once and you are notified when the time is up.
 
 ### Trigger aggregation
 
@@ -130,7 +130,7 @@ If a workflow pre-check skips the turn but the aggregated batch also carried use
 
 ### Waiting for the user
 
-There is no wait-for-reply state. To ask the user something, make the question your final `send_message` — the run ends and the session sleeps until the next input wakes it as a NEW run in the same session (same event stream, so context carries over). Attach `questions` so the user can answer with one click (see `## Communication Rules`). The `wait` action is only for short in-turn pauses (max 60s) between actions.
+There is no wait-for-reply state. To ask the user something, make the question your final `send_message` — the run ends and the session sleeps until the next input wakes it as a NEW run in the same session (same event stream, so context carries over). Attach `questions` so the user can answer with one click (see `## Communication Rules`). The `wait` action is only for short background pauses (max 60s) between actions.
 
 ### Force-stop
 
@@ -238,7 +238,7 @@ use_skill(name) / unload_skill(name)    load / unload skills mid-run
 
 ### Background tasks
 
-`run_shell`, `run_powershell` and `spawn_subagent` calls can run as background tasks: pass `run_in_background=true` (`spawn_subagent` always runs in the background). The call returns a `task_id` at once and you are notified with its result when it ends; do not poll. `wait_for_result` (default true) keeps the run open after you end your turn, and it continues when the task ends. Set `wait_for_result=false` for a process that keeps running, such as a dev server or a watcher.
+`run_shell`, `run_powershell`, `spawn_subagent` and `wait` calls can run as background tasks: pass `run_in_background=true` (`spawn_subagent` and `wait` always run in the background). The call returns a `task_id` at once and you are notified with its result when it ends; do not poll. `wait_for_result` (default true) keeps the run open after you end your turn, and it continues when the task ends. Set `wait_for_result=false` for a process that keeps running, such as a dev server or a watcher.
 
 ```
 task_list()                    this session's tasks and its sub-agents' tasks, with state
