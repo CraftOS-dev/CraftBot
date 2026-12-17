@@ -40,7 +40,7 @@ test('a bare URL ends at the first character not allowed in a URL, and other lin
   await page.goto('/tests/panel-agent-apps.html')
   await page.waitForFunction(() => typeof (window as any).panelReceive === 'function')
   await receive(page, 'chat_message', {
-    messageId: 'cjk-links', sessionId: 'dest', sender: 'Agent', style: 'agent', timestamp: Date.now(),
+    messageId: 'url-boundary-links', sessionId: 'dest', sender: 'Agent', style: 'agent', timestamp: Date.now(),
     content: cases.map(c => c.markdown).join('\n\n'),
   })
 

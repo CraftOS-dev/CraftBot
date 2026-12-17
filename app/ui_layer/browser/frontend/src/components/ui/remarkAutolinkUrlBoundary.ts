@@ -62,6 +62,6 @@ function visit(parent: Parent): void {
 }
 
 // Remark plugin; use after remark-gfm.
-export function remarkAutolinkCjkBoundary() {
+export function remarkAutolinkUrlBoundary() {
   return (tree: Root) => visit(tree)
 }
