@@ -93,6 +93,12 @@
       "restoreConfirmTitle": "{{file}} 복원",
       "restoreConfirmMessage": "{{file}}을(를) 기본 템플릿으로 복원하시겠습니까? 현재 사용자 지정 내용을 덮어씁니다.",
       "restoreConfirmMessageSoul": "SOUL.md를 기본 템플릿으로 복원하시겠습니까? 현재 성격 사용자 지정 내용을 덮어씁니다."
+    },
+    "sections": {
+      "agent": "에이전트",
+      "interface": "인터페이스",
+      "data": "데이터",
+      "advanced": "고급"
     }
   },
   "nav": {
@@ -151,7 +157,8 @@
       "recommended": "추천",
       "download": "다운로드",
       "downloading": "{{model}} 다운로드 중...",
-      "startingShort": "시작하는 중..."
+      "startingShort": "시작하는 중...",
+      "downloadLabel": "모델 다운로드"
     },
     "subscription": {
       "label": "구독",
@@ -167,8 +174,7 @@
       "updateClaudeCode": "Claude Code 업데이트",
       "installingClaudeCode": "Claude Code 설치 중…",
       "updatingClaudeCode": "Claude Code 업데이트 중…",
-      "signInWith": "{{provider}}(으)로 로그인",
-      "useApiKeyInstead": "대신 API 키 사용"
+      "signInWith": "{{provider}}(으)로 로그인"
     },
     "apiKey": {
       "label": "API 키",
@@ -260,7 +266,18 @@
       "pasteSlug": "또는 슬러그를 붙여넣으세요:"
     },
     "inUse": "사용 중",
-    "notInUse": "사용 안 함"
+    "notInUse": "사용 안 함",
+    "sections": {
+      "agent": "에이전트 모델",
+      "behavior": "동작"
+    },
+    "credits": "크레딧",
+    "auth": {
+      "label": "연결 방식",
+      "onlyOne": "둘 중 하나만 있으면 됩니다. 둘 다 저장된 경우 구독이 사용됩니다.",
+      "inUse": "사용 중",
+      "required": "구독으로 로그인하거나 API 키를 입력하세요."
+    }
   },
   "proactive": {
     "title": "능동적 동작",
@@ -388,7 +405,9 @@
       "instructionPlaceholder": "에이전트가 해야 할 일을 설명하세요...",
       "instructionHint": "구체적이고 실행 가능하게 작성하세요. 에이전트는 실행할 때마다 이 지시를 따릅니다.",
       "enabledLabel": "사용",
-      "enabledDesc": "작업이 예정된 시간에 실행됩니다"
+      "enabledDesc": "작업이 예정된 시간에 실행됩니다",
+      "schedule": "일정",
+      "options": "옵션"
     },
     "reset": {
       "title": "기본값으로 초기화",
@@ -421,10 +440,6 @@
     "minEvents": "실행할 최소 이벤트 수",
     "unprocessedEvents_one": "미처리 이벤트 {{count}}개",
     "unprocessedEvents_other": "미처리 이벤트 {{count}}개",
-    "readoutNoMin": "{{events}} / 최소 없음",
-    "readoutWithMin": "{{events}} / 실행할 최소 {{threshold}}개",
-    "legendUnprocessed": "미처리 이벤트",
-    "legendMinimum": "실행할 최소치",
     "gateReady": "충분한 이벤트가 쌓였습니다: 메모리가 {{when}} 처리됩니다.",
     "gateNoEvents": "대기 중인 이벤트가 없습니다. 다음 예약 실행은 생략됩니다.",
     "eventsNeeded_one": "이벤트 {{count}}개가 더 필요합니다. 그때까지 예약 실행은 생략됩니다.",
@@ -451,7 +466,15 @@
     "processConfirmMessage": "미처리 이벤트를 모두 장기 메모리로 처리합니다. 계속하시겠습니까?",
     "processConfirmButton": "처리",
     "resetConfirmTitle": "메모리 초기화",
-    "resetConfirmMessage": "모든 메모리를 초기화하시겠습니까? 모든 메모리 항목과 미처리 이벤트가 지워집니다. 이 작업은 되돌릴 수 없습니다."
+    "resetConfirmMessage": "모든 메모리를 초기화하시겠습니까? 모든 메모리 항목과 미처리 이벤트가 지워집니다. 이 작업은 되돌릴 수 없습니다.",
+    "sections": {
+      "general": "일반",
+      "data": "데이터"
+    },
+    "readoutNoMin": "{{events}} / 최소 없음",
+    "readoutWithMin": "{{events}} / 실행할 최소 {{threshold}}개",
+    "legendUnprocessed": "미처리 이벤트",
+    "legendMinimum": "실행할 최소치"
   },
   "skills": {
     "title": "스킬",
@@ -555,6 +578,9 @@
     "validation": {
       "nameRequired": "구성에 \"name\" 필드가 포함되어야 합니다",
       "invalidJson": "잘못된 JSON 형식"
+    },
+    "editor": {
+      "connection": "연결"
     }
   },
   "integrations": {
@@ -706,6 +732,9 @@
       "disconnecting": "{{label}} 연결 해제 중…",
       "connecting": "{{label}} 연결 중…",
       "takesTime": "최대 30초 정도 걸릴 수 있습니다."
+    },
+    "sections": {
+      "accounts": "계정"
     }
   },
   "agentApp": {
@@ -725,7 +754,6 @@
       "notRunning": "실행 중이 아님"
     },
     "stop": "중지",
-    "launch": "실행",
     "exportProject": "프로젝트 내보내기",
     "deleteProject": "프로젝트 삭제",
     "copyPath": "경로 복사",
@@ -789,6 +817,21 @@
     "publicHint": "인터넷의 누구나 (링크 필요)",
     "createLanLink": "LAN 링크 만들기",
     "starting": "시작하는 중...",
-    "createTunnel": "터널 만들기"
+    "createTunnel": "터널 만들기",
+    "sections": {
+      "details": "세부 정보",
+      "data": "데이터"
+    },
+    "export": "내보내기",
+    "openSettings": "{{name}} 설정"
+  },
+  "credentials": {
+    "sections": {
+      "vault": "보관함"
+    }
+  },
+  "layout": {
+    "about": "{{name}} 정보",
+    "attention": "{{name}} 확인 필요"
   }
 }

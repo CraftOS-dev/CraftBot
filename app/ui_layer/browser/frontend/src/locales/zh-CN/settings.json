@@ -93,6 +93,12 @@
       "restoreConfirmTitle": "恢复 {{file}}",
       "restoreConfirmMessage": "确定要将 {{file}} 恢复到其默认模板吗？这将覆盖你当前的自定义内容。",
       "restoreConfirmMessageSoul": "确定要将 SOUL.md 恢复到其默认模板吗？这将覆盖你当前的个性自定义内容。"
+    },
+    "sections": {
+      "agent": "智能体",
+      "interface": "界面",
+      "data": "数据",
+      "advanced": "高级"
     }
   },
   "nav": {
@@ -151,7 +157,8 @@
       "recommended": "推荐",
       "download": "下载",
       "downloading": "正在下载 {{model}}…",
-      "startingShort": "启动中…"
+      "startingShort": "启动中…",
+      "downloadLabel": "下载模型"
     },
     "subscription": {
       "label": "订阅",
@@ -167,8 +174,7 @@
       "updateClaudeCode": "更新 Claude Code",
       "installingClaudeCode": "正在安装 Claude Code…",
       "updatingClaudeCode": "正在更新 Claude Code…",
-      "signInWith": "使用 {{provider}} 登录",
-      "useApiKeyInstead": "改用 API 密钥"
+      "signInWith": "使用 {{provider}} 登录"
     },
     "apiKey": {
       "label": "API 密钥",
@@ -260,7 +266,18 @@
       "pasteSlug": "或粘贴一个 slug："
     },
     "inUse": "使用中",
-    "notInUse": "未使用"
+    "notInUse": "未使用",
+    "sections": {
+      "agent": "智能体模型",
+      "behavior": "行为"
+    },
+    "credits": "额度",
+    "auth": {
+      "label": "连接方式",
+      "onlyOne": "只需其中一种。两者都已保存时，将使用订阅。",
+      "inUse": "使用中",
+      "required": "请使用订阅登录，或输入 API 密钥。"
+    }
   },
   "proactive": {
     "title": "主动行为",
@@ -388,7 +405,9 @@
       "instructionPlaceholder": "描述智能体应做什么…",
       "instructionHint": "请具体且可执行。智能体每次运行时都会遵循这些指令。",
       "enabledLabel": "已启用",
-      "enabledDesc": "任务将在计划时间运行"
+      "enabledDesc": "任务将在计划时间运行",
+      "schedule": "时间安排",
+      "options": "选项"
     },
     "reset": {
       "title": "恢复默认",
@@ -421,10 +440,6 @@
     "minEvents": "运行所需最少事件数",
     "unprocessedEvents_one": "{{count}} 个未处理事件",
     "unprocessedEvents_other": "{{count}} 个未处理事件",
-    "readoutNoMin": "{{events}} / 无下限",
-    "readoutWithMin": "{{events}} / 运行下限 {{threshold}}",
-    "legendUnprocessed": "未处理事件",
-    "legendMinimum": "运行下限",
     "gateReady": "已累积足够事件：记忆将于{{when}}处理。",
     "gateNoEvents": "没有等待中的事件。将跳过下一次计划运行。",
     "eventsNeeded_one": "还需要 {{count}} 个事件。在此之前将跳过计划运行。",
@@ -451,7 +466,15 @@
     "processConfirmMessage": "这将把所有未处理事件处理为长期记忆。是否继续？",
     "processConfirmButton": "处理",
     "resetConfirmTitle": "重置记忆",
-    "resetConfirmMessage": "确定要重置所有记忆吗？这将清除所有记忆条目和未处理事件。此操作无法撤销。"
+    "resetConfirmMessage": "确定要重置所有记忆吗？这将清除所有记忆条目和未处理事件。此操作无法撤销。",
+    "sections": {
+      "general": "常规",
+      "data": "数据"
+    },
+    "readoutNoMin": "{{events}} / 无下限",
+    "readoutWithMin": "{{events}} / 运行下限 {{threshold}}",
+    "legendUnprocessed": "未处理事件",
+    "legendMinimum": "运行下限"
   },
   "skills": {
     "title": "技能",
@@ -555,6 +578,9 @@
     "validation": {
       "nameRequired": "配置必须包含 “name” 字段",
       "invalidJson": "JSON 格式无效"
+    },
+    "editor": {
+      "connection": "连接"
     }
   },
   "integrations": {
@@ -706,6 +732,9 @@
       "disconnecting": "正在断开 {{label}}…",
       "connecting": "正在连接 {{label}}…",
       "takesTime": "这可能需要最多 30 秒。"
+    },
+    "sections": {
+      "accounts": "账户"
     }
   },
   "agentApp": {
@@ -725,7 +754,6 @@
       "notRunning": "未运行"
     },
     "stop": "停止",
-    "launch": "启动",
     "exportProject": "导出项目",
     "deleteProject": "删除项目",
     "copyPath": "复制路径",
@@ -789,6 +817,21 @@
     "publicHint": "互联网上的任何人(需凭链接)",
     "createLanLink": "创建局域网链接",
     "starting": "启动中…",
-    "createTunnel": "创建隧道"
+    "createTunnel": "创建隧道",
+    "sections": {
+      "details": "详细信息",
+      "data": "数据"
+    },
+    "export": "导出",
+    "openSettings": "{{name}} 设置"
+  },
+  "credentials": {
+    "sections": {
+      "vault": "密码库"
+    }
+  },
+  "layout": {
+    "about": "关于{{name}}",
+    "attention": "{{name}}需要处理"
   }
 }

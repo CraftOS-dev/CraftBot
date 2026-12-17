@@ -14,27 +14,24 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 2px;
 }
 
+/* One option: a plain checkbox row on the dialog, no box around it. Its
+   hover reaches a little past the text so the text lines up with the intro. */
 .item {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--border-primary);
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-2);
   border-radius: var(--radius-md, 8px);
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: background 0.15s ease;
 }
 
 .item:hover {
   background: var(--bg-hover);
-}
-
-.itemChecked {
-  border-color: var(--border-hover);
-  background: var(--bg-selected);
 }
 
 .checkbox {

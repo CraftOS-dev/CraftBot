@@ -1,0 +1,88 @@
+/* Memory tab: the piece SettingsLayout does not cover (the threshold
+ * slider). Layout comes from SettingsLayout. */
+
+/* ─── Threshold slider ────────────────────────────────────────────── */
+
+/* One track carries the event-count fill and the draggable minimum marker,
+   both positioned as a percentage of the same element so they align. */
+.track {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  /* Room for the marker's tag, which sits above the bar. */
+  margin: 26px 0 6px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.track:not(.trackDisabled):active {
+  cursor: grabbing;
+}
+
+.track:focus-visible {
+  outline: 2px solid var(--border-hover);
+  outline-offset: 5px;
+}
+
+.trackDisabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: var(--color-primary);
+  pointer-events: none;
+  transition: width 0.3s ease;
+}
+
+/* Minimum marker: a tag above the bar over a dashed line that crosses it.
+   The whole column is the grab target. */
+.thumb {
+  position: absolute;
+  top: -26px;
+  bottom: -6px;
+  width: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--color-error);
+  filter: drop-shadow(0 0 1px var(--bg-primary));
+  cursor: grab;
+}
+
+.trackDisabled .thumb {
+  cursor: default;
+}
+
+.tag {
+  flex-shrink: 0;
+  fill: currentColor;
+  transform-origin: 50% 100%;
+  transition: transform var(--transition-fast);
+}
+
+.track:not(.trackDisabled) .thumb:hover .tag,
+.track:not(.trackDisabled):active .tag {
+  transform: scale(1.15);
+}
+
+.line {
+  flex: 1;
+  width: 2px;
+  background: repeating-linear-gradient(to bottom, currentColor 0 3px, transparent 3px 5px);
+}
+
+.loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}

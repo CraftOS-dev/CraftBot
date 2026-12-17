@@ -12,7 +12,7 @@ import os
 import re
 from itertools import count
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from weakref import WeakValueDictionary
 
 from app import agent_app_package
@@ -94,6 +94,18 @@ def _add_marketplace_sources(apps: list[dict]) -> None:
         if app.get("status") == "missing":
             continue
         try:
+            # The app's screenshot, served by the browser adapter. The file's
+            # mtime versions the URL so a new screenshot is never cached stale.
+            thumbnail = Path(app["path"]) / "thumbnail.png"
+            if thumbnail.is_file():
+                query = urlencode(
+                    {
+                        "path": app["path"],
+                        "id": app.get("id", ""),
+                        "v": int(thumbnail.stat().st_mtime),
+                    }
+                )
+                app["thumbnail"] = f"/api/agent-app/thumbnail?{query}"
             # The pinned sidecar blueprint serves protocol/account pages at the
             # app's port, not its interface, so the app view must not frame it.
             if (Path(app["path"]) / "sidecar.json").is_file():

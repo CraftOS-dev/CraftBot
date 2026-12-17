@@ -1,10 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, RefreshCw, Eye, Wrench, Database, ExternalLink } from 'lucide-react'
+import { Button, IconButton } from '../../components/ui'
 import { usePersistedState } from '../../hooks'
 import { formatNumber } from '../../i18n/format'
 import { UI_STATE, type OpenRouterFilters } from '../../store/uiState'
 import styles from './SettingsPage.module.css'
+import modelStyles from './ModelSettings.module.css'
+import {
+  SettingsRow,
+  SettingsBlock,
+  SettingsSelect,
+  SettingsInput,
+  settingsLayoutStyles as layout,
+} from './SettingsLayout'
 
 export interface OpenRouterModel {
   id: string
@@ -193,7 +202,7 @@ function formatContext(n: number | null | undefined): string {
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Credits banner
+// Credits row
 // ─────────────────────────────────────────────────────────────────────
 
 interface CreditsBannerProps {
@@ -203,44 +212,40 @@ interface CreditsBannerProps {
   hasApiKey: boolean
 }
 
+const openExternal = (url: string) => window.open(url, '_blank', 'noopener,noreferrer')
+
+/** The OpenRouter balance as a Settings row (label left, balance + Top up right). */
 export function OpenRouterCreditsBanner({ send, onMessage, isConnected, hasApiKey }: CreditsBannerProps) {
   const { t } = useTranslation(['settings'])
   const { credits, loading, error } = useOpenRouterCredits(send, onMessage, isConnected, hasApiKey)
+  const label = t('settings:model.credits')
 
   if (!hasApiKey) {
     return (
-      <div className={styles.orCreditsRow}>
-        <span className={styles.orCreditsLabel}>
-          {t('settings:model.orPicker.saveKeyForCredits')}
-        </span>
-        <a
-          className={styles.orCreditsLink}
-          href="https://openrouter.ai/keys"
-          target="_blank"
-          rel="noreferrer"
+      <SettingsRow label={label} tip={t('settings:model.orPicker.saveKeyForCredits')}>
+        <Button
+          variant="secondary"
+          icon={<ExternalLink size={14} />}
+          onClick={() => openExternal('https://openrouter.ai/keys')}
         >
-          {t('settings:model.orPicker.getKey')} <ExternalLink size={12} />
-        </a>
-      </div>
+          {t('settings:model.orPicker.getKey')}
+        </Button>
+      </SettingsRow>
     )
   }
 
   if (loading) {
     return (
-      <div className={styles.orCreditsRow}>
-        <span className={styles.orCreditsLabel}>
-          <Loader2 size={12} className={styles.spinning} /> {t('settings:model.orPicker.loadingCredits')}
+      <SettingsRow label={label}>
+        <span className={`${layout.meta} ${modelStyles.loading}`}>
+          <Loader2 size={14} className={styles.spinning} /> {t('settings:model.orPicker.loadingCredits')}
         </span>
-      </div>
+      </SettingsRow>
     )
   }
 
   if (error) {
-    return (
-      <div className={styles.orCreditsRow}>
-        <span className={styles.orCreditsLabel}>{t('settings:model.orPicker.creditsError', { error })}</span>
-      </div>
-    )
+    return <SettingsRow label={label} warning={t('settings:model.orPicker.creditsError', { error })} />
   }
 
   if (!credits) return null
@@ -250,20 +255,19 @@ export function OpenRouterCreditsBanner({ send, onMessage, isConnected, hasApiKe
     : t('settings:model.orPicker.payAsYouGo')
 
   return (
-    <div className={styles.orCreditsRow}>
-      <span className={styles.orCreditsLabel}>
-        {t('settings:model.orPicker.creditsLabel')} <strong>{balanceText}</strong>
-        {credits.label ? <span className={styles.orCreditsKey}> · {credits.label}</span> : null}
+    <SettingsRow label={label}>
+      <span className={layout.meta}>
+        {balanceText}
+        {credits.label ? ` · ${credits.label}` : null}
       </span>
-      <a
-        className={styles.orCreditsLink}
-        href="https://openrouter.ai/credits"
-        target="_blank"
-        rel="noreferrer"
+      <Button
+        variant="secondary"
+        icon={<ExternalLink size={14} />}
+        onClick={() => openExternal('https://openrouter.ai/credits')}
       >
-        {t('settings:model.orPicker.topUp')} <ExternalLink size={12} />
-      </a>
-    </div>
+        {t('settings:model.orPicker.topUp')}
+      </Button>
+    </SettingsRow>
   )
 }
 
@@ -286,6 +290,7 @@ interface PickerProps {
 
 type ToggleFilter = Exclude<keyof OpenRouterFilters, 'upstream'>
 
+/** The catalog picker as its own Settings section: the list in a block, the slug field in a row. */
 export function OpenRouterModelPicker({
   models,
   loading,
@@ -328,42 +333,48 @@ export function OpenRouterModelPicker({
     })
   }, [models, search, filterFree, filterVision, filterTools, filterCache, upstream])
 
-  return (
-    <div className={styles.formGroup}>
-      <label>{label}</label>
+  const chip = (active: boolean) => `${modelStyles.orChip} ${active ? modelStyles.orChipActive : ''}`
 
-      <div className={styles.orPicker}>
-        <div className={styles.orPickerHeader}>
-          <input
+  return (
+    <>
+      {/* The model (by its slug) on one row; the catalog to pick from under it. */}
+      <SettingsRow label={label}>
+        <SettingsInput
+          type="text"
+          className={modelStyles.mono}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="anthropic/claude-sonnet-5.5"
+          aria-label={label}
+        />
+      </SettingsRow>
+      <SettingsBlock>
+        <div className={modelStyles.orToolbar}>
+          <SettingsInput
+            wide
             type="text"
-            className={styles.searchInput}
             placeholder={t('settings:model.orPicker.searchModels', { count: models.length })}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            aria-label={label}
           />
-          <button
-            type="button"
-            className={styles.orPickerRefreshBtn}
+          <IconButton
+            variant="secondary"
+            icon={loading ? <Loader2 size={16} className={styles.spinning} /> : <RefreshCw size={16} />}
+            tooltip={t('settings:model.orPicker.refreshCatalog')}
+            aria-label={t('settings:model.orPicker.refreshCatalog')}
             onClick={onRefresh}
-            title={t('settings:model.orPicker.refreshCatalog')}
             disabled={loading}
-          >
-            {loading ? <Loader2 size={14} className={styles.spinning} /> : <RefreshCw size={14} />}
-          </button>
+          />
         </div>
 
-        <div className={styles.orPickerFilters}>
-          <button
-            type="button"
-            className={`${styles.orPickerChip} ${filterFree ? styles.orPickerChipActive : ''}`}
-            onClick={() => toggleFilter('free')}
-            aria-pressed={filterFree}
-          >
+        <div className={modelStyles.orFilters}>
+          <button type="button" className={chip(filterFree)} onClick={() => toggleFilter('free')} aria-pressed={filterFree}>
             {t('settings:model.orPicker.freeOnly')}
           </button>
           <button
             type="button"
-            className={`${styles.orPickerChip} ${filterVision ? styles.orPickerChipActive : ''}`}
+            className={chip(filterVision)}
             onClick={() => !requireVision && toggleFilter('vision')}
             aria-pressed={filterVision}
             disabled={requireVision}
@@ -371,48 +382,40 @@ export function OpenRouterModelPicker({
           >
             {t('settings:model.orPicker.vision')}
           </button>
-          <button
-            type="button"
-            className={`${styles.orPickerChip} ${filterTools ? styles.orPickerChipActive : ''}`}
-            onClick={() => toggleFilter('tools')}
-            aria-pressed={filterTools}
-          >
+          <button type="button" className={chip(filterTools)} onClick={() => toggleFilter('tools')} aria-pressed={filterTools}>
             {t('settings:model.orPicker.tools')}
           </button>
-          <button
-            type="button"
-            className={`${styles.orPickerChip} ${filterCache ? styles.orPickerChipActive : ''}`}
-            onClick={() => toggleFilter('cache')}
-            aria-pressed={filterCache}
-          >
+          <button type="button" className={chip(filterCache)} onClick={() => toggleFilter('cache')} aria-pressed={filterCache}>
             {t('settings:model.orPicker.caching')}
           </button>
-          <select
-            className={styles.orPickerUpstream}
-            value={upstream}
-            onChange={(e) => setFilters(prev => ({ ...prev, upstream: e.target.value }))}
-          >
-            <option value="">{t('settings:model.orPicker.anyUpstream')}</option>
-            {upstreams.map(u => (
-              <option key={u} value={u}>{u}</option>
-            ))}
-          </select>
+          <span className={modelStyles.orUpstream}>
+            <SettingsSelect
+              value={upstream}
+              onChange={(e) => setFilters(prev => ({ ...prev, upstream: e.target.value }))}
+              aria-label={t('settings:model.orPicker.anyUpstream')}
+            >
+              <option value="">{t('settings:model.orPicker.anyUpstream')}</option>
+              {upstreams.map(u => (
+                <option key={u} value={u}>{u}</option>
+              ))}
+            </SettingsSelect>
+          </span>
         </div>
 
-        <div className={styles.orPickerList}>
+        <div className={modelStyles.list}>
           {loading && models.length === 0 && (
-            <div className={styles.orPickerStatus}>
+            <div className={modelStyles.listStatus}>
               <Loader2 size={14} className={styles.spinning} /> {t('settings:model.orPicker.loadingCatalog')}
             </div>
           )}
           {error && (
-            <div className={styles.orPickerError}>
+            <div className={modelStyles.listError}>
               {error}
-              <button type="button" onClick={onRefresh}>{t('common:actions.retry')}</button>
+              <Button variant="secondary" onClick={onRefresh}>{t('common:actions.retry')}</Button>
             </div>
           )}
           {!loading && !error && filtered.length === 0 && (
-            <div className={styles.orPickerStatus}>
+            <div className={modelStyles.listStatus}>
               {t('settings:model.orPicker.noModels')}
             </div>
           )}
@@ -426,39 +429,39 @@ export function OpenRouterModelPicker({
               <button
                 key={m.id}
                 type="button"
-                className={`${styles.orPickerRow} ${selected ? styles.orPickerRowSelected : ''}`}
+                className={`${modelStyles.orRow} ${selected ? modelStyles.orRowSelected : ''}`}
                 onClick={() => onChange(m.id)}
               >
-                <div className={styles.orPickerRowLeft}>
-                  <div className={styles.orPickerRowName}>{m.name}</div>
-                  <div className={styles.orPickerRowSlug}>{m.id}</div>
+                <div className={modelStyles.orRowLeft}>
+                  <div className={modelStyles.orRowName}>{m.name}</div>
+                  <div className={modelStyles.orRowSlug}>{m.id}</div>
                 </div>
-                <div className={styles.orPickerRowRight}>
-                  <div className={styles.orPickerRowMeta}>
-                    {ctxStr && <span className={styles.orPickerCtx}>{t('settings:model.orPicker.ctx', { ctx: ctxStr })}</span>}
+                <div className={modelStyles.orRowRight}>
+                  <div className={modelStyles.orRowMeta}>
+                    {ctxStr && <span>{t('settings:model.orPicker.ctx', { ctx: ctxStr })}</span>}
                     {supportsVision(m) && (
-                      <span className={styles.orPickerCap} title={t('settings:model.orPicker.visionCapable')}>
+                      <span className={modelStyles.orCap} title={t('settings:model.orPicker.visionCapable')}>
                         <Eye size={12} />
                       </span>
                     )}
                     {supportsTools(m) && (
-                      <span className={styles.orPickerCap} title={t('settings:model.orPicker.toolCalling')}>
+                      <span className={modelStyles.orCap} title={t('settings:model.orPicker.toolCalling')}>
                         <Wrench size={12} />
                       </span>
                     )}
                     {supportsCache(m) && (
-                      <span className={styles.orPickerCap} title={t('settings:model.orPicker.promptCaching')}>
+                      <span className={modelStyles.orCap} title={t('settings:model.orPicker.promptCaching')}>
                         <Database size={12} />
                       </span>
                     )}
                   </div>
-                  <div className={styles.orPickerRowPrice}>
+                  <div className={modelStyles.orRowPrice}>
                     {free ? (
-                      <span className={styles.orPickerFreeBadge}>{t('settings:model.orPicker.free')}</span>
+                      <span className={modelStyles.orFree}>{t('settings:model.orPicker.free')}</span>
                     ) : promptPrice && completionPrice ? (
-                      <span>{t('settings:model.orPicker.price', { prompt: promptPrice, completion: completionPrice })} <span className={styles.orPickerPriceUnit}>{t('settings:model.orPicker.priceUnit')}</span></span>
+                      <span>{t('settings:model.orPicker.price', { prompt: promptPrice, completion: completionPrice })} <span className={modelStyles.orPriceUnit}>{t('settings:model.orPicker.priceUnit')}</span></span>
                     ) : (
-                      <span className={styles.orPickerPriceUnit}>{t('settings:model.orPicker.seeOpenRouter')}</span>
+                      <span className={modelStyles.orPriceUnit}>{t('settings:model.orPicker.seeOpenRouter')}</span>
                     )}
                   </div>
                 </div>
@@ -466,17 +469,7 @@ export function OpenRouterModelPicker({
             )
           })}
         </div>
-
-        <div className={styles.orPickerSlug}>
-          <label>{t('settings:model.orPicker.pasteSlug')}</label>
-          <input
-            type="text"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            placeholder="anthropic/claude-sonnet-5.5"
-          />
-        </div>
-      </div>
-    </div>
+      </SettingsBlock>
+    </>
   )
 }

@@ -197,8 +197,8 @@ export const UI_STATE = {
     /** By category: the page scroll offset. */
     scrollTop: defineUiStateFamily('settings.scrollTop', 0, 'session'),
     generalShowAdvanced: defineUiState('settings.general.showAdvanced', false, 'preference'),
-    /** By provider: "Use API key instead" expanded. */
-    modelApiKeyExpanded: defineUiState<Record<string, boolean>>('settings.model.apiKeyExpanded', {}, 'preference'),
+    /** By provider: the sign-in method shown (subscription or API key) for providers that offer both. */
+    modelAuthView: defineUiState<Record<string, 'subscription' | 'apiKey'>>('settings.model.authView', {}, 'preference'),
     /** By picker ('llm' | 'vlm'). */
     openRouterSearch: defineUiStateFamily('settings.openRouter.search', '', 'session'),
     /** By picker ('llm' | 'vlm'). */
@@ -213,8 +213,6 @@ export const UI_STATE = {
     mcpSearch: defineUiState('settings.mcp.search', '', 'session'),
     integrationsSearch: defineUiState('settings.integrations.search', '', 'session'),
     cronJobSearch: defineUiState('settings.proactive.cronJobSearch', '', 'session'),
-    /** Project ids whose cards are expanded. */
-    agentAppExpandedProjects: defineUiState<string[]>('settings.agentApp.expandedProjects', [], 'preference'),
     /** By orphaned project id. */
     agentAppOrphanBackupsExpanded: defineUiStateFamily('settings.agentApp.orphanBackupsExpanded', false, 'preference'),
   },

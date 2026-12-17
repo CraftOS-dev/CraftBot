@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, MessageSquareText } from 'lucide-react'
+import { MessageSquareText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/ui/Button'
 import { useAppSelector } from '../../store/hooks'
 import type { FrameworkRegistryApp } from '../../types'
 import { frameworkRequest, type FrameworkAttachment, type FrameworkHostSnapshot } from './frameworkApi'
-import { AppSettingsSection, AppSettingsToggle, appSettingHintStyle, appSettingRowStyle } from '../../pages/Settings/AgentAppSettingsCard'
+import { AppSettingsSection, AppSettingsToggle } from '../../pages/Settings/AgentAppSettingsCard'
+import { SettingsRow } from '../../pages/Settings/SettingsLayout'
+import { useToast } from '../../contexts/ToastContext'
 import { FrameworkMaintenanceControls, type MaintenanceInfo } from './FrameworkMaintenanceControls'
-import styles from '../../pages/Settings/SettingsPage.module.css'
 
 interface AppDetails {
   capabilities: { declared: Record<string, { description?: string }> }
@@ -84,46 +85,51 @@ export function useFrameworkAppSettings(path: string, appId: string, expanded: b
 }
 
 export function FrameworkAppActions({ app, settings }: { app: FrameworkRegistryApp; settings: ReturnType<typeof useFrameworkAppSettings> }) {
-  const { t } = useTranslation(['settings', 'agentapp'])
+  const { t } = useTranslation(['settings', 'agentapp', 'common'])
+  const { showToast } = useToast()
   const { attachment, details, loaded, busy, connected, output, notice, error } = settings
   const [requestsOpen, setRequestsOpen] = useState(false)
-  const [copied, setCopied] = useState(false)
   const disabled = !connected || busy
   const declaredRequests = Object.entries(details?.capabilities.declared || {})
-  const resultValue = notice && (output?.data?.file || output?.data?.url || output?.data?.path)
+
+  // Results are toasts: an error once per distinct message, a finished action
+  // with its file or link as the detail line and a Copy action.
+  useEffect(() => { if (error) showToast('error', error) }, [error, showToast])
+  useEffect(() => {
+    if (!notice) return
+    const value = output?.data?.file || output?.data?.url || output?.data?.path
+    showToast('success', notice, undefined, value ? {
+      detail: value,
+      actions: [{ label: t('common:actions.copy'), onClick: () => void navigator.clipboard.writeText(value) }],
+    } : undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notice])
+
   return <>
     {!app.connection && <AppSettingsSection title={t('settings:agentApp.preferences')}>
       <AppSettingsToggle label={t('settings:agentApp.autoLaunchLabel')} description={t('settings:agentApp.autoLaunchDesc')}
+        warning={attachment?.startError}
         checked={attachment?.autoStart !== false} disabled={disabled || !loaded} onChange={value => void settings.autoStart(value)} />
       <AppSettingsToggle label={t('settings:agentApp.logCleanupLabel')} description={t('settings:agentApp.logCleanupDesc')}
         checked={attachment?.logCleanup === true} disabled={disabled || !loaded} divider onChange={value => void settings.preference('logCleanup', value)} />
-      {attachment?.startError && <p role="alert" style={{ ...appSettingHintStyle, color: 'var(--color-error)' }}>{attachment.startError}</p>}
     </AppSettingsSection>}
     <AppSettingsSection title={t('agentapp:triggerConsent.settingsTitle')}>
       <AppSettingsToggle label={t('agentapp:triggerConsent.settingsLabel')}
+        warning={attachment?.bridgeError}
         checked={attachment?.tasksAllowed === true} disabled={disabled || !loaded || !details}
         onChange={allow => void settings.consent(allow, attachment?.ownerToolsAllowed === true)}>
-      {declaredRequests.length > 0 && <button type="button" className={styles.requestsLink} aria-expanded={requestsOpen} onClick={() => setRequestsOpen(value => !value)}>
-        {requestsOpen ? t('agentapp:triggerConsent.hideRequests') : t('agentapp:triggerConsent.viewRequests', { count: declaredRequests.length })}
-      </button>}
+        {declaredRequests.length > 0 && <Button variant="secondary" aria-expanded={requestsOpen} onClick={() => setRequestsOpen(value => !value)}>
+          {requestsOpen ? t('agentapp:triggerConsent.hideRequests') : t('agentapp:triggerConsent.viewRequests', { count: declaredRequests.length })}
+        </Button>}
       </AppSettingsToggle>
-      {requestsOpen && declaredRequests.length > 0 && <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{declaredRequests.map(([name, capability]) =>
-        <li key={name} style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-3)', padding: 'var(--space-2) 0', borderTop: '1px solid var(--border-primary)' }}>
-          <MessageSquareText size={14} style={{ flexShrink: 0, marginTop: 3, color: 'var(--text-secondary)' }} aria-hidden />
-          <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--text-sm)', lineHeight: 1.5, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{capability?.description || name}</span>
-        </li>)}</ul>}
+      {requestsOpen && declaredRequests.map(([name, capability]) => (
+        <SettingsRow key={name} icon={<MessageSquareText size={16} />}
+          label={<span title={capability?.description || name}>{capability?.description || name}</span>} />
+      ))}
       {!app.connection && <AppSettingsToggle label="Owner access to local tools" description="Allow the app owner to read and write local files and run commands with CraftBot's permissions."
         checked={attachment?.ownerToolsAllowed === true} disabled={disabled || !loaded || !details || !attachment?.tasksAllowed} divider
         onChange={allow => void settings.consent(true, allow)} />}
-      {attachment?.bridgeError && <p role="alert" style={{ margin: 'var(--space-2) 0 0', fontSize: 'var(--text-sm)', color: 'var(--color-error)' }}>{attachment.bridgeError}</p>}
     </AppSettingsSection>
     {!app.connection && <FrameworkMaintenanceControls app={app} settings={settings} />}
-    {(error || notice) && <div style={{ padding: 'var(--space-3)', borderTop: '1px solid var(--border-primary)' }}>
-      <p role={error ? 'alert' : 'status'} style={{ ...appSettingHintStyle, color: error ? 'var(--color-error)' : 'var(--color-success)' }}>{error || notice}</p>
-      {resultValue && <div style={{ ...appSettingRowStyle, gap: 'var(--space-2)' }}>
-        <span style={{ ...appSettingHintStyle, overflowWrap: 'anywhere', minWidth: 0 }}>{resultValue}</span>
-        <Button size="sm" variant="ghost" title="Copy result" icon={copied ? <Check size={12} /> : <Copy size={12} />} onClick={() => void navigator.clipboard.writeText(resultValue).then(() => setCopied(true))} />
-      </div>}
-    </div>}
   </>
 }
