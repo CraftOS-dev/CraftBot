@@ -31,6 +31,7 @@ import json
 import uuid
 from contextlib import nullcontext
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Awaitable, Callable, Dict, Iterable, Optional
 
 from agent_core import ActionLibrary, ActionManager, ActionRouter
@@ -116,10 +117,13 @@ from app.event_stream import EventStreamManager
 from app.scheduler import SchedulerManager
 from app.proactive import initialize_proactive_manager
 from app.ui_layer.settings.memory_settings import (
+    diff_memory_items,
     is_memory_enabled,
-    _parse_memory_items,
     get_memory_max_items,
     get_memory_prune_target,
+    memory_item_stamps,
+    read_memory_run,
+    write_memory_run,
 )
 from app.i18n import classify_provider_error
 from agent_core import profile, profile_loop, OperationCategory
@@ -252,7 +256,6 @@ TRIGGER_ANNOUNCEMENTS: Dict[str, tuple[str, str]] = {
     TriggerSource.SCHEDULED.value: ("⏰", "Scheduled task"),
     TriggerSource.SCHEDULED_ONCE.value: ("⏰", "Scheduled task"),
     TriggerSource.SCHEDULED_IMMEDIATE.value: ("⏰", "Scheduled task"),
-    TriggerSource.MEMORY.value: ("⚙️", "Memory processing workflow"),
     TriggerSource.CRON_JOB.value: ("⏰", "Recurring task"),
     TriggerSource.PROACTIVE_HEARTBEAT.value: ("⚙️", "Heartbeat"),
     TriggerSource.PROACTIVE_PLANNER.value: ("⚙️", "Proactive planning"),
@@ -486,12 +489,11 @@ class AgentBase:
         self.context_engine.set_memory_manager(self.memory_manager)
         # Serializes entity-judge pipeline invocations (_run_entity_judge_pipeline).
         self._entity_judge_lock = asyncio.Lock()
-        # Snapshot of {session_queue_path: events_taken} captured when a memory
-        # run assembles the staging file. Consumed at run-end to clear exactly
-        # the processed events from each per-session EVENT_UNPROCESSED.md. None
-        # when no memory run is in flight — a premature exit thus clears
-        # nothing, so events survive for the next run.
-        self._memory_run_snapshot: Optional[Dict[str, int]] = None
+        # The memory-processing run in flight (start_memory_run): its session
+        # id, the events it staged from each session's queue, MEMORY.md's
+        # items before it, and its record. None while no run is going: one
+        # run at a time, since runs share the staging file.
+        self._memory_run: Optional[dict] = None
 
         # ── Register components with shared registries ──
         # This enables shared code to access components via get_*() functions
@@ -584,6 +586,8 @@ class AgentBase:
         # (re-armed whenever the jobs are saved) and gives the heartbeat its
         # checklist.
         self.scheduler.set_proactive_manager(self.proactive_manager)
+        # The daily memory-processing schedule starts its run here.
+        self.scheduler.set_memory_starter(self.start_memory_run)
 
         self._command_registry: Dict[str, AgentCommand] = {}
         self._register_builtin_commands()
@@ -744,8 +748,9 @@ class AgentBase:
 
         Every trigger runs the same pipeline: resolve the session, apply any
         run-start bookkeeping, then select → prepare → execute → finalize.
-        Special workflow triggers (memory / proactive) get a cheap pre-check
-        that can skip the turn entirely without an LLM call.
+        Proactive workflow triggers get a cheap pre-check that can skip the
+        turn entirely without an LLM call. A memory run's trigger arrives
+        prepared: start_memory_run did its checks before creating its session.
 
         Args:
             trigger: The Trigger that wakes the session and describes when
@@ -776,10 +781,10 @@ class AgentBase:
                     )
                     return
 
-            # ----- Special workflow pre-checks (memory / proactive) -----
+            # ----- Proactive workflow pre-checks -----
             # These run in the main session like any other turn, but a cheap
             # deterministic check first decides whether there is any work at
-            # all (memory disabled, nothing due, ...). No LLM call on skip.
+            # all (proactive disabled, nothing due, ...). No LLM call on skip.
             # NOTE: triggers can arrive AGGREGATED (all due triggers of a
             # session merge into one turn), so a no-op workflow must never
             # swallow a batch that also carries user messages — and a
@@ -803,23 +808,7 @@ class AgentBase:
                     "no turn needed"
                 )
                 return
-            if trigger.source == TriggerSource.MEMORY.value:
-                prepared = self._prepare_memory_run()
-                if prepared is None:
-                    if not is_aggregated_batch:
-                        return
-                    self._drop_aggregated_source(trigger, trigger.source)
-                else:
-                    desc, workflow = prepared
-                    if is_aggregated_batch:
-                        trigger.next_action_description += (
-                            f"\n\nAlso part of this turn ({trigger.source}): {desc}"
-                        )
-                    else:
-                        trigger.next_action_description = desc
-                    trigger.payload.update(workflow)
-                    self._update_aggregated_description(trigger, desc)
-            elif trigger.source in (
+            if trigger.source in (
                 TriggerSource.CRON_JOB.value,
                 TriggerSource.PROACTIVE_HEARTBEAT.value,
                 TriggerSource.PROACTIVE_PLANNER.value,
@@ -948,54 +937,90 @@ class AgentBase:
                 await asyncio.gather(typing_task, return_exceptions=True)
             self.state_manager.clean_state()
 
-    # ----- Special workflow pre-checks -----
+    # ----- Memory processing -----
 
-    def _prepare_memory_run(self) -> Optional[tuple[str, dict]]:
-        """Pre-check the memory-processing trigger.
+    async def start_memory_run(self, origin: str) -> str:
+        """Start a memory-processing run in a new memory session of its own.
 
-        Returns (instruction, workflow_payload) when there is work to do, or
-        None to skip the turn entirely (disabled / nothing to process).
+        The one entry point: the daily schedule, startup, and Process now in
+        Settings > Memory (``origin``: schedule | startup | manual). The run
+        works in its own session, so Main and the chats stay free, and that
+        session is deleted when the run ends (_finish_memory_run). Settings >
+        Memory shows the run from its record.
+
+        Returns "started", or why nothing started: "disabled", "running" (one
+        run at a time: runs share the staging file) or "empty". Raises when
+        the run's trigger cannot be queued (the run is recorded as failed).
         """
         if not is_memory_enabled():
-            logger.info("[MEMORY] Memory is disabled, skipping trigger")
-            return None
+            logger.info("[MEMORY] Memory is disabled, not starting a run")
+            return "disabled"
+        if self._memory_run is not None:
+            logger.info("[MEMORY] A memory run is already going")
+            return "running"
 
         # Assemble every session's EVENT_UNPROCESSED.md into one time-ordered
         # staging file (oldest event first) that the memory-processor skill
-        # reads. build_staging() rebuilds the file fresh, so a stale staging
-        # file left by an interrupted run is overwritten here, never reused.
+        # reads. build_staging() rebuilds the file fresh, so a staging file
+        # an interrupted run left is overwritten here, never reused.
         from app.memory.unprocessed_queue import STAGING_FILE, build_staging
 
-        event_count, snapshot = build_staging()
+        event_count, staged = build_staging(self.event_stream_manager.file_lock)
 
         # Inspect MEMORY.md purely for the pruning need (item cap). Entity
         # work is NOT the memory-processor's job — the entity-judge
         # pipeline owns all entity linkage and runs after this run ends.
-        needs_pruning = False
+        items_before = memory_item_stamps()
         max_items = get_memory_max_items()
-        memory_file = AGENT_FILE_SYSTEM_PATH / "MEMORY.md"
-        if memory_file.exists():
-            try:
-                memory_items = _parse_memory_items(
-                    memory_file.read_text(encoding="utf-8")
-                )
-                if len(memory_items) >= max_items:
-                    needs_pruning = True
-            except Exception as e:
-                logger.warning(f"[MEMORY] Failed to inspect MEMORY.md: {e}")
+        needs_pruning = len(items_before) >= max_items
 
         if not event_count and not needs_pruning:
             logger.info("[MEMORY] No unprocessed events and no pruning needed")
-            return None
+            return "empty"
 
-        # Remember which events came from which session queue so run-end can
-        # clear exactly the processed prefix from each (see _on_run_end). Empty
-        # when this run is pruning-only.
-        self._memory_run_snapshot = snapshot or None
+        from app.memory import run_progress
 
-        # Freeze the unprocessed buffers so this run's own events don't loop
-        # back into them. Reset when the run ends (_on_run_end).
-        self.event_stream_manager.set_skip_unprocessed_logging(True)
+        session = self.session_manager.create_session(
+            session_type=SessionType.MEMORY, title="Memory processing"
+        )
+        staged_lines = sum(
+            block.count("\n") for blocks in staged.values() for block in blocks
+        )
+        record = {
+            "sessionId": session.id,
+            "origin": origin,
+            "state": "running",
+            "startedAt": datetime.now(timezone.utc).isoformat(),
+            "endedAt": None,
+            "eventsStaged": event_count,
+            "eventsProcessed": None,
+            "itemsAdded": None,
+            "itemsUpdated": None,
+            "itemsRemoved": None,
+            "pruning": needs_pruning,
+            "tokens": None,
+            "error": None,
+        }
+        self._memory_run = {
+            "session_id": session.id,
+            "staged": staged,
+            "items_before": items_before,
+            "record": record,
+            # The three steps Settings > Memory shows (app/memory/run_progress).
+            "progress": run_progress.new_progress(
+                event_count,
+                staged_lines,
+                needs_pruning,
+                len(items_before),
+                get_memory_prune_target(),
+                time.time(),
+            ),
+            "rates": run_progress.read_rates(),
+            # True once the agent's part ended (the link step may still run).
+            "agent_done": False,
+            "link_task": None,
+        }
+        self._save_memory_run_record(record)
 
         parts = []
         if event_count:
@@ -1012,20 +1037,238 @@ class AgentBase:
                 f"{max_items} items — prune to about "
                 f"{get_memory_prune_target()} items."
             )
-        workflow = {
-            "run_source": TriggerSource.MEMORY.value,
-            "workflow_skills": ["memory-processor"],
-            "workflow_action_sets": ["file_operations"],
-        }
         logger.info(
-            f"[MEMORY] Memory run: {event_count} events, pruning={needs_pruning}"
+            f"[MEMORY] Memory run in session {session.id} ({origin}): "
+            f"{event_count} events, pruning={needs_pruning}"
         )
-        return instruction, workflow
+        try:
+            await self.trigger_service.emit(
+                TriggerSpec(
+                    source=TriggerSource.MEMORY,
+                    description=instruction,
+                    priority=50,
+                    session_id=session.id,
+                    payload={
+                        "run_source": TriggerSource.MEMORY.value,
+                        "workflow_skills": ["memory-processor"],
+                        "workflow_action_sets": ["file_operations"],
+                    },
+                )
+            )
+        except Exception as e:
+            await self._finish_memory_run(session.id, "failed", error=str(e))
+            raise
+        asyncio.create_task(self._watch_memory_run(self._memory_run))
+        return "started"
 
-    async def _run_entity_judge_pipeline(self) -> None:
+    def _sample_memory_run(self, run: dict) -> None:
+        """Count the run's real work: messages left in the staging file and
+        MEMORY.md's items (file reads, off the event loop)."""
+        from app.memory import run_progress
+        from app.memory.unprocessed_queue import staged_events_left
+
+        stamps = memory_item_stamps()
+        added = len(stamps.keys() - run["items_before"].keys())
+        run_progress.observe(
+            run["progress"], staged_events_left(), len(stamps), added, time.time()
+        )
+
+    async def _watch_memory_run(self, run: dict) -> None:
+        """Sample the run's progress every 2 seconds while its agent works."""
+        while self._memory_run is run and not run["agent_done"]:
+            try:
+                await asyncio.to_thread(self._sample_memory_run, run)
+            except Exception as e:
+                logger.debug(f"[MEMORY] Progress sample failed: {e}")
+            await asyncio.sleep(2)
+
+    async def _finish_memory_run(
+        self, session_id: str, outcome: str, error: Optional[str] = None
+    ) -> None:
+        """End the agent's part of the memory run whose session this is
+        (no-op for any other session): settle the queues, record its result,
+        delete its session. A completed run then links its memories to
+        people and topics (_link_memory_run) before it ends; any other ends
+        here (_end_memory_run).
+
+        Every way the agent's part ends comes here: completed (_on_run_end),
+        stopped (_on_run_stopped), failed (a fatal turn error, or its trigger
+        could not be queued).
+        """
+        from app.memory import run_progress
+
+        run = self._memory_run
+        if run is None or run["session_id"] != session_id or run["agent_done"]:
+            return
+        run["agent_done"] = True
+        record = run["record"]
+        try:
+            from app.memory.unprocessed_queue import (
+                discard_staging,
+                reconcile_sources,
+                staged_events_left,
+            )
+
+            # Removal is gated on ACTUAL processing: each source queue loses
+            # only the staged events the processor consumed from the staging
+            # file. What remains there was not processed and stays queued, and
+            # so do the events sessions added while the run worked.
+            left = staged_events_left()
+            processed = 0 if left is None else max(record["eventsStaged"] - left, 0)
+            if run["staged"]:
+                reconcile_sources(run["staged"], self.event_stream_manager.file_lock)
+            discard_staging()
+            added, updated, removed = diff_memory_items(
+                run["items_before"], memory_item_stamps()
+            )
+            session = self.session_manager.get(session_id)
+            record.update(
+                eventsProcessed=processed,
+                itemsAdded=added,
+                itemsUpdated=updated,
+                itemsRemoved=removed,
+                tokens=(
+                    session.total_input_tokens + session.total_output_tokens
+                    if session is not None
+                    else None
+                ),
+            )
+            run_progress.end_agent_steps(run["progress"], added, removed, time.time())
+        except Exception as e:
+            logger.error(f"[MEMORY] Failed to settle the memory run: {e}")
+            error = error or str(e)
+        asyncio.create_task(self._delete_memory_session(session_id))
+
+        if outcome == "completed":
+            if error is None:
+                run["link_task"] = asyncio.create_task(self._link_memory_run(run))
+                return
+            outcome = "failed"
+        self._end_memory_run(run, outcome, error)
+
+    async def _link_memory_run(self, run: dict) -> None:
+        """The run's last step: the entity judge links the new memories to
+        people and topics — a direct pipeline (single-shot LLM calls +
+        deterministic ENTITIES.md writes), not an agent run. Zero LLM cost
+        when nothing is pending. Stop (stop_memory_run) cancels it."""
+        from app.memory import run_progress
+
+        progress = run["progress"]
+        run_progress.start_link(progress, time.time())
+        outcome = "completed"
+        try:
+            await self._run_entity_judge_pipeline(
+                on_progress=lambda done, total: run_progress.link_progress(
+                    progress, done, total
+                )
+            )
+        except asyncio.CancelledError:
+            outcome = "stopped"
+        run_progress.end_link(progress, time.time())
+        self._end_memory_run(run, outcome, None)
+
+    def _end_memory_run(self, run: dict, outcome: str, error: Optional[str]) -> None:
+        """The run is over: save its final record (a completed run also
+        teaches the time estimates) and let the next run start."""
+        from app.memory import run_progress
+
+        record = run["record"]
+        record.update(
+            state=outcome,
+            endedAt=datetime.now(timezone.utc).isoformat(),
+            error=error,
+        )
+        self._save_memory_run_record(record)
+        if outcome == "completed":
+            run_progress.learn_rates(run["progress"])
+        if self._memory_run is run:
+            self._memory_run = None
+        logger.info(
+            f"[MEMORY] Memory run {outcome}: {record.get('eventsProcessed')} of "
+            f"{record['eventsStaged']} events processed"
+        )
+
+    async def stop_memory_run(self) -> bool:
+        """Stop the memory run in flight (Settings > Memory). Nothing is
+        lost: saved memories stay, messages not yet reviewed stay queued.
+        Returns False when no run is going."""
+        run = self._memory_run
+        if run is None:
+            return False
+        if run["agent_done"]:
+            task = run.get("link_task")
+            if task is not None and not task.done():
+                task.cancel()
+            return True
+        session_id = run["session_id"]
+        try:
+            await self.request_run_stop(session_id)
+        finally:
+            # No turn to cancel (the run was between turns, or never got its
+            # first): settle it here.
+            await self._finish_memory_run(session_id, "stopped")
+        return True
+
+    async def _delete_memory_session(self, session_id: str) -> None:
+        """Delete a finished memory run's session once its loop is idle.
+
+        Never from inside the run's own turn or loop: deleting a session
+        cancels its loop, and with it the code doing the deleting.
+        """
+        for _ in range(600):
+            if not self.session_runtime.is_session_active(session_id):
+                break
+            await asyncio.sleep(0.1)
+        try:
+            await self.delete_session(session_id)
+        except Exception as e:
+            logger.warning(
+                f"[MEMORY] Failed to delete memory session {session_id}: {e}"
+            )
+
+    @staticmethod
+    def _save_memory_run_record(record: dict) -> None:
+        try:
+            write_memory_run(record)
+        except Exception as e:
+            logger.warning(f"[MEMORY] Failed to save the memory run record: {e}")
+
+    def memory_run_status(self) -> Optional[dict]:
+        """The memory run in flight, for Settings > Memory: when it started,
+        its overall progress and time left, and its three steps. None while
+        no run is going."""
+        from app.memory import run_progress
+
+        run = self._memory_run
+        if run is None:
+            return None
+        return {
+            "startedAt": run["record"]["startedAt"],
+            "maxItems": get_memory_max_items(),
+            **run_progress.status(run["progress"], run["rates"], time.time()),
+        }
+
+    async def _clear_leftover_memory_sessions(self) -> None:
+        """Delete the memory sessions a crash or shutdown left mid-run, with
+        their queued triggers, before saved triggers are replayed. Their run
+        is recorded as interrupted; its staged events never left the session
+        queues, so the next run processes them."""
+        for session in list(self.session_manager.sessions.values()):
+            if session.type == SessionType.MEMORY:
+                logger.info(f"[MEMORY] Deleting leftover memory session {session.id}")
+                await self.delete_session(session.id)
+        record = read_memory_run(in_flight=True)
+        if record is not None:
+            record["state"] = "interrupted"
+            self._save_memory_run_record(record)
+
+    async def _run_entity_judge_pipeline(
+        self, on_progress: Optional[Callable[[int, int], None]] = None
+    ) -> None:
         """Run the entity-judge pipeline (direct LLM calls, no agent run).
 
-        Fired after a memory-processing run ends. Judges the [pending]
+        The last step of a memory-processing run; ``on_progress(judged,
+        total)`` reports its count to the run's progress. Judges the [pending]
         connection records in ENTITIES.md and creates new entities via
         single-shot structured completions; all file writes are
         deterministic (MemoryManager.apply_entity_judgments). Serialized by
@@ -1044,7 +1287,9 @@ class AgentBase:
                     run_entity_judge,
                 )
 
-                await run_entity_judge(self.memory_manager, self.llm)
+                await run_entity_judge(
+                    self.memory_manager, self.llm, on_progress=on_progress
+                )
             except Exception as e:
                 logger.error(f"[ENTITY-JUDGE] Pipeline failed: {e}")
 
@@ -1974,32 +2219,8 @@ class AgentBase:
         # Unload temporary workflow skills loaded at run start.
         self._remove_workflow_capabilities(session, run_payload)
 
-        # Memory runs freeze the unprocessed buffers while they work —
-        # release them when the run ends.
-        if run_source == TriggerSource.MEMORY.value:
-            if hasattr(self.event_stream_manager, "set_skip_unprocessed_logging"):
-                self.event_stream_manager.set_skip_unprocessed_logging(False)
-
-            # Removal is gated on ACTUAL processing: reconcile each source
-            # queue against what the processor left in the staging file, so an
-            # event is removed only after it was distilled (whatever remains in
-            # staging was not processed and stays in its source queue). Then
-            # drop the throwaway staging file.
-            if self._memory_run_snapshot is not None:
-                from app.memory.unprocessed_queue import (
-                    reconcile_sources,
-                    discard_staging,
-                )
-
-                reconcile_sources(self._memory_run_snapshot)
-                discard_staging()
-                self._memory_run_snapshot = None
-
-            # The entity judge runs AFTER memory processing — a direct
-            # pipeline (single-shot LLM calls + deterministic ENTITIES.md
-            # writes), not an agent run. Background task: judging must not
-            # block the run-end path. Zero LLM cost when nothing is pending.
-            asyncio.create_task(self._run_entity_judge_pipeline())
+        # A memory run's session ends with its run.
+        await self._finish_memory_run(session.id, "completed")
 
         # Skill creation/improvement run finished — reload skills so the new
         # or edited skill is invocable immediately.
@@ -2132,23 +2353,7 @@ class AgentBase:
         # cancelled the session's Mini Browser ops (e.g. a sub-agent step).
         self._notify_mini_browser("cancel_owner", session_id, include_children=True)
 
-        if hasattr(self.event_stream_manager, "set_skip_unprocessed_logging"):
-            try:
-                self.event_stream_manager.set_skip_unprocessed_logging(False)
-            except Exception:
-                pass
-        if self._memory_run_snapshot is not None:
-            try:
-                from app.memory.unprocessed_queue import (
-                    reconcile_sources,
-                    discard_staging,
-                )
-
-                reconcile_sources(self._memory_run_snapshot)
-                discard_staging()
-            except Exception:
-                pass
-            self._memory_run_snapshot = None
+        await self._finish_memory_run(session_id, "stopped")
 
         # One event, two audiences: the SYSTEM bubble tells the user the stop
         # landed; the stream copy tells the next turn's LLM why work halted
@@ -2723,6 +2928,7 @@ class AgentBase:
                 )
                 self._emit_run_state(session_id, "idle")
                 await self._display_react_error(session_id, info, critical=is_critical)
+                await self._finish_memory_run(session_id, "failed", error=info.message)
             else:
                 # Recoverable turn error: still tell the user what happened,
                 # but let the run continue so the LLM sees the error event
@@ -2756,7 +2962,14 @@ class AgentBase:
         Displayed directly via the chat component instead of round-tripping
         through a `UIEvent` on the event bus, so there's no ordering race with the
         (invisible) event-stream log entry above.
+
+        A memory session has no chat: its errors reach Settings > Memory
+        through the run record (_finish_memory_run).
         """
+        session = self.session_manager.get(session_id)
+        if session is not None and session.type == SessionType.MEMORY:
+            logger.warning(f"[MEMORY] Memory run error: {info.message}")
+            return
         if not (self.ui_controller and self.ui_controller.active_adapter):
             logger.warning("[REACT ERROR] No active UI adapter - error not displayed")
             return
@@ -4571,8 +4784,7 @@ class AgentBase:
         """
         Process unprocessed events into memory at startup.
 
-        Emits a MEMORY trigger into the main session; the run pre-check
-        decides whether there is anything to do.
+        Starts a memory run when any session has unprocessed events.
         """
         if not is_memory_enabled():
             logger.info("[MEMORY] Memory is disabled, skipping startup processing")
@@ -4588,17 +4800,9 @@ class AgentBase:
 
             logger.info(
                 f"[MEMORY] Found {event_count} unprocessed events at startup "
-                f"(across sessions), firing processing trigger"
+                f"(across sessions), starting a memory run"
             )
-
-            await self.trigger_service.emit(
-                TriggerSpec(
-                    source=TriggerSource.MEMORY,
-                    description="Process unprocessed events into long-term memory (startup)",
-                    priority=50,
-                    session_id=MAIN_SESSION_ID,
-                )
-            )
+            await self.start_memory_run("startup")
 
         except Exception as e:
             logger.warning(f"[MEMORY] Failed to process memory at startup: {e}")
@@ -4621,9 +4825,9 @@ class AgentBase:
           3. Skills system
           4. Usage reporter background flush
           5. Integration manager (whatsapp_web, gmail, slack, etc.)
-          6. Optional memory processing on startup
-          7. Scheduler initialization + start
-          8. Trigger rehydration + session runtime start
+          6. Scheduler initialization + start
+          7. Trigger rehydration, optional memory processing on startup,
+             session runtime start
 
         Args:
             verbose: When True, print human-readable per-step progress
@@ -4700,10 +4904,10 @@ class AgentBase:
         step(6, 7, "Initializing integrations")
         await self._initialize_external_libraries()
 
-        # Process unprocessed events into memory at startup (if enabled)
-        if PROCESS_MEMORY_AT_STARTUP:
-            mark("Processing memory")
-            await self._process_memory_at_startup()
+        # A memory run the last process did not finish: its session goes
+        # before saved triggers are replayed (rehydrate, below).
+        mark("Processing memory")
+        await self._clear_leftover_memory_sessions()
 
         # Initialize and start the scheduler (handles memory processing and other periodic tasks)
         step(7, 7, "Starting scheduler")
@@ -4747,6 +4951,13 @@ class AgentBase:
             requeued = await self.trigger_service.rehydrate()
         except Exception as e:
             logger.warning(f"[RESTORE] Trigger rehydration failed: {e}")
+
+        # Process unprocessed events into memory at startup (if enabled).
+        # After the replay: a run started before it would have its trigger
+        # queued twice (once when emitted, again as a saved trigger).
+        if PROCESS_MEMORY_AT_STARTUP:
+            mark("Processing memory")
+            await self._process_memory_at_startup()
 
         # Background tasks the previous process did not finish: the processes
         # a crash left running, then the tasks' records.

@@ -15,8 +15,9 @@
   "agentapp_installing_marketplace": "マーケットプレイスからインストール中...",
 
   "memory_disabled": "メモリーが無効です。まずメモリーモードを有効にしてください。",
-  "memory_no_unprocessed_events": "処理する未処理のイベントがありません。",
-  "memory_processing_queued": "メモリー処理の実行をキューに追加しました",
+  "memory_no_unprocessed_events": "処理を待っているメッセージはありません。",
+  "memory_processing_started": "メモリー処理を開始しました",
+  "memory_processing_running": "メモリー処理はすでに実行中です。",
 
   "schedule_not_found": "スケジュールが見つかりません",
 

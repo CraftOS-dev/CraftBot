@@ -84,7 +84,6 @@ class EventStreamManager:
 
         # File-based event logging
         self._agent_file_system_path = agent_file_system_path
-        self._skip_unprocessed_logging = False
         self._file_lock = threading.Lock()
 
         # Session persistence hooks
@@ -231,35 +230,21 @@ class EventStreamManager:
 
     # ───────────────────────── file-based logging ─────────────────────────
 
-    def set_skip_unprocessed_logging(self, skip: bool) -> None:
-        """
-        Enable or disable logging to EVENT_UNPROCESSED.md.
-
-        Used during memory-processing runs to prevent infinite loops where
-        events generated during processing would be added to the unprocessed
-        queue.
-
-        Args:
-            skip: If True, events will NOT be written to EVENT_UNPROCESSED.md
-                  (but will still be written to EVENT.md for complete history).
-        """
-        self._skip_unprocessed_logging = skip
-        # Log at INFO level so we can trace when flag changes
-        logger.info(f"[EventStreamManager] skip_unprocessed_logging set to {skip}")
+    @property
+    def file_lock(self) -> threading.Lock:
+        """Held while an event is written to a session's EVENT.md and
+        EVENT_UNPROCESSED.md. A memory run holds it to read and rewrite the
+        unprocessed queues, which sessions keep appending to while it works."""
+        return self._file_lock
 
     def _should_skip_unprocessed(self) -> bool:
         """
         Check if logging to EVENT_UNPROCESSED.md should be skipped.
 
         Returns:
-            True if logging to EVENT_UNPROCESSED.md should be skipped.
+            True while memory is disabled in settings.
         """
-        # Check if memory is disabled in settings
-        if not _is_memory_enabled():
-            return True
-
-        # Check explicit flag (set during memory-processing runs)
-        return self._skip_unprocessed_logging
+        return not _is_memory_enabled()
 
     def _should_skip_event_type(self, event_type: Optional[EventType]) -> bool:
         """
@@ -351,7 +336,7 @@ class EventStreamManager:
                 logger.warning(f"[EventStreamManager] Failed to write to EVENT.md: {e}")
 
             # Write to EVENT_UNPROCESSED.md unless:
-            # 1. Skip is active (memory-processing run)
+            # 1. Memory is disabled
             # 2. Event is not a user or agent message
             # 3. The producer opted the event out (to_memory=False)
             if (

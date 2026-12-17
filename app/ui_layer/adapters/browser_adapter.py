@@ -26,6 +26,7 @@ from agent_core.core.impl.memory.tuning import (
     SCHEDULE_MINUTE_DEFAULT,
 )
 from agent_core.core.models.reasoning import ReasoningChoice
+from agent_core.core.session import SessionType
 from agent_core.utils.logger import logger
 from app.config import AGENT_WORKSPACE_ROOT, APP_DATA_PATH
 from app.i18n import tui
@@ -2010,6 +2011,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "memory_process_trigger":
             await self._handle_memory_process_trigger()
+
+        elif msg_type == "memory_process_stop":
+            await self._handle_memory_process_stop()
 
         elif msg_type == "memory_schedule_get":
             await self._handle_memory_schedule_get(ws)
@@ -4028,9 +4032,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         """Broadcast a session's refreshed metadata (title, last-active, ...).
 
         Called by ui_controller.notify_session_updated and the rename handler.
+        A memory session is not in the sidebar, so it is never sent.
         """
         session = self._controller.agent.session_manager.get(session_id)
-        if session is None:
+        if session is None or session.type == SessionType.MEMORY:
             return
         await self._broadcast(
             {
@@ -5295,62 +5300,19 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         )
 
     async def _handle_memory_process_trigger(self) -> None:
-        """Manually trigger memory processing."""
+        """Process now: start a memory run in a memory session of its own."""
         try:
-            agent = self._controller.agent
-
-            # Check if memory is enabled
-            mode_result = get_memory_mode()
-            if not mode_result.get("enabled", True):
-                await self._broadcast(
-                    {
-                        "type": "memory_process_trigger",
-                        "data": {
-                            "success": False,
-                            "error": tui("memory_disabled"),
-                        },
-                    }
-                )
-                return
-
-            # Same emptiness condition as the MEMORY run pre-check
-            # (_prepare_memory_run): with nothing to process the trigger
-            # would be silently dropped there — surface that here instead.
-            from app.ui_layer.settings.memory_settings import memory_needs_pruning
-
-            if get_unprocessed_event_count() == 0 and not memory_needs_pruning():
-                await self._broadcast(
-                    {
-                        "type": "memory_process_trigger",
-                        "data": {
-                            "success": False,
-                            "error": tui("memory_no_unprocessed_events"),
-                        },
-                    }
-                )
-                return
-
-            # Queue a memory-processing run in the main session. The agent's
-            # MEMORY pre-check decides whether there is actually work to do.
-            from app.triggers import TriggerSource, TriggerSpec
-
-            await agent.trigger_service.emit(
-                TriggerSpec(
-                    source=TriggerSource.MEMORY,
-                    description="Process unprocessed events into long-term memory",
-                    priority=60,
-                )
-            )
-
-            await self._broadcast(
-                {
-                    "type": "memory_process_trigger",
-                    "data": {
-                        "success": True,
-                        "message": tui("memory_processing_queued"),
-                    },
-                }
-            )
+            outcome = await self._controller.agent.start_memory_run("manual")
+            errors = {
+                "disabled": "memory_disabled",
+                "running": "memory_processing_running",
+                "empty": "memory_no_unprocessed_events",
+            }
+            if outcome in errors:
+                data = {"success": False, "error": tui(errors[outcome])}
+            else:
+                data = {"success": True, "message": tui("memory_processing_started")}
+            await self._broadcast({"type": "memory_process_trigger", "data": data})
         except Exception as e:
             await self._broadcast(
                 {
@@ -5362,10 +5324,20 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
+    async def _handle_memory_process_stop(self) -> None:
+        """Stop the memory run in flight (Settings > Memory's Stop)."""
+        try:
+            stopped = await self._controller.agent.stop_memory_run()
+            data = {"success": True, "stopped": stopped}
+        except Exception as e:
+            data = {"success": False, "error": str(e)}
+        await self._broadcast({"type": "memory_process_stop", "data": data})
+
     async def _handle_memory_schedule_get(self, ws=None) -> None:
         """Send the auto-processing schedule + threshold to the panel that
-        asked. The panel polls this for the live "events waiting" count, so
-        it goes only to the requesting tab, not every connection."""
+        asked. The panel polls this for the live "events waiting" count and
+        the memory run's status (the run in flight, the last run's record),
+        so it goes only to the requesting tab, not every connection."""
         try:
             agent = self._controller.agent
             task = agent.scheduler.get_schedule("memory-processing")
@@ -5382,6 +5354,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             sched = task.schedule
             # Counts the events in every session's queue file: off the loop.
             unprocessed = await asyncio.to_thread(get_unprocessed_event_count)
+            from app.ui_layer.settings.memory_settings import read_memory_run
+
+            run = agent.memory_run_status()
+            last_run = read_memory_run()
             await self._send_to(
                 ws,
                 {
@@ -5399,6 +5375,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                         "threshold": get_memory_processing_threshold(),
                         "threshold_max": get_memory_processing_threshold_max(),
                         "unprocessed": unprocessed,
+                        "run": run,
+                        "last_run": last_run,
                     },
                 },
             )

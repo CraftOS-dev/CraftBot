@@ -905,7 +905,7 @@ def test_stop_finaliser_cancels_again_as_a_safety_net(bare_agent, fake_lifecycle
 
     bare_agent.session_manager = _SessionManager()
     bare_agent.event_stream_manager = None
-    bare_agent._memory_run_snapshot = None
+    bare_agent._memory_run = None
     asyncio.run(bare_agent._on_run_stopped("chat1"))
     assert fake_lifecycle.calls[0] == (
         "cancel_owner",

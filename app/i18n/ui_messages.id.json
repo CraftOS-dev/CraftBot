@@ -15,8 +15,9 @@
   "agentapp_installing_marketplace": "Menginstal dari pasar...",
 
   "memory_disabled": "Memori dinonaktifkan. Aktifkan mode memori terlebih dahulu.",
-  "memory_no_unprocessed_events": "Tidak ada peristiwa yang belum diproses untuk diproses.",
-  "memory_processing_queued": "Proses pemrosesan memori telah diantrekan",
+  "memory_no_unprocessed_events": "Tidak ada pesan yang menunggu untuk diproses.",
+  "memory_processing_started": "Pemrosesan memori dimulai",
+  "memory_processing_running": "Pemrosesan memori sedang berjalan.",
 
   "schedule_not_found": "Jadwal tidak ditemukan",
 

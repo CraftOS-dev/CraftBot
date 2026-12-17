@@ -42,7 +42,7 @@ look up a term          → ## Glossary
 
 ## Runtime
 
-You run inside `AgentBase.react(trigger)` at [app/agent_base.py](app/agent_base.py). The unit of work is a **session** (main, chat, or agent_app). A **run** is one wake of a session: it starts on a run-start trigger and continues turn by turn until any action you select is terminal — a final `send_message` (without `continue_work`) or `end_turn`. There is no routing, no task lifecycle, and no modes: every turn runs the same select → prepare → execute → finalize pipeline.
+You run inside `AgentBase.react(trigger)` at [app/agent_base.py](app/agent_base.py). The unit of work is a **session** (main, chat, agent_app, or memory). A **run** is one wake of a session: it starts on a run-start trigger and continues turn by turn until any action you select is terminal — a final `send_message` (without `continue_work`) or `end_turn`. There is no routing, no task lifecycle, and no modes: every turn runs the same select → prepare → execute → finalize pipeline.
 
 ### Sessions
 
@@ -70,7 +70,7 @@ USER_MESSAGE                  user input (UI or external platform)
 RUN_CONTINUATION              framework-queued "next turn" of an ongoing run
 SCHEDULED / SCHEDULED_ONCE /
 SCHEDULED_IMMEDIATE           scheduler fires (schedule_task; scheduling session)
-MEMORY                        memory-processing workflow (main session)
+MEMORY                        memory-processing workflow (its own memory session)
 CRON_JOB /
 PROACTIVE_HEARTBEAT /
 PROACTIVE_PLANNER             proactive workflows (main session)
@@ -103,13 +103,13 @@ When a session's loop claims work, ALL triggers currently due for that session f
 
 ### Workflow runs (memory / proactive)
 
-Everything the scheduler fires runs as a normal run in a session: memory processing, the heartbeat and the planners in the main session; each cron job and every `schedule_task` fire (`"immediate"` included) in the session that created it (main for cron jobs added in Settings). If that session is deleted, the task is kept but skipped as unavailable until it is moved (a cron job moves with `cron_job_update(job_id, updates={"session_id": "main"})`). There are no separate task objects. Each session runs one turn at a time: a fire that arrives while a turn is running waits in its queue, and when that turn ends everything due (queued user messages and scheduler fires) is merged into ONE turn as a numbered checklist (see Trigger aggregation). The workflow's skills and action sets are loaded onto the session at run start and unloaded at run end. The run is an ordinary run of that session: a system line announces why it started (e.g. "Recurring task", "Heartbeat", "Proactive planning", "Scheduled task: <name>"), its steps stream in that chat, it sees that chat's conversation, and its run-ending `send_message` appears directly there; `end_turn` says nothing.
+Everything the scheduler fires runs as a normal run in a session: the heartbeat and the planners in the main session; memory processing in a memory session of its own (below); each cron job and every `schedule_task` fire (`"immediate"` included) in the session that created it (main for cron jobs added in Settings). If that session is deleted, the task is kept but skipped as unavailable until it is moved (a cron job moves with `cron_job_update(job_id, updates={"session_id": "main"})`). There are no separate task objects. Each session runs one turn at a time: a fire that arrives while a turn is running waits in its queue, and when that turn ends everything due (queued user messages and scheduler fires) is merged into ONE turn as a numbered checklist (see Trigger aggregation). The workflow's skills and action sets are loaded onto the session at run start and unloaded at run end. The run is an ordinary run of that session: a system line announces why it started (e.g. "Recurring task", "Heartbeat", "Proactive planning", "Scheduled task: <name>"), its steps stream in that chat, it sees that chat's conversation, and its run-ending `send_message` appears directly there; `end_turn` says nothing.
 
 **memory**
 - Trigger: the scheduler `memory-processing` job (runs once a day at a user-configurable time, 3am by default), or the user's "Process Memory Now" button in Settings > Memory (ignores the threshold).
 - Gate: the daily run proceeds only when total unprocessed events reach `memory.processing_threshold`, or when a prune is due (MEMORY.md over `max_items`).
 - Work: loads the `memory-processor` skill, merges every session's EVENT_UNPROCESSED.md into one time-ordered staging file, distills the important events into the single MEMORY.md, then clears only the processed events from each session's buffer. A due prune folds into the same run.
-- During the run, `event_stream_manager.set_skip_unprocessed_logging(True)` keeps the run's own events out of the buffers; it is reset at run end.
+- Session: every run starts a new memory session, hidden from the sidebar, and deletes it when the run ends, so Main stays free. Sessions keep logging to their buffers meanwhile; the run clears only the events it staged and processed. Settings > Memory shows the run in flight and the last run's result (`workspace/.memory_staging/last_run.json`).
 - Skipped entirely if `is_memory_enabled()` is False. See `## Memory`.
 
 **cron jobs**
@@ -973,7 +973,7 @@ to you each turn in the `<session>` state block — do not guess it).
 - Read pattern: the memory processor aggregates every session's copy (oldest event first) into one staging file daily at 3am. See `## Memory`.
 - Cleared: this session's processed events are removed when a memory-processing run ends, even a force-stopped one; events the run did not reach stay.
 - Filter: only user messages and agent messages (on every platform) are staged. Every other event (actions, errors, system notes, requirements, triggers, warnings) stays in EVENT.md only.
-- Skip flag: during memory-processing runs, `set_skip_unprocessed_logging(True)` prevents the run's own events from looping back. Reset automatically at run end.
+- Events logged while a memory run works stay for the next run.
 
 **NOTE.md**: the notes you wrote for this session. You may freely read AND write it (the only per-session file you may write).
 - Older events in the event stream get summarized and lose detail. Keep anything you must not lose in NOTE.md, and read it back when you need it.
@@ -1410,7 +1410,7 @@ You cannot opt out of `core`, and `core` now carries the everyday surface: messa
 
 ### How sets reach you
 
-1. **By session type** — `<actions>` holds `core` plus the base sets of the session type, and nothing else, ever: main and chat sessions get `core` only; Agent App sessions also get `file_operations`, `code_execution`, `agent_app`. Source: `SessionType.BASE_ACTION_SETS` in [agent_core/core/session/session.py](agent_core/core/session/session.py).
+1. **By session type** — `<actions>` holds `core` plus the base sets of the session type, and nothing else, ever: main, chat and memory sessions get `core` only; Agent App sessions also get `file_operations`, `code_execution`, `agent_app`. Source: `SessionType.BASE_ACTION_SETS` in [agent_core/core/session/session.py](agent_core/core/session/session.py).
 2. **Mid-run** — call `add_action_sets(action_sets=[...])`. It is a read: one `action_schemas` event lands in your event stream with the schemas of every action in those sets that you cannot already see, plus the guidance of each integration among them (see `## Integrations`). Call those actions by name exactly like the ones in `<actions>`. Loading a set again is a no-op while its schemas are still in the stream. Names are matched leniently: case, and `-` / `_` / spaces in either direction (`mcp_playwright_mcp` → `mcp_playwright-mcp`, `Mini-Browser` → `mini_browser`). A name that matches no set (or two sets equally) is NOT loaded and comes back in `unknown_sets` with a `hint`: a misspelled connected MCP server gets its real name; "its MCP server is not connected" means a server configured in `mcp_config.json` whose connection is down (see `## MCP`).
 3. **Per run** — workflow runs (memory, proactive, skill slash commands) and `schedule_task(action_sets=[...])` deliver the run's sets the same way at run start. A user skill picked for the run (`/<skill>` or `schedule_task(skills=[...])`) also brings the sets its SKILL.md declares.
 4. **Via skill selection** — if a skill's `SKILL.md` frontmatter has `action-sets: [...]`, `use_skill` delivers those sets the same way. See `## Skills`.
@@ -3250,16 +3250,16 @@ Code: [agent_core/core/impl/memory/manager.py](agent_core/core/impl/memory/manag
         v
 5. The run assembles EVERY session's                (oldest event first, one
    EVENT_UNPROCESSED.md into one time-ordered         merged staging file)
-   staging file, then loads the memory-processor     (set_skip_unprocessed_logging
-   skill, applies the Future Utility Test             is True so the run's own
-   (SAVE / NEVER-save lists), and distills            events do not loop back)
+   staging file, then loads the memory-processor     (in a new memory session
+   skill, applies the Future Utility Test             of its own; the other
+   (SAVE / NEVER-save lists), and distills            sessions keep logging)
    passing events into the single global MEMORY.md
         |
         v
 6. When the run ends (even force-stopped), the       (events the run did not
-   processed events are cleared from each source      reach stay and are
-   session's EVENT_UNPROCESSED.md and the staging     processed next time)
-   file is removed
+   processed events are cleared from each source      reach, and events logged
+   session's EVENT_UNPROCESSED.md, the staging        during the run, stay for
+   file is removed and the memory session deleted     the next run)
         |
         v
 7. memory_file_watcher detects MEMORY.md changed,

@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import type { PointerEvent as RPointerEvent, KeyboardEvent as RKeyboardEvent } from 'react'
 import {
-  Brain,
   Loader2,
   RotateCcw,
 } from 'lucide-react'
@@ -28,12 +27,15 @@ import { useAppSelector } from '../../store/hooks'
 import {
   selectMemoryEnabled,
   selectMemoryHasLoadedMode,
+  selectMemoryLastRun,
+  selectMemoryRun,
   selectMemorySchedule,
   selectMemoryThresholdMax,
   selectMemoryUnprocessedEvents,
 } from '../../store/selectors/memorySettings'
 import type { MemorySchedule } from '../../store/slices/memorySettingsSlice'
 import { RESOURCES, useResource } from '../../store/resources'
+import { MemoryLastRun, MemoryRunStatus } from './MemoryRun'
 
 const DEFAULT_SCHEDULE: MemorySchedule = { time: '03:00', threshold: 25 }
 
@@ -49,6 +51,8 @@ export function MemorySettings() {
   const savedSchedule = useAppSelector(selectMemorySchedule)
   const thresholdMax = useAppSelector(selectMemoryThresholdMax)
   const unprocessed = useAppSelector(selectMemoryUnprocessedEvents)
+  const run = useAppSelector(selectMemoryRun)
+  const lastRun = useAppSelector(selectMemoryLastRun)
   const hasLoadedSchedule = savedSchedule !== null
   useResource(RESOURCES.memoryMode)
   useResource(RESOURCES.memorySchedule)
@@ -56,6 +60,7 @@ export function MemorySettings() {
   // UI state (transient)
   const [isResetting, setIsResetting] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
+  const [isStopping, setIsStopping] = useState(false)
 
   // Daily auto-processing time + threshold: a draft over the saved schedule,
   // so a change made elsewhere shows up here unless this form is mid-edit.
@@ -100,8 +105,19 @@ export function MemorySettings() {
       onMessage('memory_process_trigger', (data: unknown) => {
         const d = data as { success: boolean; message?: string; error?: string }
         setIsProcessing(false)
-        if (d.success) showToast('success', d.message || t('settings:memory.toast.processStarted'))
-        else showToast('error', d.error || t('settings:memory.toast.processFailed'))
+        if (d.success) {
+          showToast('success', d.message || t('settings:memory.toast.processStarted'))
+          // Show the run that just started without waiting for the next poll.
+          send('memory_schedule_get')
+        } else {
+          showToast('error', d.error || t('settings:memory.toast.processFailed'))
+        }
+      }),
+      onMessage('memory_process_stop', (data: unknown) => {
+        const d = data as { success: boolean; error?: string }
+        setIsStopping(false)
+        if (!d.success) showToast('error', d.error || t('settings:memory.toast.stopFailed'))
+        send('memory_schedule_get')
       }),
       onMessage('memory_schedule_set', (data: unknown) => {
         const sent = savingScheduleRef.current
@@ -117,7 +133,7 @@ export function MemorySettings() {
       }),
     ]
     return () => cleanups.forEach(c => c())
-  }, [onMessage, showToast, resetSchedule])
+  }, [onMessage, showToast, resetSchedule, send])
 
   const handleToggleMemory = (enabled: boolean) => {
     send('memory_mode_set', { enabled })
@@ -133,6 +149,11 @@ export function MemorySettings() {
       setIsProcessing(true)
       send('memory_process_trigger')
     })
+  }
+
+  const handleStopMemory = () => {
+    setIsStopping(true)
+    send('memory_process_stop')
   }
 
   // ── Threshold slider: drag the picker to set the minimum-events gate ──
@@ -206,16 +227,19 @@ export function MemorySettings() {
   // pending. Otherwise the daily run is skipped until the waiting-event
   // count reaches the threshold.
   const gateReached = threshold === 0 ? unprocessed > 0 : unprocessed >= threshold
-  const nextRunPhrase = (() => {
-    const [h, m] = autoTime.split(':').map(n => parseInt(n, 10) || 0)
+  const [dailyHour, dailyMinute] = autoTime.split(':').map(n => parseInt(n, 10) || 0)
+  const dailyClock = (() => {
     const clockDate = new Date()
-    clockDate.setHours(h, m, 0, 0)
-    const clock = formatTime(clockDate)
+    clockDate.setHours(dailyHour, dailyMinute, 0, 0)
+    return formatTime(clockDate)
+  })()
+  const nextRunPhrase = (() => {
     const now = new Date()
-    const beforeToday = now.getHours() < h || (now.getHours() === h && now.getMinutes() < m)
+    const beforeToday = now.getHours() < dailyHour
+      || (now.getHours() === dailyHour && now.getMinutes() < dailyMinute)
     return beforeToday
-      ? t('settings:memory.nextRunToday', { time: clock })
-      : t('settings:memory.nextRunTomorrow', { time: clock })
+      ? t('settings:memory.nextRunToday', { time: dailyClock })
+      : t('settings:memory.nextRunTomorrow', { time: dailyClock })
   })()
   const gateStatus = gateReached
     ? t('settings:memory.gateReady', { when: nextRunPhrase })
@@ -262,6 +286,19 @@ export function MemorySettings() {
           </SettingsEmpty>
         ) : (
           <>
+            <MemoryRunStatus
+              run={run}
+              lastRun={lastRun}
+              memoryEnabled={memoryEnabled}
+              unprocessed={unprocessed}
+              threshold={threshold}
+              nextRunWhen={nextRunPhrase}
+              dailyClock={dailyClock}
+              starting={isProcessing}
+              stopping={isStopping}
+              onProcess={handleProcessMemory}
+              onStop={handleStopMemory}
+            />
             <SettingsRow label={t('settings:memory.dailyTime')} muted={!memoryEnabled}>
               {schedule.remoteChanged && <RemoteChangeHint onLoadLatest={schedule.acceptRemote} />}
               <SettingsInput
@@ -272,23 +309,11 @@ export function MemorySettings() {
                 aria-label={t('settings:memory.dailyTime')}
               />
             </SettingsRow>
-            <SettingsRow
-              label={t('settings:memory.processNow')}
-              tip={t('settings:memory.processHint')}
-              muted={!memoryEnabled}
-            >
-              <Button
-                variant="secondary"
-                onClick={handleProcessMemory}
-                disabled={isProcessing || !memoryEnabled}
-                icon={isProcessing ? <Loader2 size={14} className={styles.spinning} /> : <Brain size={14} />}
-              >
-                {isProcessing ? t('common:status.processing') : t('settings:memory.processConfirmButton')}
-              </Button>
-            </SettingsRow>
           </>
         )}
       </SettingsSection>
+
+      {hasLoadedSchedule && <MemoryLastRun lastRun={lastRun} />}
 
       {hasLoadedSchedule && (
         <SettingsSection

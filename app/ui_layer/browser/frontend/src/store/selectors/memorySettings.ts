@@ -12,3 +12,5 @@ export const selectMemoryHasLoadedFiles = (state: RootState) => state.memorySett
 export const selectMemorySchedule = (state: RootState) => state.memorySettings.schedule
 export const selectMemoryThresholdMax = (state: RootState) => state.memorySettings.thresholdMax
 export const selectMemoryUnprocessedEvents = (state: RootState) => state.memorySettings.unprocessedEvents
+export const selectMemoryRun = (state: RootState) => state.memorySettings.run
+export const selectMemoryLastRun = (state: RootState) => state.memorySettings.lastRun
