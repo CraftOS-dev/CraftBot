@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// Bare URLs next to CJK or full-width text (issue #550), on the real chat
-// page with a fake socket (panel-agent-apps harness): no backend processes
-// or user data.
+// Bare URLs end at the first character not allowed in a URL by RFC 3986
+// (issue #550), on the real chat page with a fake socket (panel-agent-apps
+// harness): no backend processes or user data.
 const receive = (page: Page, type: string, data: unknown) => page.evaluate(({ type, data }) => (window as any).panelReceive({ type, data }), { type, data })
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -16,6 +16,8 @@ const cases: { markdown: string, text: string, links: [string, string][] }[] = [
   // Japanese and Korean words right after the URL, with no punctuation.
   { markdown: 'http://127.0.0.1:3110/で起動しました', text: 'http://127.0.0.1:3110/で起動しました', links: [['http://127.0.0.1:3110/', 'http://127.0.0.1:3110/']] },
   { markdown: '주소는 https://example.com/path에서 확인하세요', text: '주소는 https://example.com/path에서 확인하세요', links: [['https://example.com/path', 'https://example.com/path']] },
+  // Any script: Thai right after the URL.
+  { markdown: 'ดูที่ https://example.com/pathภาษาไทย', text: 'ดูที่ https://example.com/pathภาษาไทย', links: [['https://example.com/path', 'https://example.com/path']] },
   // Inside bold; trailing ASCII punctuation before the cut is left out.
   { markdown: '**http://x.com/。強調**', text: 'http://x.com/。強調', links: [['http://x.com/', 'http://x.com/']] },
   { markdown: '詳細は https://example.com/a.。です', text: '詳細は https://example.com/a.。です', links: [['https://example.com/a', 'https://example.com/a']] },
@@ -26,11 +28,15 @@ const cases: { markdown: string, text: string, links: [string, string][] }[] = [
   // Unchanged: explicit links keep what their author wrote.
   { markdown: '[テキスト](https://example.com/（括弧）) です', text: 'テキスト です', links: [['テキスト', 'https://example.com/（括弧）']] },
   { markdown: 'angle <https://example.com/）> ok', text: 'angle https://example.com/） ok', links: [['https://example.com/）', 'https://example.com/）']] },
-  // Unchanged: other non-ASCII letters belong to the URL.
-  { markdown: 'see https://example.com/café ok', text: 'see https://example.com/café ok', links: [['https://example.com/café', 'https://example.com/café']] },
+  // Raw non-ASCII ends the link too; percent-encoded it stays in.
+  { markdown: 'see https://example.com/café ok', text: 'see https://example.com/café ok', links: [['https://example.com/caf', 'https://example.com/caf']] },
+  { markdown: 'see https://example.com/caf%C3%A9 ok', text: 'see https://example.com/caf%C3%A9 ok', links: [['https://example.com/caf%C3%A9', 'https://example.com/caf%C3%A9']] },
+  // No host left after the cut: plain text, no link.
+  { markdown: 'see http://日本.jp/ ok', text: 'see http://日本.jp/ ok', links: [] },
+  { markdown: 'www.日本.jp ok', text: 'www.日本.jp ok', links: [] },
 ]
 
-test('a bare URL stops at CJK or full-width text, and other links are unchanged', async ({ page }) => {
+test('a bare URL ends at the first character not allowed in a URL, and other links are unchanged', async ({ page }) => {
   await page.goto('/tests/panel-agent-apps.html')
   await page.waitForFunction(() => typeof (window as any).panelReceive === 'function')
   await receive(page, 'chat_message', {
@@ -46,7 +52,7 @@ test('a bare URL stops at CJK or full-width text, and other links are unchanged'
     for (const [i, [name, href]] of links.entries()) {
       await expect(found.nth(i), text).toHaveText(name)
       // Markdown percent-encodes non-ASCII characters in every href.
-      await expect(found.nth(i), text).toHaveAttribute('href', encodeURI(href))
+      await expect(found.nth(i), text).toHaveAttribute('href', encodeURI(decodeURI(href)))
     }
   }
 })

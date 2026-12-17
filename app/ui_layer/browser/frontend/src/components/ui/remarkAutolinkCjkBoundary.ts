@@ -1,20 +1,12 @@
 import type { Link, Parent, Root, Text } from 'mdast'
 
-// Characters that end a bare URL. GFM's autolink literal only stops at
-// whitespace, so in Japanese, Chinese or Korean text (usually no spaces) a
-// URL runs on over the following punctuation and words (issue #550). These
-// never appear unencoded in a URL someone means to link. Other non-ASCII
-// characters (é, Cyrillic, ...) stay in the link: those languages put
-// spaces around URLs.
-const CJK_OR_FULLWIDTH = new RegExp(
-  '[' +
-    '\\u3000-\\u303F' + // CJK symbols and punctuation (、。「」『』【】〜)
-    '\\u3040-\\u30FF\\u31F0-\\u31FF' + // Hiragana, Katakana, Katakana extensions
-    '\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF' + // CJK unified and compatibility ideographs
-    '\\uAC00-\\uD7AF\\u1100-\\u11FF\\u3130-\\u318F' + // Hangul syllables and jamo
-    '\\uFF00-\\uFFEF' + // Halfwidth and fullwidth forms (（）、，．！？：；)
-    ']',
-)
+// The longest run of characters allowed in a URL by RFC 3986 (section 2:
+// unreserved, reserved and "%" for percent-encoding). GFM's autolink
+// literal only stops at whitespace or "<", so in text without spaces
+// (Japanese, Chinese, Korean, Thai, ...) a URL ran on over the following
+// punctuation and words (issue #550). A bare URL now ends at the first
+// character outside this set; percent-encoded URLs are unaffected.
+const RFC3986_URL_CHARACTERS = /^[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]*/
 
 // Trailing punctuation GFM leaves out of a bare URL.
 const TRAILING_PUNCTUATION = /[.,:;!?]+$/
@@ -34,13 +26,13 @@ function bareLiteralText(link: Link): Text | undefined {
   return link.url.endsWith(child.value) ? child : undefined
 }
 
-// Cut a bare URL at its first CJK or full-width character; the rest goes
-// back into the paragraph as plain text after the link.
+// Cut a bare URL at its first character not allowed in a URL; the rest
+// goes back into the paragraph as plain text after the link.
 function splitLink(link: Link): Array<Link | Text> | undefined {
   const text = bareLiteralText(link)
   if (!text) return undefined
-  const cut = text.value.search(CJK_OR_FULLWIDTH)
-  if (cut === -1) return undefined
+  const cut = RFC3986_URL_CHARACTERS.exec(text.value)![0].length
+  if (cut === text.value.length) return undefined
 
   const head = text.value.slice(0, cut)
   const kept = head.replace(TRAILING_PUNCTUATION, '')
