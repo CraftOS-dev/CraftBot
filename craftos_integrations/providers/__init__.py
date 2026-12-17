@@ -27,6 +27,7 @@ def default_providers() -> List[Provider]:
     from .google_docs import GoogleDocsProvider
     from .google_drive import GoogleDriveProvider
     from .google_youtube import GoogleYoutubeProvider
+    from .higgsfield import HiggsfieldProvider
     from .hubspot import HubSpotProvider
     from .jira import JiraProvider
     from .lark import LarkProvider
@@ -60,6 +61,7 @@ def default_providers() -> List[Provider]:
         GoogleDocsProvider(),
         GoogleDriveProvider(),
         GoogleYoutubeProvider(),
+        HiggsfieldProvider(),
         HubSpotProvider(),
         LinkedInProvider(),
         MessengerProvider(),

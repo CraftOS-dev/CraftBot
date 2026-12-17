@@ -3,7 +3,7 @@ from agent_core import action
 
 @action(
     name="run_powershell",
-    description="Runs a PowerShell script with Windows PowerShell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long script, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a script that does not terminate (e.g., dev servers, watch processes), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. Keep helper processes hidden: use -WindowStyle Hidden with Start-Process. Open a visible interactive window only when the user explicitly requests it.",
+    description="Runs a PowerShell script with Windows PowerShell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long script, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a script that does not terminate (e.g., dev servers, watch processes), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. Never start a server on port 8765: CraftBot needs it free to sign in to integrations. Keep helper processes hidden: use -WindowStyle Hidden with Start-Process. Open a visible interactive window only when the user explicitly requests it.",
     platforms=["windows"],
     default=True,
     action_sets=["core"],

@@ -1,6 +1,6 @@
 # craftos_integrations
 
-A plug-and-play package of 32 external integrations (Discord, Dropbox, Evernote, Facebook Messenger, monday.com, Obsidian, Slack, Telegram Bot + User, GitHub, Jira, Stripe, HubSpot, Notion, LinkedIn, Outlook, PostHog, Supabase, Figma, Twitter, WhatsApp Web/Business, WeChat, LINE, Lark + Lark Calendar/Drive, plus per-service Google: Gmail / Calendar / Drive / Docs / YouTube) that any Python host can drop in.
+A plug-and-play package of 33 external integrations (Discord, Dropbox, Evernote, Facebook Messenger, Higgsfield, monday.com, Obsidian, Slack, Telegram Bot + User, GitHub, Jira, Stripe, HubSpot, Notion, LinkedIn, Outlook, PostHog, Supabase, Figma, Twitter, WhatsApp Web/Business, WeChat, LINE, Lark + Lark Calendar/Drive, plus per-service Google: Gmail / Calendar / Drive / Docs / YouTube) that any Python host can drop in.
 
 The package owns:
 
@@ -205,6 +205,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | messenger         | interactive | (none: Facebook sign-in window; personal account via fbchat-v2)           |
 | dropbox           | token → oauth | `DROPBOX_SHARED_APP_KEY` (one-click; PKCE, no secret). Until set, users enter their own Dropbox app's App key |
 | evernote          | oauth       | (none: each install registers its own client with Evernote; PKCE, no secret; paid Evernote plans only) |
+| higgsfield        | oauth       | (none: each install registers its own client with Higgsfield; PKCE, no secret; bills the account's plan credits) |
 | monday            | token → both | `MONDAY_SHARED_CLIENT_ID`, `MONDAY_SHARED_CLIENT_SECRET` (one-click OAuth 2.1 + PKCE once set). Until then users paste their personal API token |
 | obsidian          | token       | (none: a local vault; the field takes a vault name or folder, empty = the vault opened last) |
 | gmail / google_* | oauth+PKCE  | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (shared across all five Google integrations) |
