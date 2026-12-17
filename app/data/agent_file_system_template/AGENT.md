@@ -3357,7 +3357,7 @@ Format (two sections):
 - `## Entities` — one entity name per line; the graph's entire entity set.
 - `## Connections` — one record line per memory chunk: `[chunk-id] [pending|judged] names :: text preview`. Name marks: plain = confirmed link, `!` = rejected, `?` = awaiting the entity judge's decision. The preview is truncated and display-only.
 
-How it is maintained: a deterministic matcher establishes memory→entity connections; an LLM **entity judge** then confirms/rejects pending (`?`) marks and names new entities. The judge fires automatically in the background after each memory-processing run ends. There is NO agent action to trigger it — do not fabricate one — and it costs nothing when no connections are pending.
+How it is maintained: a deterministic matcher establishes memory→entity connections; an LLM **entity judge** then confirms/rejects pending (`?`) marks and names new entities. The judge fires automatically in the background after each memory-processing run ends. There is NO agent action to trigger it — do not fabricate one — and it costs nothing when no connections are pending. After judging, it removes from `## Entities` every entity that no memory links to any more (its memories were pruned or rewritten); it comes back if a new memory names it.
 
 Troubleshooting:
 - An empty `## Entities` on a fresh install is normal; the graph populates as memory runs accumulate.

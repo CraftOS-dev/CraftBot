@@ -1271,9 +1271,10 @@ class AgentBase:
         total)`` reports its count to the run's progress. Judges the [pending]
         connection records in ENTITIES.md and creates new entities via
         single-shot structured completions; all file writes are
-        deterministic (MemoryManager.apply_entity_judgments). Serialized by
-        a lock — an invocation arriving while one runs is skipped, since
-        pending records persist and the next memory run re-fires it.
+        deterministic (MemoryManager.apply_entity_judgments). Then removes
+        the entities no memory links to any more. Serialized by a lock — an
+        invocation arriving while one runs is skipped, since pending records
+        persist and the next memory run re-fires it.
         """
         if not is_memory_enabled():
             logger.info("[ENTITY-JUDGE] Memory is disabled, skipping")
@@ -1287,11 +1288,20 @@ class AgentBase:
                     run_entity_judge,
                 )
 
+                # The run's MEMORY.md writes reach the index through the file
+                # watcher only after its 30 s debounce. Index them now
+                # (waiting out a re-index already under way), so the judge
+                # and the cleanup see every memory.
+                await asyncio.to_thread(self.memory_manager.update)
                 await run_entity_judge(
                     self.memory_manager, self.llm, on_progress=on_progress
                 )
             except Exception as e:
                 logger.error(f"[ENTITY-JUDGE] Pipeline failed: {e}")
+            try:
+                await asyncio.to_thread(self.memory_manager.remove_stray_entities)
+            except Exception as e:
+                logger.warning(f"[MEMORY] Stray entity cleanup failed: {e}")
 
     def _prepare_proactive_run(self, trigger: Trigger) -> Optional[tuple[str, dict]]:
         """Pre-check a cron-job, heartbeat or planner trigger.
