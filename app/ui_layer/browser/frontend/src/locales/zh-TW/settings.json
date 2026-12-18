@@ -1057,7 +1057,7 @@
       },
       "guard_memory": {
         "label": "暫扣來自外部內容的記憶修改",
-        "tip": "讀取過外部內容的任務修改 USER.md、SOUL.md 或 MEMORY.md 時，該修改在你於安全性檢查中核准前不會載入智慧代理的提示，繼續使用最後核准的版本。"
+        "tip": "讀取過外部內容的任務修改 USER.md、SOUL.md、ROLE.md 或 MEMORY.md 時，該修改在你於安全性檢查中核准前不會載入智慧代理的提示，繼續使用最後核准的版本。"
       },
       "check_commands": {
         "label": "執行前檢查危險指令",

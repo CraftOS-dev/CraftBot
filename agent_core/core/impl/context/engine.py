@@ -42,7 +42,7 @@ ROLE_MD_MAX_CHARS = 40_000
 
 
 def _memory_file_text(name: str, path) -> str:
-    """The text of USER.md or SOUL.md the prompt uses: the file, or while
+    """The text of USER.md, SOUL.md or ROLE.md the prompt uses: the file, or while
     the host's memory guard holds back a change to it, the last trusted
     version (app/security/memory_guard.py; off unless the user turned it on)."""
     try:
@@ -501,8 +501,8 @@ class ContextEngine(EventStreamContext):
 
             role_md_path = AGENT_FILE_SYSTEM_PATH / "ROLE.md"
 
-            if role_md_path.exists():
-                content = role_md_path.read_text(encoding="utf-8").strip()
+            content = _memory_file_text("ROLE.md", role_md_path).strip()
+            if content:
                 total = len(content)
                 if total > ROLE_MD_MAX_CHARS:
                     cut = content[:ROLE_MD_MAX_CHARS]

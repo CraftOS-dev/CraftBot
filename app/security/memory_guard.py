@@ -1,6 +1,6 @@
 """Memory files written from outside content stay out of the prompt.
 
-CraftBot puts USER.md and SOUL.md in every system prompt and
+CraftBot puts USER.md, SOUL.md and ROLE.md in every system prompt and
 MEMORY.md in its memory previews, so one injected email that gets written
 into them would steer every later run.
 
@@ -53,7 +53,7 @@ from app.security.files import ensure_private_dir, write_private_bytes, write_pr
 from app.security.policy import get_policy
 
 # The files CraftBot puts into context on its own.
-GUARDED_FILES = ("USER.md", "SOUL.md", "MEMORY.md")
+GUARDED_FILES = ("USER.md", "SOUL.md", "ROLE.md", "MEMORY.md")
 
 AGENT = "agent"
 OWNER = "owner"
