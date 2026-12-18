@@ -12,7 +12,9 @@
   },
   "working": {
     "label": "處理中",
-    "aria": "代理處理中"
+    "aria": "代理處理中",
+    "waitingTasks_one": "正在等待 {{count}} 個背景任務",
+    "waitingTasks_other": "正在等待 {{count}} 個背景任務"
   },
   "composer": {
     "placeholder": "有什麼我可以為你做的嗎？",
@@ -104,12 +106,16 @@
   },
   "question": {
     "aria": "來自代理的問題",
-    "asking": "{{sender}} 正在詢問",
-    "queuePosition": "第 1 個，共 {{total}} 個",
-    "dismissHint": "關閉並中斷任務。在你傳送下一則訊息之前，代理將停止。",
-    "dismissAria": "關閉問題",
-    "recommended": "（建議）",
-    "freeTextPlaceholder": "或輸入你自己的回答…",
+    "selectAll": "選擇所有適用項目",
+    "somethingElse": "其他",
+    "skip": "略過",
+    "next": "下一題",
+    "send": "傳送",
+    "previous": "上一題",
+    "nextQuestion": "下一題",
+    "step": "第 {{index}} 題，共 {{total}} 題",
+    "skipped": "已略過",
+    "notAnswered": "未回答",
     "sendAnswer": "傳送回答"
   },
   "message": {
@@ -165,6 +171,14 @@
     "title": "Agent App",
     "noInstalled": "沒有已安裝的應用程式。",
     "close": "關閉"
+  },
+  "backgroundTasks": {
+    "summary_one": "{{count}} 個背景任務",
+    "summary_other": "{{count}} 個背景任務",
+    "button_one": "{{count}} 個任務",
+    "button_other": "{{count}} 個任務",
+    "stop": "停止任務",
+    "stopAria": "停止 {{name}}"
   },
   "approval": {
     "aria": "核准請求",

@@ -326,6 +326,13 @@
       "enabled": "慢速模式已开启",
       "disabled": "慢速模式已关闭",
       "failed": "无法更改慢速模式"
+    },
+    "reasoning": {
+      "label": "步骤理由",
+      "desc": "简短写下每一步的理由；使用 Anthropic 时默认关闭，因为其安全机制可能拒绝",
+      "enabled": "步骤理由已开启",
+      "disabled": "步骤理由已关闭",
+      "failed": "无法更改步骤理由"
     }
   },
   "proactive": {

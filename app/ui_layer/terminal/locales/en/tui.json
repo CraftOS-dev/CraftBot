@@ -77,17 +77,23 @@
     "moreDone_one": "{{count}} more done",
     "moreDone_other": "{{count}} more done",
     "subagent_one": "Sub-agent {{name}} · {{count}} action",
-    "subagent_other": "Sub-agent {{name}} · {{count}} actions"
+    "subagent_other": "Sub-agent {{name}} · {{count}} actions",
+    "waitingTasks_one": "Waiting for {{count}} background task",
+    "waitingTasks_other": "Waiting for {{count}} background tasks"
   },
   "question": {
-    "title": "{{name}} is asking · {{index}} of {{total}}",
+    "title": "{{name}} is asking",
+    "titleStep": "{{name}} is asking · {{index}} of {{total}}",
     "choiceTitle": "Choose how to continue",
-    "recommended": "recommended",
-    "hint": "Type an answer, or Tab to choose an option",
+    "hint": "Tab to answer · A typed message closes the questions",
     "choiceHint": "Tab to choose",
-    "focusedHint": "1-9 or arrows pick · Enter send · x dismiss (stops the task) · Esc back to typing",
+    "focusedHint": "1-9 or arrows pick · Enter answer · Esc back to typing",
+    "focusedStepHint": "1-9 or arrows pick · Enter answer · s skip · Esc back to typing",
+    "focusedCheckHint": "1-9 or arrows move · Space tick · Enter answer · Esc back to typing",
+    "focusedCheckStepHint": "1-9 or arrows move · Space tick · Enter answer · s skip · Esc back to typing",
     "focusedChoiceHint": "1-9 or arrows pick · Enter confirm · Esc back to typing",
-    "dismissed": "Question dismissed"
+    "skipped": "Skipped",
+    "notAnswered": "Not answered"
   },
   "approval": {
     "title": "Approval needed · {{action}}",
@@ -155,7 +161,12 @@
     "detailsHint": "Details in the transcript (Ctrl+O)",
     "error": "Error",
     "system": "System",
-    "references": "With: {{list}}"
+    "references": "With: {{list}}",
+    "background_one": "{{count}} running in the background",
+    "background_other": "{{count}} running in the background",
+    "backgroundDone": "finished in the background",
+    "backgroundFailed": "failed in the background",
+    "backgroundStopped": "stopped in the background"
   },
   "help": {
     "chat": "Chat",
@@ -262,5 +273,9 @@
     "hint": "fold",
     "action": "Fold the context now",
     "running": "Folding the context..."
+  },
+  "background": {
+    "title_one": "{{count}} background task",
+    "title_other": "{{count}} background tasks"
   }
 }

@@ -67,6 +67,16 @@
   flex-shrink: 0;
 }
 
+/* A host's empty-session message (the `emptyState` prop), centered in the
+   timeline area while the session has no messages. */
+.emptyState {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
 /* Draft-hero mascot dock: pinned to the bottom of the messages area so
    the mascot hops around directly above the centered input. Same width
    cap as the input column so its wander range matches. The negative
@@ -184,7 +194,8 @@
   position: relative;
   padding: var(--space-2);
   border: 1px solid var(--border-primary);
-  border-radius: 14px;
+  border-radius: calc(14px * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   background: var(--bg-secondary);
   transition: border-color var(--transition-fast), outline var(--transition-fast), background var(--transition-fast);
 }
@@ -286,8 +297,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   border: none;
   background: var(--color-primary, #f04a00);
@@ -295,6 +306,13 @@
   cursor: pointer;
   flex-shrink: 0;
   transition: opacity var(--transition-fast), transform var(--transition-fast);
+}
+
+/* The paper plane's ink leans toward its nose (top right) inside its square
+   box; at 16px its ink center sits 1.25px right of and above the box center.
+   Shifting it back puts the ink center on the button's center. */
+.sendIcon {
+  transform: translate(-1.25px, 1.25px);
 }
 
 .sendBtn:hover:not(:disabled) {
@@ -588,7 +606,8 @@
   position: relative;
   gap: 0;
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
 }
 
 .micCombo {
@@ -600,8 +619,9 @@
   border: none;
   color: var(--text-secondary);
   cursor: pointer;
-  padding: 6px;
-  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  padding: 3px;
+  border-radius: calc(var(--radius-lg) * var(--corner-scale)) 0 0 calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   outline: none;
   transition: color 0.15s, background 0.15s;
 }
@@ -657,7 +677,8 @@
   font-weight: 600;
   cursor: pointer;
   padding: 0 8px;
-  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  border-radius: 0 calc(var(--radius-lg) * var(--corner-scale)) calc(var(--radius-lg) * var(--corner-scale)) 0;
+  corner-shape: var(--corner-continuous);
   line-height: 1;
   outline: none;
   white-space: nowrap;

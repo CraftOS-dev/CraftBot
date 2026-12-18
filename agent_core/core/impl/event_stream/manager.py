@@ -84,7 +84,6 @@ class EventStreamManager:
 
         # File-based event logging
         self._agent_file_system_path = agent_file_system_path
-        self._skip_unprocessed_logging = False
         self._file_lock = threading.Lock()
 
         # Session persistence hooks
@@ -96,7 +95,15 @@ class EventStreamManager:
         # add_removal_listener.
         self._removal_listeners: List[Callable[[str, "EventStream"], None]] = []
 
+        self._report_folds_to_file(self._streams[MAIN_SESSION_ID])
+
     # ───────────────────────────── lifecycle ─────────────────────────────
+
+    def _report_folds_to_file(self, stream: EventStream) -> None:
+        """Record the stream's folds in its session's EVENT.md."""
+        stream.on_fold = lambda text: self._log_to_files(
+            "summarization", text, EventType.SYSTEM, stream.temp_dir, to_memory=False
+        )
 
     @property
     def event_stream(self) -> EventStream:
@@ -128,6 +135,7 @@ class EventStreamManager:
                 existing.temp_dir = temp_dir
             return existing
         stream = EventStream(llm=self.llm, temp_dir=temp_dir)
+        self._report_folds_to_file(stream)
         self._streams[session_id] = stream
         logger.debug(f"[EventStreamManager] Created stream for session {session_id}")
         return stream
@@ -222,35 +230,21 @@ class EventStreamManager:
 
     # ───────────────────────── file-based logging ─────────────────────────
 
-    def set_skip_unprocessed_logging(self, skip: bool) -> None:
-        """
-        Enable or disable logging to EVENT_UNPROCESSED.md.
-
-        Used during memory-processing runs to prevent infinite loops where
-        events generated during processing would be added to the unprocessed
-        queue.
-
-        Args:
-            skip: If True, events will NOT be written to EVENT_UNPROCESSED.md
-                  (but will still be written to EVENT.md for complete history).
-        """
-        self._skip_unprocessed_logging = skip
-        # Log at INFO level so we can trace when flag changes
-        logger.info(f"[EventStreamManager] skip_unprocessed_logging set to {skip}")
+    @property
+    def file_lock(self) -> threading.Lock:
+        """Held while an event is written to a session's EVENT.md and
+        EVENT_UNPROCESSED.md. A memory run holds it to read and rewrite the
+        unprocessed queues, which sessions keep appending to while it works."""
+        return self._file_lock
 
     def _should_skip_unprocessed(self) -> bool:
         """
         Check if logging to EVENT_UNPROCESSED.md should be skipped.
 
         Returns:
-            True if logging to EVENT_UNPROCESSED.md should be skipped.
+            True while memory is disabled in settings.
         """
-        # Check if memory is disabled in settings
-        if not _is_memory_enabled():
-            return True
-
-        # Check explicit flag (set during memory-processing runs)
-        return self._skip_unprocessed_logging
+        return not _is_memory_enabled()
 
     def _should_skip_event_type(self, event_type: Optional[EventType]) -> bool:
         """
@@ -293,10 +287,12 @@ class EventStreamManager:
         event_type: Optional[EventType],
         temp_dir: Optional[Path],
         to_memory: bool = True,
+        event_md_message: Optional[str] = None,
     ) -> None:
         """
         Append an event to the writing session's EVENT.md and (optionally)
-        EVENT_UNPROCESSED.md.
+        EVENT_UNPROCESSED.md. EVENT.md is never trimmed: it is the session's
+        full history.
 
         Both files live in the session's own workspace directory (``temp_dir``
         = ``agent_file_system/workspace/sessions/<id>/``), so each session keeps
@@ -314,6 +310,8 @@ class EventStreamManager:
                 event stays in memory and no file is written.
             to_memory: False skips EVENT_UNPROCESSED.md for this event
                 regardless of its type (see log()).
+            event_md_message: Written to EVENT.md in place of ``message``
+                (the pointer to an output the stream saved to a file).
         """
         if temp_dir is None:
             return
@@ -322,19 +320,23 @@ class EventStreamManager:
         # canonical stamp format shared with MEMORY.md items.
         timestamp = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
         event_line = f"[{timestamp}] [{kind}]: {message}\n"
+        event_md_line = (
+            event_line
+            if event_md_message is None
+            else f"[{timestamp}] [{kind}]: {event_md_message}\n"
+        )
 
         with self._file_lock:
             # Always write to EVENT.md (create if doesn't exist)
             try:
                 event_file = temp_dir / "EVENT.md"
-                rotate_md_file_if_needed(event_file)
                 with open(event_file, "a", encoding="utf-8") as f:
-                    f.write(event_line)
+                    f.write(event_md_line)
             except Exception as e:
                 logger.warning(f"[EventStreamManager] Failed to write to EVENT.md: {e}")
 
             # Write to EVENT_UNPROCESSED.md unless:
-            # 1. Skip is active (memory-processing run)
+            # 1. Memory is disabled
             # 2. Event is not a user or agent message
             # 3. The producer opted the event out (to_memory=False)
             if (
@@ -375,10 +377,12 @@ class EventStreamManager:
         action_output: Optional[dict] = None,
         platform: Optional[str] = None,
         continue_work: Optional[bool] = None,
-        question: Optional[dict] = None,
+        questions: Optional[List[dict]] = None,
         ui_artifact: Optional[dict] = None,
         schema_actions: Optional[List[str]] = None,
         skill_name: Optional[str] = None,
+        action_status: Optional[str] = None,
+        observation: Optional[dict] = None,
         task_id: str | None = None,
         to_memory: bool = True,
     ) -> int:
@@ -421,6 +425,7 @@ class EventStreamManager:
             stream = self._streams[MAIN_SESSION_ID]
         else:
             stream = self.get_stream()
+        logged: List = []
         idx = stream.log(
             kind,
             message,
@@ -434,16 +439,29 @@ class EventStreamManager:
             action_output=action_output,
             platform=platform,
             continue_work=continue_work,
-            question=question,
+            questions=questions,
             ui_artifact=ui_artifact,
             schema_actions=schema_actions,
             skill_name=skill_name,
+            action_status=action_status,
+            on_logged=logged.append,
+            observation=observation,
         )
 
         # Also log to the writing session's markdown files for persistence.
         # `stream` is the resolved per-session stream, so stream.temp_dir points
         # at that session's workspace dir (its own EVENT.md / EVENT_UNPROCESSED.md).
-        self._log_to_files(kind, message, event_type, stream.temp_dir, to_memory)
+        # An output the stream saved to a file goes to EVENT.md as the same
+        # pointer; EVENT_UNPROCESSED.md keeps the full text.
+        stored = logged[0].event.message if logged else None
+        self._log_to_files(
+            kind,
+            message,
+            event_type,
+            stream.temp_dir,
+            to_memory,
+            event_md_message=stored if stored not in (None, message.strip()) else None,
+        )
 
         return idx
 

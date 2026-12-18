@@ -83,9 +83,7 @@ class StateManager:
 
     def reset(self) -> None:
         """Fully reset runtime state."""
-        STATE.agent_properties: AgentProperties = AgentProperties(
-            current_task_id="", action_count=0
-        )
+        STATE.agent_properties: AgentProperties = AgentProperties(current_task_id="")
         self._main_state = MainState()
         self.clean_state()
 
@@ -136,8 +134,7 @@ class StateManager:
         session_id: Optional[str] = None,
         platform: Optional[str] = None,
         continue_work: bool = False,
-        suggested_responses: Optional[List[str]] = None,
-        allow_free_text: bool = True,
+        questions: Optional[List[dict]] = None,
         ui_artifact: Optional[dict] = None,
     ) -> None:
         """Record an agent message to a session's event stream.
@@ -150,13 +147,10 @@ class StateManager:
                 the agent keeps working after sending it (send_message's
                 continue_work=true). Carried on the event so the UI keeps
                 its "Working…" indicator up across the bubble.
-            suggested_responses: Non-empty when the message is a question
-                with one-click answers. Carried on the event as `question`
-                so the UI renders answer chips and pins the question above
-                the composer; the stream copy also lists the offered answers
-                so the agent remembers what it suggested.
-            allow_free_text: Whether the pinned question also accepts a
-                typed custom answer.
+            questions: The set of questions the message asks the user, if
+                any. Carried on the event so the UI shows them as a question
+                card under the message; the stream copy also lists them with
+                their options so the agent remembers what it asked.
         """
         target = session_id or MAIN_SESSION_ID
 
@@ -165,15 +159,14 @@ class StateManager:
         else:
             event_label = "agent message"
 
-        question = None
         stream_content = content
-        if suggested_responses:
-            question = {
-                "options": list(suggested_responses),
-                "allow_free_text": allow_free_text,
-            }
-            offered = " | ".join(suggested_responses)
-            stream_content = f"{content}\n[Offered suggested responses: {offered}]"
+        if questions:
+            asked = "\n".join(
+                f"{number}. {q['question']} Options: {' | '.join(q['options'])}"
+                + (" (checklist: several allowed)" if q.get("multiSelect") else "")
+                for number, q in enumerate(questions, 1)
+            )
+            stream_content = f"{content}\n[Questions asked:\n{asked}]"
 
         from agent_core.core.impl.action.context import current_action_run_id
         from app.security.memory_guard import admits_agent_message
@@ -188,7 +181,7 @@ class StateManager:
             display_message=content,
             platform=platform,
             continue_work=continue_work,
-            question=question,
+            questions=questions or None,
             ui_artifact=ui_artifact,
             # The run of the action sending it (send_message): the chat
             # message shown while the reply was written takes this one's

@@ -13,17 +13,13 @@ from agent_core import action
         "you need the user's answer before you can continue), and the session will wait "
         "for the user's next input. Set continue_work=true ONLY for progress updates "
         "sent while you still have more work to do. Do not use multiple send_message "
-        "actions at the same time - combine messages into one. When your message is a "
-        "QUESTION to the user, provide suggested_responses: the UI pins the question "
-        "above the chat input with one-click answer buttons, so the user can answer "
-        "even while you keep working or other messages scroll by. Questions stay "
-        "pinned until answered or dismissed — NEVER re-send a question that is still "
-        "awaiting the user's answer. ONE QUESTION PER MESSAGE: when you provide "
-        "suggested_responses, the message must ask exactly ONE question with ONE set "
-        "of options. Never bundle a second question into the same message. If you need "
-        "another answer, wait for this one, then ask the next question in a separate "
-        "follow-up message. The suggested_responses ARE the answer choices, so do not "
-        "also list them in the message text."
+        "actions at the same time - combine messages into one. To ASK the user, pass "
+        "questions: a set of 1-4 short questions, each with its own one-click answers. "
+        "The chat shows them as a question card under your message, so message holds "
+        "the context the user needs first (what you found, why you ask) and each "
+        "question stays one short sentence. Ask everything you need in ONE set. A set "
+        "stays open until the user answers it or writes in the chat instead; while it "
+        "is open, a send_message with new questions is NOT delivered."
     ),
     default=True,
     action_sets=["core"],
@@ -35,10 +31,8 @@ from agent_core import action
             "example": "Hello, user!",
             "description": (
                 "The chat message to send, formatted as the Replies section of your "
-                "instructions says. When you also pass suggested_responses, this "
-                "text is JUST the single question (plus any brief context), so do NOT "
-                "restate the answer options here; they are rendered separately as "
-                "buttons. Never write out multiple questions in one message."
+                "instructions says. With questions, this is the context shown in the "
+                "bubble above them: do NOT repeat the questions or their answers here."
             ),
         },
         "continue_work": {
@@ -51,25 +45,33 @@ from agent_core import action
                 "will keep working after sending it."
             ),
         },
-        "suggested_responses": {
+        "questions": {
             "type": "array",
             "required": False,
-            "example": ["Yes, go ahead", "No, skip it"],
+            "items": {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string"},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                    "allow_free_text": {"type": "boolean"},
+                    "multi_select": {"type": "boolean"},
+                },
+            },
+            "example": [
+                {
+                    "question": "Which plan should I set up?",
+                    "options": ["Starter", "Pro", "Enterprise"],
+                }
+            ],
             "description": (
-                "Only when the message is a question: 2-5 short suggested answers "
-                "(plain strings) shown as one-click buttons. These must be the answers "
-                "to the SINGLE question in `message` — never mix in answers for a "
-                "different question. Cover the likely answers; keep each under ~8 words. "
-                "Omit for non-questions."
-            ),
-        },
-        "allow_free_text": {
-            "type": "boolean",
-            "required": False,
-            "example": True,
-            "description": (
-                "Only with suggested_responses. True (default): the user can also type "
-                "a custom answer. Set False when only the listed answers are valid."
+                "Only when you ask the user something: 1-4 questions, asked together "
+                "as one set. Each item: question (one short sentence, at most 120 "
+                "characters), options (2-5 short answers, under ~8 words each, shown "
+                "as one-click buttons), allow_free_text (default true: the user can "
+                "also type their own answer; false when only the options are valid), "
+                "multi_select (default false: one answer; true: a checklist where the "
+                "user ticks every answer that applies). All answers arrive together "
+                "as one user message. Omit for non-questions."
             ),
         },
     },
@@ -88,9 +90,9 @@ from agent_core import action
             "type": "boolean",
             "example": True,
             "description": (
-                "True when this message ends the run WITH suggested_responses "
-                "- i.e. it is a question the user can answer, not the agent "
-                "stopping. Supervisors must not read it as a surrender."
+                "True when this message ends the run WITH questions - i.e. the "
+                "run waits for the user's answers, not the agent stopping. "
+                "Supervisors must not read it as a surrender."
             ),
         },
     },
@@ -103,26 +105,44 @@ from agent_core import action
     icon="MessageSquare",
 )
 async def send_message(input_data: dict) -> dict:
+    import asyncio
+
+    from agent_core.core.session import MAIN_SESSION_ID
+    from app.chat_questions import (
+        normalize_questions,
+        open_question_sets,
+        refuse_new_set,
+    )
 
     message = input_data["message"]
     continue_work = bool(input_data.get("continue_work", False))
     simulated_mode = input_data.get("simulated_mode", False)
     # Extract session_id injected by ActionManager for multi-session isolation
     session_id = input_data.get("_session_id")
-    raw_suggestions = input_data.get("suggested_responses") or []
-    suggested_responses = [str(s).strip() for s in raw_suggestions if str(s).strip()]
-    allow_free_text = bool(input_data.get("allow_free_text", True))
+    try:
+        questions = normalize_questions(input_data.get("questions"))
+    except ValueError as exc:
+        return {"status": "error", "message": str(exc), "end_turn": False}
 
     # In simulated mode, skip the actual interface call for testing
     if not simulated_mode:
         import app.internal_action_interface as internal_action_interface
 
+        if questions:
+            target = session_id or MAIN_SESSION_ID
+            still_open = await asyncio.to_thread(open_question_sets, target)
+            if still_open:
+                return {
+                    "status": "error",
+                    "message": refuse_new_set(target, still_open),
+                    "end_turn": False,
+                }
+
         await internal_action_interface.InternalActionInterface.do_chat(
             message,
             session_id=session_id,
             continue_work=continue_work,
-            suggested_responses=suggested_responses,
-            allow_free_text=allow_free_text,
+            questions=questions,
         )
 
     # Return 'success' for test compatibility, but keep 'ok' in production if needed
@@ -131,11 +151,10 @@ async def send_message(input_data: dict) -> dict:
     return {
         "status": status,
         "end_turn": ends_run,
-        # Parking on a question is not the same as stopping. Offering
-        # suggested_responses is the agent SAYING it expects an answer (the
-        # rules tell it to do exactly that when asking), so the distinction
-        # comes from the agent's own declared intent rather than from anyone
-        # guessing at the prose. App-task completion also uses this flag
-        # to distinguish waiting for input from a finished response.
-        "awaiting_answer": bool(ends_run and suggested_responses),
+        # Parking on questions is not the same as stopping. Asking questions
+        # is the agent SAYING it expects an answer, so the distinction comes
+        # from the agent's own declared intent rather than from anyone
+        # guessing at the prose. App-task completion also uses this flag to
+        # distinguish waiting for input from a finished response.
+        "awaiting_answer": bool(ends_run and questions),
     }

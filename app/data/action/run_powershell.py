@@ -4,7 +4,7 @@ from agent_core import action
 @action(
     name="run_powershell",
     effects=["execute"],
-    description="Runs a PowerShell script with Windows PowerShell, capturing stdout, stderr, and exit code. Stdin is closed (EOF) by default. IMPORTANT: For long-running scripts that don't terminate (e.g., dev servers, watch processes), you MUST set background=true. Otherwise, the script will block the entire task until timeout and may not capture any output. Keep helper processes hidden: use -WindowStyle Hidden with Start-Process. Open a visible interactive window only when the user explicitly requests it.",
+    description="Runs a PowerShell script with Windows PowerShell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long script, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a script that does not terminate (e.g., dev servers, watch processes), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. Never start a server on port 8765: CraftBot needs it free to sign in to integrations. Keep helper processes hidden: use -WindowStyle Hidden with Start-Process. Open a visible interactive window only when the user explicitly requests it.",
     platforms=["windows"],
     default=True,
     action_sets=["core"],
@@ -19,7 +19,7 @@ from agent_core import action
             "type": "integer",
             "required": False,
             "example": 600,
-            "description": "Optional timeout (seconds). If exceeded, the process is terminated.",
+            "description": "Optional timeout (seconds), 600 by default. If exceeded, the process is terminated. A command run with run_in_background=true has none.",
         },
         "cwd": {
             "type": "string",
@@ -34,12 +34,6 @@ from agent_core import action
             "example": {"MY_VAR": "123"},
             "description": "Optional environment variable overrides.",
         },
-        "background": {
-            "type": "boolean",
-            "required": False,
-            "example": False,
-            "description": "Set to true for long-running processes (dev servers, watchers, etc.). The script will start in the background and return immediately with the process ID. Required for commands like 'npm run dev', 'npm start', 'python -m http.server'.",
-        },
     },
     output_schema={
         "status": {"type": "string", "example": "success"},
@@ -47,20 +41,15 @@ from agent_core import action
         "stderr": {"type": "string", "example": ""},
         "return_code": {"type": "integer", "example": 0},
         "message": {"type": "string", "example": "Timed out after 30s."},
-        "pid": {
-            "type": "integer",
-            "example": 12345,
-            "description": "Process ID when running in background mode.",
-        },
     },
     test_payload={
         "script": "Get-ChildItem C:\\\\Windows\\\\System32",
         "timeout": 600,
         "cwd": "C:\\\\Users\\\\me",
         "env": {"MY_VAR": "123"},
-        "background": False,
         "simulated_mode": True,
     },
+    background="optional",
     display_param="script",
     icon="TerminalSquare",
 )
@@ -78,14 +67,12 @@ def powershell_exec_windows(input_data: dict) -> dict:
             "stderr": "",
             "return_code": 0,
             "message": "",
-            "pid": None,
         }
 
     script = str(input_data.get("script", "")).strip()
     timeout_val = input_data.get("timeout")
     cwd = input_data.get("cwd")
     env_input = input_data.get("env") or {}
-    background = input_data.get("background", False)
 
     timeout_seconds = float(timeout_val) if timeout_val is not None else 600.0
 
@@ -96,7 +83,6 @@ def powershell_exec_windows(input_data: dict) -> dict:
             "stderr": "",
             "return_code": -1,
             "message": "script is required.",
-            "pid": None,
         }
 
     from app.security.command_review import env_refusal as _env_refusal
@@ -110,7 +96,6 @@ def powershell_exec_windows(input_data: dict) -> dict:
             "stderr": "",
             "return_code": -1,
             "message": _refused,
-            "pid": None,
         }
 
     if cwd and not os.path.isdir(cwd):
@@ -120,7 +105,6 @@ def powershell_exec_windows(input_data: dict) -> dict:
             "stderr": "",
             "return_code": -1,
             "message": "Working directory does not exist.",
-            "pid": None,
         }
 
     # Same environment as run_shell: the resolved Node runtime leads PATH, so
@@ -152,26 +136,25 @@ def powershell_exec_windows(input_data: dict) -> dict:
 
     process_options = hidden_console_kwargs(new_process_group=True)
 
-    # Background mode: start process and return immediately
-    if background:
+    # A background task (run_in_background): the command runs to its end
+    # with its output streamed to the task (task_output reads it) and no
+    # stdin (a prompt reads end-of-file), and a stop kills its tree.
+    from agent_core.core.impl.action.background import current_task, run_process
+
+    task = current_task()
+    if task is not None:
         try:
             process = subprocess.Popen(
                 args,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 stdin=subprocess.DEVNULL,
                 cwd=cwd if cwd else None,
                 env=env,
+                text=True,
+                errors="replace",
                 **process_options,
             )
-            return {
-                "status": "background",
-                "stdout": "",
-                "stderr": "",
-                "return_code": 0,
-                "message": f"Process started in background with PID {process.pid}",
-                "pid": process.pid,
-            }
         except Exception as e:
             return {
                 "status": "error",
@@ -179,8 +162,19 @@ def powershell_exec_windows(input_data: dict) -> dict:
                 "stderr": str(e),
                 "return_code": -1,
                 "message": str(e),
-                "pid": None,
             }
+        outcome = run_process(task, process)
+        message = "Stopped before the command finished." if outcome["stopped"] else ""
+        return_code = outcome["return_code"]
+        if not message and return_code != 0:
+            message = withheld_note(node_runtime.child_env(), env_input)
+        return {
+            "status": "success" if return_code == 0 and not message else "error",
+            "stdout": outcome["stdout"],
+            "stderr": outcome["stderr"],
+            "return_code": return_code if return_code is not None else -1,
+            "message": message,
+        }
 
     # Foreground mode with proper timeout handling
     try:
@@ -218,7 +212,6 @@ def powershell_exec_windows(input_data: dict) -> dict:
                     "stderr": stderr.strip() if stderr else "",
                     "return_code": -1,
                     "message": "Stopped by the user before the script finished.",
-                    "pid": None,
                 }
             return {
                 "status": "success" if process.returncode == 0 else "error",
@@ -226,7 +219,6 @@ def powershell_exec_windows(input_data: dict) -> dict:
                 "stderr": stderr.strip() if stderr else "",
                 "return_code": process.returncode,
                 "message": "" if process.returncode == 0 else withheld_note(node_runtime.child_env(), env_input),
-                "pid": None,
             }
         except subprocess.TimeoutExpired:
             # Kill the entire process tree on Windows using taskkill
@@ -246,7 +238,6 @@ def powershell_exec_windows(input_data: dict) -> dict:
                 "stderr": (stderr or "").strip(),
                 "return_code": -1,
                 "message": f"Timed out after {timeout_seconds}s.",
-                "pid": None,
             }
         finally:
             unregister_process(run_session_id, process)
@@ -257,5 +248,4 @@ def powershell_exec_windows(input_data: dict) -> dict:
             "stderr": str(e),
             "return_code": -1,
             "message": str(e),
-            "pid": None,
         }

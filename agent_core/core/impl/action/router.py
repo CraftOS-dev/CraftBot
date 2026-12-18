@@ -14,6 +14,9 @@ import ast
 import sys
 from typing import Callable, Optional, List, Dict, Any, Tuple
 
+from agent_core.core.impl.action.chain import MAX_CHAIN_ACTIONS, split_chain
+from agent_core.core.impl.action.reply_stream import stray_after, stray_before
+
 from agent_core.core.hooks.usage import to_thread_with_usage
 from agent_core.core.state import StateSession, get_state, get_session_or_none
 from agent_core.decorators import profile, OperationCategory
@@ -30,7 +33,12 @@ from agent_core.core.prompts import (
     SELECT_ACTION_PROMPT,
     decision_system_prompt,
 )
+from agent_core.core.prompts.action import asks_for_reasoning, without_reasoning
 from agent_core.core.impl.llm.interface import LLMContextOverflowError, LLMReply
+from agent_core.core.impl.llm.response_schema import (
+    DECISION_SCHEMA,
+    response_schema,
+)
 from agent_core.core.impl.llm.streaming import streaming_to
 from agent_core.core.event_stream.event import EventType
 from agent_core import get_event_stream_manager
@@ -65,12 +73,55 @@ def _summary_from_reply(raw: Optional[str]) -> Optional[str]:
     return summary.strip()
 
 
-def _first_json_object(text: str) -> Optional[Dict[str, Any]]:
-    """The first balanced ``{...}`` in ``text`` that parses as a JSON object,
-    scanning with string awareness so braces inside JSON strings don't
-    confuse the match. None when none parses."""
+CHAIN_OVERFLOW_ERROR = (
+    "Action dropped: a chain runs at most {limit} steps, so this one and the "
+    "ones after it did not run. Nothing about them failed: re-issue what is "
+    "still needed after reading the page view the chain returned."
+)
+# Ends the error of an action dropped for running alone.
+CHAIN_HINT = (
+    " (Only actions of one chain group, such as mini_browser_* steps on one "
+    "page, may be listed together: they run in order.)"
+)
+
+
+def _chain_of(
+    actions: List[Dict[str, Any]], retrieve: Callable[[str], Any]
+) -> Optional[Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]]:
+    """``(kept, overflow)`` when the decided ``actions`` form a chain (see
+    agent_core.core.impl.action.chain), else None. Module-level, so callers
+    that validate with a bare router (tests) get the same rule."""
+
+    def group_of(decision: Dict[str, Any]) -> Optional[str]:
+        act = retrieve(decision.get("action_name") or "")
+        return getattr(act, "chain_group", None) if act is not None else None
+
+    return split_chain(
+        actions, group_of=group_of, name_of=lambda d: d.get("action_name")
+    )
+
+
+#: Why a decision reply with text written to be read outside its JSON object
+#: is asked again (see _parse_action_decision).
+STRAY_TEXT_ERROR = (
+    "the reply has text outside its JSON object. Only the JSON object is "
+    "read: text outside it is never shown to the user and never run. Put "
+    "anything the user should read in a send_message action inside the "
+    "object, and reply with that one object"
+)
+
+
+def _decision_object(text: str) -> Optional[Tuple[int, int, Dict[str, Any]]]:
+    """The decision in ``text``, with where it starts and ends: the first
+    balanced ``{...}`` that parses as a JSON object holding "actions" or
+    "action_name", else the first that parses as an object at all (its
+    format error then says what is wrong). Scans with string awareness so
+    braces inside JSON strings don't confuse the match. None when no object
+    parses."""
+    first = None
     start = text.find("{")
     while start != -1:
+        end = None
         depth, in_str, esc = 0, False, False
         for i in range(start, len(text)):
             ch = text[i]
@@ -89,13 +140,23 @@ def _first_json_object(text: str) -> Optional[Dict[str, Any]]:
             elif ch == "}":
                 depth -= 1
                 if depth == 0:
-                    try:
-                        obj = json.loads(text[start : i + 1])
-                    except json.JSONDecodeError:
-                        break  # try the next '{'
-                    return obj if isinstance(obj, dict) else None
-        start = text.find("{", start + 1)
-    return None
+                    end = i + 1
+                    break
+        obj = None
+        if end is not None:
+            try:
+                obj = json.loads(text[start:end])
+            except json.JSONDecodeError:
+                pass
+        if not isinstance(obj, dict):
+            start = text.find("{", start + 1)  # try the next '{'
+            continue
+        if "actions" in obj or "action_name" in obj:
+            return start, end, obj
+        if first is None:
+            first = (start, end, obj)
+        start = text.find("{", end)
+    return first
 
 
 def _is_visible_in_mode(action, GUI_mode: bool) -> bool:
@@ -140,6 +201,7 @@ class ActionRouter:
         instructions: str = SELECT_ACTION_INSTRUCTIONS,
         user_prompt: str = SELECT_ACTION_PROMPT,
         prompt_name: str = "SELECT_ACTION",
+        decision_reasoning: Optional[Callable[[], bool]] = None,
     ):
         """
         Initialize the router responsible for selecting or creating actions.
@@ -156,11 +218,16 @@ class ActionRouter:
             user_prompt: Template of a decision's user message
                 ({session_state}, {event_stream}, {query}).
             prompt_name: Name the decision calls are captured under.
+            decision_reasoning: Optional host hook: whether a reply carries
+                a "reasoning" field. When it returns False, the rendered
+                instructions' reply format and examples leave the field out.
+                Without the hook (or when it fails) the field stays.
         """
         self.action_library = action_library
         self.llm_interface = llm_interface
         self.context_engine = context_engine
         self.prompt_filter = prompt_filter
+        self.decision_reasoning = decision_reasoning
         self.instructions = instructions
         self.user_prompt = user_prompt
         self.prompt_name = prompt_name
@@ -185,6 +252,17 @@ class ActionRouter:
             logger.debug(f"[ACTION] prompt filter failed: {e}")
             return prompt
         return filtered if isinstance(filtered, str) else prompt
+
+    def _reasoning_requested(self) -> bool:
+        """Whether replies carry a "reasoning" field (the host's
+        decision_reasoning hook; True without it or when it fails)."""
+        if self.decision_reasoning is None:
+            return True
+        try:
+            return bool(self.decision_reasoning())
+        except Exception as e:
+            logger.debug(f"[ACTION] decision_reasoning hook failed: {e}")
+            return True
 
     @profile("action_router_select_action", OperationCategory.ACTION_ROUTING)
     async def select_action_in_session(
@@ -287,11 +365,12 @@ class ActionRouter:
         logger.info(
             f"ActionRouter using compiled action list: {len(action_candidates)} actions"
         )
-        return self._filter_prompt(
-            self.instructions.format(
-                action_candidates=self._format_candidates(action_candidates)
-            )
+        rendered = self.instructions.format(
+            action_candidates=self._format_candidates(action_candidates)
         )
+        if not self._reasoning_requested():
+            rendered = without_reasoning(rendered)
+        return self._filter_prompt(rendered)
 
     def _decision_inputs(self, session_id: Optional[str]) -> Tuple[str, str]:
         """The session state block and the decision instructions of a
@@ -379,8 +458,16 @@ class ActionRouter:
                 if attempt < max_format_retries - 1:
                     # A session history holding the reply gets the feedback as
                     # its next turn; anything else resends the prompt with it.
+                    # The correct format shown is the one this history's
+                    # instructions ask for (with or without "reasoning").
+                    history_instructions = self._history_instructions.get(
+                        f"{session_id}:{LLMCallType.ACTION_SELECTION}", instructions
+                    )
                     correction = self._format_error_feedback(
-                        attempt + 1, decision, format_error
+                        attempt + 1,
+                        decision,
+                        format_error,
+                        with_reasoning=asks_for_reasoning(history_instructions),
                     )
                     continue
                 else:
@@ -537,6 +624,23 @@ class ActionRouter:
         self._checkpoint(stream, task_id, call_type)
         return True
 
+    def _redact_superseded(self, stream: Any, task_id: str, call_type: str) -> None:
+        """Bring ``call_type``'s session history in line with the stream:
+        observation blocks the stream collapsed since the last request are
+        collapsed in the history too (LLMInterface.redact_session_history)."""
+        take = getattr(stream, "take_observation_redactions", None)
+        if not callable(take):
+            return
+        stubs = take(call_type)
+        redact = getattr(self.llm_interface, "redact_session_history", None)
+        if stubs and callable(redact):
+            try:
+                redact(task_id, call_type, stubs)
+            except Exception as exc:  # the request goes out regardless
+                logger.warning(
+                    f"[SESSION CACHE] Could not collapse old observations: {exc}"
+                )
+
     async def _prompt_for_decision(
         self,
         prompt: str,
@@ -662,6 +766,10 @@ class ActionRouter:
                         )
 
                         if has_synced_before:
+                            # Observations the history was sent that a newer
+                            # one superseded since: the history gets the same
+                            # stubs the stream already shows.
+                            self._redact_superseded(stream, current_task_id, call_type)
                             # We've made calls before - send only delta events
                             # CRITICAL: Pass session_id to get delta from the correct stream
                             delta_events, has_delta = (
@@ -744,7 +852,10 @@ class ActionRouter:
                                 logger.info(
                                     f"[SESSION CACHE] Sending delta events for {call_type}"
                                 )
-                                with streaming_to(reply_sink):
+                                with (
+                                    streaming_to(reply_sink),
+                                    response_schema(DECISION_SCHEMA),
+                                ):
                                     raw_response = await self.llm_interface.generate_response_with_session_async(
                                         task_id=current_task_id,
                                         call_type=call_type,
@@ -788,7 +899,10 @@ class ActionRouter:
                                 # not hold: the prompt ends with the feedback.
                                 metadata["feedback"] = True
                             sent_prompt = full_request(point)
-                            with streaming_to(reply_sink):
+                            with (
+                                streaming_to(reply_sink),
+                                response_schema(DECISION_SCHEMA),
+                            ):
                                 raw_response = await self.llm_interface.generate_response_with_session_async(
                                     task_id=current_task_id,
                                     call_type=call_type,
@@ -807,7 +921,7 @@ class ActionRouter:
                     else:
                         # No session registered (simple task) - use prefix cache / regular response
                         sent_prompt = full_request(point)
-                        with streaming_to(reply_sink):
+                        with streaming_to(reply_sink), response_schema(DECISION_SCHEMA):
                             raw_response = (
                                 await self.llm_interface.generate_response_async(
                                     system_prompt,
@@ -824,7 +938,7 @@ class ActionRouter:
                 else:
                     # Not in task context - use regular response
                     sent_prompt = full_request(None)
-                    with streaming_to(reply_sink):
+                    with streaming_to(reply_sink), response_schema(DECISION_SCHEMA):
                         raw_response = await self.llm_interface.generate_response_async(
                             system_prompt, sent_prompt, prompt_name=prompt_name
                         )
@@ -1043,16 +1157,28 @@ class ActionRouter:
             try:
                 parsed = ast.literal_eval(normalized)
             except Exception as eval_error:
-                # Models often wrap the object in prose or a code fence
-                # ("I'll click the pill next. {...}"); the object itself is
-                # the decision, so take it instead of spending a retry.
-                parsed = _first_json_object(normalized)
-                if parsed is None:
+                # Models wrap the object in a code fence, or begin a tool
+                # call in their own format and then write the decision; the
+                # object is the decision then, taken without a retry.
+                found = _decision_object(normalized)
+                if found is None:
                     logger.error(f"Unable to parse action decision: {repr(normalized)}")
                     return (
                         None,
                         f"json error: {json_error}; literal_eval error: {eval_error}",
                     )
+                start, end, parsed = found
+                # Text written to be read outside the object (an answer, a
+                # corrected second decision) would be lost without a word,
+                # so the reply is asked for again.
+                stray = stray_before(normalized[:start]) or stray_after(
+                    normalized[end:]
+                )
+                if stray:
+                    logger.warning(
+                        f"Decision reply has text outside its JSON object: {stray[:300]!r}"
+                    )
+                    return None, STRAY_TEXT_ERROR
 
         if not isinstance(parsed, dict):
             logger.error(f"Parsed action decision is not a dict: {repr(normalized)}")
@@ -1084,6 +1210,8 @@ class ActionRouter:
         attempt: int,
         decision: Dict[str, Any],
         format_error: str,
+        *,
+        with_reasoning: bool = True,
     ) -> str:
         """
         Format error feedback to help the LLM correct its output; a full
@@ -1093,6 +1221,8 @@ class ActionRouter:
             attempt: Current attempt number.
             decision: The parsed decision that had format issues.
             format_error: Detailed error message explaining what was wrong.
+            with_reasoning: Whether the correct format shown includes the
+                "reasoning" field (as the history's instructions ask).
 
         Returns:
             The feedback block.
@@ -1102,6 +1232,9 @@ class ActionRouter:
         except Exception:
             raw_response = str(decision)
 
+        reasoning_line = (
+            '  "reasoning": "<your reasoning here>",\n' if with_reasoning else ""
+        )
         return (
             f"\n\n{'=' * 60}\n"
             f"⚠️ OUTPUT FORMAT ERROR (Attempt {attempt}/3)\n"
@@ -1112,7 +1245,7 @@ class ActionRouter:
             f"CORRECT FORMAT REQUIRED:\n"
             f"```json\n"
             f"{{\n"
-            f'  "reasoning": "<your reasoning here>",\n'
+            f"{reasoning_line}"
             f'  "status": "<what this step does, for the user>",\n'
             f'  "actions": [\n'
             f"    {{\n"
@@ -1216,12 +1349,14 @@ class ActionRouter:
         Returns:
             Error message if format is wrong, None if format looks correct.
         """
+        # The examples below show only the "actions" shape; the full format
+        # (with or without "reasoning") follows in _format_error_feedback.
         # Check for "response" key - LLM trying to respond conversationally
         if "response" in decision and "actions" not in decision:
             return (
                 "WRONG FORMAT: You returned a 'response' key instead of the required format. "
-                "Do NOT respond conversationally. You MUST return a JSON with 'reasoning' and 'actions' fields. "
-                'Example: {"reasoning": "...", "actions": [{"action_name": "send_message", "parameters": {"message": "..."}}]}'
+                "Do NOT respond conversationally. You MUST return a JSON object with an 'actions' array. "
+                'Example: {"actions": [{"action_name": "send_message", "parameters": {"message": "..."}}]}'
             )
 
         # Check for "action" key instead of "actions" array
@@ -1231,14 +1366,14 @@ class ActionRouter:
             return (
                 f"WRONG FORMAT: You used 'action' key instead of 'actions' array. "
                 f"The correct format uses 'actions' (plural) as an array. "
-                f'Correct your response to: {{"reasoning": "...", "actions": [{{"action_name": "{action_value}", "parameters": {args_value}}}]}}'
+                f'Correct your response to: {{"actions": [{{"action_name": "{action_value}", "parameters": {args_value}}}]}}'
             )
 
         # Check for "args" at top level (wrong structure)
         if "args" in decision and "actions" not in decision:
             return (
                 "WRONG FORMAT: You used 'args' at the top level. "
-                'The correct format is: {"reasoning": "...", "actions": [{"action_name": "...", "parameters": {...}}]}. '
+                'The correct format is: {"actions": [{"action_name": "...", "parameters": {...}}]}. '
                 "'parameters' should be inside each action item, not at the top level."
             )
 
@@ -1247,14 +1382,14 @@ class ActionRouter:
             msg = decision.get("message", "")
             return (
                 f"WRONG FORMAT: You tried to send a message directly. "
-                f'Use the proper action format: {{"reasoning": "...", "actions": [{{"action_name": "send_message", "parameters": {{"message": "{msg[:50]}..."}}}}]}}'
+                f'Use the proper action format: {{"actions": [{{"action_name": "send_message", "parameters": {{"message": "{msg[:50]}..."}}}}]}}'
             )
 
         # Check if actions exists but is not a list
         if "actions" in decision and not isinstance(decision["actions"], list):
             return (
                 "WRONG FORMAT: 'actions' must be an array/list, not a single object. "
-                'Even for a single action, wrap it in an array: {"reasoning": "...", "actions": [{...}]}'
+                'Even for a single action, wrap it in an array: {"actions": [{...}]}'
             )
 
         return None
@@ -1390,7 +1525,9 @@ class ActionRouter:
 
         Rules:
         - Max 20 actions per batch
-        - If any action is non-parallelizable (action.parallelizable=False), return only first action
+        - A non-parallelizable action (action.parallelizable=False) in a batch
+          with others is dropped with an error and the others run; a batch of
+          only non-parallelizable actions runs its first one
         - Validate each action exists and is visible in current mode
 
         Args:
@@ -1401,7 +1538,7 @@ class ActionRouter:
                 none did.
 
         Returns:
-            Validated list of actions (may be reduced to 1 if non-parallelizable detected).
+            Validated list of actions, then the dropped ones with their errors.
         """
         if not actions:
             return []
@@ -1424,43 +1561,72 @@ class ActionRouter:
 
         dropped_actions = []
 
-        # Check for non-parallelizable actions by looking up each action's parallelizable attribute
-        # If found, we need to keep the non-parallelizable action (not just the first action)
-        non_parallel_action = None
-        for action_dict in actions:
-            action_name = action_dict.get("action_name", "")
-            if action_name:
-                act = self.action_library.retrieve_action(action_name)
-                if act and not getattr(act, "parallelizable", True):
-                    non_parallel_action = action_dict
-                    break
+        # A chain (actions of one chain group, optionally closed by a tail
+        # action like sub_task_end) runs in order in this turn instead of
+        # being cut to its first action.
+        chain = _chain_of(actions, self.action_library.retrieve_action)
+        if chain is not None:
+            actions, overflow = chain
+            for action_dict in overflow:
+                dropped_action = action_dict.copy()
+                dropped_action["_error"] = CHAIN_OVERFLOW_ERROR.format(
+                    limit=MAX_CHAIN_ACTIONS
+                )
+                dropped_actions.append(dropped_action)
 
-        if non_parallel_action and len(actions) > 1:
-            non_parallel_name = non_parallel_action.get("action_name")
-            logger.warning(
-                f"[PARALLEL] Non-parallelizable action detected in batch of {len(actions)}. "
-                f"Using non-parallelizable action: {non_parallel_name}"
-            )
-            # Mark other actions as dropped with error
-            kept = 0
-            for action_dict in actions:
-                if action_dict is not non_parallel_action:
-                    kept += 1
-            for action_dict in actions:
-                if action_dict is not non_parallel_action:
+        # Outside a chain, a non-parallelizable action runs alone. In a batch
+        # with others, as in _validate_streamed_actions, the others run and it
+        # is dropped with an error telling the agent to re-issue it alone once
+        # it has their results: an action that ends the run (sub_task_end)
+        # never ends it before the work sent with it has run. Only a batch of
+        # non-parallelizable actions alone runs its first one.
+        def _parallelizable(action_dict):
+            name = action_dict.get("action_name", "")
+            act = self.action_library.retrieve_action(name) if name else None
+            return act is None or getattr(act, "parallelizable", True)
+
+        waiting = (
+            [] if chain is not None else [a for a in actions if not _parallelizable(a)]
+        )
+        if waiting and len(actions) > 1:
+            others = [a for a in actions if _parallelizable(a)]
+            if others:
+                ran = ", ".join(a.get("action_name", "") for a in others)
+                for action_dict in waiting:
+                    name = action_dict.get("action_name")
+                    logger.warning(
+                        f"[PARALLEL] Non-parallelizable '{name}' in a batch with "
+                        f"{ran}; running those and dropping it"
+                    )
+                    dropped_action = action_dict.copy()
+                    dropped_action["_error"] = (
+                        f"Action dropped: '{name}' cannot run in parallel, so it "
+                        f"did not run while {ran} ran. Nothing about it failed: "
+                        "re-issue it ALONE in your next turn, after reading "
+                        "their results." + CHAIN_HINT
+                    )
+                    dropped_actions.append(dropped_action)
+                actions = others
+            else:
+                non_parallel_name = waiting[0].get("action_name")
+                logger.warning(
+                    f"[PARALLEL] Batch of {len(actions)} non-parallelizable "
+                    f"actions. Running only: {non_parallel_name}"
+                )
+                for action_dict in waiting[1:]:
                     dropped_action = action_dict.copy()
                     dropped_action["_error"] = (
                         f"Action dropped: '{non_parallel_name}' cannot run in "
-                        f"parallel, so it ran ALONE and the other {kept} "
-                        "action(s) in this batch did not run. Nothing about "
-                        "them failed — re-issue them, ONE non-parallelizable "
-                        "action per turn, after re-reading any state the "
-                        f"'{non_parallel_name}' call just changed. Do not "
-                        "re-send the same multi-action batch: it will be cut "
-                        "the same way."
+                        f"parallel, so it ran ALONE and the other "
+                        f"{len(waiting) - 1} action(s) in this batch did not "
+                        "run. Nothing about them failed: re-issue them, ONE "
+                        "non-parallelizable action per turn, after re-reading "
+                        f"any state the '{non_parallel_name}' call just "
+                        "changed. Do not re-send the same multi-action batch: "
+                        "it will be cut the same way." + CHAIN_HINT
                     )
                     dropped_actions.append(dropped_action)
-            actions = [non_parallel_action]
+                actions = waiting[:1]
 
         # Validate each action exists and is visible
         validated = []

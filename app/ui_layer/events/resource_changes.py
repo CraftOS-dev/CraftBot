@@ -34,7 +34,7 @@ class Resource(str, Enum):
     PROACTIVE = "proactive"  # cron jobs, heartbeat checklist, proactive mode
     SCHEDULER = "scheduler"  # scheduler config, memory + proactive schedules
     MEMORY = "memory"  # items, graph, indexed files and memory mode
-    AGENT_FILES = "agent_files"  # ids = USER.md / AGENT.md / SOUL.md
+    AGENT_FILES = "agent_files"  # ids = USER.md / AGENT.md / SOUL.md / ROLE.md
     GENERAL_SETTINGS = "general_settings"
     MODEL_SETTINGS = "model_settings"
     MINI_BROWSER_VAULT = "mini_browser_vault"  # saved logins (never passwords)
@@ -143,6 +143,7 @@ _RESOURCE_BY_MESSAGE_TYPE: Dict[str, Resource] = {
             "memory_entity_remove",
             "memory_reset",
             "memory_process_trigger",
+            "memory_process_stop",
         ),
         Resource.MEMORY,
     ),
@@ -158,7 +159,14 @@ _RESOURCE_BY_MESSAGE_TYPE: Dict[str, Resource] = {
         Resource.SKILLS,
     ),
     **dict.fromkeys(
-        ("mcp_enable", "mcp_disable", "mcp_remove", "mcp_add_json", "mcp_update_env"),
+        (
+            "mcp_enable",
+            "mcp_disable",
+            "mcp_remove",
+            "mcp_add_json",
+            "mcp_update_env",
+            "mcp_save_server",
+        ),
         Resource.MCP_SERVERS,
     ),
     **dict.fromkeys(
@@ -176,6 +184,7 @@ _RESOURCE_BY_MESSAGE_TYPE: Dict[str, Resource] = {
             "model_settings_update",
             "model_api_key_remove",
             "slow_mode_set",
+            "decision_reasoning_set",
             # Subscription sign-in/out also switches the active provider.
             "model_subscription_connect",
             "model_subscription_disconnect",

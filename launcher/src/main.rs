@@ -20,22 +20,11 @@
 #[cfg(all(windows, target_env = "msvc", not(target_feature = "crt-static")))]
 compile_error!("The Windows installer needs a static C runtime. Build from the repository or launcher directory so .cargo/config.toml is loaded.");
 
-mod craftbot;
-mod download;
-mod install;
-mod logger;
-mod paths;
-mod payload;
-mod preflight;
-mod proxy;
-mod python;
-mod record;
-mod state;
-
-use install::{Event, Job};
-use record::InstallRecord;
+use launcher_core::install::{self, Event, Job};
+use launcher_core::record::InstallRecord;
+use launcher_core::state::{self, Phase, Snapshot};
+use launcher_core::{download, logger, paths, payload, preflight};
 use slint::{ComponentHandle, SharedString};
-use state::{Phase, Snapshot};
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::path::PathBuf;
@@ -636,59 +625,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn elide_keeps_both_ends() {
-        let p = "C:\\Users\\someone\\AppData\\Local\\Programs\\CraftBot";
-        let e = paths::elide(p, 20);
-        assert!(e.starts_with("C:\\Users"));
-        assert!(e.ends_with("CraftBot"));
-        assert!(e.contains("..."));
-        assert_eq!(paths::elide("short", 20), "short");
-    }
-
-    #[test]
-    fn ansi_is_stripped() {
-        assert_eq!(
-            logger::strip_ansi("\x1b[38;2;255;79;24m▸\x1b[0m hi"),
-            "▸ hi"
-        );
-    }
-
-    #[test]
-    fn meaningful_lines() {
-        assert_eq!(craftbot::meaningful("═══════════"), None);
-        assert_eq!(craftbot::meaningful("  "), None);
-        assert_eq!(
-            craftbot::meaningful("  ▸ STEP 1/3  Installing dependencies"),
-            Some("STEP 1/3  Installing dependencies".into())
-        );
-    }
-
-    #[test]
-    fn extract_handles_wrapper_dir() {
-        let tmp =
-            std::env::temp_dir().join(format!("craftbot-launcher-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        std::fs::create_dir_all(&tmp).unwrap();
-        let zip_path = tmp.join("src.zip");
-        {
-            let f = std::fs::File::create(&zip_path).unwrap();
-            let mut w = zip::ZipWriter::new(f);
-            let opts = zip::write::SimpleFileOptions::default();
-            w.start_file("CraftBot-1.0/run.py", opts).unwrap();
-            std::io::Write::write_all(&mut w, b"print('hi')\n").unwrap();
-            w.start_file("CraftBot-1.0/app/__init__.py", opts).unwrap();
-            w.finish().unwrap();
-        }
-        let target = tmp.join("install");
-        let root = payload::extract(&zip_path, &target).unwrap();
-        assert!(root.join("run.py").is_file());
-        assert!(root.ends_with("CraftBot-1.0"));
-        payload::mark_managed(&root).unwrap();
-        assert!(root.join(paths::MANAGED_MARKER).is_file());
-        let _ = std::fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
     fn details_are_shortened_per_line() {
         let long = "x".repeat(200);
         let text = details_text(["a", long.as_str(), "b  "].into_iter());
@@ -698,11 +634,5 @@ mod tests {
         assert_eq!(lines[1].chars().count(), 78);
         assert!(lines[1].ends_with('…'));
         assert_eq!(lines[2], "b");
-    }
-
-    #[test]
-    fn version_is_baked_in() {
-        assert!(!payload::VERSION.is_empty());
-        assert!(payload::download_url().contains("CraftBot-src.zip"));
     }
 }

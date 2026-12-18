@@ -28,8 +28,10 @@ import shutil
 import traceback
 import time
 import json
+import uuid
 from contextlib import nullcontext
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Awaitable, Callable, Dict, Iterable, Optional
 
 from agent_core import ActionLibrary, ActionManager, ActionRouter
@@ -53,6 +55,9 @@ from app.config import (
     HUBSPOT_SHARED_CLIENT_SECRET,
     SUPABASE_SHARED_CLIENT_ID,
     SUPABASE_SHARED_CLIENT_SECRET,
+    DROPBOX_SHARED_APP_KEY,
+    MONDAY_SHARED_CLIENT_ID,
+    MONDAY_SHARED_CLIENT_SECRET,
     SLACK_SHARED_CLIENT_ID,
     SLACK_SHARED_CLIENT_SECRET,
     TELEGRAM_SHARED_BOT_TOKEN,
@@ -80,6 +85,7 @@ from agent_core.core.errors import (
     redact,
 )
 from agent_core.core.impl.llm.errors import LLMConsecutiveFailureError
+from agent_core.core.impl.event_stream.event_stream import user_message_for_query
 from app.vlm_interface import VLMInterface
 from app.image_gen_interface import ImageGenInterface
 from app.video_gen_interface import VideoGenInterface
@@ -105,15 +111,19 @@ from app.triggers import (
     TriggerStore,
 )
 from agent_core.core.event_stream.event import EventType
+from agent_core.core.impl.action.background import StopReason
 from app.session.session_manager import SessionManager
 from app.event_stream import EventStreamManager
 from app.scheduler import SchedulerManager
 from app.proactive import initialize_proactive_manager
 from app.ui_layer.settings.memory_settings import (
+    diff_memory_items,
     is_memory_enabled,
-    _parse_memory_items,
     get_memory_max_items,
     get_memory_prune_target,
+    memory_item_stamps,
+    read_memory_run,
+    write_memory_run,
 )
 from app.i18n import classify_provider_error
 from agent_core import profile, profile_loop, OperationCategory
@@ -257,6 +267,12 @@ RUN_CARRY_KEYS = (
     "run_source",
     "skill_workflow",
     "framework_task_key",
+    # Which run of its session a turn belongs to (react gives each run one).
+    "run_key",
+    # The run was woken by the user's own message, so it must not end without
+    # a reply; and whether it was already reminded (_chase_missing_reply).
+    "reply_owed",
+    "reply_nudged",
 )
 
 # Trigger sources announced in the session's chat as a system message at
@@ -270,7 +286,6 @@ TRIGGER_ANNOUNCEMENTS: Dict[str, tuple[str, str]] = {
     TriggerSource.SCHEDULED.value: ("⏰", "Scheduled task"),
     TriggerSource.SCHEDULED_ONCE.value: ("⏰", "Scheduled task"),
     TriggerSource.SCHEDULED_IMMEDIATE.value: ("⏰", "Scheduled task"),
-    TriggerSource.MEMORY.value: ("⚙️", "Memory processing workflow"),
     TriggerSource.CRON_JOB.value: ("⏰", "Recurring task"),
     TriggerSource.PROACTIVE_HEARTBEAT.value: ("⚙️", "Heartbeat"),
     TriggerSource.PROACTIVE_PLANNER.value: ("⚙️", "Proactive planning"),
@@ -415,6 +430,10 @@ class AgentBase:
         # Per-session runtime: one trigger queue + one serial loop per session.
         self.session_runtime = SessionRuntimeManager(react=self.react)
         self.session_runtime.set_stop_finalizer(self._on_run_stopped)
+        # A wait in the Mini Browser ends when the user writes in the chat.
+        self._notify_mini_browser(
+            "set_user_message_probe", self.session_runtime.has_user_message
+        )
         self.trigger_store = TriggerStore()
         self.trigger_service = TriggerService(self.trigger_store, self.session_runtime)
 
@@ -470,6 +489,7 @@ class AgentBase:
             self.llm,
             self.context_engine,
             prompt_filter=self._filter_action_prompt,
+            decision_reasoning=self._decision_reasoning_enabled,
         )
         # Decide and prepare a turn's actions: the same step every sub-agent
         # runs (app.subagent.runner).
@@ -525,12 +545,11 @@ class AgentBase:
         self.context_engine.set_memory_manager(self.memory_manager)
         # Serializes entity-judge pipeline invocations (_run_entity_judge_pipeline).
         self._entity_judge_lock = asyncio.Lock()
-        # Snapshot of {session_queue_path: events_taken} captured when a memory
-        # run assembles the staging file. Consumed at run-end to clear exactly
-        # the processed events from each per-session EVENT_UNPROCESSED.md. None
-        # when no memory run is in flight — a premature exit thus clears
-        # nothing, so events survive for the next run.
-        self._memory_run_snapshot: Optional[Dict[str, int]] = None
+        # The memory-processing run in flight (start_memory_run): its session
+        # id, the events it staged from each session's queue, MEMORY.md's
+        # items before it, and its record. None while no run is going: one
+        # run at a time, since runs share the staging file.
+        self._memory_run: Optional[dict] = None
 
         # ── Register components with shared registries ──
         # This enables shared code to access components via get_*() functions
@@ -582,6 +601,7 @@ class AgentBase:
             memory_manager=self.memory_manager,
             context_engine=self.context_engine,
             subagent_manager=self.subagent_manager,
+            session_runtime=self.session_runtime,
         )
 
         # ── misc ──
@@ -591,6 +611,18 @@ class AgentBase:
         # Mirrors the RUN_STATE_CHANGED events so the UI can seed its
         # per-session busy state on connect.
         self.busy_sessions: set[str] = set()
+        # Runs waiting for their background tasks: session id -> run key (an
+        # Agent App task's framework_task_key, a fresh id for any other run)
+        # -> the task ids the run waits for. The run is still open
+        # (busy), with no turn in flight and no continuation queued: a task's
+        # notification continues it (_finalize_turn parks it, react resumes
+        # it).
+        self.waiting_runs: Dict[str, Dict[Optional[str], list]] = {}
+        self.action_manager.background.configure(
+            notifier=self._notify_background_task,
+            own_process=self._own_background_process,
+            chat_of=self.subagent_manager.chat_of,
+        )
         # Sessions whose event stream a user-requested fold is summarizing
         # (fold_session); the chat input's context button shows it.
         self.folding_sessions: set[str] = set()
@@ -610,6 +642,8 @@ class AgentBase:
         # (re-armed whenever the jobs are saved) and gives the heartbeat its
         # checklist.
         self.scheduler.set_proactive_manager(self.proactive_manager)
+        # The daily memory-processing schedule starts its run here.
+        self.scheduler.set_memory_starter(self.start_memory_run)
 
         self._command_registry: Dict[str, AgentCommand] = {}
         self._register_builtin_commands()
@@ -676,6 +710,10 @@ class AgentBase:
         session = self.session_manager.get(session_id)
         if not session or session.type == SessionType.MAIN:
             return False
+        await self.action_manager.background.stop_session(
+            session_id, StopReason.SESSION_RESET
+        )
+        self.waiting_runs.pop(session_id, None)
         await self.trigger_service.cancel_sessions([session_id])
         from app.security.gate import forget_session
 
@@ -697,6 +735,11 @@ class AgentBase:
         """
         # Runs can exist as queued continuations without a UI busy marker.
         await self.request_run_stop(session_id)
+        # The run's own tasks stopped with it; the ones that outlive runs
+        # (servers, watchers) belong to the old session too.
+        await self.action_manager.background.stop_session(
+            session_id, StopReason.SESSION_RESET
+        )
         if not self.session_manager.clear_session(session_id):
             return False
         from app.security.gate import forget_session
@@ -767,8 +810,9 @@ class AgentBase:
 
         Every trigger runs the same pipeline: resolve the session, apply any
         run-start bookkeeping, then select → prepare → execute → finalize.
-        Special workflow triggers (memory / proactive) get a cheap pre-check
-        that can skip the turn entirely without an LLM call.
+        Proactive workflow triggers get a cheap pre-check that can skip the
+        turn entirely without an LLM call. A memory run's trigger arrives
+        prepared: start_memory_run did its checks before creating its session.
 
         Args:
             trigger: The Trigger that wakes the session and describes when
@@ -799,10 +843,10 @@ class AgentBase:
                     )
                     return
 
-            # ----- Special workflow pre-checks (memory / proactive) -----
+            # ----- Proactive workflow pre-checks -----
             # These run in the main session like any other turn, but a cheap
             # deterministic check first decides whether there is any work at
-            # all (memory disabled, nothing due, ...). No LLM call on skip.
+            # all (proactive disabled, nothing due, ...). No LLM call on skip.
             # NOTE: triggers can arrive AGGREGATED (all due triggers of a
             # session merge into one turn), so a no-op workflow must never
             # swallow a batch that also carries user messages — and a
@@ -816,23 +860,17 @@ class AgentBase:
             is_aggregated_batch = bool(_payload.get("queued_user_messages")) or (
                 len(_payload.get("aggregated_triggers") or []) > 1
             )
-            if trigger.source == TriggerSource.MEMORY.value:
-                prepared = self._prepare_memory_run()
-                if prepared is None:
-                    if not is_aggregated_batch:
-                        return
-                    self._drop_aggregated_source(trigger, trigger.source)
-                else:
-                    desc, workflow = prepared
-                    if is_aggregated_batch:
-                        trigger.next_action_description += (
-                            f"\n\nAlso part of this turn ({trigger.source}): {desc}"
-                        )
-                    else:
-                        trigger.next_action_description = desc
-                    trigger.payload.update(workflow)
-                    self._update_aggregated_description(trigger, desc)
-            elif trigger.source in (
+            if (
+                trigger.source == TriggerSource.BACKGROUND_TASK.value
+                and not is_aggregated_batch
+                and self._wake_is_stale(session_id, _payload)
+            ):
+                logger.info(
+                    f"[BACKGROUND] Notification for {session_id} already read; "
+                    "no turn needed"
+                )
+                return
+            if trigger.source in (
                 TriggerSource.CRON_JOB.value,
                 TriggerSource.PROACTIVE_HEARTBEAT.value,
                 TriggerSource.PROACTIVE_PLANNER.value,
@@ -894,15 +932,41 @@ class AgentBase:
             typing_task = start_typing(trigger_data.payload or {})
 
             # ----- Run-start bookkeeping -----
-            if trigger.source in RUN_START_SOURCES:
+            # Every run has its own key, carried turn to turn (RUN_CARRY_KEYS):
+            # a run waits only for the background tasks it started. An Agent
+            # App task's run is keyed by its framework_task_key.
+            payload = trigger.payload or {}
+            if not payload.get("run_key"):
+                trigger.payload = {
+                    **payload,
+                    "run_key": payload.get("framework_task_key") or uuid.uuid4().hex,
+                }
+            if self._owes_reply(trigger.payload):
+                # Carried turn to turn (RUN_CARRY_KEYS) to the run's end.
+                trigger.payload["reply_owed"] = True
+            # A background task's notification starts a run only when the
+            # session has none open; otherwise it continues that run (the
+            # run that waits for the task).
+            if trigger.source in RUN_START_SOURCES or (
+                trigger.source == TriggerSource.BACKGROUND_TASK.value
+                and session_id not in self.busy_sessions
+            ):
                 self.session_manager.start_run(session_id)
                 self._emit_run_state(session_id, "running")
                 await self._apply_workflow_capabilities(session, trigger.payload)
+            elif self._take_wait(session_id, self._run_key(trigger.payload)):
+                # A run waiting for its background tasks takes its next turn.
+                self._emit_run_state(session_id, "running")
 
             # Refresh per-turn state for this session
             await self.state_manager.start_turn(session_id)
 
             # ----- The one turn pipeline -----
+            # A background task started in this turn keeps what the run
+            # carries, so its notification continues this run's origin.
+            from agent_core.core.impl.action.context import current_run_carry
+
+            carry_token = current_run_carry.set(self._run_carry(trigger))
             # The reply streams: the chat shows it as it is written, and its
             # complete actions start before it ends when the turn allows.
             reply_stream = self._open_reply_stream(trigger_data, session_id)
@@ -932,6 +996,8 @@ class AgentBase:
             except Exception:
                 await reply_stream.abort(cancel_actions=False)
                 raise
+            finally:
+                current_run_carry.reset(carry_token)
 
             await self._finalize_turn(session, trigger, action_output)
 
@@ -943,54 +1009,90 @@ class AgentBase:
                 await asyncio.gather(typing_task, return_exceptions=True)
             self.state_manager.clean_state()
 
-    # ----- Special workflow pre-checks -----
+    # ----- Memory processing -----
 
-    def _prepare_memory_run(self) -> Optional[tuple[str, dict]]:
-        """Pre-check the memory-processing trigger.
+    async def start_memory_run(self, origin: str) -> str:
+        """Start a memory-processing run in a new memory session of its own.
 
-        Returns (instruction, workflow_payload) when there is work to do, or
-        None to skip the turn entirely (disabled / nothing to process).
+        The one entry point: the daily schedule, startup, and Process now in
+        Settings > Memory (``origin``: schedule | startup | manual). The run
+        works in its own session, so Main and the chats stay free, and that
+        session is deleted when the run ends (_finish_memory_run). Settings >
+        Memory shows the run from its record.
+
+        Returns "started", or why nothing started: "disabled", "running" (one
+        run at a time: runs share the staging file) or "empty". Raises when
+        the run's trigger cannot be queued (the run is recorded as failed).
         """
         if not is_memory_enabled():
-            logger.info("[MEMORY] Memory is disabled, skipping trigger")
-            return None
+            logger.info("[MEMORY] Memory is disabled, not starting a run")
+            return "disabled"
+        if self._memory_run is not None:
+            logger.info("[MEMORY] A memory run is already going")
+            return "running"
 
         # Assemble every session's EVENT_UNPROCESSED.md into one time-ordered
         # staging file (oldest event first) that the memory-processor skill
-        # reads. build_staging() rebuilds the file fresh, so a stale staging
-        # file left by an interrupted run is overwritten here, never reused.
+        # reads. build_staging() rebuilds the file fresh, so a staging file
+        # an interrupted run left is overwritten here, never reused.
         from app.memory.unprocessed_queue import STAGING_FILE, build_staging
 
-        event_count, snapshot = build_staging()
+        event_count, staged = build_staging(self.event_stream_manager.file_lock)
 
         # Inspect MEMORY.md purely for the pruning need (item cap). Entity
         # work is NOT the memory-processor's job — the entity-judge
         # pipeline owns all entity linkage and runs after this run ends.
-        needs_pruning = False
+        items_before = memory_item_stamps()
         max_items = get_memory_max_items()
-        memory_file = AGENT_FILE_SYSTEM_PATH / "MEMORY.md"
-        if memory_file.exists():
-            try:
-                memory_items = _parse_memory_items(
-                    memory_file.read_text(encoding="utf-8")
-                )
-                if len(memory_items) >= max_items:
-                    needs_pruning = True
-            except Exception as e:
-                logger.warning(f"[MEMORY] Failed to inspect MEMORY.md: {e}")
+        needs_pruning = len(items_before) >= max_items
 
         if not event_count and not needs_pruning:
             logger.info("[MEMORY] No unprocessed events and no pruning needed")
-            return None
+            return "empty"
 
-        # Remember which events came from which session queue so run-end can
-        # clear exactly the processed prefix from each (see _on_run_end). Empty
-        # when this run is pruning-only.
-        self._memory_run_snapshot = snapshot or None
+        from app.memory import run_progress
 
-        # Freeze the unprocessed buffers so this run's own events don't loop
-        # back into them. Reset when the run ends (_on_run_end).
-        self.event_stream_manager.set_skip_unprocessed_logging(True)
+        session = self.session_manager.create_session(
+            session_type=SessionType.MEMORY, title="Memory processing"
+        )
+        staged_lines = sum(
+            block.count("\n") for blocks in staged.values() for block in blocks
+        )
+        record = {
+            "sessionId": session.id,
+            "origin": origin,
+            "state": "running",
+            "startedAt": datetime.now(timezone.utc).isoformat(),
+            "endedAt": None,
+            "eventsStaged": event_count,
+            "eventsProcessed": None,
+            "itemsAdded": None,
+            "itemsUpdated": None,
+            "itemsRemoved": None,
+            "pruning": needs_pruning,
+            "tokens": None,
+            "error": None,
+        }
+        self._memory_run = {
+            "session_id": session.id,
+            "staged": staged,
+            "items_before": items_before,
+            "record": record,
+            # The three steps Settings > Memory shows (app/memory/run_progress).
+            "progress": run_progress.new_progress(
+                event_count,
+                staged_lines,
+                needs_pruning,
+                len(items_before),
+                get_memory_prune_target(),
+                time.time(),
+            ),
+            "rates": run_progress.read_rates(),
+            # True once the agent's part ended (the link step may still run).
+            "agent_done": False,
+            "link_task": None,
+        }
+        self._save_memory_run_record(record)
 
         parts = []
         if event_count:
@@ -1007,25 +1109,244 @@ class AgentBase:
                 f"{max_items} items — prune to about "
                 f"{get_memory_prune_target()} items."
             )
-        workflow = {
-            "run_source": TriggerSource.MEMORY.value,
-            "workflow_skills": ["memory-processor"],
-            "workflow_action_sets": ["file_operations"],
-        }
         logger.info(
-            f"[MEMORY] Memory run: {event_count} events, pruning={needs_pruning}"
+            f"[MEMORY] Memory run in session {session.id} ({origin}): "
+            f"{event_count} events, pruning={needs_pruning}"
         )
-        return instruction, workflow
+        try:
+            await self.trigger_service.emit(
+                TriggerSpec(
+                    source=TriggerSource.MEMORY,
+                    description=instruction,
+                    priority=50,
+                    session_id=session.id,
+                    payload={
+                        "run_source": TriggerSource.MEMORY.value,
+                        "workflow_skills": ["memory-processor"],
+                        "workflow_action_sets": ["file_operations"],
+                    },
+                )
+            )
+        except Exception as e:
+            await self._finish_memory_run(session.id, "failed", error=str(e))
+            raise
+        asyncio.create_task(self._watch_memory_run(self._memory_run))
+        return "started"
 
-    async def _run_entity_judge_pipeline(self) -> None:
+    def _sample_memory_run(self, run: dict) -> None:
+        """Count the run's real work: messages left in the staging file and
+        MEMORY.md's items (file reads, off the event loop)."""
+        from app.memory import run_progress
+        from app.memory.unprocessed_queue import staged_events_left
+
+        stamps = memory_item_stamps()
+        added = len(stamps.keys() - run["items_before"].keys())
+        run_progress.observe(
+            run["progress"], staged_events_left(), len(stamps), added, time.time()
+        )
+
+    async def _watch_memory_run(self, run: dict) -> None:
+        """Sample the run's progress every 2 seconds while its agent works."""
+        while self._memory_run is run and not run["agent_done"]:
+            try:
+                await asyncio.to_thread(self._sample_memory_run, run)
+            except Exception as e:
+                logger.debug(f"[MEMORY] Progress sample failed: {e}")
+            await asyncio.sleep(2)
+
+    async def _finish_memory_run(
+        self, session_id: str, outcome: str, error: Optional[str] = None
+    ) -> None:
+        """End the agent's part of the memory run whose session this is
+        (no-op for any other session): settle the queues, record its result,
+        delete its session. A completed run then links its memories to
+        people and topics (_link_memory_run) before it ends; any other ends
+        here (_end_memory_run).
+
+        Every way the agent's part ends comes here: completed (_on_run_end),
+        stopped (_on_run_stopped), failed (a fatal turn error, or its trigger
+        could not be queued).
+        """
+        from app.memory import run_progress
+
+        run = self._memory_run
+        if run is None or run["session_id"] != session_id or run["agent_done"]:
+            return
+        run["agent_done"] = True
+        record = run["record"]
+        try:
+            from app.memory.unprocessed_queue import (
+                discard_staging,
+                reconcile_sources,
+                staged_events_left,
+            )
+
+            # Removal is gated on ACTUAL processing: each source queue loses
+            # only the staged events the processor consumed from the staging
+            # file. What remains there was not processed and stays queued, and
+            # so do the events sessions added while the run worked.
+            left = staged_events_left()
+            processed = 0 if left is None else max(record["eventsStaged"] - left, 0)
+            if run["staged"]:
+                reconcile_sources(run["staged"], self.event_stream_manager.file_lock)
+            discard_staging()
+            added, updated, removed = diff_memory_items(
+                run["items_before"], memory_item_stamps()
+            )
+            session = self.session_manager.get(session_id)
+            record.update(
+                eventsProcessed=processed,
+                itemsAdded=added,
+                itemsUpdated=updated,
+                itemsRemoved=removed,
+                tokens=(
+                    session.total_input_tokens + session.total_output_tokens
+                    if session is not None
+                    else None
+                ),
+            )
+            run_progress.end_agent_steps(run["progress"], added, removed, time.time())
+        except Exception as e:
+            logger.error(f"[MEMORY] Failed to settle the memory run: {e}")
+            error = error or str(e)
+        asyncio.create_task(self._delete_memory_session(session_id))
+
+        if outcome == "completed":
+            if error is None:
+                run["link_task"] = asyncio.create_task(self._link_memory_run(run))
+                return
+            outcome = "failed"
+        self._end_memory_run(run, outcome, error)
+
+    async def _link_memory_run(self, run: dict) -> None:
+        """The run's last step: the entity judge links the new memories to
+        people and topics — a direct pipeline (single-shot LLM calls +
+        deterministic ENTITIES.md writes), not an agent run. Zero LLM cost
+        when nothing is pending. Stop (stop_memory_run) cancels it."""
+        from app.memory import run_progress
+
+        progress = run["progress"]
+        run_progress.start_link(progress, time.time())
+        outcome = "completed"
+        try:
+            await self._run_entity_judge_pipeline(
+                on_progress=lambda done, total: run_progress.link_progress(
+                    progress, done, total
+                )
+            )
+        except asyncio.CancelledError:
+            outcome = "stopped"
+        run_progress.end_link(progress, time.time())
+        self._end_memory_run(run, outcome, None)
+
+    def _end_memory_run(self, run: dict, outcome: str, error: Optional[str]) -> None:
+        """The run is over: save its final record (a completed run also
+        teaches the time estimates) and let the next run start."""
+        from app.memory import run_progress
+
+        record = run["record"]
+        record.update(
+            state=outcome,
+            endedAt=datetime.now(timezone.utc).isoformat(),
+            error=error,
+        )
+        self._save_memory_run_record(record)
+        if outcome == "completed":
+            run_progress.learn_rates(run["progress"])
+        if self._memory_run is run:
+            self._memory_run = None
+        logger.info(
+            f"[MEMORY] Memory run {outcome}: {record.get('eventsProcessed')} of "
+            f"{record['eventsStaged']} events processed"
+        )
+
+    async def stop_memory_run(self) -> bool:
+        """Stop the memory run in flight (Settings > Memory). Nothing is
+        lost: saved memories stay, messages not yet reviewed stay queued.
+        Returns False when no run is going."""
+        run = self._memory_run
+        if run is None:
+            return False
+        if run["agent_done"]:
+            task = run.get("link_task")
+            if task is not None and not task.done():
+                task.cancel()
+            return True
+        session_id = run["session_id"]
+        try:
+            await self.request_run_stop(session_id)
+        finally:
+            # No turn to cancel (the run was between turns, or never got its
+            # first): settle it here.
+            await self._finish_memory_run(session_id, "stopped")
+        return True
+
+    async def _delete_memory_session(self, session_id: str) -> None:
+        """Delete a finished memory run's session once its loop is idle.
+
+        Never from inside the run's own turn or loop: deleting a session
+        cancels its loop, and with it the code doing the deleting.
+        """
+        for _ in range(600):
+            if not self.session_runtime.is_session_active(session_id):
+                break
+            await asyncio.sleep(0.1)
+        try:
+            await self.delete_session(session_id)
+        except Exception as e:
+            logger.warning(
+                f"[MEMORY] Failed to delete memory session {session_id}: {e}"
+            )
+
+    @staticmethod
+    def _save_memory_run_record(record: dict) -> None:
+        try:
+            write_memory_run(record)
+        except Exception as e:
+            logger.warning(f"[MEMORY] Failed to save the memory run record: {e}")
+
+    def memory_run_status(self) -> Optional[dict]:
+        """The memory run in flight, for Settings > Memory: when it started,
+        its overall progress and time left, and its three steps. None while
+        no run is going."""
+        from app.memory import run_progress
+
+        run = self._memory_run
+        if run is None:
+            return None
+        return {
+            "startedAt": run["record"]["startedAt"],
+            "maxItems": get_memory_max_items(),
+            **run_progress.status(run["progress"], run["rates"], time.time()),
+        }
+
+    async def _clear_leftover_memory_sessions(self) -> None:
+        """Delete the memory sessions a crash or shutdown left mid-run, with
+        their queued triggers, before saved triggers are replayed. Their run
+        is recorded as interrupted; its staged events never left the session
+        queues, so the next run processes them."""
+        for session in list(self.session_manager.sessions.values()):
+            if session.type == SessionType.MEMORY:
+                logger.info(f"[MEMORY] Deleting leftover memory session {session.id}")
+                await self.delete_session(session.id)
+        record = read_memory_run(in_flight=True)
+        if record is not None:
+            record["state"] = "interrupted"
+            self._save_memory_run_record(record)
+
+    async def _run_entity_judge_pipeline(
+        self, on_progress: Optional[Callable[[int, int], None]] = None
+    ) -> None:
         """Run the entity-judge pipeline (direct LLM calls, no agent run).
 
-        Fired after a memory-processing run ends. Judges the [pending]
+        The last step of a memory-processing run; ``on_progress(judged,
+        total)`` reports its count to the run's progress. Judges the [pending]
         connection records in ENTITIES.md and creates new entities via
         single-shot structured completions; all file writes are
-        deterministic (MemoryManager.apply_entity_judgments). Serialized by
-        a lock — an invocation arriving while one runs is skipped, since
-        pending records persist and the next memory run re-fires it.
+        deterministic (MemoryManager.apply_entity_judgments). Then removes
+        the entities no memory links to any more. Serialized by a lock — an
+        invocation arriving while one runs is skipped, since pending records
+        persist and the next memory run re-fires it.
         """
         if not is_memory_enabled():
             logger.info("[ENTITY-JUDGE] Memory is disabled, skipping")
@@ -1039,9 +1360,20 @@ class AgentBase:
                     run_entity_judge,
                 )
 
-                await run_entity_judge(self.memory_manager, self.llm)
+                # The run's MEMORY.md writes reach the index through the file
+                # watcher only after its 30 s debounce. Index them now
+                # (waiting out a re-index already under way), so the judge
+                # and the cleanup see every memory.
+                await asyncio.to_thread(self.memory_manager.update)
+                await run_entity_judge(
+                    self.memory_manager, self.llm, on_progress=on_progress
+                )
             except Exception as e:
                 logger.error(f"[ENTITY-JUDGE] Pipeline failed: {e}")
+            try:
+                await asyncio.to_thread(self.memory_manager.remove_stray_entities)
+            except Exception as e:
+                logger.warning(f"[MEMORY] Stray entity cleanup failed: {e}")
 
     def _prepare_proactive_run(self, trigger: Trigger) -> Optional[tuple[str, dict]]:
         """Pre-check a cron-job, heartbeat or planner trigger.
@@ -1283,7 +1615,9 @@ class AgentBase:
         except Exception as e:
             logger.debug(f"[REACT] Turn-cause announcement failed: {e}")
 
-    def _emit_run_state(self, session_id: str, state: str) -> None:
+    def _emit_run_state(
+        self, session_id: str, state: str, waiting_on: Optional[list] = None
+    ) -> None:
         """Track and broadcast a session's run state.
 
         ``state`` is one of ``"running"`` | ``"stopping"`` | ``"idle"``.
@@ -1292,7 +1626,14 @@ class AgentBase:
         instead of flickering whenever no action happens to be executing.
         ``"stopping"`` covers the window between a user force-stop request
         and the run being fully shut (processes killed, turn settled).
+        ``waiting_on``: the background task ids a running run is waiting for
+        between turns (the chat says "Waiting for N background tasks");
+        empty while it works. A run that ends drops its own wait first: a
+        session another of its runs (an Agent App task's) still waits in
+        stays running.
         """
+        if state == "idle" and self.waiting_runs.get(session_id):
+            state, waiting_on = "running", self._waiting_on(session_id)
         if state == "idle":
             self.busy_sessions.discard(session_id)
             # A run just settled: persist the session's event stream so the
@@ -1317,6 +1658,7 @@ class AgentBase:
                             # Derived boolean kept for consumers that only
                             # care about in-flight vs idle.
                             "busy": state != "idle",
+                            "waiting_on": list(waiting_on or []),
                         },
                     )
                 )
@@ -1674,14 +2016,12 @@ class AgentBase:
             host = get_host()
             if host:
                 for action, params in prepared_actions:
-                    if action.name == "send_message" and params.get(
-                        "suggested_responses"
-                    ):
+                    if action.name == "send_message" and params.get("questions"):
                         run = host.bridge.current_run(session_id)
                         if run:
                             run["ask"] = {
                                 "message": params.get("message"),
-                                "options": params["suggested_responses"],
+                                "questions": params["questions"],
                             }
 
         from app.telegram_feedback import (
@@ -1788,7 +2128,7 @@ class AgentBase:
     async def _finalize_turn(
         self, session: Session, trigger: Trigger, action_output: dict
     ) -> None:
-        """Post-turn bookkeeping: budgets, continuation or run end."""
+        """Post-turn bookkeeping: continuation or run end."""
         self.state_manager.bump_event_stream()
         self.session_manager.touch_session(session.id)
 
@@ -1798,24 +2138,37 @@ class AgentBase:
         task_finished = authority is not None and authority.outcome is not None
         # Completing a delegated task revokes its credential immediately. Finish
         # the host run here; a continuation cannot run with revoked authority.
-        if not task_finished and not await self._check_agent_limits(session.id):
-            from app.agent_app.framework_host import get_host
-
-            if get_host():
-                await get_host().bridge.ended(session.id, awaiting_answer=True)
-            # Run is paused on the Continue/Stop prompt — not busy anymore.
-            self._emit_run_state(session.id, "idle")
-            return
-
         run_ends = task_finished or bool(action_output.get("run_ends", False))
+        awaiting_answer = bool(action_output.get("awaiting_answer"))
+
+        if run_ends and not task_finished and not awaiting_answer:
+            run_key = self._run_key(trigger.payload)
+            waiting = self._run_waits_for(session.id, run_key)
+            if waiting:
+                # The agent ended its turn while background tasks this run
+                # waits for are still running: the run stays open, and their
+                # notifications continue it (ending a turn is how the agent
+                # waits). A turn that asked the user a question ends the run
+                # instead: it waits for the answer, and a task's end starts
+                # a run of its own.
+                self._wait_for_background_tasks(session.id, waiting, run_key)
+                return
 
         if run_ends:
+            if (
+                (trigger.payload or {}).get("reply_owed")
+                and not (task_finished or awaiting_answer)
+                and authority is None
+                and not getattr(session, "isolated_app_task", False)
+                and await self._chase_missing_reply(session, trigger)
+            ):
+                return
+
             from app.agent_app.framework_host import get_host
 
             if get_host():
                 await get_host().bridge.ended(
-                    session.id,
-                    awaiting_answer=bool(action_output.get("awaiting_answer")),
+                    session.id, awaiting_answer=awaiting_answer
                 )
             await self._on_run_end(session, trigger.payload or {})
             return
@@ -1856,41 +2209,100 @@ class AgentBase:
                 exc_info=True,
             )
 
+    @staticmethod
+    def _owes_reply(payload: Optional[dict]) -> bool:
+        """Whether a turn's trigger carries a message from the user themself
+        (typed in CraftBot, or their own message on a platform), which the
+        run must answer. A third party's message may need no reply."""
+        entries = (payload or {}).get("queued_user_messages") or []
+        return any(entry.get("reply_owed") for entry in entries)
+
+    async def _chase_missing_reply(self, session: Session, trigger: Trigger) -> bool:
+        """A run woken by the user's own message is ending, but nothing was
+        said to the user since their message (#441: the agent ended its turn
+        on a message it did not take for a request, and "Working…" just went
+        away). The first time, the run goes on with a reminder to reply;
+        returns True. If it ends without a reply again, the user is told
+        that no reply came; returns False and the run ends.
+        """
+        if not self.event_stream_manager.has_stream(session.id):
+            return False
+        stream = self.event_stream_manager.get_stream_by_id(session.id)
+        if stream.answered_last_user_message():
+            return False
+
+        payload = trigger.payload or {}
+        if not payload.get("reply_nudged"):
+            reminder = (
+                "You were about to end the run without replying to the user's "
+                "latest message, and the user sees nothing until you reply. "
+                "Reply to them now (send_message, or the send action of the "
+                "platform their message came from): do what they asked, or "
+                "tell them what is stopping you."
+            )
+            logger.warning(
+                f"[RUN] Session {session.id}: run ending without a reply to "
+                "the user's message; reminding the agent"
+            )
+            # In the stream: a session-cache request carries only new events,
+            # never the continuation's description.
+            self.event_stream_manager.log(
+                "reply check",
+                reminder,
+                event_type=EventType.INTERNAL,
+                task_id=session.id,
+            )
+            self.state_manager.bump_event_stream()
+            carry = {
+                k: payload.get(k) for k in RUN_CARRY_KEYS if payload.get(k) is not None
+            }
+            await self.trigger_service.emit(
+                TriggerSpec(
+                    source=TriggerSource.RUN_CONTINUATION,
+                    description=reminder,
+                    priority=5,
+                    session_id=session.id,
+                    payload={**carry, "reply_nudged": True},
+                )
+            )
+            return True
+
+        logger.warning(
+            f"[RUN] Session {session.id}: run ended without a reply to the "
+            "user's message after a reminder"
+        )
+        info = ErrorInfo(
+            category=ErrorCategory.UNKNOWN,
+            code="NO_REPLY",
+            title="No reply",
+            message=(
+                "CraftBot finished working on your message without replying. "
+                "Send it again, or rephrase it."
+            ),
+            severity=Severity.WARNING,
+        )
+        self.event_stream_manager.log(
+            "reply check",
+            "The run ended without a reply to the user's latest message; the "
+            "user was told no reply came.",
+            event_type=EventType.INTERNAL,
+            task_id=session.id,
+        )
+        await self._display_react_error(session.id, info, critical=False)
+        return False
+
     async def _on_run_end(self, session: Session, run_payload: dict) -> None:
         """A run finished (no continuation): workflow cleanup + housekeeping."""
         run_source = run_payload.get("run_source", "")
 
+        self._take_wait(session.id, self._run_key(run_payload))
         self._emit_run_state(session.id, "idle")
 
         # Unload temporary workflow skills loaded at run start.
         self._remove_workflow_capabilities(session, run_payload)
 
-        # Memory runs freeze the unprocessed buffers while they work —
-        # release them when the run ends.
-        if run_source == TriggerSource.MEMORY.value:
-            if hasattr(self.event_stream_manager, "set_skip_unprocessed_logging"):
-                self.event_stream_manager.set_skip_unprocessed_logging(False)
-
-            # Removal is gated on ACTUAL processing: reconcile each source
-            # queue against what the processor left in the staging file, so an
-            # event is removed only after it was distilled (whatever remains in
-            # staging was not processed and stays in its source queue). Then
-            # drop the throwaway staging file.
-            if self._memory_run_snapshot is not None:
-                from app.memory.unprocessed_queue import (
-                    reconcile_sources,
-                    discard_staging,
-                )
-
-                reconcile_sources(self._memory_run_snapshot)
-                discard_staging()
-                self._memory_run_snapshot = None
-
-            # The entity judge runs AFTER memory processing — a direct
-            # pipeline (single-shot LLM calls + deterministic ENTITIES.md
-            # writes), not an agent run. Background task: judging must not
-            # block the run-end path. Zero LLM cost when nothing is pending.
-            asyncio.create_task(self._run_entity_judge_pipeline())
+        # A memory run's session ends with its run.
+        await self._finish_memory_run(session.id, "completed")
 
         # Skill creation/improvement run finished — reload skills so the new
         # or edited skill is invocable immediately.
@@ -1960,6 +2372,36 @@ class AgentBase:
         # are cancelled and its sub-agents lose browser access for good (the
         # turn cancel below also cancels a sub-agent the turn is running).
         self._notify_mini_browser("cancel_owner", session_id, include_children=True)
+        # The background tasks the run waits for are part of the run: they
+        # stop with it, while its turn is cancelled (a turn left running
+        # until they unwind would go on acting after the stop). Tasks that
+        # outlive runs (servers, watchers) keep running; the chat stops them
+        # one by one.
+        background = self.action_manager.background
+        was_waiting = False
+        stopping_tasks = None
+        if framework_task_key is None:
+            was_waiting = self.waiting_runs.pop(session_id, None) is not None
+            stopping_tasks = asyncio.ensure_future(
+                background.stop_session(
+                    session_id, StopReason.RUN_STOPPED, waiting_only=True
+                )
+            )
+        else:
+            # An Agent App task's run: the turns that carry its key (its run
+            # key). Only the tasks it waits for stop; another run in the
+            # session goes on.
+            run_tasks = self._run_waits_for(session_id, framework_task_key)
+            was_waiting = self._take_wait(session_id, framework_task_key)
+
+            async def stop_run_tasks() -> list:
+                await asyncio.gather(
+                    *(background.stop(t, StopReason.RUN_STOPPED) for t in run_tasks)
+                )
+                return run_tasks
+
+            if run_tasks:
+                stopping_tasks = asyncio.ensure_future(stop_run_tasks())
         try:
             stopped = await self.session_runtime.request_stop(
                 session_id,
@@ -1972,7 +2414,13 @@ class AgentBase:
         except Exception:
             logger.error(f"[RUN] request_stop failed for {session_id}", exc_info=True)
             raise
+        stopped_tasks = await stopping_tasks if stopping_tasks is not None else []
         if not stopped:
+            if was_waiting or stopped_tasks:
+                # The run was between turns, waiting for its tasks: no turn
+                # to cancel, but a run to settle.
+                await self._on_run_stopped(session_id)
+                return True
             # Nothing was running (stale UI state) — settle the UI to idle.
             self._emit_run_state(session_id, "idle")
         return stopped
@@ -1987,23 +2435,7 @@ class AgentBase:
         # cancelled the session's Mini Browser ops (e.g. a sub-agent step).
         self._notify_mini_browser("cancel_owner", session_id, include_children=True)
 
-        if hasattr(self.event_stream_manager, "set_skip_unprocessed_logging"):
-            try:
-                self.event_stream_manager.set_skip_unprocessed_logging(False)
-            except Exception:
-                pass
-        if self._memory_run_snapshot is not None:
-            try:
-                from app.memory.unprocessed_queue import (
-                    reconcile_sources,
-                    discard_staging,
-                )
-
-                reconcile_sources(self._memory_run_snapshot)
-                discard_staging()
-            except Exception:
-                pass
-            self._memory_run_snapshot = None
+        await self._finish_memory_run(session_id, "stopped")
 
         # One event, two audiences: the SYSTEM bubble tells the user the stop
         # landed; the stream copy tells the next turn's LLM why work halted
@@ -2029,6 +2461,246 @@ class AgentBase:
 
         self._emit_run_state(session_id, "idle")
         logger.info(f"[RUN] Run force-stopped for session {session_id}")
+
+    # ----- Background tasks -----
+
+    @staticmethod
+    def _run_carry(trigger: Trigger) -> dict:
+        """What the run carries turn to turn (RUN_CARRY_KEYS)."""
+        payload = trigger.payload or {}
+        return {k: payload[k] for k in RUN_CARRY_KEYS if payload.get(k) is not None}
+
+    def _wake_is_stale(self, session_id: str, payload: dict) -> bool:
+        """Whether a background task's wake needs no turn: a turn before it
+        already read what the task logged (it ended while a turn was
+        running), so no LLM call. Never when a run waits for the task: the
+        wake is how that run goes on, even with nothing new to read (another
+        run's turn read it); dropped, the run would wait forever."""
+        if self._run_key(payload) in self.waiting_runs.get(session_id, {}):
+            return False
+        return not self._task_news_unread(
+            session_id, payload.get("background_task_ids") or []
+        )
+
+    def _task_news_unread(self, session_id: str, task_ids: list) -> bool:
+        """Whether what the notifying background tasks logged (their
+        action_end, their notes) holds a record no request carried yet. Only
+        theirs: the turn that just ran leaves its own action events unsent
+        until the next request."""
+        if not task_ids:
+            return True
+        if not self.event_stream_manager.has_stream(session_id):
+            return False
+        background = self.action_manager.background
+        run_ids = set()
+        for task_id in task_ids:
+            task = background.get(None, task_id)
+            run_ids.add(task.run_id if task is not None else task_id)
+        stream = self.event_stream_manager.get_stream_by_id(session_id)
+        return any(
+            not rec.delivered
+            and rec.event.event_type
+            in (EventType.ACTION_END, EventType.TASK_NOTIFICATION)
+            and (
+                rec.event.action_id in run_ids
+                or (rec.event.action_output or {}).get("task_id") in task_ids
+            )
+            for rec in list(stream.tail_events)
+        )
+
+    @staticmethod
+    def _run_key(payload: Optional[dict]) -> Optional[str]:
+        """Which run of its session a trigger or task belongs to (the run_key
+        react gives each run: an Agent App task's framework_task_key, a fresh
+        id for any other run)."""
+        return (payload or {}).get("run_key")
+
+    def _run_waits_for(self, session_id: str, run_key: Optional[str]) -> list:
+        """The running background tasks a run of the session waits for."""
+        return [
+            t
+            for t in self.action_manager.background.running(session_id)
+            if t.wait_for_result and self._run_key(t.carry) == run_key
+        ]
+
+    def _waiting_on(self, session_id: str) -> list:
+        """The task ids every waiting run of the session waits for."""
+        return [
+            task_id
+            for task_ids in self.waiting_runs.get(session_id, {}).values()
+            for task_id in task_ids
+        ]
+
+    def _take_wait(self, session_id: str, run_key: Optional[str]) -> bool:
+        """Drop a run's wait; whether it was waiting."""
+        runs = self.waiting_runs.get(session_id)
+        if not runs or run_key not in runs:
+            return False
+        del runs[run_key]
+        if not runs:
+            del self.waiting_runs[session_id]
+        return True
+
+    def _wait_for_background_tasks(
+        self, session_id: str, tasks: list, run_key: Optional[str]
+    ) -> None:
+        """Keep the run open, between turns, until its background tasks
+        notify it. The stream says so (the next turn knows why it runs), the
+        chat shows "Waiting for N background tasks"."""
+        task_ids = [t.id for t in tasks]
+        names = ", ".join(f"{t.id} ({t.action_name})" for t in tasks)
+        self.event_stream_manager.log(
+            "background tasks",
+            f"The run is waiting for background task(s) {names}. It continues "
+            "when you are notified of their results.",
+            event_type=EventType.INTERNAL,
+            task_id=session_id,
+        )
+        self.waiting_runs.setdefault(session_id, {})[run_key] = task_ids
+        self._emit_run_state(
+            session_id, "running", waiting_on=self._waiting_on(session_id)
+        )
+        # A waiting run can last long: keep what it did so far.
+        self._persist_session_stream(session_id)
+        logger.info(f"[BACKGROUND] Run of {session_id} waits for {task_ids}")
+
+    async def _notify_background_task(self, task, event: str) -> None:
+        """A background task ended or sent a note: notify its session through
+        the trigger queue. Its action_end (or note) is already in the stream;
+        the trigger only wakes the session, continuing the run it carries. A
+        sub-agent's task has no session here: its next turn reads the end in
+        its stream (a background sub-agent asleep on its tasks wakes when one
+        ends: SubAgentRunner)."""
+        from agent_core.core.impl.action.background import ENDED
+
+        if self.session_manager.get(task.session_id) is None:
+            return
+        what = (
+            "ended; its result is in the event stream"
+            if event == ENDED
+            else "sent a notification; it is in the event stream"
+        )
+        await self.trigger_service.emit(
+            TriggerSpec(
+                source=TriggerSource.BACKGROUND_TASK,
+                description=(
+                    f"Background task {task.id} ({task.action_name}) {what}. "
+                    "Continue the work that depends on it, or tell the user "
+                    "what it means."
+                ),
+                priority=5,
+                session_id=task.session_id,
+                payload={**task.carry, "background_task_ids": [task.id]},
+            )
+        )
+
+    @staticmethod
+    def _own_background_process(task, pid: int, running: bool) -> None:
+        """A background task's child process goes in the process ledger
+        while it runs, so a start after a crash can stop it
+        (_reap_background_processes). On the thread that started it."""
+        from app.process_ledger import ROLE_BACKGROUND_TASK, get_ledger
+
+        ledger = get_ledger()
+        if running:
+            ledger.register(
+                pid,
+                ROLE_BACKGROUND_TASK,
+                owner=task.session_id,
+                label=f"task {task.id} ({task.action_name})",
+            )
+        else:
+            ledger.forget(pid)
+
+    @staticmethod
+    def _reap_background_processes() -> None:
+        """Stop the processes of background tasks the previous process left
+        running: a clean exit stops them, a crash leaves them in the process
+        ledger. Blocking; runs before any session can start a task."""
+        from app.process_ledger import ROLE_BACKGROUND_TASK, get_ledger
+
+        reaped = get_ledger().reap(role=ROLE_BACKGROUND_TASK)
+        if reaped:
+            logger.info(
+                f"[RESTORE] Stopped {reaped} process tree(s) of background "
+                "tasks the previous run left running"
+            )
+
+    async def _recover_interrupted_tasks(self) -> None:
+        """Record the background tasks the previous process did not finish.
+
+        A task whose handle (ACTION_BACKGROUND) is in a restored stream with
+        no action_end of its run died with that process: its action_end is
+        written now, as interrupted. A session whose run waited for such a
+        task is notified, with what that run carried (the handle keeps it),
+        so the run continues where it came from (start it again, or report).
+        Clean shutdowns and crashes take this same path.
+        """
+        from agent_core.core.event_stream.event import ActionStatus
+
+        # (session id, the run's carry) -> the interrupted task ids it waited for.
+        wake: Dict[tuple, list] = {}
+        for session_id, stream in self.event_stream_manager.get_all_streams_with_ids():
+            records = list(stream.tail_events)
+            ended = {
+                r.event.action_id
+                for r in records
+                if r.event.event_type is EventType.ACTION_END and r.event.action_id
+            }
+            unfinished = [
+                r.event
+                for r in records
+                if r.event.event_type is EventType.ACTION_BACKGROUND
+                and r.event.action_id
+                and r.event.action_id not in ended
+            ]
+            for ev in unfinished:
+                handle = ev.action_output or {}
+                task_id = handle.get("task_id") or ev.action_id
+                name = ev.action_display_name or ev.action_name or "Action"
+                self.event_stream_manager.log(
+                    "action_end",
+                    f"Background task {task_id} ({ev.action_name}) was "
+                    "interrupted: CraftBot restarted before it finished. Start "
+                    "it again if its result is still needed.",
+                    event_type=EventType.ACTION_END,
+                    display_message=f"{name} → interrupted",
+                    action_name=ev.action_name,
+                    action_display_name=ev.action_display_name,
+                    action_id=ev.action_id,
+                    action_output={
+                        "status": "error",
+                        "error": "Interrupted by a restart.",
+                        "task_id": task_id,
+                    },
+                    action_status=ActionStatus.INTERRUPTED.value,
+                    task_id=session_id,
+                )
+                if handle.get("wait_for_result"):
+                    carry = handle.get("carry") or {}
+                    key = (session_id, json.dumps(carry, sort_keys=True))
+                    wake.setdefault(key, []).append(task_id)
+            if unfinished:
+                self._persist_session_stream(session_id)
+                logger.info(
+                    f"[RESTORE] {len(unfinished)} background task(s) of "
+                    f"{session_id} were interrupted by the restart"
+                )
+        for (session_id, carry), task_ids in wake.items():
+            await self.trigger_service.emit(
+                TriggerSpec(
+                    source=TriggerSource.BACKGROUND_TASK,
+                    description=(
+                        f"Background task(s) {', '.join(task_ids)} were "
+                        "interrupted by a restart before they finished; see "
+                        "the event stream. Start them again if their results "
+                        "are still needed, or tell the user."
+                    ),
+                    priority=5,
+                    session_id=session_id,
+                    payload={**json.loads(carry), "background_task_ids": task_ids},
+                )
+            )
 
     async def _finish_skill_workflow(self, session: Session, meta: dict) -> None:
         """Post-run hook for skill creation/improvement runs."""
@@ -2342,8 +3014,7 @@ class AgentBase:
             # (ui_controller._watch_agent_events) render a second, undesired
             # chat bubble a poll cycle after the one displayed directly
             # below. EventType.INTERNAL maps to _build_hidden and is never
-            # surfaced — the same pattern already used by
-            # _send_limit_choice_message.
+            # surfaced.
             self.event_stream_manager.log(
                 "error",
                 f"[REACT] {type(error).__name__}: {info.message}",
@@ -2363,6 +3034,7 @@ class AgentBase:
                 )
                 self._emit_run_state(session_id, "idle")
                 await self._display_react_error(session_id, info, critical=is_critical)
+                await self._finish_memory_run(session_id, "failed", error=info.message)
             else:
                 # Recoverable turn error: still tell the user what happened,
                 # but let the run continue so the LLM sees the error event
@@ -2393,11 +3065,17 @@ class AgentBase:
         recognized, user-actionable failure; red "error" styling with full
         detail for an unclassified/critical one.
 
-        Displayed directly via the chat component (like
-        `_send_limit_choice_message`) instead of round-tripping through a
-        `UIEvent` on the event bus, so there's no ordering race with the
+        Displayed directly via the chat component instead of round-tripping
+        through a `UIEvent` on the event bus, so there's no ordering race with the
         (invisible) event-stream log entry above.
+
+        A memory session has no chat: its errors reach Settings > Memory
+        through the run record (_finish_memory_run).
         """
+        session = self.session_manager.get(session_id)
+        if session is not None and session.type == SessionType.MEMORY:
+            logger.warning(f"[MEMORY] Memory run error: {info.message}")
+            return
         if not (self.ui_controller and self.ui_controller.active_adapter):
             logger.warning("[REACT ERROR] No active UI adapter - error not displayed")
             return
@@ -2411,186 +3089,6 @@ class AgentBase:
             style="error" if critical else "system",
         )
         await chat.append_message(message)
-
-    # ----- Agent Limits -----
-
-    async def _check_agent_limits(self, session_id: str) -> bool:
-        from app.state.agent_state import get_session_props
-
-        agent_properties = get_session_props(session_id).to_dict()
-        action_count: int = agent_properties.get("action_count", 0)
-        max_actions: int = agent_properties.get("max_actions_per_task", 0)
-        token_count: int = agent_properties.get("token_count", 0)
-        max_tokens: int = agent_properties.get("max_tokens_per_task", 0)
-
-        # Check action limits
-        if max_actions and (action_count / max_actions) >= 1.0:
-            if self.event_stream_manager:
-                self.event_stream_manager.log(
-                    "warning",
-                    f"Action limit reached: 100% of the maximum actions ({max_actions} actions) has been used. Waiting for user decision.",
-                    # EventType.INTERNAL (not SYSTEM): this is context-only —
-                    # EventType.SYSTEM IS dispatched to a chat bubble by
-                    # EventTransformer regardless of display_message, which
-                    # would double up with _send_limit_choice_message's own
-                    # chat bubble below.
-                    event_type=EventType.INTERNAL,
-                    display_message=None,
-                    task_id=session_id,
-                )
-                self.state_manager.bump_event_stream()
-            await self._send_limit_choice_message("action", session_id)
-            return False
-
-        # Check token limits
-        if max_tokens and (token_count / max_tokens) >= 1.0:
-            if self.event_stream_manager:
-                self.event_stream_manager.log(
-                    "warning",
-                    f"Token limit reached: 100% of the maximum tokens ({max_tokens} tokens) has been used. Waiting for user decision.",
-                    # See the action-limit branch above: EventType.INTERNAL,
-                    # not SYSTEM, to avoid a second chat bubble alongside
-                    # _send_limit_choice_message's.
-                    event_type=EventType.INTERNAL,
-                    display_message=None,
-                    task_id=session_id,
-                )
-                self.state_manager.bump_event_stream()
-            await self._send_limit_choice_message("token", session_id)
-            return False
-
-        # No limits reached
-        return True
-
-    async def _send_limit_choice_message(
-        self, limit_type: str, session_id: str
-    ) -> None:
-        """Send a chat message with Continue/Abort options when a limit is reached.
-
-        No pause trigger is needed: the session simply has no continuation
-        queued, so it sits idle until the user picks an option (or sends a
-        new message).
-        """
-        label = "Action" if limit_type == "action" else "Token"
-
-        session = self.session_manager.get(session_id)
-        session_suffix = f' in "{session.title}"' if session and session.title else ""
-
-        message = (
-            f"{label} limit reached{session_suffix}. "
-            f"Would you like to continue (reset limits) or stop here?"
-        )
-        logger.info(
-            f"[LIMIT] Sending limit choice message for session {session_id}: {message}"
-        )
-
-        # Log to event stream for context persistence only (display_message=None
-        # to avoid a duplicate chat message from the event watcher).
-        if self.event_stream_manager:
-            try:
-                self.event_stream_manager.log(
-                    "internal",
-                    message,
-                    event_type=EventType.INTERNAL,
-                    display_message=None,
-                    task_id=session_id,
-                )
-            except Exception as e:
-                logger.error(
-                    f"[LIMIT] Failed to log to event stream: {e}", exc_info=True
-                )
-
-        # Display message with options directly in the chat UI (awaited).
-        if self.ui_controller and self.ui_controller.active_adapter:
-            try:
-                from app.ui_layer.components.types import ChatMessage
-                from app.ui_layer.components.error_message import continue_stop_options
-                from app.onboarding import onboarding_manager
-                import time as _time
-
-                agent_name = onboarding_manager.state.agent_name or "Agent"
-                options = continue_stop_options()
-                await self.ui_controller.active_adapter.chat_component.append_message(
-                    ChatMessage(
-                        sender=agent_name,
-                        content=message,
-                        style="agent",
-                        timestamp=_time.time(),
-                        session_id=session_id,
-                        options=options,
-                        requires_choice=True,
-                    )
-                )
-            except Exception as e:
-                logger.error(
-                    f"[LIMIT] Failed to display options in chat: {e}", exc_info=True
-                )
-        else:
-            logger.warning(
-                "[LIMIT] No active UI adapter - options message not displayed"
-            )
-
-    async def handle_limit_continue(self, session_id: str) -> None:
-        """User chose to continue past the limit. Reset counters and resume."""
-        state = StateSession.get_or_none(session_id)
-        if state:
-            state.agent_properties.set_property("action_count", 0)
-            state.agent_properties.set_property("token_count", 0)
-        session = self.session_manager.get(session_id)
-        if session:
-            session.reset_run_counters()
-            self.session_manager.persist(session_id)
-
-        if self.event_stream_manager:
-            msg = "User chose to continue. Action and token counters have been reset."
-            self.event_stream_manager.log(
-                "system",
-                msg,
-                event_type=EventType.SYSTEM,
-                display_message=msg,
-                task_id=session_id,
-            )
-            self.state_manager.bump_event_stream()
-
-        if self.ui_controller:
-            from app.ui_layer.events import UIEvent, UIEventType
-
-            self.ui_controller.event_bus.emit(
-                UIEvent(
-                    type=UIEventType.AGENT_STATE_CHANGED,
-                    data={
-                        "state": "working",
-                        "status_message": "Agent is working...",
-                        "session_id": session_id,
-                    },
-                )
-            )
-
-        self._emit_run_state(session_id, "running")
-        await self.trigger_service.emit(
-            TriggerSpec(
-                source=TriggerSource.RUN_CONTINUATION,
-                description=(
-                    "The user chose to continue past the limit. Counters are "
-                    "reset — continue the work from where you left off."
-                ),
-                priority=5,
-                session_id=session_id,
-            )
-        )
-
-    async def handle_limit_abort(self, session_id: str) -> None:
-        """User chose to stop after reaching the limit. The run just ends."""
-        if self.event_stream_manager:
-            msg = "User chose to stop. The current work has been halted."
-            self.event_stream_manager.log(
-                "system",
-                msg,
-                event_type=EventType.SYSTEM,
-                display_message=msg,
-                task_id=session_id,
-            )
-            self.state_manager.bump_event_stream()
 
     # =====================================
     # Message intake
@@ -2777,6 +3275,9 @@ class AgentBase:
                 "label": event_label,
                 "content": stream_content,
                 "display": chat_content,
+                # The user's own message waits for a reply; a third party's
+                # may need none (end_turn). See _chase_missing_reply.
+                "reply_owed": not is_third_party,
             }
             if payload.get("external_event"):
                 # Typed announce fields: react()'s turn-cause announcer posts
@@ -2855,7 +3356,8 @@ class AgentBase:
                     source=TriggerSource.USER_MESSAGE,
                     description=(
                         "Please perform action that best suit this user chat "
-                        f"you just received{platform_hint}: {chat_content}"
+                        f"you just received{platform_hint}: "
+                        f"{user_message_for_query(chat_content, stream_content)}"
                     ),
                     priority=3,
                     session_id=session_id,
@@ -2984,6 +3486,23 @@ class AgentBase:
                 from app.telegram_feedback import format_reply_context
 
                 reply_context = format_reply_context(message)
+            elif payload.get("replyTo"):
+                from app.integrations import format_reply_to
+
+                reply_context = format_reply_to(
+                    integration_type, payload.get("replyTo")
+                )
+
+            # Discord actions take bare channel and message IDs. Give them
+            # to the agent so it can reply, edit or react without first
+            # listing the channel to find them.
+            ids_block = ""
+            reply_how = ""
+            if integration_type == "discord" and channel_id:
+                ids_block = f"Channel ID: {channel_id}\n"
+                if message_id:
+                    ids_block += f"Message ID: {message_id}\n"
+                reply_how = f" (send_discord_message with channel_id: '{channel_id}')"
 
             # Multi-account: which connected account received this message
             # (attached by CraftBotEventSink). Replies MUST go out through
@@ -3024,12 +3543,19 @@ class AgentBase:
             # A third party's words reach the model inside markers with a
             # random id, as data. The chat shows them as sent.
             model_body = message_body
+            model_reply = reply_context
             if not (owner_authenticated or is_self_message):
                 from app.security.content import wrap_untrusted
 
                 model_body = wrap_untrusted(
                     message_body, f"{source} message from {contact_name}"
                 )
+                if reply_context:
+                    # The message it replies to is someone's words too.
+                    model_reply = (
+                        wrap_untrusted(reply_context, f"{source} replied-to message")
+                        + "\n"
+                    )
 
             # Map integration type to platform for reply routing
             platform_map = {
@@ -3040,6 +3566,7 @@ class AgentBase:
                 "telegram_mtproto": "telegram_user",
                 "slack": "slack",
                 "discord": "discord",
+                "wechat": "wechat",
                 "linkedin": "linkedin",
                 "notion": "notion",
                 "outlook": "outlook",
@@ -3078,7 +3605,7 @@ class AgentBase:
                     f"From: {contact_name} ({contact_id})\n"
                     f"Chat ID: {channel_id}\n"
                     f"Message ID: {message_id}\n"
-                    f"{reply_context}{model_body}\n{truncation_note}\n"
+                    f"{model_reply}{model_body}\n{truncation_note}\n"
                     f"INSTRUCTIONS: The saved owner-control user ID authenticates "
                     f"this private message as the owner's instruction. Perform "
                     f"the requested work using your available tools. "
@@ -3090,9 +3617,11 @@ class AgentBase:
                 # Self-message = user is directly talking to the agent via their own platform.
                 event_content = (
                     f"[USER SELF-MESSAGE via {source}]\n"
-                    f"{model_body}\n"
+                    f"{ids_block}"
+                    f"{model_reply}{model_body}\n"
                     f"{truncation_note}\n"
                     f"INSTRUCTIONS: Reply to the message to the user on {source}"
+                    f"{reply_how}"
                     f"{account_note}"
                 )
             elif auto_reply_allowed:
@@ -3102,7 +3631,7 @@ class AgentBase:
                     f"Platform: {source}\n"
                     f"Chat ID: {channel_id}\n"
                     f"Message ID: {message_id}\n"
-                    f"{reply_context}"
+                    f"{model_reply}"
                     f'Message: "{model_body}"\n'
                     f"{truncation_note}\n"
                     f"INSTRUCTIONS: The owner has saved permission to auto-reply "
@@ -3147,7 +3676,8 @@ class AgentBase:
                     f"From: {contact_name} ({contact_id}){location_str}\n"
                     f"Platform: {source}\n"
                     f"{received_on}"
-                    f"{reply_context}"
+                    f"{ids_block}"
+                    f"{model_reply}"
                     f'Message: "{model_body}"\n'
                     f"{truncation_note}\n"
                     f"INSTRUCTIONS: {where} Send at most ONE "
@@ -3324,6 +3854,12 @@ class AgentBase:
         if MINI_BROWSER_RULE not in prompt or self._mini_browser_usable():
             return prompt
         return prompt.replace(MINI_BROWSER_RULE, "", 1)
+
+    def _decision_reasoning_enabled(self) -> bool:
+        """Settings > Model > Step reasoning, for the provider in use."""
+        from app.config import get_decision_reasoning
+
+        return get_decision_reasoning(getattr(self.llm, "provider", None))
 
     def _generate_role_info_prompt(self) -> str:
         """
@@ -4353,6 +4889,11 @@ class AgentBase:
                 # Supabase (only used by the OAuth path; personal-access-token login needs nothing)
                 "SUPABASE_SHARED_CLIENT_ID": SUPABASE_SHARED_CLIENT_ID,
                 "SUPABASE_SHARED_CLIENT_SECRET": SUPABASE_SHARED_CLIENT_SECRET,
+                # Dropbox (one-click sign-in; users' own app keys need nothing)
+                "DROPBOX_SHARED_APP_KEY": DROPBOX_SHARED_APP_KEY,
+                # monday.com (one-click sign-in; API tokens need nothing)
+                "MONDAY_SHARED_CLIENT_ID": MONDAY_SHARED_CLIENT_ID,
+                "MONDAY_SHARED_CLIENT_SECRET": MONDAY_SHARED_CLIENT_SECRET,
                 # Slack (only used by the `invite` OAuth path)
                 "SLACK_SHARED_CLIENT_ID": SLACK_SHARED_CLIENT_ID,
                 "SLACK_SHARED_CLIENT_SECRET": SLACK_SHARED_CLIENT_SECRET,
@@ -4408,8 +4949,7 @@ class AgentBase:
         """
         Process unprocessed events into memory at startup.
 
-        Emits a MEMORY trigger into the main session; the run pre-check
-        decides whether there is anything to do.
+        Starts a memory run when any session has unprocessed events.
         """
         if not is_memory_enabled():
             logger.info("[MEMORY] Memory is disabled, skipping startup processing")
@@ -4425,17 +4965,9 @@ class AgentBase:
 
             logger.info(
                 f"[MEMORY] Found {event_count} unprocessed events at startup "
-                f"(across sessions), firing processing trigger"
+                f"(across sessions), starting a memory run"
             )
-
-            await self.trigger_service.emit(
-                TriggerSpec(
-                    source=TriggerSource.MEMORY,
-                    description="Process unprocessed events into long-term memory (startup)",
-                    priority=50,
-                    session_id=MAIN_SESSION_ID,
-                )
-            )
+            await self.start_memory_run("startup")
 
         except Exception as e:
             logger.warning(f"[MEMORY] Failed to process memory at startup: {e}")
@@ -4458,17 +4990,42 @@ class AgentBase:
           3. Skills system
           4. Usage reporter background flush
           5. Integration manager (whatsapp_web, gmail, slack, etc.)
-          6. Optional memory processing on startup
-          7. Scheduler initialization + start
-          8. Trigger rehydration + session runtime start
+          6. Scheduler initialization + start
+          7. Trigger rehydration, optional memory processing on startup,
+             session runtime start
 
         Args:
             verbose: When True, print human-readable per-step progress
                 (the same format ``app/main.py`` shows on app launch).
                 Tests pass False to keep output clean.
         """
+        # Each component logs its own result; this brackets the whole
+        # sequence so a log shows whether boot finished, and names the phase
+        # an escaping exception came from. The exception still propagates.
+        self._boot_phase = "Initializing agent"
+        started = time.monotonic()
+        logger.info("[BOOT] Boot sequence started")
+        try:
+            await self._boot_sequence(verbose=verbose)
+        except Exception as e:
+            logger.error(
+                f"[BOOT] Boot failed during '{self._boot_phase}' after "
+                f"{time.monotonic() - started:.2f}s: {type(e).__name__}: {e}\n"
+                f"{traceback.format_exc().rstrip()}"
+            )
+            raise
+        logger.info(
+            f"[BOOT] Boot sequence finished in {time.monotonic() - started:.2f}s"
+        )
+
+    async def _boot_sequence(self, *, verbose: bool) -> None:
+        """The steps of ``boot()``; ``self._boot_phase`` names the current one."""
+
+        def mark(name: str) -> None:
+            self._boot_phase = name
 
         def step(step_num: int, total: int, message: str) -> None:
+            mark(message)
             if not verbose:
                 return
             # Aligned with run.py's own steps 1-2, ending in a checkmark.
@@ -4495,6 +5052,7 @@ class AgentBase:
         self.session_manager.restore_skill_instructions()
 
         # Start usage reporter background flush
+        mark("Starting background services")
         from app.usage import get_usage_reporter
 
         self._usage_reporter = get_usage_reporter()
@@ -4511,9 +5069,10 @@ class AgentBase:
         step(6, 7, "Initializing integrations")
         await self._initialize_external_libraries()
 
-        # Process unprocessed events into memory at startup (if enabled)
-        if PROCESS_MEMORY_AT_STARTUP:
-            await self._process_memory_at_startup()
+        # A memory run the last process did not finish: its session goes
+        # before saved triggers are replayed (rehydrate, below).
+        mark("Processing memory")
+        await self._clear_leftover_memory_sessions()
 
         # Initialize and start the scheduler (handles memory processing and other periodic tasks)
         step(7, 7, "Starting scheduler")
@@ -4551,11 +5110,30 @@ class AgentBase:
 
         # Rehydrate unfinished durable triggers from the previous run into
         # the per-session queues, then start the session loops.
+        mark("Starting session runtime")
         requeued = 0
         try:
             requeued = await self.trigger_service.rehydrate()
         except Exception as e:
             logger.warning(f"[RESTORE] Trigger rehydration failed: {e}")
+
+        # Process unprocessed events into memory at startup (if enabled).
+        # After the replay: a run started before it would have its trigger
+        # queued twice (once when emitted, again as a saved trigger).
+        if PROCESS_MEMORY_AT_STARTUP:
+            mark("Processing memory")
+            await self._process_memory_at_startup()
+
+        # Background tasks the previous process did not finish: the processes
+        # a crash left running, then the tasks' records.
+        try:
+            await asyncio.to_thread(self._reap_background_processes)
+        except Exception as e:
+            logger.warning(f"[RESTORE] Background task process cleanup failed: {e}")
+        try:
+            await self._recover_interrupted_tasks()
+        except Exception as e:
+            logger.warning(f"[RESTORE] Background task recovery failed: {e}")
 
         # Ledger housekeeping: stale INTENT rows stop blocking, old settled
         # rows age out (payloads can contain message content).
@@ -4703,6 +5281,12 @@ class AgentBase:
                 await self.session_runtime.stop()
             except Exception as e:
                 logger.warning(f"[SHUTDOWN] Session runtime stop failed: {e}")
+            # Background tasks die with the process; the next boot records
+            # them as interrupted (_recover_interrupted_tasks).
+            try:
+                await self.action_manager.background.shutdown()
+            except Exception as e:
+                logger.warning(f"[SHUTDOWN] Background task stop failed: {e}")
             # Close the Mini Browser while the loop still runs (no turn is
             # mid-flight now): Chromium flushes the profile and exits cleanly.
             await self._shutdown_mini_browser()

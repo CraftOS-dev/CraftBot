@@ -113,7 +113,7 @@ interface MiniBrowserSliceState {
   vault: MiniBrowserVaultState
 }
 
-const DEFAULT_SETTINGS: MiniBrowserSettings = { humanlike: true, showCursor: true }
+const DEFAULT_SETTINGS: MiniBrowserSettings = { humanlike: false, showCursor: true }
 
 /** Same keys, same primitive values (for the flat objects in this slice). */
 function shallowEqual(a: object | null, b: object | null): boolean {

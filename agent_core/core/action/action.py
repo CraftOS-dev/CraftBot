@@ -7,7 +7,50 @@ either atomic (directly executable code) or divisible (containing sub-actions).
 """
 
 import datetime
+from enum import Enum
 from typing import Optional, List, Dict, Any
+
+
+class BackgroundMode(str, Enum):
+    """Whether a call of an action may go on as a background task.
+
+    ``never``: every call finishes inside its turn (the default).
+    ``optional``: the model chooses per call (``run_in_background``).
+    """
+
+    NEVER = "never"
+    OPTIONAL = "optional"
+    ALWAYS = "always"
+
+
+# The inputs the runtime adds to the schema of a BackgroundMode.OPTIONAL
+# action (ActionRegistry), and reads back from a call's parameters
+# (ActionManager). One definition, so no action declares them itself.
+RUN_IN_BACKGROUND_INPUT = "run_in_background"
+WAIT_FOR_RESULT_INPUT = "wait_for_result"
+BACKGROUND_INPUT_SCHEMA: Dict[str, Dict[str, Any]] = {
+    RUN_IN_BACKGROUND_INPUT: {
+        "type": "boolean",
+        "required": False,
+        "description": (
+            "Run this call as a background task: it returns a task_id at once "
+            "and keeps running while you continue. You are notified with its "
+            "result when it finishes; do not poll. task_output reads its "
+            "output so far, task_stop stops it."
+        ),
+    },
+    WAIT_FOR_RESULT_INPUT: {
+        "type": "boolean",
+        "required": False,
+        "description": (
+            "With run_in_background: whether this run waits for the task "
+            "(default true). When true and you end your turn while it is "
+            "still running, the run waits and continues when you are "
+            "notified. Set false for a process that keeps running, such as "
+            "a dev server or a watcher."
+        ),
+    },
+}
 
 
 class Action:
@@ -33,6 +76,8 @@ class Action:
         requirements: List of pip packages required
         timeout: Maximum execution time in seconds
         parallelizable: Whether this action can run in parallel with others
+        background: Whether a call may go on as a background task
+            (``BackgroundMode`` value)
     """
 
     DEFAULT_TIMEOUT: int = (
@@ -64,6 +109,8 @@ class Action:
         recipient_param: Optional[str] = None,
         file_params: Optional[List[str]] = None,
         address_param: Optional[str] = None,
+        background: str = BackgroundMode.NEVER.value,
+        chain_group: Optional[str] = None,
     ):
         """
         Initialize a new Action definition.
@@ -107,6 +154,8 @@ class Action:
                 it reaches the outside world (send email/message, post publicly).
                 Irreversible actions are guarded by the activity ledger so a
                 completed run is never silently re-executed after a crash.
+            background: Whether a call may go on as a background task
+                (``BackgroundMode`` value).
         """
         self.name = name
         self.description = description
@@ -140,6 +189,10 @@ class Action:
         self.recipient_param = recipient_param
         self.file_params = list(file_params) if file_params else None
         self.address_param = address_param
+        self.background = BackgroundMode(background).value
+        # Actions of one chain group may run in order in one turn (a chain).
+        # Never for an irreversible action.
+        self.chain_group = None if irreversible else chain_group
 
     @property
     def display_name(self) -> str:
@@ -189,6 +242,8 @@ class Action:
             "recipient_param": self.recipient_param,
             "file_params": self.file_params,
             "address_param": self.address_param,
+            "background": self.background,
+            "chain_group": self.chain_group,
         }
 
     @classmethod
@@ -236,6 +291,8 @@ class Action:
             recipient_param=data.get("recipient_param"),
             file_params=data.get("file_params"),
             address_param=data.get("address_param"),
+            background=data.get("background", BackgroundMode.NEVER.value),
+            chain_group=data.get("chain_group"),
         )
 
         return data_to_return

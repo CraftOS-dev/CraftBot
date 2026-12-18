@@ -3,8 +3,8 @@
  *
  * Same wire payloads and optimistic updates as the browser's
  * WebSocketContext: an optimistic user bubble reconciled by clientId, the
- * session marked running at once, and a pinned question answered by a
- * normal message. A new chat is the lazy "new" session: the backend creates
+ * session marked running at once, and the session's open questions closed
+ * by a normal message. A new chat is the lazy "new" session: the backend creates
  * it on the first message and announces it with session_created carrying
  * our clientId, and the chat switches to it.
  *
@@ -16,13 +16,13 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { basename, extname } from 'node:path'
-import type { ChatMessage, ReferenceInput, ReferenceSnapshot } from '../../../browser/frontend/src/types'
-import { QUESTION_DISMISSED } from '../../../browser/frontend/src/types'
+import type { ChatMessage, QuestionAnswer, ReferenceInput, ReferenceSnapshot } from '../../../browser/frontend/src/types'
 import {
   addOptimistic,
   discardSubmission,
   historyRequested,
   markOptionSelected,
+  questionResponded,
   resubmitSubmission,
   transferSession,
 } from '../../../browser/frontend/src/store/slices/messagesSlice'
@@ -30,7 +30,7 @@ import { setSessionRunState } from '../../../browser/frontend/src/store/slices/a
 import { selectSessionRunState } from '../../../browser/frontend/src/store/selectors/agent'
 import { transferDraft } from '../../../browser/frontend/src/store/slices/chatInputSlice'
 import type { ApprovalDecision } from '../../../browser/frontend/src/store/slices/securitySlice'
-import { selectPendingQuestions } from '../../../browser/frontend/src/store/selectors/messages'
+import { selectOpenQuestionSets } from '../../../browser/frontend/src/store/selectors/messages'
 import { onInboundMessage } from '../../../browser/frontend/src/store/socket/socketMiddleware'
 import { getApiBaseUrl } from '../platform/connection'
 import { send } from '../state/hooks'
@@ -190,14 +190,13 @@ export async function sendChat(
   }
   store.dispatch(addOptimistic(optimistic))
 
-  // A message answers the pinned question shown above the composer; one
-  // that carries references does not (it is about something else).
-  const shown = selectPendingQuestions(store.getState(), sessionId)[0]
-  if (shown && references.length === 0) {
-    store.dispatch(markOptionSelected({
+  // Writing a message instead of answering closes the session's open
+  // questions, as in the browser; the backend records the same close.
+  for (const open of selectOpenQuestionSets(store.getState(), sessionId)) {
+    store.dispatch(questionResponded({
       sessionId,
-      messageId: shown.messageId,
-      value: content.trim() || files.map(f => f.name).join(', '),
+      messageId: open.messageId,
+      response: { answers: (open.questions ?? []).map(() => null), closed: true },
     }))
   }
 
@@ -218,22 +217,11 @@ export function stopSession(sessionId: string): void {
   send('session_stop', { sessionId })
 }
 
-/** Answer a pinned agent question with an option value or free text. */
-export function answerQuestion(question: ChatMessage, value: string): void {
-  store.dispatch(markOptionSelected({ sessionId: question.sessionId, messageId: question.messageId, value }))
-  store.dispatch(setSessionRunState({ sessionId: question.sessionId, state: 'running' }))
-  send('question_response', { value, sessionId: question.sessionId, messageId: question.messageId, dismissed: false })
-}
-
-/** Dismiss a pinned question; this interrupts the task, as in the browser. */
-export function dismissQuestion(question: ChatMessage): void {
-  store.dispatch(markOptionSelected({ sessionId: question.sessionId, messageId: question.messageId, value: QUESTION_DISMISSED }))
-  send('question_response', {
-    value: QUESTION_DISMISSED,
-    sessionId: question.sessionId,
-    messageId: question.messageId,
-    dismissed: true,
-  })
+/** Answer an agent's set of questions: one answer per question (null = skipped). */
+export function answerQuestions(message: ChatMessage, answers: QuestionAnswer[]): void {
+  store.dispatch(questionResponded({ sessionId: message.sessionId, messageId: message.messageId, response: { answers } }))
+  store.dispatch(setSessionRunState({ sessionId: message.sessionId, state: 'running' }))
+  send('question_response', { answers, sessionId: message.sessionId, messageId: message.messageId })
 }
 
 /** Pick an option on a non-question choice message (e.g. Continue / Stop at a limit). */

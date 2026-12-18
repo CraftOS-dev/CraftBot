@@ -27,8 +27,11 @@ class SessionType:
     MAIN = "main"
     CHAT = "chat"
     AGENT_APP = "agent_app"
+    # One memory-processing run: created when the run starts, deleted when
+    # it ends. Never listed in the sidebar; Settings > Memory shows the run.
+    MEMORY = "memory"
 
-    ALL = (MAIN, CHAT, AGENT_APP)
+    ALL = (MAIN, CHAT, AGENT_APP, MEMORY)
 
     # Action sets whose schemas every session of a type prints in <actions>,
     # on top of the always-present "core". This is the whole list: nothing a
@@ -39,6 +42,7 @@ class SessionType:
         MAIN: (),
         CHAT: (),
         AGENT_APP: ("file_operations", "code_execution", "a2app"),
+        MEMORY: (),
     }
 
 
@@ -61,7 +65,7 @@ class Session:
 
     Attributes:
         id: Unique identifier (``main`` for the main session).
-        type: One of SessionType.ALL — main | chat | agent_app.
+        type: One of SessionType.ALL — main | chat | agent_app | memory.
         title: Human-readable title shown in the sidebar (auto-generated
             for chat sessions after the first exchange, renamable).
         created_at: ISO timestamp when the session was created.
@@ -81,8 +85,6 @@ class Session:
             value, picked in the chat input). None while the user has never
             picked one: each request then runs at the default level of the
             model serving it, so the session follows a model switch.
-        action_count/token_count: Budget counters for the current run
-            (reset when a new run starts).
         input_tokens/output_tokens/cache_tokens: LLM usage breakdown for
             the current run.
         total_input_tokens/total_output_tokens/total_cache_tokens: the same
@@ -110,9 +112,7 @@ class Session:
     app_task_actions: List[str] = field(default_factory=list)
     gui_mode: bool = False
     reasoning_effort: Optional[str] = None
-    # Per-run budget counters
-    action_count: int = 0
-    token_count: int = 0
+    # Per-run usage counters
     input_tokens: int = 0
     output_tokens: int = 0
     cache_tokens: int = 0
@@ -132,9 +132,7 @@ class Session:
         self.last_active_at = datetime.utcnow().isoformat()
 
     def reset_run_counters(self) -> None:
-        """Reset per-run budget counters (called when a new run starts)."""
-        self.action_count = 0
-        self.token_count = 0
+        """Reset per-run usage counters (called when a new run starts)."""
         self.input_tokens = 0
         self.output_tokens = 0
         self.cache_tokens = 0
@@ -179,8 +177,6 @@ class Session:
             "app_task_actions": self.app_task_actions,
             "gui_mode": self.gui_mode,
             "reasoning_effort": self.reasoning_effort,
-            "action_count": self.action_count,
-            "token_count": self.token_count,
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
             "cache_tokens": self.cache_tokens,
@@ -214,8 +210,6 @@ class Session:
             ],
             gui_mode=data.get("gui_mode", False),
             reasoning_effort=_stored_reasoning_effort(data.get("reasoning_effort")),
-            action_count=data.get("action_count", 0),
-            token_count=data.get("token_count", 0),
             input_tokens=data.get("input_tokens", 0),
             output_tokens=data.get("output_tokens", 0),
             cache_tokens=data.get("cache_tokens", 0),

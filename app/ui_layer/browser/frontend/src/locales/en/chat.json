@@ -46,7 +46,9 @@
   },
   "working": {
     "label": "Working",
-    "aria": "Agent is working"
+    "aria": "Agent is working",
+    "waitingTasks_one": "Waiting for {{count}} background task",
+    "waitingTasks_other": "Waiting for {{count}} background tasks"
   },
   "composer": {
     "placeholder": "What can I do for you?",
@@ -138,12 +140,16 @@
   },
   "question": {
     "aria": "Question from agent",
-    "asking": "{{sender}} is asking",
-    "queuePosition": "1 of {{total}}",
-    "dismissHint": "Dismiss and interrupt the task. The agent stops until your next message.",
-    "dismissAria": "Dismiss question",
-    "recommended": "(recommended)",
-    "freeTextPlaceholder": "Or type your own answer...",
+    "selectAll": "Select all that apply",
+    "somethingElse": "Something else",
+    "skip": "Skip",
+    "next": "Next",
+    "send": "Send",
+    "previous": "Previous question",
+    "nextQuestion": "Next question",
+    "step": "Question {{index}} of {{total}}",
+    "skipped": "Skipped",
+    "notAnswered": "Not answered",
     "sendAnswer": "Send answer"
   },
   "message": {
@@ -199,6 +205,14 @@
     "title": "Agent apps",
     "noInstalled": "No installed apps.",
     "close": "Close"
+  },
+  "backgroundTasks": {
+    "summary_one": "{{count}} background task",
+    "summary_other": "{{count}} background tasks",
+    "button_one": "{{count}} task",
+    "button_other": "{{count}} tasks",
+    "stop": "Stop task",
+    "stopAria": "Stop {{name}}"
   },
   "approval": {
     "aria": "Approval request",

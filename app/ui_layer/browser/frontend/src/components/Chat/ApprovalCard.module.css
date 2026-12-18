@@ -1,6 +1,5 @@
-/* Approval cards above the composer. Same placement, frame and colours as the
-   pinned agent question (QuestionBox.module.css): inside .inputArea, outside
-   the scrolling timeline. */
+/* Approval cards above the composer: inside .inputArea, outside the scrolling
+   timeline. */
 .stack {
   display: flex;
   flex-direction: column;

@@ -12,9 +12,10 @@ Auth is a QR scan, not a token and not OAuth: ``oauth_spec()`` raises
 NotImplementedError and there is deliberately NO ``run_login`` and NO
 ``verify_token`` — the only connect path is the QR session flow in the
 client module (``start_qr_session`` / ``check_qr_session_status``),
-which the host drives and which returns the identity + full credential
-dict on ``connected`` for the host to store via the IntegrationSystem
-(this package cannot write the AccountSet itself — layering).
+which the host drives through the provider's QR login methods and which
+returns the identity + full credential dict on ``connected`` for the host
+to store via the IntegrationSystem (this package cannot write the
+AccountSet itself — layering).
 
 One account = one **phone number**; identity is the normalized owner
 wid/phone via ``normalize_wa_identity`` (digits of the wid without the
@@ -60,7 +61,14 @@ from dataclasses import fields
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from ...contracts import OAuthSpec, Operation
-from .client import WhatsAppWebClient, WhatsAppWebConfig, WhatsAppWebCredential
+from .client import (
+    WhatsAppWebClient,
+    WhatsAppWebConfig,
+    WhatsAppWebCredential,
+    cancel_qr_session,
+    check_qr_session_status,
+    start_qr_session,
+)
 from ._bridge_client import (
     get_whatsapp_bridge,
     normalize_wa_identity,
@@ -233,3 +241,14 @@ class WhatsAppWebProvider:
         """Provider-method spelling of the module-level hook (host may
         hold only the provider instance)."""
         await _teardown_account(identity)
+
+    # ----- QR login (see contracts.py, "QR login") -----
+
+    async def start_qr_login(self, force: bool = False) -> Dict[str, Any]:
+        return await start_qr_session(force=force)
+
+    async def qr_login_status(self, session_id: str) -> Dict[str, Any]:
+        return await check_qr_session_status(session_id)
+
+    async def cancel_qr_login(self, session_id: str) -> Dict[str, Any]:
+        return cancel_qr_session(session_id)

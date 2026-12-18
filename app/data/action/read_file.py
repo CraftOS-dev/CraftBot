@@ -4,7 +4,7 @@ from agent_core import action
 @action(
     name="read_file",
     effects=[],
-    description="Reads a file and returns its contents with line numbers. PDF files are returned as their extracted text (text layer only, one '## Page N' heading per page). By default reads up to 2000 lines from the beginning. Use offset and limit parameters to read specific sections of large files. For searching within files, use grep_files instead.",
+    description="Reads a file and returns its contents with line numbers. PDF files are returned as their extracted text (text layer only, one '## Page N' heading per page). By default reads up to 2000 lines from the beginning. Use offset and limit parameters to read specific sections of large files. To read text exactly, including lines too long to show whole (such as a saved long user message), pass char_offset instead: the text then comes back as is, by character, without line numbers. For searching within files, use grep_files instead.",
     mode="CLI",
     action_sets=["core"],
     input_schema={
@@ -37,6 +37,12 @@ from agent_core import action
             "required": False,
             "example": 500,
             "description": "Maximum characters per line before truncation. Default is 2000. Lines exceeding this will be truncated with '...'.",
+        },
+        "char_offset": {
+            "type": "integer",
+            "required": False,
+            "example": 0,
+            "description": "Read by character instead of by line: returns the file's exact text from this 0-based character position, up to 80,000 characters, without line numbers or line truncation. When more remains, a final '[read_file: ...]' line (not part of the file) gives the char_offset to continue from. offset, limit and max_line_length are then ignored.",
         },
     },
     output_schema={
@@ -74,6 +80,16 @@ from agent_core import action
             "type": "integer",
             "example": 0,
             "description": "How many returned lines were cut at max_line_length. Non-zero means some content is not shown; re-read with a larger max_line_length if a truncated line matters.",
+        },
+        "total_chars": {
+            "type": "integer",
+            "example": 26014,
+            "description": "With char_offset: total number of characters in the file.",
+        },
+        "char_offset": {
+            "type": "integer",
+            "example": 0,
+            "description": "With char_offset: the character position this read started at.",
         },
         "message": {
             "type": "string",
@@ -134,6 +150,25 @@ def read_file(input_data: dict) -> dict:
     if max_line_length <= 0:
         max_line_length = 2000
 
+    # Character mode (char_offset given): the exact text, no line numbers,
+    # no line truncation. Line mode cannot show a line longer than
+    # max_line_length whole, nor page past one longer than the output cap.
+    char_offset = input_data.get("char_offset")
+    if char_offset is not None:
+        try:
+            char_offset = max(0, int(char_offset))
+        except (TypeError, ValueError):
+            char_offset = 0
+
+    # Total byte cap on the payload. `limit` bounds LINES and
+    # `max_line_length` bounds each line, but limit*max_line_length is
+    # multi-megabyte in the worst case. read_file is exempt from event-stream
+    # externalization (it IS the retrieval path for externalized content), so
+    # an uncapped read lands verbatim in the prompt and can blow the
+    # summarization threshold on its own. 80000 chars ~= 20k tokens, safely
+    # under the 30k threshold; the agent pages with offset for the rest.
+    MAX_CONTENT_CHARS = 80000
+
     if not file_path:
         return {
             "status": "error",
@@ -183,23 +218,52 @@ def read_file(input_data: dict) -> dict:
                 line + "\n" for line in extract_text(Path(file_path)).splitlines()
             ]
         else:
-            with open(file_path, "r", encoding=encoding, errors="replace") as f:
+            # newline="": line endings stay as written (each line still ends
+            # at \n, \r\n or \r), so character positions, here and in
+            # character mode, are the file's own.
+            with open(
+                file_path, "r", encoding=encoding, errors="replace", newline=""
+            ) as f:
                 all_lines = f.readlines()
+
+        if char_offset is not None:
+            text = "".join(all_lines)
+            total_chars = len(text)
+            start = min(char_offset, total_chars)
+            end = min(start + MAX_CONTENT_CHARS, total_chars)
+            content = text[start:end]
+            if char_offset >= total_chars and total_chars:
+                note = (
+                    f"char_offset {char_offset} is at or past the end of the file "
+                    f"({total_chars} characters)"
+                )
+            elif end < total_chars:
+                note = (
+                    f"showing characters {start}-{end} of {total_chars}; "
+                    f"{total_chars - end} more remain, continue with "
+                    f"char_offset={end}"
+                )
+            elif start:
+                note = f"showing characters {start}-{end} of {total_chars}; end of file"
+            else:
+                note = ""
+            if note:
+                # On a line of its own, after the text exactly as it is.
+                content += f"\n[read_file: {note}]"
+            return {
+                "status": "success",
+                "content": content,
+                "char_offset": start,
+                "chars_returned": end - start,
+                "total_chars": total_chars,
+                "has_more": end < total_chars,
+            }
 
         total_lines = len(all_lines)
 
         # Apply offset and limit
         end_idx = min(offset + limit, total_lines)
         selected_lines = all_lines[offset:end_idx]
-
-        # Total byte cap on the payload. `limit` bounds LINES and
-        # `max_line_length` bounds each line, but limit*max_line_length is
-        # multi-megabyte in the worst case. read_file is exempt from event-stream
-        # externalization (it IS the retrieval path for externalized content), so
-        # an uncapped read lands verbatim in the prompt and can blow the
-        # summarization threshold on its own. 80000 chars ~= 20k tokens, safely
-        # under the 30k threshold; the agent pages with offset for the rest.
-        MAX_CONTENT_CHARS = 80000
 
         # Format with line numbers (1-based, matching cat -n format)
         formatted_lines = []
@@ -239,8 +303,18 @@ def read_file(input_data: dict) -> dict:
         # what turns sequential paging into something the agent does reliably
         # instead of re-reading overlapping windows. Emitted only when the
         # read is partial or truncated, so a clean whole-file read stays clean.
+        # The line at offset alone is longer than the output cap: paging by
+        # line cannot get past it (the next offset would be this one again).
+        stuck_at = None
+        if capped_at is not None and lines_returned == 0:
+            stuck_at = sum(len(line) for line in all_lines[:offset])
         notes = []
-        if lines_returned == 0 and total_lines:
+        if stuck_at is not None:
+            notes.append(
+                f"line {offset + 1} alone is longer than {MAX_CONTENT_CHARS} "
+                f"characters; read it by character with char_offset={stuck_at}"
+            )
+        elif lines_returned == 0 and total_lines:
             notes.append(
                 f"offset {offset} is at or past end of file ({total_lines} lines)"
             )
@@ -255,9 +329,10 @@ def read_file(input_data: dict) -> dict:
             notes.append(note)
         if truncated_lines:
             notes.append(
-                f"{truncated_lines} line(s) truncated at {max_line_length} chars"
+                f"{truncated_lines} line(s) truncated at {max_line_length} chars "
+                f"(raise max_line_length, or read them whole with char_offset)"
             )
-        if has_more:
+        if has_more and stuck_at is None:
             notes.append(f"continue with offset={offset + lines_returned}")
         if notes:
             content += "[read_file: " + "; ".join(notes) + "]\n"
@@ -271,7 +346,12 @@ def read_file(input_data: dict) -> dict:
             "has_more": has_more,
             "truncated_lines": truncated_lines,
         }
-        if capped_at is not None:
+        if stuck_at is not None:
+            result["message"] = (
+                f"Line {capped_at} alone is longer than the {MAX_CONTENT_CHARS}-char "
+                f"cap. Call again with char_offset={stuck_at} to read it."
+            )
+        elif capped_at is not None:
             result["message"] = (
                 f"Output capped at {MAX_CONTENT_CHARS} chars; stopped at line "
                 f"{capped_at}. Call again with offset={offset + lines_returned} to continue."

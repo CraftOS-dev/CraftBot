@@ -11,8 +11,10 @@ from app.ui_layer.settings.mcp_settings import (
     remove_mcp_server,
     enable_mcp_server,
     disable_mcp_server,
-    get_server_env_vars,
     update_mcp_server_env,
+    save_mcp_server,
+    set_mcp_server_header,
+    describe_server,
 )
 
 from app.ui_layer.settings.skill_settings import (
@@ -33,11 +35,6 @@ from craftos_integrations import (
     get_integration_auth_type,
     get_integration_fields,
     get_integration_info_sync as get_integration_info,
-)
-from craftos_integrations.providers.whatsapp_web.client import (
-    start_qr_session as start_whatsapp_qr_session,
-    check_qr_session_status as check_whatsapp_session_status,
-    cancel_qr_session as cancel_whatsapp_session,
 )
 
 # General settings
@@ -151,8 +148,10 @@ __all__ = [
     "remove_mcp_server",
     "enable_mcp_server",
     "disable_mcp_server",
-    "get_server_env_vars",
     "update_mcp_server_env",
+    "save_mcp_server",
+    "set_mcp_server_header",
+    "describe_server",
     # Skill settings
     "list_skills",
     "get_skill_info",
@@ -169,10 +168,6 @@ __all__ = [
     "get_integration_info",
     "get_integration_auth_type",
     "get_integration_fields",
-    # WhatsApp QR code flow
-    "start_whatsapp_qr_session",
-    "check_whatsapp_session_status",
-    "cancel_whatsapp_session",
     # General settings
     "read_agent_file",
     "write_agent_file",

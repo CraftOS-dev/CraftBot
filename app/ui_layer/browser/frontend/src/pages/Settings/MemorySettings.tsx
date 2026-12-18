@@ -1,9 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import type { PointerEvent as RPointerEvent, KeyboardEvent as RKeyboardEvent } from 'react'
 import {
-  Brain,
-  AlertTriangle,
-  CheckCircle2,
   Loader2,
   RotateCcw,
 } from 'lucide-react'
@@ -13,18 +10,32 @@ import { useToast } from '../../contexts/ToastContext'
 import { useConfirmModal, useServerDraft } from '../../hooks'
 import { formatNumber, formatTime } from '../../i18n/format'
 import styles from './SettingsPage.module.css'
+import memoryStyles from './MemorySettings.module.css'
+import {
+  SettingsPanel,
+  SettingsSection,
+  SettingsRow,
+  SettingsBlock,
+  SettingsEmpty,
+  SettingsToggle,
+  SettingsInput,
+  settingsLayoutStyles as layout,
+} from './SettingsLayout'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { RemoteChangeHint } from './RemoteChangeHint'
 import { useAppSelector } from '../../store/hooks'
 import {
   selectMemoryEnabled,
   selectMemoryHasLoadedMode,
+  selectMemoryLastRun,
+  selectMemoryRun,
   selectMemorySchedule,
   selectMemoryThresholdMax,
   selectMemoryUnprocessedEvents,
 } from '../../store/selectors/memorySettings'
 import type { MemorySchedule } from '../../store/slices/memorySettingsSlice'
 import { RESOURCES, useResource } from '../../store/resources'
+import { MemoryLastRun, MemoryRunStatus } from './MemoryRun'
 
 const DEFAULT_SCHEDULE: MemorySchedule = { time: '03:00', threshold: 25 }
 
@@ -40,6 +51,8 @@ export function MemorySettings() {
   const savedSchedule = useAppSelector(selectMemorySchedule)
   const thresholdMax = useAppSelector(selectMemoryThresholdMax)
   const unprocessed = useAppSelector(selectMemoryUnprocessedEvents)
+  const run = useAppSelector(selectMemoryRun)
+  const lastRun = useAppSelector(selectMemoryLastRun)
   const hasLoadedSchedule = savedSchedule !== null
   useResource(RESOURCES.memoryMode)
   useResource(RESOURCES.memorySchedule)
@@ -47,6 +60,7 @@ export function MemorySettings() {
   // UI state (transient)
   const [isResetting, setIsResetting] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
+  const [isStopping, setIsStopping] = useState(false)
 
   // Daily auto-processing time + threshold: a draft over the saved schedule,
   // so a change made elsewhere shows up here unless this form is mid-edit.
@@ -91,8 +105,19 @@ export function MemorySettings() {
       onMessage('memory_process_trigger', (data: unknown) => {
         const d = data as { success: boolean; message?: string; error?: string }
         setIsProcessing(false)
-        if (d.success) showToast('success', d.message || t('settings:memory.toast.processStarted'))
-        else showToast('error', d.error || t('settings:memory.toast.processFailed'))
+        if (d.success) {
+          showToast('success', d.message || t('settings:memory.toast.processStarted'))
+          // Show the run that just started without waiting for the next poll.
+          send('memory_schedule_get')
+        } else {
+          showToast('error', d.error || t('settings:memory.toast.processFailed'))
+        }
+      }),
+      onMessage('memory_process_stop', (data: unknown) => {
+        const d = data as { success: boolean; error?: string }
+        setIsStopping(false)
+        if (!d.success) showToast('error', d.error || t('settings:memory.toast.stopFailed'))
+        send('memory_schedule_get')
       }),
       onMessage('memory_schedule_set', (data: unknown) => {
         const sent = savingScheduleRef.current
@@ -108,7 +133,7 @@ export function MemorySettings() {
       }),
     ]
     return () => cleanups.forEach(c => c())
-  }, [onMessage, showToast, resetSchedule])
+  }, [onMessage, showToast, resetSchedule, send])
 
   const handleToggleMemory = (enabled: boolean) => {
     send('memory_mode_set', { enabled })
@@ -124,6 +149,11 @@ export function MemorySettings() {
       setIsProcessing(true)
       send('memory_process_trigger')
     })
+  }
+
+  const handleStopMemory = () => {
+    setIsStopping(true)
+    send('memory_process_stop')
   }
 
   // ── Threshold slider: drag the picker to set the minimum-events gate ──
@@ -197,17 +227,29 @@ export function MemorySettings() {
   // pending. Otherwise the daily run is skipped until the waiting-event
   // count reaches the threshold.
   const gateReached = threshold === 0 ? unprocessed > 0 : unprocessed >= threshold
-  const nextRunPhrase = (() => {
-    const [h, m] = autoTime.split(':').map(n => parseInt(n, 10) || 0)
+  const [dailyHour, dailyMinute] = autoTime.split(':').map(n => parseInt(n, 10) || 0)
+  const dailyClock = (() => {
     const clockDate = new Date()
-    clockDate.setHours(h, m, 0, 0)
-    const clock = formatTime(clockDate)
-    const now = new Date()
-    const beforeToday = now.getHours() < h || (now.getHours() === h && now.getMinutes() < m)
-    return beforeToday
-      ? t('settings:memory.nextRunToday', { time: clock })
-      : t('settings:memory.nextRunTomorrow', { time: clock })
+    clockDate.setHours(dailyHour, dailyMinute, 0, 0)
+    return formatTime(clockDate)
   })()
+  const nextRunPhrase = (() => {
+    const now = new Date()
+    const beforeToday = now.getHours() < dailyHour
+      || (now.getHours() === dailyHour && now.getMinutes() < dailyMinute)
+    return beforeToday
+      ? t('settings:memory.nextRunToday', { time: dailyClock })
+      : t('settings:memory.nextRunTomorrow', { time: dailyClock })
+  })()
+  const gateStatus = gateReached
+    ? t('settings:memory.gateReady', { when: nextRunPhrase })
+    : threshold === 0
+      ? t('settings:memory.gateNoEvents')
+      : t('settings:memory.eventsNeeded', { count: threshold - unprocessed })
+  const events = t('settings:memory.unprocessedEvents', { count: unprocessed })
+  const readout = threshold === 0
+    ? t('settings:memory.readoutNoMin', { events })
+    : t('settings:memory.readoutWithMin', { events, threshold: formatNumber(threshold) })
 
   const handleResetMemory = () => {
     confirm({
@@ -222,165 +264,111 @@ export function MemorySettings() {
   }
 
   return (
-    <div className={styles.settingsSection}>
-      <div className={styles.sectionHeader}>
-        <h3>{t('settings:memory.title')}</h3>
-        <p>{t('settings:memory.subtitle')}</p>
-      </div>
-
-      {/* Master Toggle */}
-      <div className={styles.settingsForm}>
-        <div className={styles.toggleGroup}>
-          <div className={styles.toggleInfo}>
-            <span className={styles.toggleLabel}>{t('settings:memory.enableLabel')}</span>
-            <span className={styles.toggleDesc}>
-              {t('settings:memory.enableDesc')}
-            </span>
-          </div>
-          <input
-            type="checkbox"
-            className={styles.toggle}
+    <SettingsPanel title={t('settings:nav.memory')}>
+      <SettingsSection title={t('settings:memory.sections.general')}>
+        <SettingsRow label={t('settings:memory.enableLabel')} tip={t('settings:memory.enableDesc')}>
+          <SettingsToggle
             checked={memoryEnabled}
-            onChange={(e) => handleToggleMemory(e.target.checked)}
+            onChange={handleToggleMemory}
             disabled={isLoadingMode}
+            label={t('settings:memory.enableLabel')}
           />
-        </div>
-      </div>
+        </SettingsRow>
+      </SettingsSection>
 
-      {/* Toggleable Content */}
-      <div className={`${styles.toggleableContent} ${!memoryEnabled ? styles.disabledContent : ''}`}>
-        {/* Memory Processing: daily schedule, run condition, manual trigger */}
-        <div className={styles.subsection}>
-          <h4 className={styles.subsectionTitle}>{t('settings:memory.processingTitle')}</h4>
-          <p className={styles.subsectionDesc}>
-            {t('settings:memory.processingDesc')}
-          </p>
+      <SettingsSection title={t('settings:memory.processingTitle')} tip={t('settings:memory.processingDesc')}>
+        {!hasLoadedSchedule ? (
+          <SettingsEmpty>
+            <span className={memoryStyles.loading}>
+              <Loader2 size={14} className={styles.spinning} />
+              {t('settings:memory.loadingSchedule')}
+            </span>
+          </SettingsEmpty>
+        ) : (
+          <>
+            <MemoryRunStatus
+              run={run}
+              lastRun={lastRun}
+              memoryEnabled={memoryEnabled}
+              unprocessed={unprocessed}
+              threshold={threshold}
+              nextRunWhen={nextRunPhrase}
+              dailyClock={dailyClock}
+              starting={isProcessing}
+              stopping={isStopping}
+              onProcess={handleProcessMemory}
+              onStop={handleStopMemory}
+            />
+            <SettingsRow label={t('settings:memory.dailyTime')} muted={!memoryEnabled}>
+              {schedule.remoteChanged && <RemoteChangeHint onLoadLatest={schedule.acceptRemote} />}
+              <SettingsInput
+                type="time"
+                value={autoTime}
+                onChange={e => setAutoTime(e.target.value)}
+                disabled={!memoryEnabled}
+                aria-label={t('settings:memory.dailyTime')}
+              />
+            </SettingsRow>
+          </>
+        )}
+      </SettingsSection>
 
-          {!hasLoadedSchedule ? (
-            <div className={styles.loadingState}>
-              <Loader2 size={18} className={styles.spinning} />
-              <span>{t('settings:memory.loadingSchedule')}</span>
-            </div>
-          ) : (
-            <>
-              <div className={`${styles.formGroup} ${styles.inlineRow}`}>
-                <label>{t('settings:memory.dailyTime')}</label>
-                <input
-                  type="time"
-                  value={autoTime}
-                  onChange={e => setAutoTime(e.target.value)}
-                  disabled={!memoryEnabled}
-                />
-                {schedule.remoteChanged && <RemoteChangeHint onLoadLatest={schedule.acceptRemote} />}
-              </div>
+      {hasLoadedSchedule && <MemoryLastRun lastRun={lastRun} />}
 
-              <div className={styles.formGroup}>
-                <div className={styles.gateHeader}>
-                  <label>{t('settings:memory.minEvents')}</label>
-                  <span className={styles.gateReadout}>
-                    {threshold === 0
-                      ? t('settings:memory.readoutNoMin', { events: t('settings:memory.unprocessedEvents', { count: unprocessed }) })
-                      : t('settings:memory.readoutWithMin', { events: t('settings:memory.unprocessedEvents', { count: unprocessed }), threshold: formatNumber(threshold) })}
-                  </span>
-                </div>
-                <div
-                  ref={gateBarRef}
-                  className={`${styles.gateTrack} ${!memoryEnabled ? styles.gateDisabled : ''}`}
-                  role="slider"
-                  aria-label={t('settings:memory.minEvents')}
-                  aria-valuemin={0}
-                  aria-valuemax={thresholdMax}
-                  aria-valuenow={threshold}
-                  tabIndex={memoryEnabled ? 0 : -1}
-                  onPointerDown={onGatePointerDown}
-                  onPointerMove={onGatePointerMove}
-                  onPointerUp={onGatePointerUp}
-                  onKeyDown={onGateKeyDown}
-                >
-                  <div
-                    className={styles.gateEventFill}
-                    style={{ width: `${Math.min(100, (unprocessed / thresholdMax) * 100)}%` }}
-                  />
-                  <div
-                    ref={gateThumbRef}
-                    className={styles.gateThumb}
-                    style={{ left: `${(threshold / thresholdMax) * 100}%` }}
-                  >
-                    <svg className={styles.gateTag} width="14" height="16" viewBox="0 0 14 16" aria-hidden="true">
-                      <path d="M3 0H11A3 3 0 0 1 14 3V10L7 16L0 10V3A3 3 0 0 1 3 0Z" />
-                    </svg>
-                    <div className={styles.gateLine} />
-                  </div>
-                </div>
-                <div className={styles.gateLegend}>
-                  <span className={styles.gateLegendItem}>
-                    <span className={styles.gateSwatchFill} />
-                    {t('settings:memory.legendUnprocessed')}
-                  </span>
-                  <span className={styles.gateLegendItem}>
-                    <span className={styles.gateSwatchThumb} />
-                    {t('settings:memory.legendMinimum')}
-                  </span>
-                </div>
-              </div>
-
-              <div className={`${styles.gateStatus} ${gateReached ? styles.gateStatusReady : ''}`}>
-                {gateReached ? (
-                  <>
-                    <CheckCircle2 size={15} />
-                    <span>
-                      {t('settings:memory.gateReady', { when: nextRunPhrase })}
-                    </span>
-                  </>
-                ) : (
-                  <span>
-                    {threshold === 0
-                      ? t('settings:memory.gateNoEvents')
-                      : t('settings:memory.eventsNeeded', { count: threshold - unprocessed })}
-                  </span>
-                )}
-              </div>
-
-              <div className={styles.processRow}>
-                <Button
-                  variant="secondary"
-                  onClick={handleProcessMemory}
-                  disabled={isProcessing || !memoryEnabled}
-                  icon={isProcessing ? <Loader2 size={14} className={styles.spinning} /> : <Brain size={14} />}
-                >
-                  {isProcessing ? t('common:status.processing') : t('settings:memory.processNow')}
-                </Button>
-                <span className={styles.hint}>
-                  {t('settings:memory.processHint')}
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-
-      </div>
-
-      {/* Reset Memory */}
-      <div className={styles.dangerZone}>
-        <div className={styles.dangerHeader}>
-          <AlertTriangle size={18} className={styles.dangerIcon} />
-          <h4>{t('settings:memory.resetTitle')}</h4>
-        </div>
-        <p className={styles.dangerDescription}>
-          {t('settings:memory.resetDesc')}
-        </p>
-        <Button
-          variant="danger"
-          onClick={handleResetMemory}
-          disabled={isResetting}
-          icon={isResetting ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
+      {hasLoadedSchedule && (
+        <SettingsSection
+          title={t('settings:memory.minEvents')}
+          tip={gateStatus}
+          actions={<span className={layout.meta}>{readout}</span>}
         >
-          {isResetting ? t('settings:memory.resetting') : t('settings:memory.resetButton')}
-        </Button>
-      </div>
+          <SettingsBlock>
+            <div
+              ref={gateBarRef}
+              className={`${memoryStyles.track} ${!memoryEnabled ? memoryStyles.trackDisabled : ''}`}
+              role="slider"
+              aria-label={t('settings:memory.minEvents')}
+              aria-valuemin={0}
+              aria-valuemax={thresholdMax}
+              aria-valuenow={threshold}
+              tabIndex={memoryEnabled ? 0 : -1}
+              onPointerDown={onGatePointerDown}
+              onPointerMove={onGatePointerMove}
+              onPointerUp={onGatePointerUp}
+              onKeyDown={onGateKeyDown}
+            >
+              <div
+                className={memoryStyles.fill}
+                style={{ width: `${Math.min(100, (unprocessed / thresholdMax) * 100)}%` }}
+              />
+              <div
+                ref={gateThumbRef}
+                className={memoryStyles.thumb}
+                style={{ left: `${(threshold / thresholdMax) * 100}%` }}
+              >
+                <svg className={memoryStyles.tag} width="14" height="16" viewBox="0 0 14 16" aria-hidden="true">
+                  <path d="M3 0H11A3 3 0 0 1 14 3V10L7 16L0 10V3A3 3 0 0 1 3 0Z" />
+                </svg>
+                <div className={memoryStyles.line} />
+              </div>
+            </div>
+          </SettingsBlock>
+        </SettingsSection>
+      )}
 
-      {/* Confirm Modal */}
+      <SettingsSection title={t('settings:memory.sections.data')}>
+        <SettingsRow label={t('settings:memory.resetTitle')} tip={t('settings:memory.resetDesc')}>
+          <Button
+            variant="danger"
+            onClick={handleResetMemory}
+            disabled={isResetting}
+            icon={isResetting ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
+          >
+            {isResetting ? t('settings:memory.resetting') : t('common:actions.reset')}
+          </Button>
+        </SettingsRow>
+      </SettingsSection>
+
       <ConfirmModal {...confirmModalProps} />
-    </div>
+    </SettingsPanel>
   )
 }

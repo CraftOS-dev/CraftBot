@@ -77,17 +77,23 @@
     "moreDone_one": "{{count}} lagi selesai",
     "moreDone_other": "{{count}} lagi selesai",
     "subagent_one": "Subagen {{name}} · {{count}} tindakan",
-    "subagent_other": "Subagen {{name}} · {{count}} tindakan"
+    "subagent_other": "Subagen {{name}} · {{count}} tindakan",
+    "waitingTasks_one": "Menunggu {{count}} tugas latar belakang",
+    "waitingTasks_other": "Menunggu {{count}} tugas latar belakang"
   },
   "question": {
-    "title": "{{name}} bertanya · {{index}} dari {{total}}",
+    "title": "{{name}} bertanya",
+    "titleStep": "{{name}} bertanya · {{index}} dari {{total}}",
     "choiceTitle": "Pilih cara melanjutkan",
-    "recommended": "disarankan",
-    "hint": "Ketik jawaban, atau tekan Tab untuk memilih opsi",
+    "hint": "Tab untuk menjawab · Pesan yang diketik menutup pertanyaan",
     "choiceHint": "Tab untuk memilih",
-    "focusedHint": "1-9 atau panah memilih · Enter kirim · x tutup (menghentikan tugas) · Esc kembali mengetik",
+    "focusedHint": "1-9 atau panah memilih · Enter jawab · Esc kembali mengetik",
+    "focusedStepHint": "1-9 atau panah memilih · Enter jawab · s lewati · Esc kembali mengetik",
+    "focusedCheckHint": "1-9 atau panah bergerak · Spasi centang · Enter jawab · Esc kembali mengetik",
+    "focusedCheckStepHint": "1-9 atau panah bergerak · Spasi centang · Enter jawab · s lewati · Esc kembali mengetik",
     "focusedChoiceHint": "1-9 atau panah memilih · Enter konfirmasi · Esc kembali mengetik",
-    "dismissed": "Pertanyaan ditutup"
+    "skipped": "Dilewati",
+    "notAnswered": "Tidak dijawab"
   },
   "approval": {
     "title": "Perlu persetujuan · {{action}}",
@@ -155,7 +161,12 @@
     "detailsHint": "Detail ada di transkrip (Ctrl+O)",
     "error": "Kesalahan",
     "system": "Sistem",
-    "references": "Bersama: {{list}}"
+    "references": "Bersama: {{list}}",
+    "background_one": "{{count}} berjalan di latar belakang",
+    "background_other": "{{count}} berjalan di latar belakang",
+    "backgroundDone": "selesai di latar belakang",
+    "backgroundFailed": "gagal di latar belakang",
+    "backgroundStopped": "dihentikan di latar belakang"
   },
   "help": {
     "chat": "Obrolan",
@@ -262,5 +273,9 @@
     "hint": "lipat",
     "action": "Lipat konteks sekarang",
     "running": "Melipat konteks..."
+  },
+  "background": {
+    "title_one": "{{count}} tugas latar belakang",
+    "title_other": "{{count}} tugas latar belakang"
   }
 }

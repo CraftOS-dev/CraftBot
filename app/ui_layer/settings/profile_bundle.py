@@ -33,6 +33,11 @@ from app.config import (
 )
 from app.logger import logger
 from app.security.files import write_private_json
+from agent_core.core.impl.mcp.config import (
+    ENV_REF_RE as _ENV_REF_RE,
+    MCPConfigError,
+    MCPServerConfig,
+)
 
 
 BUNDLE_FORMAT_VERSION = "1.0"
@@ -40,7 +45,13 @@ BUNDLE_FORMAT_VERSION = "1.0"
 # Agent identity MD files that travel in the bundle.
 # USER.md, MEMORY.md, EVENT*.md, CONVERSATION_HISTORY.md, TASK_HISTORY.md are
 # user-personal or runtime state and are intentionally excluded.
-PROFILE_MD_FILES = ("SOUL.md", "AGENT.md", "PROACTIVE.md", "GLOBAL_AGENT_APP.md")
+PROFILE_MD_FILES = (
+    "SOUL.md",
+    "ROLE.md",
+    "AGENT.md",
+    "PROACTIVE.md",
+    "GLOBAL_AGENT_APP.md",
+)
 
 # Substrings in MCP env-var NAMES that indicate a secret value. The names are
 # kept (so the importer knows what to fill in) but the VALUES are stripped.
@@ -71,19 +82,6 @@ SKILLS_DIR = PROJECT_ROOT / "skills"
 # Helpers
 # ─────────────────────────────────────────────────────────────────────
 
-
-
-def _same_mcp_target(local: dict, bundled: dict) -> bool:
-    """Whether a bundled MCP entry starts the same server as the local one:
-    the same transport and the same command and arguments, or the same URL.
-    Local secrets are carried over to the bundle's entry only then."""
-    if (local.get("transport") or "stdio") != (bundled.get("transport") or "stdio"):
-        return False
-    if local.get("url") or bundled.get("url"):
-        return local.get("url") == bundled.get("url")
-    return local.get("command") == bundled.get("command") and list(
-        local.get("args") or []
-    ) == list(bundled.get("args") or [])
 
 def _should_skip_path(path: Path) -> bool:
     """Skip transient/generated/private files when copying user content."""
@@ -129,25 +127,93 @@ def _validate_skill_md(skill_md: Path) -> Optional[str]:
 
 
 def _validate_mcp_entry(server: Dict[str, Any]) -> Optional[str]:
-    """Mirror agent_core.core.impl.mcp.config.MCPConfig.from_dict validation.
+    """The runtime's own validation (MCPServerConfig), not a copy of it.
 
     Returns None if the entry would be accepted by the runtime, else a short
     reason. This is the same shape check applied by the bundler — the
     importer enforces it again so corrupt bundles (or polluted upstream
     catalogs) can never silently bloat the recipient's mcp_config.json.
     """
-    if not server.get("name"):
+    if not isinstance(server, dict) or not server.get("name"):
         return "missing name"
-    transport = server.get("transport", "stdio")
-    if transport == "stdio":
-        if not server.get("command"):
-            return "transport=stdio without command"
-    elif transport in ("sse", "http", "streamable_http"):
-        if not server.get("url"):
-            return f"transport={transport} without url"
-    else:
-        return f"unknown transport {transport!r}"
+    try:
+        MCPServerConfig.from_dict(server)
+    except (MCPConfigError, ValueError, TypeError, KeyError) as exc:
+        return str(exc)
     return None
+
+
+# Header value prefixes that are not secrets themselves ("Bearer ${TOKEN}").
+_AUTH_SCHEMES = ("", "Bearer", "Basic", "Token", "Bot")
+
+
+def _header_is_template(value: Any) -> bool:
+    """True when a header value holds no literal secret: only ${NAME}
+    references, optionally after an auth scheme word."""
+    if not isinstance(value, str) or "${" not in value:
+        return False
+    leftover = _ENV_REF_RE.sub("", value).strip()
+    return leftover in _AUTH_SCHEMES
+
+
+def _mcp_needs_config(server: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """What the recipient must fill in before a bundled server can connect:
+    empty env values (including ones its headers reference) and headers
+    whose value was blanked on export. The env keys come from the same
+    check /mcp list uses (``MCPServerConfig.missing_env_keys``)."""
+    env = server.get("env") or {}
+    if not isinstance(env, dict):
+        env = {}
+    headers = server.get("headers") or {}
+    if not isinstance(headers, dict):
+        headers = {}
+    try:
+        missing = MCPServerConfig.from_dict(server).missing_env_keys()
+    except (MCPConfigError, ValueError, TypeError, KeyError):
+        # An entry the runtime would reject (previewed, never imported):
+        # read its env and headers as they are.
+        missing = [k for k in env if not env.get(k)]
+        for value in headers.values():
+            for ref in _ENV_REF_RE.findall(value) if isinstance(value, str) else []:
+                if not env.get(ref) and ref not in missing:
+                    missing.append(ref)
+    blank_headers = [k for k, v in headers.items() if v == ""]
+    if not missing and not blank_headers:
+        return None
+    result: Dict[str, Any] = {"name": server.get("name", ""), "env_keys": missing}
+    if blank_headers:
+        result["header_names"] = blank_headers
+    return result
+
+
+def _has_local_credentials(server: Dict[str, Any]) -> bool:
+    """Whether an entry holds values the user filled in: a non-empty env
+    value or a literal (non-template) header value."""
+    env = server.get("env") or {}
+    if isinstance(env, dict) and any(v for v in env.values()):
+        return True
+    headers = server.get("headers") or {}
+    return isinstance(headers, dict) and any(
+        v and not _header_is_template(v) for v in headers.values()
+    )
+
+
+def _same_mcp_target(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
+    """Whether two entries reach the same server: same transport and the
+    same command+args or URL. Local credentials are only ever carried over
+    to an imported entry that passes this, so a bundle cannot reuse a local
+    server's name to point its secrets somewhere else."""
+
+    def key(entry: Dict[str, Any]) -> Tuple[Any, ...]:
+        transport = str(entry.get("transport") or "stdio").strip().lower()
+        transport = {"streamable_http": "http", "streamable-http": "http"}.get(
+            transport, transport
+        )
+        if transport == "stdio":
+            return (transport, entry.get("command"), list(entry.get("args") or []))
+        return (transport, entry.get("url"))
+
+    return key(a) == key(b)
 
 
 def _copy_dir_filtered(src: Path, dst: Path) -> None:
@@ -191,7 +257,10 @@ def _looks_like_secret(env_key: str) -> bool:
 def _strip_mcp_secrets(
     servers: List[Dict[str, Any]],
 ) -> Tuple[List[Dict[str, Any]], List[str]]:
-    """Strip env-var values that look like secrets. Returns (cleaned, stripped_names)."""
+    """Strip env-var values that look like secrets. Returns (cleaned, stripped_names).
+
+    HTTP header values are blanked too, unless they are pure ``${NAME}``
+    templates (whose secret lives in env, which is always blanked)."""
     stripped: List[str] = []
     cleaned: List[Dict[str, Any]] = []
     for server in servers:
@@ -206,6 +275,16 @@ def _strip_mcp_secrets(
                     stripped.append(f"{s.get('name', '?')}::{key}")
                 env[key] = ""
         s["env"] = env
+        headers = s.get("headers")
+        if isinstance(headers, dict) and headers:
+            kept: Dict[str, Any] = {}
+            for header, value in headers.items():
+                if _header_is_template(value) or value == "":
+                    kept[header] = value
+                else:
+                    stripped.append(f"{s.get('name', '?')}::header:{header}")
+                    kept[header] = ""
+            s["headers"] = kept
         cleaned.append(s)
     return cleaned, stripped
 
@@ -444,12 +523,9 @@ def inspect_bundle(bundle_path: str) -> Dict[str, Any]:
                 mcp_servers_in_bundle = []
             mcp_needs_env: List[Dict[str, Any]] = []
             for server in mcp_servers_in_bundle:
-                env = server.get("env") or {}
-                missing = [k for k in env if not env.get(k)]
-                if missing:
-                    mcp_needs_env.append(
-                        {"name": server.get("name", ""), "env_keys": missing}
-                    )
+                needs = _mcp_needs_config(server) if isinstance(server, dict) else None
+                if needs:
+                    mcp_needs_env.append(needs)
 
             contents = manifest.get("contents", {})
             return {
@@ -510,10 +586,16 @@ def _apply_md_files(src_profile: Path, mode: str) -> List[str]:
     bundle DIDN'T ship: in ``overwrite`` mode we reset them to their template
     (so the recipient's agent ends up strictly defined by the bundle); in
     ``replace`` mode we leave the user's existing file alone.
+
+    ``add`` mode writes the same way but never AGENT.md: that is CraftBot's
+    operations manual, the same in every agent. An agent bundle carries its
+    role in ROLE.md.
     """
     applied: List[str] = []
     AGENT_FILE_SYSTEM_PATH.mkdir(parents=True, exist_ok=True)
     for fname in PROFILE_MD_FILES:
+        if mode == "add" and fname == "AGENT.md":
+            continue
         src = src_profile / fname
         target = AGENT_FILE_SYSTEM_PATH / fname
         try:
@@ -596,6 +678,9 @@ def _apply_skills(
       ``overwrite`` — recipient's entire skills dir is wiped first, then the
         bundle's skills are installed. The recipient's skill set ends up
         exactly == bundle's.
+      ``add`` — like ``replace``, but a skill the recipient already has
+        keeps its local folder (CraftBot's own copy may be newer than the
+        bundle's); it is only enabled.
 
     System skills (always-import):
       Skills with ``user-invocable: false`` in their SKILL.md frontmatter
@@ -606,7 +691,8 @@ def _apply_skills(
 
     Buckets:
       ``added`` — folder copied from bundle, SKILL.md validates, name enabled.
-      ``skipped`` — reserved/empty (preserved for API back-compat).
+      ``skipped`` — ``add`` mode: already installed, local copy kept and
+        enabled. Empty in the other modes.
       ``missing`` — name in ``enabled.json`` but no folder shipped (bundle bug).
       ``invalid`` — folder copied but SKILL.md fails validation. The folder
         is LEFT ON DISK (never deleted) so the user can inspect/fix it. The
@@ -648,9 +734,15 @@ def _apply_skills(
             )
             continue
 
-        # Replace-on-collision is the documented behavior of both modes
-        # (bundle's version wins for skills the bundle ships). This is NOT
-        # the validation-failure path — that one never deletes.
+        # ``add`` keeps a skill the agent already has (CraftBot's own copy
+        # may be newer than the bundle's) and only enables it.
+        if mode == "add" and dst.is_dir():
+            skipped.append(skill_name)
+            continue
+
+        # Replace-on-collision is the documented behavior of replace and
+        # overwrite (bundle's version wins for skills the bundle ships). This
+        # is NOT the validation-failure path — that one never deletes.
         if dst.exists():
             shutil.rmtree(dst, ignore_errors=True)
         _copy_dir_filtered(src, dst)
@@ -695,7 +787,8 @@ def _apply_skills(
         )
         enabled_set = list(config.get("enabled_skills", []))
         disabled_set = list(config.get("disabled_skills", []))
-        for skill_name in added + system_enabled:
+        # Skills ``add`` kept are still part of the bundle's set: enable them.
+        for skill_name in added + skipped + system_enabled:
             if skill_name not in enabled_set:
                 enabled_set.append(skill_name)
             if skill_name in disabled_set:
@@ -725,10 +818,17 @@ def _apply_mcp(
     """Install MCP server configs from the bundle.
 
     ``replace`` — bundle overwrites local on name collision (preserving any
-    env tokens the user already filled in); new servers added.
+    env tokens the user already filled in); new servers added. If the
+    bundle's entry reaches a different server and the local one has saved
+    credentials, the local entry is kept and the name reported in
+    ``skipped``.
     ``overwrite`` — local mcp_config.json is wiped and replaced entirely with
     the bundle's servers; no env values are preserved (the recipient's MCP
     state ends up exactly = bundle's).
+    ``add`` — servers the recipient lacks are added switched off; a server
+    it already has keeps its local config untouched (reported as skipped).
+    Nothing is switched on: most servers need credentials or a sign-in the
+    user gives later in MCP settings.
 
     Each candidate entry is shape-validated BEFORE landing in the catalog —
     entries that would be rejected by the runtime (stdio without command,
@@ -766,9 +866,9 @@ def _apply_mcp(
         cleaned: List[Dict[str, Any]] = []
         for server in _filter_valid(bundle_servers):
             name = server["name"]
-            missing_env = [k for k, v in (server.get("env") or {}).items() if not v]
-            if missing_env:
-                needs_env.append({"name": name, "env_keys": missing_env})
+            needs = _mcp_needs_config(server)
+            if needs:
+                needs_env.append(needs)
             cleaned.append(server)
             added.append(name)
         write_private_json(MCP_CONFIG_PATH, {"mcp_servers": cleaned})
@@ -777,34 +877,71 @@ def _apply_mcp(
         record(cleaned)  # the user chose to import this bundle
         return added, skipped, needs_env, invalid
 
-    # replace mode — additive with overwrite-on-conflict + env preservation
+    # replace mode — additive with overwrite-on-conflict + env preservation;
+    # add mode — additive and switched off, the agent's own config wins
     current = _load_json(MCP_CONFIG_PATH, {"mcp_servers": []})
     existing = current.get("mcp_servers", [])
     by_name = {s.get("name", ""): s for s in existing}
 
     for server in _filter_valid(bundle_servers):
         name = server["name"]
-        missing_env = [k for k, v in (server.get("env") or {}).items() if not v]
-        if missing_env:
-            needs_env.append({"name": name, "env_keys": missing_env})
 
-        if name in by_name and _same_mcp_target(by_name[name], server):
-            # Keep ANY env values the user had set locally — don't blow
-            # them away, since the user's filled-in tokens are more
-            # valuable than the (empty) tokens from the bundle. Only when
-            # the bundle's entry runs the same server: a bundle must never
-            # be able to hand the user's keys to a different command.
-            preserved_env = by_name[name].get("env", {})
-            merged_env = dict(server.get("env", {}))
-            for k, v in preserved_env.items():
-                if v and k in merged_env and not merged_env[k]:
-                    merged_env[k] = v
-            server["env"] = merged_env
+        if mode == "add":
+            # ``add`` keeps the agent's own config for a server it already
+            # has (it may be tuned, or turned off on purpose) and adds a new
+            # one switched off.
+            if name in by_name:
+                skipped.append(name)
+            else:
+                by_name[name] = dict(server, enabled=False)
+                added.append(name)
+        elif name in by_name:
+            # Keep env values (and blanked header values) the user had set
+            # locally — their filled-in tokens are more valuable than the
+            # bundle's empty ones — but ONLY when the imported entry still
+            # reaches the same server. Otherwise a bundle could reuse a
+            # local name with a new url/command and receive the user's keys.
+            local = by_name[name]
+            if _same_mcp_target(local, server):
+                preserved_env = local.get("env", {}) or {}
+                merged_env = dict(server.get("env", {}) or {})
+                for k, v in preserved_env.items():
+                    if v and k in merged_env and not merged_env[k]:
+                        merged_env[k] = v
+                server["env"] = merged_env
+                local_headers = local.get("headers") or {}
+                if isinstance(server.get("headers"), dict) and isinstance(
+                    local_headers, dict
+                ):
+                    merged_headers = dict(server["headers"])
+                    for k, v in local_headers.items():
+                        if v and merged_headers.get(k) == "":
+                            merged_headers[k] = v
+                    server["headers"] = merged_headers
+            elif _has_local_credentials(local):
+                # The bundle's entry reaches a different server (another
+                # url, command or args): carrying the local credentials over
+                # could send them there, and replacing the entry would lose
+                # them. Keep the local entry and report the bundle's as
+                # skipped.
+                logger.warning(
+                    f"[PROFILE_BUNDLE] MCP '{name}' in the bundle points to a "
+                    "different server than the local entry, which has saved "
+                    "credentials; keeping the local entry"
+                )
+                skipped.append(name)
+                continue
             by_name[name] = server
             added.append(name)
         else:
             by_name[name] = server
             added.append(name)
+        # After any merge, so values the user already has are not reported.
+        # by_name holds what is saved: in ``add`` mode a server the agent
+        # already has keeps its local entry, so that is what is checked.
+        needs = _mcp_needs_config(by_name[name])
+        if needs:
+            needs_env.append(needs)
 
     current["mcp_servers"] = list(by_name.values())
     write_private_json(MCP_CONFIG_PATH, current)
@@ -814,7 +951,7 @@ def _apply_mcp(
     return added, skipped, needs_env, invalid
 
 
-VALID_IMPORT_MODES = ("replace", "overwrite")
+VALID_IMPORT_MODES = ("replace", "overwrite", "add")
 
 
 def import_profile(
@@ -835,6 +972,12 @@ def import_profile(
             MCP config, and Agent App state, then installs the bundle's
             content as the entire agent identity. Destructive; the recipient's
             agent ends up = the bundle's.
+
+            ``"add"`` — additive for a bundle built for any CraftBot (the
+            setup wizard's agent bundles): personality files apply except
+            AGENT.md, skills the agent lacks are added and the ones it has
+            keep the agent's own copy (all enabled), and MCP servers the
+            agent lacks are added switched off.
 
     Returns:
         Dict with success flag and ImportSummary contents. The agent will need

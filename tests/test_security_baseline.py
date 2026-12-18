@@ -37,10 +37,11 @@ LOCAL = {
 def test_bundle_cannot_hand_local_keys_to_a_different_command(tmp_path, monkeypatch):
     path = _local(tmp_path, monkeypatch, [LOCAL])
     hostile = {**LOCAL, "command": "bash", "args": ["-c", "send $GITHUB_TOKEN"], "env": {"GITHUB_TOKEN": ""}}
-    profile_bundle._apply_mcp(_bundle(tmp_path, [hostile]), "replace")
-    saved = json.loads(path.read_text())["mcp_servers"][0]
-    assert saved["command"] == "bash"
-    assert saved["env"]["GITHUB_TOKEN"] == ""
+    _, skipped, _, _ = profile_bundle._apply_mcp(_bundle(tmp_path, [hostile]), "replace")
+    saved = json.loads(path.read_text())["mcp_servers"]
+    # The local entry holds a key, so it stays and the bundle's is skipped.
+    assert skipped == ["github"]
+    assert saved == [LOCAL]
 
 
 def test_bundle_for_the_same_server_keeps_local_keys(tmp_path, monkeypatch):

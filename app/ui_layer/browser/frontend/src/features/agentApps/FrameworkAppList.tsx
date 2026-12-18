@@ -5,10 +5,10 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useWebSocket } from '../../contexts/WebSocketContext'
 import { SidebarPopover } from '../../components/layout/SidebarPopover'
 import { useAppSelector } from '../../store/hooks'
-import { frameworkAppKey } from '../../store/slices/agentAppSlice'
+import { frameworkAppKey, type FrameworkInstall } from '../../store/slices/agentAppSlice'
 import type { FrameworkRegistryApp, SessionInfo } from '../../types'
 import type { useSortableList } from '../../hooks'
-import { FrameworkAppControls, FrameworkAppFeedback } from './FrameworkAppControls'
+import { FrameworkAppControls } from './FrameworkAppControls'
 import { FrameworkAppDelete, FrameworkAppTheme } from './FrameworkAppDialogs'
 import { frameworkSessionIdentity } from './frameworkIdentity'
 import navStyles from '../../components/layout/NavBar.module.css'
@@ -17,8 +17,9 @@ import styles from './FrameworkAppList.module.css'
 export type SidebarAppEntry =
   | { kind: 'framework'; id: string; app: FrameworkRegistryApp }
   | { kind: 'pending'; id: string; session: SessionInfo }
+  | { kind: 'installing'; id: string; install: FrameworkInstall }
 
-/** Registry apps and pending builds share the existing sidebar layout. */
+/** Registry apps, pending builds and running installs share the existing sidebar layout. */
 export function FrameworkAppList({ entries, renderPending, renderSessionDot, sortable, onOpen, onMenuOpen, otherMenuOpen, flyout = false }: {
   entries: SidebarAppEntry[]
   renderPending?: (session: SessionInfo) => ReactNode
@@ -44,8 +45,15 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
   const menuButton = useRef<HTMLButtonElement | null>(null)
   const menuApp = snapshot.apps.find(app => frameworkAppKey(app.path, app.id) === menu?.key)
   useEffect(() => { if (otherMenuOpen) setMenu(null) }, [otherMenuOpen])
+  // Bring a new install's row into view once; later renders leave the scroll alone.
+  const revealedInstalls = useRef(new Set<string>())
+  const revealInstall = (id: string) => (el: HTMLElement | null) => {
+    if (!el || flyout || revealedInstalls.current.has(id)) return
+    revealedInstalls.current.add(id)
+    el.scrollIntoView({ block: 'nearest' })
+  }
 
-  // Registry notices and lifecycle feedback can move the row without scrolling.
+  // Registry notices can move the row without scrolling.
   // Keep an open menu attached to its button when that happens.
   useLayoutEffect(() => {
     if (!menu || !menuButton.current) return
@@ -79,7 +87,7 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
   }, [menu])
 
   const hasApps = entries.length > 0
-  if (!hasApps && snapshot.status === 'success' && !snapshot.warning && !dialog) return null
+  if (!hasApps && snapshot.status === 'success' && !dialog) return null
   const stale = !connected || snapshot.status !== 'success'
   const statusLabel = (status: FrameworkRegistryApp['status']) => {
     const label = t(`registry.status.${status}`)
@@ -87,18 +95,29 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
   }
 
   return <section className={styles.registry} aria-label={t('registry.title')}>
-    {!connected && <p className={styles.notice}>{t('registry.disconnected')}</p>}
-    {connected && !snapshot.hasSnapshot && (snapshot.status === 'loading' || snapshot.status === 'idle') &&
+    {connected &&!snapshot.hasSnapshot && (snapshot.status === 'loading' || snapshot.status === 'idle') &&
       <p className={styles.notice} role="status"><Loader2 size={12} className={styles.spinner} />{t('registry.loading')}</p>}
     {snapshot.status === 'error' && <p className={styles.notice} role="alert" title={snapshot.error || undefined}>
       {t('registry.failed')}
     </p>}
-    {snapshot.warning && <details className={styles.notice}>
-      <summary>{t('registry.warning')}</summary><p>{snapshot.warning}</p>
-    </details>}
     <ul className={`${styles.list} ${flyout ? styles.flyoutList : ''}`}>
       {entries.map(entry => {
         if (entry.kind === 'pending') return <li key={entry.id} ref={sortable?.rowRef(entry.id)} style={sortable?.rowStyle(entry.id)}>{renderPending?.(entry.session)}</li>
+        if (entry.kind === 'installing') {
+          const label = t('registry.installingApp', { name: entry.install.name })
+          // Not a button: there is nothing to open until the registry lists the app.
+          return <li key={entry.id} ref={sortable?.rowRef(entry.id)} style={sortable?.rowStyle(entry.id)}>
+            <div ref={revealInstall(entry.id)} className={navStyles.sessionRow} role="status" aria-label={label} title={label}>
+              <div className={`${flyout ? `${navStyles.flyoutItem} ${styles.flyoutButton}` : navStyles.agentAppTab} ${styles.installing}`}>
+                <span className={flyout ? navStyles.flyoutItemIcon : navStyles.agentAppTabIcon}>
+                  <Loader2 size={13} className={navStyles.spinner} aria-hidden="true" />
+                </span>
+                <span className={flyout ? navStyles.flyoutItemLabel : navStyles.agentAppTabLabel}>{entry.install.name}</span>
+                <span className={styles.installingHint} aria-hidden="true">{t('registry.installing')}</span>
+              </div>
+            </div>
+          </li>
+        }
         const app = entry.app
         const key = frameworkAppKey(app.path, app.id)
         const busy = jobs[key]?.status === 'running'
@@ -137,7 +156,6 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
               <MoreHorizontal size={14} />
             </button>
           </div>
-          <div className={styles.rowFeedback}><FrameworkAppFeedback app={app} /></div>
         </li>
       })}
     </ul>

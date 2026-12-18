@@ -366,6 +366,38 @@
   flex-direction: column;
 }
 
+/* Empty app chat: what the chat is for, centered in the timeline. */
+.chatEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 360px;
+  padding: 0 var(--space-4);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.chatEmptyIcon {
+  margin-bottom: var(--space-1);
+  color: var(--text-tertiary);
+}
+
+.chatEmptyTitle {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
+}
+
+.chatEmptyBody {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
 /* Message Wrapper - matches Chat page styling */
 .messageWrapper {
   display: flex;
@@ -403,7 +435,8 @@
 /* Message bubble */
 .message {
   padding: var(--space-3);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   background: var(--bg-tertiary);
   width: 100%;
 }
@@ -411,6 +444,18 @@
 .message.user {
   background: #6ee164;
   color: var(--color-black);
+}
+
+.message.user pre {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.message.user code {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.message.user pre code {
+  background: transparent;
 }
 
 .message.user a {
@@ -433,6 +478,17 @@
 .message.agent {
   background: var(--bg-tertiary);
   border: 1px solid var(--border-primary);
+}
+
+/* Markdown code uses --bg-tertiary, the agent bubble's own color, so code
+   needs its own surface here to stay visible. */
+.message.agent pre,
+.message.agent code {
+  background: var(--bg-primary);
+}
+
+.message.agent pre code {
+  background: transparent;
 }
 
 .message.system {

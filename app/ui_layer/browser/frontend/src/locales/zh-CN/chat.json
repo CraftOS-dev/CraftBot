@@ -12,7 +12,9 @@
   },
   "working": {
     "label": "工作中",
-    "aria": "智能体工作中"
+    "aria": "智能体工作中",
+    "waitingTasks_one": "正在等待 {{count}} 个后台任务",
+    "waitingTasks_other": "正在等待 {{count}} 个后台任务"
   },
   "composer": {
     "placeholder": "有什么我可以帮你的？",
@@ -104,12 +106,16 @@
   },
   "question": {
     "aria": "来自智能体的问题",
-    "asking": "{{sender}} 正在提问",
-    "queuePosition": "第 1 个，共 {{total}} 个",
-    "dismissHint": "关闭并中断任务。在你发送下一条消息之前，智能体将停止。",
-    "dismissAria": "关闭问题",
-    "recommended": "（推荐）",
-    "freeTextPlaceholder": "或输入你自己的答案…",
+    "selectAll": "选择所有适用项",
+    "somethingElse": "其他",
+    "skip": "跳过",
+    "next": "下一题",
+    "send": "发送",
+    "previous": "上一题",
+    "nextQuestion": "下一题",
+    "step": "第 {{index}} 题，共 {{total}} 题",
+    "skipped": "已跳过",
+    "notAnswered": "未回答",
     "sendAnswer": "发送答案"
   },
   "message": {
@@ -165,6 +171,14 @@
     "title": "Agent App",
     "noInstalled": "没有已安装的应用。",
     "close": "关闭"
+  },
+  "backgroundTasks": {
+    "summary_one": "{{count}} 个后台任务",
+    "summary_other": "{{count}} 个后台任务",
+    "button_one": "{{count}} 个任务",
+    "button_other": "{{count}} 个任务",
+    "stop": "停止任务",
+    "stopAria": "停止 {{name}}"
   },
   "approval": {
     "aria": "批准请求",

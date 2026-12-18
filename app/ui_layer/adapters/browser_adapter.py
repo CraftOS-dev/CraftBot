@@ -26,6 +26,7 @@ from agent_core.core.impl.memory.tuning import (
     SCHEDULE_MINUTE_DEFAULT,
 )
 from agent_core.core.models.reasoning import ReasoningChoice
+from agent_core.core.session import SessionType
 from agent_core.utils.logger import logger
 from app.config import AGENT_WORKSPACE_ROOT, APP_DATA_PATH
 from app.i18n import tui
@@ -104,8 +105,8 @@ from app.ui_layer.settings import (
     remove_mcp_server,
     enable_mcp_server,
     disable_mcp_server,
-    get_server_env_vars,
     update_mcp_server_env,
+    save_mcp_server,
     # Skill settings
     list_skills,
     get_skill_info,
@@ -118,11 +119,6 @@ from app.ui_layer.settings import (
     create_skill_scaffold,
     get_skill_template,
     remove_skill,
-    # Integration settings
-    # WhatsApp QR code flow
-    start_whatsapp_qr_session,
-    check_whatsapp_session_status,
-    cancel_whatsapp_session,
 )
 from app.ui_layer.themes.base import ThemeAdapter, StyleType
 from app.ui_layer.themes.theme import BaseTheme
@@ -136,7 +132,6 @@ from app.ui_layer.components.types import (
     ChatMessage,
     ActionItem,
     Attachment,
-    QUESTION_DISMISSED_VALUE,
 )
 from app.ui_layer.events import UIEvent, UIEventType
 from app.ui_layer.commands.executor import CommandExecutor
@@ -390,9 +385,8 @@ class BrowserChatComponent(ChatComponentProtocol):
             options=options,
             option_selected=stored.option_selected,
             continue_work=stored.continue_work,
-            is_question=stored.is_question,
-            allow_free_text=stored.allow_free_text,
-            requires_choice=not stored.is_question,
+            questions=stored.questions,
+            question_response=stored.question_response,
             details=stored.details,
             ui_artifact=stored.ui_artifact,
             references=stored.references,
@@ -441,8 +435,8 @@ class BrowserChatComponent(ChatComponentProtocol):
                     session_id=message.session_id,
                     options=options_data,
                     continue_work=message.continue_work,
-                    is_question=message.is_question,
-                    allow_free_text=message.allow_free_text,
+                    questions=message.questions,
+                    question_response=message.question_response,
                     details=message.details,
                     ui_artifact=message.ui_artifact,
                     references=message.references,
@@ -521,13 +515,12 @@ class BrowserChatComponent(ChatComponentProtocol):
 
     @staticmethod
     def _capped(messages: List[ChatMessage]) -> List[ChatMessage]:
-        # Unanswered questions stay: the UI pins them until answered, and
-        # _handle_question_response reads their text from this buffer.
+        # Open question sets stay: their cards wait for the user's answers.
         return trim_per_session(
             messages,
             SESSION_BUFFER_LIMIT,
             session_of=lambda m: m.session_id,
-            keep=lambda m: m.is_question and not m.option_selected,
+            keep=lambda m: bool(m.questions) and not m.question_response,
         )
 
     def _trim_buffer(self) -> None:
@@ -571,6 +564,10 @@ class BrowserChatComponent(ChatComponentProtocol):
             return len(self._messages)
 
 
+# Row statuses that end an activity row (it gets its completion time).
+TERMINAL_ROW_STATUSES = ("completed", "error", "cancelled")
+
+
 class BrowserActionPanelComponent(ActionPanelProtocol):
     """Browser activity feed component.
 
@@ -588,6 +585,9 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
     def __init__(self, adapter: "BrowserAdapter") -> None:
         self._adapter = adapter
         self._items: List[ActionItem] = []
+        # Background task state that arrived before its row (the registry
+        # reports a task at once; its action_start comes with the next pump).
+        self._pending_background: Dict[str, Dict[str, Any]] = {}
         self._trim_at = SESSION_BUFFER_LIMIT
         self._storage = None
         self._init_storage()
@@ -673,6 +673,8 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
         }
         if item.item_type == "action":
             payload.update(action_row_display(item.name))
+        if item.background:
+            payload["background"] = item.background
         return payload
 
     async def add_item(self, item: ActionItem) -> None:
@@ -685,6 +687,9 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
                     await self.update_item(existing.id, item.status)
                 return
 
+        pending = self._pending_background.pop(item.id, None)
+        if pending:
+            item.background = pending
         self._items.append(item)
         self._trim_buffer()
         self._persist_item(item)
@@ -698,22 +703,35 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
 
     async def _broadcast_update(self, item: ActionItem) -> None:
         """Broadcast an action_update for an item's current state."""
-        await self._adapter._broadcast(
-            {
-                "type": "action_update",
-                "data": {
-                    "id": item.id,
-                    "status": item.status,
-                    "sessionId": item.session_id,
-                    "completedAt": (
-                        int(item.completed_at * 1000) if item.completed_at else None
-                    ),
-                    "duration": item.duration,
-                    "output": item.output_data,
-                    "error": item.error_message,
-                },
-            }
-        )
+        data = {
+            "id": item.id,
+            "status": item.status,
+            "sessionId": item.session_id,
+            "completedAt": (
+                int(item.completed_at * 1000) if item.completed_at else None
+            ),
+            "duration": item.duration,
+            "output": item.output_data,
+            "error": item.error_message,
+        }
+        if item.background:
+            data["background"] = item.background
+        await self._adapter._broadcast({"type": "action_update", "data": data})
+
+    async def update_item_background(
+        self, item_id: str, background: Dict[str, Any]
+    ) -> None:
+        """Merge a background task's state into its row and broadcast it.
+        Kept until the row arrives when it is not there yet."""
+        for item in self._items:
+            if item.id == item_id:
+                item.background = {**(item.background or {}), **background}
+                await self._broadcast_update(item)
+                return
+        self._pending_background[item_id] = {
+            **self._pending_background.get(item_id, {}),
+            **background,
+        }
 
     async def update_item(self, item_id: str, status: str) -> None:
         """Update item status by ID, persist, and broadcast."""
@@ -721,7 +739,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
             if item.id == item_id:
                 item.status = status
                 # Record completion time for terminal statuses
-                if status in ("completed", "error") and item.completed_at is None:
+                if status in TERMINAL_ROW_STATUSES and item.completed_at is None:
                     item.completed_at = time.time()
                 self._persist_item(item)
                 await self._broadcast_update(item)
@@ -772,7 +790,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
         if matched_item:
             matched_item.status = status
             # Record completion time for terminal statuses
-            if status in ("completed", "error") and matched_item.completed_at is None:
+            if status in TERMINAL_ROW_STATUSES and matched_item.completed_at is None:
                 matched_item.completed_at = time.time()
             # Set output and error data
             if output is not None:
@@ -1021,6 +1039,10 @@ class BrowserAdapter(InterfaceAdapter):
         # Staged bundle bytes keyed by short-lived token (inspect → import flow)
         self._staged_bundles: Dict[str, bytes] = {}
 
+        # MCP reloads after a settings change, held until done so a task is
+        # not garbage collected mid-run (_schedule_mcp_refresh).
+        self._mcp_refresh_tasks: Set[asyncio.Task] = set()
+
         from app.agent_app.framework_host import FrameworkHost
 
         agent = self._controller.agent
@@ -1096,9 +1118,8 @@ class BrowserAdapter(InterfaceAdapter):
         """
         Submit a message from the user.
 
-        A message that reaches the agent (not a slash command) is also the
-        user's reply to the pinned question the box is showing, exactly as
-        if typed into the box's answer field.
+        A message that reaches the agent (not a slash command) closes the
+        session's open question sets: the user wrote instead of answering.
 
         Args:
             message: The user's input message
@@ -1107,9 +1128,7 @@ class BrowserAdapter(InterfaceAdapter):
         """
         agent_text = None
         if not CommandExecutor.handles(message):
-            agent_text = await self._answer_shown_question(
-                session_id or "main", message, message
-            )
+            agent_text = await self._close_open_questions(session_id or "main", message)
         await self._controller.submit_message(
             message,
             self._adapter_id,
@@ -1172,7 +1191,14 @@ class BrowserAdapter(InterfaceAdapter):
             self._broadcast(
                 {
                     "type": "session_busy",
-                    "data": {"sessionId": session_id, "busy": busy, "state": state},
+                    "data": {
+                        "sessionId": session_id,
+                        "busy": busy,
+                        "state": state,
+                        # Background task ids a running run waits for between
+                        # turns ("Waiting for N background tasks").
+                        "waitingOn": list(event.data.get("waiting_on") or []),
+                    },
                 }
             )
         )
@@ -1267,6 +1293,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # Agent App export/import routes
         self._app.router.add_post(
             "/api/agent-app/import", self._agent_app_import_handler
+        )
+        self._app.router.add_get(
+            "/api/agent-app/thumbnail", self._agent_app_thumbnail_handler
         )
         self._app.router.add_post("/api/agent-app/stage", self._agent_app_stage_handler)
 
@@ -1720,6 +1749,15 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             session_id = data.get("sessionId") or "main"
             asyncio.create_task(self._controller.stop_run(session_id))
 
+        elif msg_type == "background_task_stop":
+            # The user stops one background task (its row, or the chat
+            # input's task list). Awaits the task's stop off the read loop.
+            asyncio.create_task(
+                self._controller.stop_background_task(
+                    data.get("sessionId") or "main", str(data.get("taskId") or "")
+                )
+            )
+
         elif msg_type == "chat_attachment_upload":
             # Upload attachment for chat message
             await self._handle_chat_attachment_upload(data)
@@ -1871,20 +1909,17 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "option_click":
             value = data.get("value", "")
-            session_id = data.get("sessionId", "")
             message_id = data.get("messageId", "")
-            await self._handle_option_click(value, session_id, message_id)
+            await self._handle_option_click(value, message_id)
 
         elif msg_type in _SECURITY_MESSAGES:
             await self._handle_security_message(msg_type, data)
 
         elif msg_type == "question_response":
-            value = data.get("value", "")
-            session_id = data.get("sessionId", "")
-            message_id = data.get("messageId", "")
-            dismissed = bool(data.get("dismissed", False))
             await self._handle_question_response(
-                value, session_id, message_id, dismissed
+                data.get("sessionId", ""),
+                data.get("messageId", ""),
+                data.get("answers"),
             )
 
         # Settings operations
@@ -2012,6 +2047,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "memory_process_trigger":
             await self._handle_memory_process_trigger()
 
+        elif msg_type == "memory_process_stop":
+            await self._handle_memory_process_stop()
+
         elif msg_type == "memory_schedule_get":
             await self._handle_memory_schedule_get(ws)
 
@@ -2091,6 +2129,12 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "slow_mode_set":
             await self._handle_slow_mode_set(data)
 
+        elif msg_type == "decision_reasoning_get":
+            await self._handle_decision_reasoning_get()
+
+        elif msg_type == "decision_reasoning_set":
+            await self._handle_decision_reasoning_set(data)
+
         # Subscription OAuth (ChatGPT Plus/Pro, SuperGrok)
         elif msg_type == "model_subscription_connect":
             await self._handle_model_subscription_connect(data.get("provider", ""))
@@ -2135,15 +2179,16 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             config = data.get("config", "{}")
             await self._handle_mcp_add_json(name, config)
 
-        elif msg_type == "mcp_get_env":
-            name = data.get("name", "")
-            await self._handle_mcp_get_env(name)
-
         elif msg_type == "mcp_update_env":
             name = data.get("name", "")
             env_key = data.get("key", "")
             env_value = data.get("value", "")
             await self._handle_mcp_update_env(name, env_key, env_value)
+
+        elif msg_type == "mcp_save_server":
+            await self._handle_mcp_save_server(
+                data.get("server") or {}, bool(data.get("create"))
+            )
 
         # Slash command list (for autocomplete)
         elif msg_type == "command_list":
@@ -2273,22 +2318,32 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "playbook_list":
             await self._handle_playbook_list()
 
-        # WhatsApp QR code flow handlers — session-scoped: QR/status results
-        # go to the requesting connection only, never broadcast (a second
-        # settings tab used to pick up the broadcast, run its own poll loop
-        # and double-complete the link).
-        elif msg_type == "whatsapp_start_qr":
-            await self._handle_whatsapp_start_qr(
-                ws, force=bool(data.get("force", False))
+        # QR login handlers (whatsapp_web, wechat) — session-scoped: QR/status
+        # results go to the requesting connection only, never broadcast (a
+        # second settings tab used to pick up the broadcast, run its own poll
+        # loop and double-complete the link).
+        elif msg_type == "integration_qr_start":
+            await self._handle_qr_start(
+                data.get("id", ""), ws, force=bool(data.get("force", False))
             )
 
-        elif msg_type == "whatsapp_check_status":
-            session_id = data.get("session_id", "")
-            await self._handle_whatsapp_check_status(session_id, ws)
+        elif msg_type == "integration_qr_status":
+            await self._handle_qr_status(
+                data.get("id", ""), data.get("session_id", ""), ws
+            )
 
-        elif msg_type == "whatsapp_cancel":
-            session_id = data.get("session_id", "")
-            await self._handle_whatsapp_cancel(session_id, ws)
+        elif msg_type == "integration_qr_code":
+            await self._handle_qr_code(
+                data.get("id", ""),
+                data.get("session_id", ""),
+                str(data.get("code", "")),
+                ws,
+            )
+
+        elif msg_type == "integration_qr_cancel":
+            await self._handle_qr_cancel(
+                data.get("id", ""), data.get("session_id", ""), ws
+            )
 
         elif msg_type == "subscribe_dashboard_metrics":
             if ws is not None:
@@ -2335,9 +2390,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "agent_app_list":
             await self._handle_agent_app_list()
-
-        elif msg_type == "agent_app_framework_open":
-            await self._handle_framework_app_open(data, ws)
 
         elif msg_type == "agent_app_framework_request":
             await self._handle_framework_request(data, ws)
@@ -2467,38 +2519,13 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 )
                 return
 
-            step = controller.get_current_step()
-            options = controller.get_step_options()
-
             await self._broadcast(
                 {
                     "type": "onboarding_step",
                     "data": {
                         "success": True,
                         "completed": False,
-                        "step": {
-                            "name": step.name,
-                            "title": step.title,
-                            "description": step.description,
-                            "required": step.required,
-                            "index": controller.current_step_index,
-                            "total": controller.total_steps,
-                            "options": [
-                                {
-                                    "value": opt.value,
-                                    "label": opt.label,
-                                    "description": opt.description,
-                                    "default": opt.default,
-                                    "icon": opt.icon,
-                                    "requires_setup": opt.requires_setup,
-                                }
-                                for opt in options
-                            ],
-                            "default": controller.get_step_default(),
-                            "provider": getattr(step, "provider", None),
-                            **self._step_subscription_meta(step),
-                            "form_fields": self._get_step_form_fields(step),
-                        },
+                        "step": self._onboarding_step_payload(controller),
                     },
                 }
             )
@@ -2512,6 +2539,105 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                         "error": str(e),
                     },
                 }
+            )
+
+    def _onboarding_step_payload(
+        self, controller: "OnboardingFlowController"
+    ) -> Dict[str, Any]:
+        """The current onboarding step as the wizard renders it."""
+        step = controller.get_current_step()
+        return {
+            "name": step.name,
+            "title": step.title,
+            "description": step.description,
+            "required": step.required,
+            "index": controller.current_step_index,
+            "total": controller.total_steps,
+            "options": [
+                {
+                    "value": opt.value,
+                    "label": opt.label,
+                    "description": opt.description,
+                    "default": opt.default,
+                    "icon": opt.icon,
+                    "requires_setup": opt.requires_setup,
+                    "recommended": opt.recommended,
+                }
+                for opt in controller.get_step_options()
+            ],
+            "default": controller.get_step_default(),
+            "provider": getattr(step, "provider", None),
+            # The priority step's goal: its options are that goal's priorities.
+            "goal": getattr(step, "goal", None),
+            **self._step_subscription_meta(step),
+            "form_fields": self._get_step_form_fields(step),
+        }
+
+    async def _broadcast_onboarding_complete(
+        self, agent_bundle: Optional[Dict[str, Any]] = None
+    ) -> None:
+        """Tell the wizard the setup is done, then forget its controller.
+
+        ``agent_bundle`` reports the bundle the optional setup chose
+        (``{"slug", "installed"}``), so the wizard can say when it could not
+        be installed.
+        """
+        from app.onboarding import onboarding_manager
+        from app.ui_layer.settings.general_settings import (
+            get_agent_profile_picture_info,
+        )
+
+        picture_info = get_agent_profile_picture_info()
+        await self._broadcast(
+            {
+                "type": "onboarding_complete",
+                "data": {
+                    "success": True,
+                    "agentName": onboarding_manager.state.agent_name or "Agent",
+                    "agentProfilePictureUrl": picture_info["url"],
+                    "agentProfilePictureHasCustom": picture_info["has_custom"],
+                    "agentBundle": agent_bundle,
+                },
+            }
+        )
+        if hasattr(self, "_onboarding_controller"):
+            delattr(self, "_onboarding_controller")
+
+    async def _install_onboarding_bundle(self, slug: str) -> Dict[str, Any]:
+        """Install the agent bundle the optional setup chose, before launch.
+
+        Runs before the setup is marked complete, so the agent's first run
+        already has the bundle's persona and skills. A failure never blocks
+        the launch: the agent starts with its default setup.
+        """
+        from app.onboarding import agent_bundles
+
+        result = await asyncio.to_thread(agent_bundles.install_bundle, slug)
+        if result.get("success"):
+            await self._install_profile_packages(result)
+        return {"slug": slug, "installed": bool(result.get("success"))}
+
+    async def _install_profile_packages(self, result: Dict[str, Any]) -> None:
+        """Install the Agent Apps an imported profile carries, in the background.
+
+        Packages install alongside existing apps through upstream. Importing a
+        profile never restores task grants or data.
+        """
+        jobs = []
+        package_errors = []
+        for package in result.pop("framework_packages", []):
+            try:
+                job = await self._framework_host.start_install(
+                    package, uuid.uuid4().hex
+                )
+                jobs.append(job["id"])
+            except Exception as error:
+                package_errors.append({"package": package, "error": str(error)})
+        result["framework_install_jobs"] = jobs
+        result["framework_install_errors"] = package_errors
+        if jobs or package_errors:
+            result["framework_install_message"] = (
+                "Profile imported. App installations run in the background. Successfully installed apps appear under Agent App."
             )
 
     @staticmethod
@@ -2693,65 +2819,28 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # Submit the value
             controller.submit_step_value(value)
 
+            # The optional setup chose an agent bundle: install it before the
+            # setup completes, so the agent's first run already has it.
+            agent_bundle = None
+            if step.name == "bundle":
+                from app.onboarding import agent_bundles
+
+                if value in agent_bundles.bundles():
+                    agent_bundle = await self._install_onboarding_bundle(value)
+
             # Move to next step
             has_more = controller.next_step()
 
             if not has_more:
                 # Onboarding complete - controller._complete() already called
-                from app.onboarding import onboarding_manager
-
-                from app.ui_layer.settings.general_settings import (
-                    get_agent_profile_picture_info,
-                )
-
-                picture_info = get_agent_profile_picture_info()
-                await self._broadcast(
-                    {
-                        "type": "onboarding_complete",
-                        "data": {
-                            "success": True,
-                            "agentName": onboarding_manager.state.agent_name or "Agent",
-                            "agentProfilePictureUrl": picture_info["url"],
-                            "agentProfilePictureHasCustom": picture_info["has_custom"],
-                        },
-                    }
-                )
-                # Clear cached controller for fresh state
-                if hasattr(self, "_onboarding_controller"):
-                    delattr(self, "_onboarding_controller")
+                await self._broadcast_onboarding_complete(agent_bundle)
             else:
-                # Send next step info
-                step = controller.get_current_step()
-                options = controller.get_step_options()
-
                 await self._broadcast(
                     {
                         "type": "onboarding_submit",
                         "data": {
                             "success": True,
-                            "nextStep": {
-                                "name": step.name,
-                                "title": step.title,
-                                "description": step.description,
-                                "required": step.required,
-                                "index": controller.current_step_index,
-                                "total": controller.total_steps,
-                                "options": [
-                                    {
-                                        "value": opt.value,
-                                        "label": opt.label,
-                                        "description": opt.description,
-                                        "default": opt.default,
-                                        "icon": opt.icon,
-                                        "requires_setup": opt.requires_setup,
-                                    }
-                                    for opt in options
-                                ],
-                                "default": controller.get_step_default(),
-                                "provider": getattr(step, "provider", None),
-                                **self._step_subscription_meta(step),
-                                "form_fields": self._get_step_form_fields(step),
-                            },
+                            "nextStep": self._onboarding_step_payload(controller),
                         },
                     }
                 )
@@ -2791,58 +2880,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
             # Check if onboarding is complete after skip
             if controller.is_complete:
-                from app.onboarding import onboarding_manager
-
-                from app.ui_layer.settings.general_settings import (
-                    get_agent_profile_picture_info,
-                )
-
-                picture_info = get_agent_profile_picture_info()
-                await self._broadcast(
-                    {
-                        "type": "onboarding_complete",
-                        "data": {
-                            "success": True,
-                            "agentName": onboarding_manager.state.agent_name or "Agent",
-                            "agentProfilePictureUrl": picture_info["url"],
-                            "agentProfilePictureHasCustom": picture_info["has_custom"],
-                        },
-                    }
-                )
-                if hasattr(self, "_onboarding_controller"):
-                    delattr(self, "_onboarding_controller")
+                await self._broadcast_onboarding_complete()
             else:
-                # Send next step info
-                step = controller.get_current_step()
-                options = controller.get_step_options()
-
                 await self._broadcast(
                     {
                         "type": "onboarding_skip",
                         "data": {
                             "success": True,
-                            "nextStep": {
-                                "name": step.name,
-                                "title": step.title,
-                                "description": step.description,
-                                "required": step.required,
-                                "index": controller.current_step_index,
-                                "total": controller.total_steps,
-                                "options": [
-                                    {
-                                        "value": opt.value,
-                                        "label": opt.label,
-                                        "description": opt.description,
-                                        "default": opt.default,
-                                        "icon": opt.icon,
-                                        "requires_setup": opt.requires_setup,
-                                    }
-                                    for opt in options
-                                ],
-                                "default": controller.get_step_default(),
-                                "provider": getattr(step, "provider", None),
-                                **self._step_subscription_meta(step),
-                            },
+                            "nextStep": self._onboarding_step_payload(controller),
                         },
                     }
                 )
@@ -2876,37 +2921,12 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 return
 
             # Send previous step info
-            step = controller.get_current_step()
-            options = controller.get_step_options()
-
             await self._broadcast(
                 {
                     "type": "onboarding_back",
                     "data": {
                         "success": True,
-                        "step": {
-                            "name": step.name,
-                            "title": step.title,
-                            "description": step.description,
-                            "required": step.required,
-                            "index": controller.current_step_index,
-                            "total": controller.total_steps,
-                            "options": [
-                                {
-                                    "value": opt.value,
-                                    "label": opt.label,
-                                    "description": opt.description,
-                                    "default": opt.default,
-                                    "icon": opt.icon,
-                                    "requires_setup": opt.requires_setup,
-                                }
-                                for opt in options
-                            ],
-                            "default": controller.get_step_default(),
-                            "provider": getattr(step, "provider", None),
-                            **self._step_subscription_meta(step),
-                            "form_fields": self._get_step_form_fields(step),
-                        },
+                        "step": self._onboarding_step_payload(controller),
                     },
                 }
             )
@@ -3108,28 +3128,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             },
         )
 
-    async def _handle_framework_app_open(self, data: Dict[str, Any], ws) -> None:
-        from app.agent_app.framework import open_app_view
-
-        if self.client_channel(ws) is None:
-            return
-        request_id = data.get("requestId")
-        if not isinstance(request_id, str) or not request_id or len(request_id) > 128:
-            return
-        try:
-            result = await open_app_view(data.get("path"), data.get("appId"))
-        except Exception as exc:
-            result = {"status": "error", "code": "query_failed", "message": str(exc)}
-        # Opening is a presentation request from one tab, never a broadcast or
-        # a legacy manager action. Late replies cannot navigate another tab.
-        self.send_only_to(
-            ws,
-            {
-                "type": "agent_app_framework_open",
-                "data": {**result, "requestId": request_id},
-            },
-        )
-
     async def _handle_framework_app_lifecycle(self, data: Dict[str, Any], ws) -> None:
         from app.agent_app.framework import change_app_state
 
@@ -3168,7 +3166,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         try:
             try:
                 result = await change_app_state(
-                    path, fields["appId"], fields["operation"]
+                    path,
+                    fields["appId"],
+                    fields["operation"],
+                    reason="owner, from the UI",
                 )
             except Exception as exc:
                 result = {"status": "error", "code": "uncertain", "message": str(exc)}
@@ -3224,6 +3225,13 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         if version < getattr(self, "_framework_app_list_version", 0):
             return
         self._framework_app_list_version = version
+        if result.get("status") == "success":
+            # The thumbnail route serves only folders of registered apps.
+            self._framework_app_folders = {
+                (row["path"], row["id"])
+                for row in result["data"]["apps"]
+                if isinstance(row.get("path"), str) and isinstance(row.get("id"), str)
+            }
         host = getattr(self, "_framework_host", None)
         if result.get("status") == "success" and host is not None:
             # Theme choices belong to this CraftBot profile, not app manifests.
@@ -3255,6 +3263,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 "data": {**result["data"], "apps": apps, "aliases": aliases},
             }
         await self._broadcast({"type": "agent_app_framework_list", "data": result})
+        if result.get("status") == "success":
+            # Running apps get a fresh screenshot when theirs is missing, stale,
+            # or older than their latest change; a new one republishes the list.
+            from app.agent_app import thumbnails
+
+            thumbnails.keep_current(
+                result["data"]["apps"], republish=self._schedule_framework_app_list
+            )
 
     async def _agent_app_stage_handler(self, request: "web.Request") -> "web.Response":
         """Stage a reference file (sketch/screenshot/doc) for a NEW Agent App.
@@ -3294,6 +3310,32 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             return web.json_response({"path": saved})
         except Exception as e:
             return web.json_response({"error": str(e)}, status=500)
+
+    async def _agent_app_thumbnail_handler(
+        self, request: "web.Request"
+    ) -> "web.Response":
+        """Serve a registered Agent App's ``thumbnail.png`` (its screenshot).
+
+        Only the exact (path, id) pairs of the last registry listing are served,
+        and only that one file name, so the route cannot read anything else.
+        The URL carries the file's mtime, so the response can be cached for good.
+        """
+        from aiohttp import web
+
+        path = request.query.get("path", "")
+        app_id = request.query.get("id", "")
+        if (path, app_id) not in getattr(self, "_framework_app_folders", set()):
+            raise web.HTTPNotFound()
+        target = Path(path) / "thumbnail.png"
+        if not await asyncio.to_thread(target.is_file):
+            raise web.HTTPNotFound()
+        return web.FileResponse(
+            target,
+            headers={
+                "Content-Type": "image/png",
+                "Cache-Control": "private, max-age=31536000, immutable",
+            },
+        )
 
     async def _agent_app_import_handler(self, request: "web.Request") -> "web.Response":
         """HTTP handler: stage a ZIP file upload and return the temp path.
@@ -3616,24 +3658,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 mode=mode,
             )
             if result.get("success"):
-                # Packages install alongside existing apps through upstream.
-                # Importing a shared profile never restores task grants or data.
-                jobs = []
-                package_errors = []
-                for package in result.pop("framework_packages", []):
-                    try:
-                        job = await self._framework_host.start_install(
-                            package, uuid.uuid4().hex
-                        )
-                        jobs.append(job["id"])
-                    except Exception as error:
-                        package_errors.append({"package": package, "error": str(error)})
-                result["framework_install_jobs"] = jobs
-                result["framework_install_errors"] = package_errors
-                if jobs or package_errors:
-                    result["framework_install_message"] = (
-                        "Profile imported. App installations run in the background. Successfully installed apps appear under Agent App."
-                    )
+                await self._install_profile_packages(result)
         except Exception as exc:
             logger.error(f"[PROFILE_BUNDLE] Import failed: {exc}", exc_info=True)
             return web.json_response({"error": str(exc)}, status=500)
@@ -3647,10 +3672,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         return web.json_response(result)
 
-    async def _handle_option_click(
-        self, value: str, session_id: str, message_id: str
-    ) -> None:
-        """Handle a user clicking an option button in a chat message."""
+    async def _handle_option_click(self, value: str, message_id: str) -> None:
+        """Record which option button of a chat message the user clicked."""
         try:
             # Mark the option as selected in storage and in-memory
             if self._chat and message_id:
@@ -3668,62 +3691,62 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     if m.message_id == message_id:
                         m.option_selected = value
                         break
-
-            # Route to the controller
-            await self._controller.handle_option_click(value, session_id)
         except Exception as e:
             logger.error(
                 f"[OPTION_CLICK] Error handling option click: {e}", exc_info=True
             )
 
     async def _handle_question_response(
-        self, value: str, session_id: str, message_id: str, dismissed: bool
+        self, session_id: str, message_id: str, answers
     ) -> None:
-        """Handle the user answering (or dismissing) a pinned agent question.
+        """The user answered an open set of agent questions: one answer (or
+        skip) per question, sent together from the question card.
 
-        Marks the question message answered (which un-pins it everywhere),
-        then feeds the answer back into the agent as a regular user message
-        so the normal trigger queue/merge behavior applies.
+        Records the answers while the set is still open (a repeated or late
+        submit changes nothing), shows them on every client, then hands them
+        to the agent as one user message, so the normal trigger queue/merge
+        behavior applies.
         """
+        from app.chat_questions import checked_answers
+
+        storage = self._chat._storage if self._chat else None
+        if storage is None or not message_id:
+            return
+
+        def _record() -> tuple:
+            stored = storage.get_message_by_id(session_id, message_id)
+            if stored is None or not stored.questions:
+                return None, None
+            checked = checked_answers(stored.questions, answers)
+            if checked is None:
+                return stored, None
+            response = {"answers": checked}
+            if not storage.record_question_response(message_id, response):
+                # Answered or closed already: the set keeps what it has.
+                return storage.get_message_by_id(session_id, message_id), None
+            return stored, response
+
         try:
-            question_text = ""
-            recorded = QUESTION_DISMISSED_VALUE if dismissed else value
-            pending_questions: list = []
-            if self._chat and message_id:
-                question_text = next(
-                    (
-                        m.content
-                        for m in self._chat._messages
-                        if m.message_id == message_id
-                    ),
-                    "",
+            stored, response = await self._chat.run_storage(_record)
+            if stored is None:
+                return
+            if response is None:
+                logger.warning(
+                    f"[QUESTION_RESPONSE] Answers for {message_id} not recorded "
+                    "(the set is no longer open, or the answers do not fit it)"
                 )
-                storage = self._chat._storage
-                if storage:
-
-                    def _record_answer() -> list:
-                        storage.update_option_selected(message_id, recorded)
-                        # After marking this one, whatever question messages
-                        # remain unanswered are still pinned in the user's UI.
-                        return [
-                            content
-                            for _, content in storage.get_pending_questions(session_id)
-                        ]
-
-                    try:
-                        pending_questions = await self._chat.run_storage(_record_answer)
-                    except Exception:
-                        pass
-
-            await self._close_question(session_id, message_id, recorded)
-
+                # Show every client what the set actually holds.
+                if stored.question_response:
+                    await self._close_question(
+                        session_id, message_id, stored.question_response
+                    )
+                return
+            await self._close_question(session_id, message_id, response)
             await self._controller.submit_question_answer(
-                value,
-                question_text,
+                stored.questions,
+                response["answers"],
                 session_id,
-                dismissed,
                 adapter_id=self._adapter_id,
-                pending_questions=pending_questions,
             )
         except Exception as e:
             logger.error(
@@ -3731,55 +3754,48 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 exc_info=True,
             )
 
-    async def _answer_shown_question(
-        self, session_id: str, reply: str, agent_message: str
-    ) -> Optional[str]:
-        """Record a chat-input message as the answer to the pinned question.
-
-        The chat input works like the question box's answer field: the
-        message answers the question the box is showing (the session's
-        oldest unanswered one) and un-pins it, so the next queued question
-        moves up. Returns the agent-facing copy of `agent_message` marked as
-        that answer, or None when no question is pinned.
+    async def _close_open_questions(self, session_id: str, agent_message: str) -> str:
+        """A message from the chat input closes the session's open question
+        sets: the user wrote instead of answering. Their cards turn inactive
+        on every client. Returns the agent-facing copy of `agent_message`,
+        which names the closed questions when there were any.
         """
         storage = self._chat._storage if self._chat else None
-        if storage is None or not reply.strip():
-            return None
+        if storage is None:
+            return agent_message
 
-        def _claim() -> Optional[tuple]:
-            # Read and record in one storage-worker call, so back-to-back
-            # sends answer successive questions instead of the same one.
-            pending = storage.get_pending_questions(session_id)
-            if not pending:
-                return None
-            message_id, question = pending[0]
-            storage.update_option_selected(message_id, reply)
-            return message_id, question, [content for _, content in pending[1:]]
+        def _close() -> list:
+            # Read and record in one storage-worker call.
+            closed = []
+            for message_id, questions in storage.get_open_question_sets(session_id):
+                response = {"answers": [None] * len(questions), "closed": True}
+                if storage.record_question_response(message_id, response):
+                    closed.append((message_id, questions, response))
+            return closed
 
         try:
-            claimed = await self._chat.run_storage(_claim)
+            closed = await self._chat.run_storage(_close)
         except Exception:
             logger.warning(
-                "[QUESTION_RESPONSE] Failed to record chat-input answer",
-                exc_info=True,
+                "[QUESTION_RESPONSE] Failed to close open questions", exc_info=True
             )
-            return None
-        if claimed is None:
-            return None
-        message_id, question, remaining = claimed
-        await self._close_question(session_id, message_id, reply)
-        return self._controller.question_answer_text(question, agent_message, remaining)
+            return agent_message
+        for message_id, _, response in closed:
+            await self._close_question(session_id, message_id, response)
+        questions = [q for _, asked, _ in closed for q in asked]
+        if not questions:
+            return agent_message
+        return self._controller.closed_questions_text(questions, agent_message)
 
     async def _close_question(
-        self, session_id: str, message_id: str, recorded: str
+        self, session_id: str, message_id: str, response: dict
     ) -> None:
-        """Un-pin a resolved question in the live buffer and on every
-        connected client (the answering client already marked the selection
-        optimistically)."""
+        """Record a set's response in the live buffer and on every connected
+        client (the answering client already showed it optimistically)."""
         if self._chat and message_id:
             for m in self._chat._messages:
                 if m.message_id == message_id:
-                    m.option_selected = recorded
+                    m.question_response = response
                     break
         await self._broadcast(
             {
@@ -3787,7 +3803,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 "data": {
                     "sessionId": session_id,
                     "messageId": message_id,
-                    "value": recorded,
+                    "response": response,
                 },
             }
         )
@@ -4051,9 +4067,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         """Broadcast a session's refreshed metadata (title, last-active, ...).
 
         Called by ui_controller.notify_session_updated and the rename handler.
+        A memory session is not in the sidebar, so it is never sent.
         """
         session = self._controller.agent.session_manager.get(session_id)
-        if session is None:
+        if session is None or session.type == SessionType.MEMORY:
             return
         await self._broadcast(
             {
@@ -5358,62 +5375,19 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         )
 
     async def _handle_memory_process_trigger(self) -> None:
-        """Manually trigger memory processing."""
+        """Process now: start a memory run in a memory session of its own."""
         try:
-            agent = self._controller.agent
-
-            # Check if memory is enabled
-            mode_result = get_memory_mode()
-            if not mode_result.get("enabled", True):
-                await self._broadcast(
-                    {
-                        "type": "memory_process_trigger",
-                        "data": {
-                            "success": False,
-                            "error": tui("memory_disabled"),
-                        },
-                    }
-                )
-                return
-
-            # Same emptiness condition as the MEMORY run pre-check
-            # (_prepare_memory_run): with nothing to process the trigger
-            # would be silently dropped there — surface that here instead.
-            from app.ui_layer.settings.memory_settings import memory_needs_pruning
-
-            if get_unprocessed_event_count() == 0 and not memory_needs_pruning():
-                await self._broadcast(
-                    {
-                        "type": "memory_process_trigger",
-                        "data": {
-                            "success": False,
-                            "error": tui("memory_no_unprocessed_events"),
-                        },
-                    }
-                )
-                return
-
-            # Queue a memory-processing run in the main session. The agent's
-            # MEMORY pre-check decides whether there is actually work to do.
-            from app.triggers import TriggerSource, TriggerSpec
-
-            await agent.trigger_service.emit(
-                TriggerSpec(
-                    source=TriggerSource.MEMORY,
-                    description="Process unprocessed events into long-term memory",
-                    priority=60,
-                )
-            )
-
-            await self._broadcast(
-                {
-                    "type": "memory_process_trigger",
-                    "data": {
-                        "success": True,
-                        "message": tui("memory_processing_queued"),
-                    },
-                }
-            )
+            outcome = await self._controller.agent.start_memory_run("manual")
+            errors = {
+                "disabled": "memory_disabled",
+                "running": "memory_processing_running",
+                "empty": "memory_no_unprocessed_events",
+            }
+            if outcome in errors:
+                data = {"success": False, "error": tui(errors[outcome])}
+            else:
+                data = {"success": True, "message": tui("memory_processing_started")}
+            await self._broadcast({"type": "memory_process_trigger", "data": data})
         except Exception as e:
             await self._broadcast(
                 {
@@ -5425,10 +5399,20 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
+    async def _handle_memory_process_stop(self) -> None:
+        """Stop the memory run in flight (Settings > Memory's Stop)."""
+        try:
+            stopped = await self._controller.agent.stop_memory_run()
+            data = {"success": True, "stopped": stopped}
+        except Exception as e:
+            data = {"success": False, "error": str(e)}
+        await self._broadcast({"type": "memory_process_stop", "data": data})
+
     async def _handle_memory_schedule_get(self, ws=None) -> None:
         """Send the auto-processing schedule + threshold to the panel that
-        asked. The panel polls this for the live "events waiting" count, so
-        it goes only to the requesting tab, not every connection."""
+        asked. The panel polls this for the live "events waiting" count and
+        the memory run's status (the run in flight, the last run's record),
+        so it goes only to the requesting tab, not every connection."""
         try:
             agent = self._controller.agent
             task = agent.scheduler.get_schedule("memory-processing")
@@ -5445,6 +5429,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             sched = task.schedule
             # Counts the events in every session's queue file: off the loop.
             unprocessed = await asyncio.to_thread(get_unprocessed_event_count)
+            from app.ui_layer.settings.memory_settings import read_memory_run
+
+            run = agent.memory_run_status()
+            last_run = read_memory_run()
             await self._send_to(
                 ws,
                 {
@@ -5462,6 +5450,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                         "threshold": get_memory_processing_threshold(),
                         "threshold_max": get_memory_processing_threshold_max(),
                         "unprocessed": unprocessed,
+                        "run": run,
+                        "last_run": last_run,
                     },
                 },
             )
@@ -6225,6 +6215,40 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
+    async def _handle_decision_reasoning_get(self) -> None:
+        """Get every provider's step reasoning setting."""
+        try:
+            from app.ui_layer.settings.model_settings import (
+                get_decision_reasoning_settings,
+            )
+
+            result = get_decision_reasoning_settings()
+            await self._broadcast({"type": "decision_reasoning_get", "data": result})
+        except Exception as e:
+            await self._broadcast(
+                {
+                    "type": "decision_reasoning_get",
+                    "data": {"success": False, "error": str(e)},
+                }
+            )
+
+    async def _handle_decision_reasoning_set(self, data: Dict[str, Any]) -> None:
+        """Turn step reasoning on or off for the provider chosen on the page."""
+        try:
+            from app.ui_layer.settings.model_settings import set_decision_reasoning
+
+            result = set_decision_reasoning(
+                str(data.get("provider") or ""), bool(data.get("enabled", False))
+            )
+            await self._broadcast({"type": "decision_reasoning_set", "data": result})
+        except Exception as e:
+            await self._broadcast(
+                {
+                    "type": "decision_reasoning_set",
+                    "data": {"success": False, "error": str(e)},
+                }
+            )
+
     # ─────────────────────────────────────────────────────────────────────
     # Subscription OAuth Handlers (ChatGPT Plus/Pro, SuperGrok)
     # ─────────────────────────────────────────────────────────────────────
@@ -6524,9 +6548,27 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
     # ─────────────────────────────────────────────────────────────────────
 
     async def _handle_mcp_list(self) -> None:
-        """Get list of configured MCP servers."""
+        """Get list of configured MCP servers, with their live connection
+        status. Carries no env or header values (see mcp_settings)."""
         try:
             servers = list_mcp_servers()
+            try:
+                from app.mcp import mcp_client
+
+                live = mcp_client.get_status().get("servers", {})
+            except Exception:
+                live = {}
+            for server in servers:
+                state = live.get(server.get("name"))
+                server["status"] = (
+                    {
+                        "connected": bool(state.get("connected")),
+                        "error": state.get("error"),
+                        "tool_count": state.get("tool_count", 0),
+                    }
+                    if state
+                    else None
+                )
             await self._broadcast(
                 {
                     "type": "mcp_list",
@@ -6561,9 +6603,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
-            # Refresh the list
+            # Refresh the list, and again once the reconnect is done.
             if success:
                 await self._handle_mcp_list()
+                self._schedule_mcp_refresh()
         except Exception as e:
             await self._broadcast(
                 {
@@ -6590,9 +6633,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
-            # Refresh the list
+            # Refresh the list, and again once the reconnect is done.
             if success:
                 await self._handle_mcp_list()
+                self._schedule_mcp_refresh()
         except Exception as e:
             await self._broadcast(
                 {
@@ -6619,9 +6663,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
-            # Refresh the list
+            # Refresh the list, and again once the reconnect is done.
             if success:
                 await self._handle_mcp_list()
+                self._schedule_mcp_refresh()
         except Exception as e:
             await self._broadcast(
                 {
@@ -6648,39 +6693,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
-            # Refresh the list
+            # Refresh the list, and again once the reconnect is done.
             if success:
                 await self._handle_mcp_list()
+                self._schedule_mcp_refresh()
         except Exception as e:
             await self._broadcast(
                 {
                     "type": "mcp_add_json",
-                    "data": {
-                        "success": False,
-                        "error": str(e),
-                        "name": name,
-                    },
-                }
-            )
-
-    async def _handle_mcp_get_env(self, name: str) -> None:
-        """Get environment variables for an MCP server."""
-        try:
-            env_vars = get_server_env_vars(name)
-            await self._broadcast(
-                {
-                    "type": "mcp_get_env",
-                    "data": {
-                        "success": True,
-                        "name": name,
-                        "env": env_vars,
-                    },
-                }
-            )
-        except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "mcp_get_env",
                     "data": {
                         "success": False,
                         "error": str(e),
@@ -6721,6 +6741,66 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
+
+    async def _handle_mcp_save_server(self, form: Any, create: bool) -> None:
+        """Add or edit a server from the settings form. Uses the same
+        validation as the JSON file; secrets are write-only (see
+        mcp_settings.save_mcp_server)."""
+        name = form.get("name", "") if isinstance(form, dict) else ""
+        if not isinstance(form, dict):
+            success, message = False, "Invalid server form"
+        else:
+            try:
+                success, message = save_mcp_server(form, create=bool(create))
+            except Exception as e:
+                logger.error(f"[MCP] Saving server '{name}' failed: {type(e).__name__}")
+                success, message = False, "Could not save the server"
+        await self._broadcast(
+            {
+                "type": "mcp_save_server",
+                "data": {"success": success, "message": message, "name": name},
+            }
+        )
+        if success:
+            await self._handle_mcp_list()
+            self._schedule_mcp_refresh()
+
+    def _schedule_mcp_refresh(self) -> None:
+        """Apply a settings change (save, enable, disable, remove, add from
+        JSON) now instead of waiting for the file watcher, and push the list
+        again once the connection result is known, so the status line is not
+        stale. The watcher's own reload then finds nothing to change."""
+        try:
+            from app.mcp import mcp_client
+        except Exception:
+            return
+        if mcp_client.config is None:
+            return  # MCP is not running in this process
+
+        mcp_loop = mcp_client.event_loop
+        if mcp_loop is asyncio.get_running_loop():
+            mcp_loop = None
+
+        async def refresh() -> None:
+            try:
+                if mcp_loop is not None:
+                    # MCP connections belong to the client's loop; never
+                    # touch them from another one. The list is still sent
+                    # from this loop once the reload there is done.
+                    await asyncio.wrap_future(
+                        asyncio.run_coroutine_threadsafe(mcp_client.reload(), mcp_loop)
+                    )
+                else:
+                    await mcp_client.reload()
+            except Exception as e:
+                logger.warning(
+                    f"[MCP] Reload after settings change failed: {type(e).__name__}"
+                )
+            await self._handle_mcp_list()
+
+        task = asyncio.create_task(refresh())
+        self._mcp_refresh_tasks.add(task)
+        task.add_done_callback(self._mcp_refresh_tasks.discard)
 
     # ─────────────────────────────────────────────────────────────────────
     # Skill Settings Handlers
@@ -7447,17 +7527,19 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
     async def _run_interactive_flow(self, integration_id: str) -> None:
         """Execute interactive flow and broadcast result (runs as background task).
 
-        WhatsApp's QR flow has its own message pair (``whatsapp_start_qr`` /
-        ``whatsapp_check_status``) that the settings page drives directly; this
-        path exists for any other integration declaring interactive auth, of
-        which there are currently none.
+        QR-login providers have their own message set (``integration_qr_*``)
+        that the settings page drives directly; this path exists for any
+        other integration declaring interactive auth, of which there are
+        currently none.
         """
         try:
-            if integration_id == "whatsapp_web":
-                result = await start_whatsapp_qr_session()
+            from app.integrations import qr_login_provider, qr_login_start
+
+            if qr_login_provider(integration_id) is not None:
+                result = await qr_login_start(integration_id)
                 success = bool(result.get("success"))
                 message = result.get(
-                    "message", "Use the QR panel to finish connecting WhatsApp."
+                    "message", "Use the QR panel to finish connecting."
                 )
             else:
                 success, message = (
@@ -8025,91 +8107,93 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         """The open outbound channel of every connected socket."""
         return [channel for channel in self._channels.values() if not channel.closed]
 
-    async def _handle_whatsapp_start_qr(self, ws=None, force: bool = False) -> None:
-        """Start a WhatsApp link flow and return the QR to the requesting
-        connection only. ``force`` (explicit user click) bypasses the
-        just-connected ghost-flow guard."""
-        try:
-            result = await start_whatsapp_qr_session(force=force)
-            await self._send_to(ws, {"type": "whatsapp_qr_result", "data": result})
-        except Exception as e:
-            await self._send_to(
-                ws,
-                {
-                    "type": "whatsapp_qr_result",
-                    "data": {
-                        "success": False,
-                        "status": "error",
-                        "message": str(e),
-                    },
-                },
-            )
+    async def _handle_qr_start(
+        self, integration_id: str, ws=None, force: bool = False
+    ) -> None:
+        """Start a QR login and return the QR to the requesting connection
+        only. ``force`` (explicit user click) lets the provider replace a
+        login already in progress."""
+        from app.integrations import qr_login_start
 
-    async def _handle_whatsapp_check_status(self, session_id: str, ws=None) -> None:
-        """Poll a WhatsApp link flow (states: qr_ready / scanned / promoting /
-        connected / timeout / cancelled / error). Idempotent completion —
-        a second poller gets the same connected result, and the account
-        upsert below is an idempotent write."""
         try:
-            result = await check_whatsapp_session_status(session_id)
-            # On connect, store the account into the AccountSet — the QR flow
-            # itself can't (craftos_integrations never imports the host); the
-            # v2 ListenerManager then picks the account up via reconcile.
-            if result.get("connected") and result.get("credential"):
-                try:
-                    from app.integrations import get_system
-
-                    system = get_system()
-                    identity = system.store_credential(
-                        "whatsapp_web",
-                        result.get("identity"),
-                        result["credential"],
-                    )
-                    system.reconcile_listeners()
-                    logger.info(
-                        f"[INTEGRATIONS] whatsapp_web account '{identity}' "
-                        f"stored via QR session {session_id}"
-                    )
-                except Exception as e:
-                    logger.error(
-                        f"[INTEGRATIONS] storing whatsapp_web QR account "
-                        f"failed (session {session_id}): {e!r}"
-                    )
-            await self._send_to(ws, {"type": "whatsapp_status_result", "data": result})
-            if result.get("connected"):
-                # The integrations *list* refresh stays a broadcast — every
-                # tab should see the new account.
-                await self._handle_integration_list()
+            result = await qr_login_start(integration_id, force=force)
         except Exception as e:
-            await self._send_to(
-                ws,
-                {
-                    "type": "whatsapp_status_result",
-                    "data": {
-                        "success": False,
-                        "status": "error",
-                        "connected": False,
-                        "message": str(e),
-                    },
-                },
-            )
+            result = {"success": False, "status": "error", "message": str(e)}
+        await self._send_to(
+            ws,
+            {"type": "integration_qr_result", "data": {**result, "id": integration_id}},
+        )
 
-    async def _handle_whatsapp_cancel(self, session_id: str, ws=None) -> None:
-        """Cancel a WhatsApp link flow."""
+    async def _handle_qr_status(
+        self, integration_id: str, session_id: str, ws=None
+    ) -> None:
+        """Poll a QR login (states: qr_ready / scanned / promoting /
+        code_required / connected / timeout / cancelled / error). On
+        connect the account is stored (an idempotent upsert, so a second
+        poller gets the same connected result harmlessly)."""
+        from app.integrations import qr_login_status
+
         try:
-            result = cancel_whatsapp_session(session_id)
-            await self._send_to(ws, {"type": "whatsapp_cancel_result", "data": result})
+            result = await qr_login_status(integration_id, session_id)
         except Exception as e:
-            await self._send_to(
-                ws,
-                {
-                    "type": "whatsapp_cancel_result",
-                    "data": {
-                        "success": False,
-                        "message": str(e),
-                    },
-                },
+            logger.error(
+                f"[INTEGRATIONS] {integration_id} QR session {session_id} "
+                f"status failed: {e!r}"
             )
+            result = {
+                "success": False,
+                "status": "error",
+                "connected": False,
+                "message": str(e),
+            }
+        await self._send_qr_status(integration_id, result, ws)
+
+    async def _handle_qr_code(
+        self, integration_id: str, session_id: str, code: str, ws=None
+    ) -> None:
+        """Pass the number the phone shows to a waiting QR login."""
+        from app.integrations import qr_login_submit_code
+
+        try:
+            result = await qr_login_submit_code(integration_id, session_id, code)
+        except Exception as e:
+            result = {
+                "success": False,
+                "status": "error",
+                "connected": False,
+                "message": str(e),
+            }
+        await self._send_qr_status(integration_id, result, ws)
+
+    async def _send_qr_status(
+        self, integration_id: str, result: Dict[str, Any], ws=None
+    ) -> None:
+        # The credential never leaves the backend.
+        data = {k: v for k, v in result.items() if k != "credential"}
+        data["id"] = integration_id
+        await self._send_to(ws, {"type": "integration_qr_status_result", "data": data})
+        if result.get("connected"):
+            # The integrations *list* refresh stays a broadcast — every tab
+            # should see the new account.
+            await self._handle_integration_list()
+
+    async def _handle_qr_cancel(
+        self, integration_id: str, session_id: str, ws=None
+    ) -> None:
+        """Cancel a QR login."""
+        from app.integrations import qr_login_cancel
+
+        try:
+            result = await qr_login_cancel(integration_id, session_id)
+        except Exception as e:
+            result = {"success": False, "message": str(e)}
+        await self._send_to(
+            ws,
+            {
+                "type": "integration_qr_cancel_result",
+                "data": {**result, "id": integration_id},
+            },
+        )
 
     async def _broadcast(self, message: Dict[str, Any]) -> None:
         """Queue a message for every connected client.
@@ -8935,12 +9019,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             if not agent_context.strip():
                 return
 
-            # Also the reply to the pinned question, as in submit_message.
-            reply = content.strip() or ", ".join(a.name for a in processed_attachments)
-            agent_context = (
-                await self._answer_shown_question(session_id, reply, agent_context)
-                or agent_context
-            )
+            # It also closes the session's open questions, as in submit_message.
+            agent_context = await self._close_open_questions(session_id, agent_context)
 
             # Update state and route to agent directly
             # (Skip submit_message to avoid duplicate chat message)
@@ -9474,6 +9554,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # Sessions with a run currently in flight — seeds the per-session
             # typing indicator on connect/reload.
             "busySessions": sorted(self._controller.agent.busy_sessions),
+            # Runs waiting for their background tasks: session id -> task ids.
+            "waitingSessions": {
+                sid: self._controller.agent._waiting_on(sid)
+                for sid in self._controller.agent.waiting_runs
+            },
             # Recent messages only (D17 cap per session); each Chat view pages
             # older history through chat_history. ChatMessage.to_dict() always
             # carries sessionId.

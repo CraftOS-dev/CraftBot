@@ -194,6 +194,23 @@ class Provider(Protocol):
         never know which account they serve."""
         ...
 
+    # ----- Optional: QR login -----
+    # A provider that connects by scanning a QR code implements these four
+    # async methods (not part of the Protocol, detected with getattr; their
+    # presence sets ``qr_login`` in the metadata). The host drives them and
+    # stores the account itself:
+    #   start_qr_login(force=False)       -> {success, session_id, status,
+    #                                         qr_code (data URL), message,
+    #                                         expires_in?}
+    #   qr_login_status(session_id)       -> same keys; on success
+    #                                         {connected: True, identity,
+    #                                          credential}
+    #   cancel_qr_login(session_id)       -> {success, message}
+    #   submit_qr_login_code(session_id, code)  (optional; only providers
+    #                                         whose phone shows a number)
+    # ``status`` is one of qr_ready | scanned | promoting | code_required |
+    # connected | timeout | cancelled | error.
+
 
 # ════════════════════════════════════════════════════════════════════════
 # Host-implemented contracts
@@ -283,4 +300,9 @@ def provider_metadata(provider: "Provider") -> Dict[str, Any]:
     # Older providers retain their existing metadata and UI behavior.
     if hasattr(provider, "supports_listening"):
         metadata["supports_listening"] = bool(provider.supports_listening)
+    if callable(getattr(provider, "start_qr_login", None)):
+        metadata["qr_login"] = True
+        metadata["qr_login_code"] = callable(
+            getattr(provider, "submit_qr_login_code", None)
+        )
     return metadata

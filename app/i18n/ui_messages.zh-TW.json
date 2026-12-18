@@ -15,8 +15,9 @@
   "agentapp_installing_marketplace": "正在從市集安裝…",
 
   "memory_disabled": "記憶已停用。請先啟用記憶模式。",
-  "memory_no_unprocessed_events": "沒有可處理的未處理事件。",
-  "memory_processing_queued": "記憶處理執行已排入佇列",
+  "memory_no_unprocessed_events": "沒有等待處理的訊息。",
+  "memory_processing_started": "記憶處理已開始",
+  "memory_processing_running": "記憶處理已在執行中。",
 
   "schedule_not_found": "找不到排程",
 
@@ -65,6 +66,15 @@
   "onboarding_validate_api_key_too_short": "API 金鑰似乎太短",
   "onboarding_agent_name_title": "為你的代理命名",
   "onboarding_agent_name_desc": "為你的代理取個名字。",
+  "onboarding_goal_title": "我能幫你做什麼？",
+  "onboarding_goal_desc": "選擇你需要幫忙的方面，我會為此做好準備。",
+  "onboarding_priority_title": "現在最重要的是哪一項？",
+  "onboarding_priority_desc": "選擇一項，我會安裝為它打造的代理設定檔。",
+  "onboarding_bundle_title": "代理角色",
+  "onboarding_bundle_desc": "選擇我要擔任的角色。已預先選好符合你回答的角色。",
+  "onboarding_bundle_default_label": "通用助理",
+  "onboarding_bundle_default_desc": "使用 CraftBot 內建技能處理日常任務",
+  "onboarding_validate_choice_required": "請選擇一個選項。",
   "onboarding_field_agent_name_label": "代理名稱",
   "onboarding_field_agent_name_placeholder": "輸入名稱",
   "onboarding_validate_agent_name_too_long": "代理名稱不得超過 20 個字元",
@@ -75,5 +85,5 @@
   "onboarding_field_user_name_placeholder": "你的名字",
   "onboarding_validate_expected_dict": "預期為表單值的字典",
   "onboarding_validate_user_name_too_long": "名字不得超過 20 個字元",
-  "question_dismissed": "已關閉問題。使用者中斷了任務。"
+  "questions_skipped": "已跳過所有問題"
 }

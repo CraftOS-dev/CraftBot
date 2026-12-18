@@ -326,6 +326,13 @@
       "enabled": "Slow mode on",
       "disabled": "Slow mode off",
       "failed": "Could not change slow mode"
+    },
+    "reasoning": {
+      "label": "Step reasoning",
+      "desc": "writes a short note on why each step is taken; off by default for Anthropic, whose safeguards can refuse it",
+      "enabled": "Step reasoning on",
+      "disabled": "Step reasoning off",
+      "failed": "Could not change step reasoning"
     }
   },
   "proactive": {

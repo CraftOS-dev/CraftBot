@@ -33,6 +33,16 @@ export interface ChatReplyTarget {
   originalContent: string
 }
 
+/** A question card's progress before its set is sent. */
+export interface QuestionProgress {
+  /** Index of the question on show. */
+  step: number
+  /** By question: the options picked and the typed answer; null = none yet or skipped. */
+  answers: (string[] | null)[]
+  /** By question: text typed in "Something else". */
+  drafts: string[]
+}
+
 export interface OpenRouterFilters {
   free: boolean
   vision: boolean
@@ -58,6 +68,12 @@ export const UI_STATE = {
     agentAppExpanded: defineUiState('nav.agentAppExpanded', true, 'preference'),
     /** Agent App ids in drag-and-drop order; apps created since go last. */
     agentAppOrder: defineUiState<string[]>('nav.agentAppOrder', [], 'preference'),
+    /** Pinned chat session ids in drag-and-drop order. Pinned chats sit
+     *  between Main and the other chats; pinning adds a chat last. */
+    pinnedChats: defineUiState<string[]>('nav.pinnedChats', [], 'preference'),
+    /** Unpinned chat session ids in drag-and-drop order; chats not in it yet
+     *  (created since the last drag) go first, by latest activity. */
+    unpinnedChatOrder: defineUiState<string[]>('nav.unpinnedChatOrder', [], 'preference'),
   },
 
   tour: {
@@ -111,8 +127,15 @@ export const UI_STATE = {
     stackedPanelShare: defineUiState('chat.stackedPanelShare', 0.5, 'preference', {
       isValid: value => typeof value === 'number' && value > 0 && value < 1,
     }),
-    /** By question message id: the typed free-text answer. */
-    questionAnswerDraft: defineUiStateFamily('chat.questionAnswerDraft', '', 'session'),
+    /** By question message id: the answers picked and typed on its question
+     *  card so far, and the question on show, until the set is sent. */
+    questionProgress: defineUiStateFamily<QuestionProgress>('chat.questionProgress', { step: 0, answers: [], drafts: [] }, 'session', {
+      isValid: value => typeof value === 'object' && value !== null
+        && typeof (value as QuestionProgress).step === 'number'
+        && Array.isArray((value as QuestionProgress).answers)
+        && (value as QuestionProgress).answers.every(answer => answer === null || Array.isArray(answer))
+        && Array.isArray((value as QuestionProgress).drafts),
+    }),
     /** Newest message id seen per session (unread dots); synced across tabs. */
     lastSeenMessageIds: defineUiState<Record<string, string>>('chat.lastSeenMessageIds', {}, 'preference'),
   },
@@ -174,8 +197,8 @@ export const UI_STATE = {
     /** By category: the page scroll offset. */
     scrollTop: defineUiStateFamily('settings.scrollTop', 0, 'session'),
     generalShowAdvanced: defineUiState('settings.general.showAdvanced', false, 'preference'),
-    /** By provider: "Use API key instead" expanded. */
-    modelApiKeyExpanded: defineUiState<Record<string, boolean>>('settings.model.apiKeyExpanded', {}, 'preference'),
+    /** By provider: the sign-in method shown (subscription or API key) for providers that offer both. */
+    modelAuthView: defineUiState<Record<string, 'subscription' | 'apiKey'>>('settings.model.authView', {}, 'preference'),
     /** By picker ('llm' | 'vlm'). */
     openRouterSearch: defineUiStateFamily('settings.openRouter.search', '', 'session'),
     /** By picker ('llm' | 'vlm'). */
@@ -190,8 +213,6 @@ export const UI_STATE = {
     mcpSearch: defineUiState('settings.mcp.search', '', 'session'),
     integrationsSearch: defineUiState('settings.integrations.search', '', 'session'),
     cronJobSearch: defineUiState('settings.proactive.cronJobSearch', '', 'session'),
-    /** Project ids whose cards are expanded. */
-    agentAppExpandedProjects: defineUiState<string[]>('settings.agentApp.expandedProjects', [], 'preference'),
     /** By orphaned project id. */
     agentAppOrphanBackupsExpanded: defineUiStateFamily('settings.agentApp.orphanBackupsExpanded', false, 'preference'),
   },

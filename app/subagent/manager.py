@@ -12,26 +12,44 @@ Lifecycle:
 - :meth:`spawn` — register a new ``SubAgent`` and create its event stream.
 - :meth:`run` — drive it until its run ends (SubAgentRunner), then
   :meth:`release` it. Both ``spawn_subagent`` and the Agent-App verifier
-  start sub-agents this way.
+  start sub-agents this way. A sub-agent spawned with worktree isolation
+  gets its git worktree as its run starts; when the run is over an unchanged
+  worktree is removed, and a changed one is named in its result
+  (:mod:`app.subagent.worktree`).
 - :meth:`end` — mark it terminal (status + result + breadcrumb event).
   Called from inside the ``sub_task_end`` action, so the stream stays alive:
   the action's ``action_end`` still has to be logged to it.
+- :meth:`resume` — make it run again after an end: a background sub-agent
+  that ended with background tasks still running sleeps until one ends,
+  then takes turns again (SubAgentRunner).
 - :meth:`release` — drop its stream, LLM session and record once the run
-  is over.
+  is over. Background tasks it started that still run then stop first, so
+  nothing it started outlives it, their ends are logged to its stream, and
+  its result names them.
+
+A sub-agent that has an action which may run in the background also gets the
+actions that control background tasks (task_list, task_output, ...).
 """
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional
 
+from agent_core.core.action.action import BackgroundMode
 from agent_core.core.event_stream.event import EventType
+from agent_core.core.impl.action.background import CONTROL_ACTIONS, StopReason
 from agent_core.core.session import MAIN_SESSION_ID
 from app.logger import add_subagent_log_sink, logger, remove_subagent_log_sink
+from app.subagent import worktree
 from app.subagent.registry import get_subagent_definition
 from app.subagent.runner import SubAgentRunner
 from app.subagent.types import SubAgent
+
+# The one isolation a sub-agent can be spawned with: a git worktree of its own.
+WORKTREE_ISOLATION = "worktree"
 
 if TYPE_CHECKING:
     from agent_core.core.impl.action.library import ActionLibrary
@@ -41,7 +59,8 @@ if TYPE_CHECKING:
     from app.session.session_manager import SessionManager
 
 # Observers of sub-agent starts and ends, called as fn(event, sub) with event
-# "spawn" or "end". The interface adapter uses this to tell clients which
+# "spawn", "end" or "resume" (sub.status says the state: "running" again on a
+# resume). The interface adapter uses this to tell clients which
 # session a sub-agent's activity belongs to. Observers must not raise and must
 # not block; a failing observer is logged and skipped.
 _LIFECYCLE_OBSERVERS: List[Callable[[str, SubAgent], None]] = []
@@ -87,6 +106,8 @@ class SubAgentManager:
         agent_type: str,
         query: str,
         parent_session_id: Optional[str] = None,
+        isolation: Optional[str] = None,
+        repository: Optional[str] = None,
     ) -> SubAgent:
         """
         Register a new sub-agent and set up its isolated event stream.
@@ -98,17 +119,34 @@ class SubAgentManager:
                 self-contained — the sub-agent has no access to the
                 parent's context.
             parent_session_id: The session whose turn spawns it.
+            isolation: "worktree": it works in a git worktree of its own of
+                ``repository`` (app.subagent.worktree), created when its run
+                starts.
+            repository: A path inside the git repository to isolate.
 
         Raises:
-            ValueError: for an unknown ``agent_type``.
+            ValueError: for an unknown ``agent_type``, an unknown
+                ``isolation``, or ``isolation`` and ``repository`` given one
+                without the other.
         """
         definition = get_subagent_definition(agent_type)
+        if isolation not in (None, WORKTREE_ISOLATION):
+            raise ValueError(
+                f"Unknown isolation {isolation!r}; the only one is "
+                f"{WORKTREE_ISOLATION!r}."
+            )
+        if bool(isolation) != bool(repository):
+            raise ValueError(
+                "isolation='worktree' and repository (a path in the git "
+                "repository to isolate) go together."
+            )
         sub = SubAgent(
             id=f"sub_{uuid.uuid4().hex[:8]}",
             agent_type=agent_type,
             parent_session_id=parent_session_id,
             query=query,
-            compiled_actions=definition.compiled_actions,
+            compiled_actions=self._with_task_controls(definition.compiled_actions),
+            repository=repository,
         )
         self.subagents[sub.id] = sub
         from app.security.content import runs as security_runs
@@ -150,16 +188,69 @@ class SubAgentManager:
         try:
             with logger.contextualize(agent=tag, session=log_session):
                 try:
+                    if sub.repository:
+                        sub.worktree = await asyncio.to_thread(
+                            worktree.create,
+                            sub.repository,
+                            sub.id,
+                            self._parent_workspace(sub.parent_session_id) / sub.id,
+                        )
                     await SubAgentRunner(self, sub).run()
+                except worktree.WorktreeError as e:
+                    self.end(sub.id, "error", str(e))
                 except Exception as e:
                     # A bug, not the model: the runner ends runs itself.
                     logger.exception(f"[SubAgentManager] {sub.id} crashed: {e}")
                     self.end(sub.id, "error", f"(sub-agent crashed: {e})")
                 finally:
+                    await self._stop_tasks(sub)
+                    await self._finish_worktree(sub)
                     self.release(sub.id)
         finally:
             remove_subagent_log_sink(sink)
         return sub
+
+    async def _finish_worktree(self, sub: SubAgent) -> None:
+        """Remove its worktree when unchanged; otherwise its result names
+        the worktree and branch holding its changes."""
+        if sub.worktree is None:
+            return
+        note = await asyncio.to_thread(worktree.finish, sub.worktree)
+        if note:
+            sub.result = f"{sub.result}\n\n{note}" if sub.result else note
+
+    async def _stop_tasks(self, sub: SubAgent) -> None:
+        """Stop the background tasks a sub-agent started that still run when
+        it ends: nothing it started outlives it. Its result names each one,
+        so the spawning agent knows what was stopped. Before its stream is
+        released, so their ends are logged to it (a stream gone sends them
+        to main's)."""
+        try:
+            stopped = await self.action_manager.background.stop_session(
+                sub.id, StopReason.STARTER_ENDED
+            )
+        except Exception as e:
+            logger.warning(f"[SubAgentManager] Could not stop {sub.id}'s tasks: {e}")
+            return
+        if not stopped:
+            return
+        notes = "\n".join(
+            f"Background task {task.id} ({task.action_name}) was stopped when "
+            "the sub-agent ended."
+            for task in stopped
+        )
+        sub.result = f"{sub.result}\n\n{notes}" if sub.result else notes
+
+    def _with_task_controls(self, actions: List[str]) -> List[str]:
+        """The definition's actions, plus the background-task controls when
+        one of them may run in the background."""
+        if not any(self._may_run_in_background(name) for name in actions):
+            return actions
+        return actions + [name for name in CONTROL_ACTIONS if name not in actions]
+
+    def _may_run_in_background(self, name: str) -> bool:
+        action = self.action_library.retrieve_action(name)
+        return action is not None and action.background != BackgroundMode.NEVER.value
 
     def _parent_workspace(self, parent_session_id: Optional[str]) -> Path:
         """The spawning session's workspace (the main session's when there
@@ -175,6 +266,17 @@ class SubAgentManager:
 
     def get(self, sub_id: str) -> Optional[SubAgent]:
         return self.subagents.get(sub_id)
+
+    def chat_of(self, session_id: str) -> str:
+        """The chat a session's work belongs to: a sub-agent's is the chat
+        that spawned it (through any sub-agents between), any other
+        session's is itself. The chat lists its sub-agents' background
+        tasks, and its agent controls them."""
+        sub = self.subagents.get(session_id)
+        while sub is not None and sub.parent_session_id:
+            session_id = sub.parent_session_id
+            sub = self.subagents.get(session_id)
+        return session_id
 
     # ------------------------------------------------------------------
     # End — status update only, no resource teardown
@@ -219,6 +321,22 @@ class SubAgentManager:
             f"iterations={sub.iterations}"
         )
         _notify_lifecycle("end", sub)
+
+    def resume(self, sub_id: str) -> None:
+        """Make an ended sub-agent run again: a background sub-agent woken by
+        one of its background tasks or a message (SubAgentRunner). A
+        breadcrumb in its stream, and the chat shows it running again."""
+        sub = self.subagents[sub_id]
+        sub.resume()
+        self.event_stream_manager.log(
+            kind="subagent_resume",
+            message="Sub-agent resumed.",
+            event_type=EventType.INTERNAL,
+            display_message=f"subagent[{sub.agent_type}] resumed",
+            task_id=sub_id,
+        )
+        logger.info(f"[SubAgentManager] Resumed {sub_id}")
+        _notify_lifecycle("resume", sub)
 
     # ------------------------------------------------------------------
     # Release — resource teardown

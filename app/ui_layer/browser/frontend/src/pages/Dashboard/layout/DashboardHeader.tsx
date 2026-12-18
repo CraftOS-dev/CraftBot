@@ -110,7 +110,7 @@ export function DashboardHeader({
           disabled={layouts.length <= 1}
           onClick={handleDelete}
         />
-        <Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setAddWidgetOpen(true)}>
+        <Button variant="primary" size="md" icon={<Plus size={14} />} onClick={() => setAddWidgetOpen(true)}>
           {t('dashboard:header.addWidget')}
         </Button>
       </div>

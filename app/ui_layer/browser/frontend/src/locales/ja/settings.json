@@ -84,13 +84,21 @@
       "loading": "{{file}} を読み込み中...",
       "badgeUserProfile": "ユーザープロフィール",
       "badgePersonality": "性格",
+      "badgeRole": "役割",
       "badgeAgentManual": "エージェントマニュアル",
       "userDescription": "このファイルには、エージェントがあなたとの接し方を理解するのに役立つ、あなたの個人情報と設定が含まれています。このファイルを編集すると、エージェントがあなたをどう呼び、あなたの好みに合わせて応答を調整する方法が変わります。",
       "soulDescription": "このファイルは、エージェントの性格、口調、行動特性を定義します。システムプロンプトに直接注入され、エージェントのコミュニケーション方法を形作ります。これを編集して、エージェントに独自の個性を与えましょう。",
+      "roleDescription": "このファイルは、エージェントの役割を定義します。担当する仕事と、そのためのプレイブック、テンプレート、ツールを記載します。SOUL.md の後にシステムプロンプトへ直接注入されます。含まれるのは先頭の 40,000 文字までで、それ以降は切り捨てられます。",
       "agentDescription": "このファイルはエージェントの取扱説明書です。ファイル処理、エラー処理、自己改善プロトコル、タスク実行のガイドラインなど、エージェントの動作方法を記述します。エージェントは自身の仕組みを理解する必要があるときに、必要に応じてこれを読みます。編集は慎重に行ってください。",
       "restoreConfirmTitle": "{{file}} を復元",
       "restoreConfirmMessage": "{{file}} をデフォルトのテンプレートに復元してもよろしいですか？現在のカスタマイズ内容が上書きされます。",
       "restoreConfirmMessageSoul": "SOUL.md をデフォルトのテンプレートに復元してもよろしいですか？現在の性格のカスタマイズ内容が上書きされます。"
+    },
+    "sections": {
+      "agent": "エージェント",
+      "interface": "インターフェース",
+      "data": "データ",
+      "advanced": "詳細"
     }
   },
   "nav": {
@@ -102,13 +110,15 @@
     "mcps": "MCP",
     "skills": "スキル",
     "integrations": "連携",
-    "security": "セキュリティ",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "security": "セキュリティ"
   },
   "model": {
     "title": "モデル設定",
     "subtitle": "AI プロバイダーと API キーを設定します",
     "provider": "プロバイダー",
+    "providerSearch": "プロバイダーを検索...",
+    "providerNoMatch": "一致なし",
     "llmModel": "LLM モデル",
     "vlmModel": "VLM モデル",
     "modelLabel": "モデル",
@@ -126,6 +136,9 @@
       "slowModeEnabled": "スローモードを有効にしました",
       "slowModeDisabled": "スローモードを無効にしました",
       "slowModeFailed": "スローモードの更新に失敗しました",
+      "decisionReasoningEnabled": "ステップの理由を有効にしました",
+      "decisionReasoningDisabled": "ステップの理由を無効にしました",
+      "decisionReasoningFailed": "ステップの理由の更新に失敗しました",
       "installFailed": "インストールに失敗しました",
       "openingBrowser": "{{provider}} でサインインするためブラウザを開いています…",
       "apiKeyRemoved": "API キーを削除しました",
@@ -145,13 +158,10 @@
       "recommended": "おすすめ",
       "download": "ダウンロード",
       "downloading": "{{model}} をダウンロード中...",
-      "startingShort": "起動中..."
+      "startingShort": "起動中...",
+      "downloadLabel": "モデルをダウンロード"
     },
     "subscription": {
-      "recoveryHint": "この保存済みのサブスクリプションはまだ選択されています。API キーを使用するには切断するか、もう一度サインインしてください。",
-      "claudeProfileNote": "CraftBot 用に別途サインインしてください。切断するとこのプロファイルからサインアウトしますが、単体の Claude Code のログインには影響しません。",
-      "disconnectFailed": "サブスクリプションを切断できませんでした。もう一度お試しください。",
-      "connectFailed": "サブスクリプションにサインインできませんでした。もう一度お試しください。",
       "label": "サブスクリプション",
       "awaitingCode": "コードを待機中",
       "pastePlaceholder": "サインインページのコードを貼り付け",
@@ -166,7 +176,10 @@
       "installingClaudeCode": "Claude Code をインストール中…",
       "updatingClaudeCode": "Claude Code を更新中…",
       "signInWith": "{{provider}} でサインイン",
-      "useApiKeyInstead": "代わりに API キーを使用"
+      "recoveryHint": "この保存済みのサブスクリプションはまだ選択されています。API キーを使用するには切断するか、もう一度サインインしてください。",
+      "claudeProfileNote": "CraftBot 用に別途サインインしてください。切断するとこのプロファイルからサインアウトしますが、単体の Claude Code のログインには影響しません。",
+      "disconnectFailed": "サブスクリプションを切断できませんでした。もう一度お試しください。",
+      "connectFailed": "サブスクリプションにサインインできませんでした。もう一度お試しください。"
     },
     "apiKey": {
       "label": "API キー",
@@ -213,6 +226,10 @@
       "label": "スローモード",
       "desc": "API のレート制限内に収まるようトークン使用量を制限します。プロバイダーからレート制限エラーが発生する場合は有効にしてください。"
     },
+    "decisionReasoning": {
+      "label": "ステップの理由",
+      "desc": "エージェントが各ステップを選んだ理由を短く書きます。Anthropic ではこのメモを求めるリクエストを安全機能が拒否することがあるため、初期設定でオフです。"
+    },
     "testResult": {
       "successConfig": "接続と設定に成功しました",
       "success": "接続に成功しました",
@@ -254,7 +271,18 @@
       "pasteSlug": "またはスラッグを貼り付け:"
     },
     "inUse": "使用中",
-    "notInUse": "未使用"
+    "notInUse": "未使用",
+    "sections": {
+      "agent": "エージェントのモデル",
+      "behavior": "動作"
+    },
+    "credits": "クレジット",
+    "auth": {
+      "label": "接続方法",
+      "onlyOne": "どちらか一方だけで使えます。両方を保存した場合はサブスクリプションが使われます。",
+      "inUse": "使用中",
+      "required": "サブスクリプションでサインインするか、API キーを入力してください。"
+    }
   },
   "proactive": {
     "title": "プロアクティブな動作",
@@ -382,7 +410,9 @@
       "instructionPlaceholder": "エージェントに何をさせたいか記述...",
       "instructionHint": "具体的で実行可能な内容にしてください。エージェントは実行のたびにこの指示に従います。",
       "enabledLabel": "有効",
-      "enabledDesc": "タスクは予定時刻に実行されます"
+      "enabledDesc": "タスクは予定時刻に実行されます",
+      "schedule": "スケジュール",
+      "options": "オプション"
     },
     "reset": {
       "title": "初期状態に戻す",
@@ -409,22 +439,16 @@
     "enableLabel": "メモリーを有効化",
     "enableDesc": "有効にすると、エージェントは会話から得た事実を記憶し、コンテキストで使用します。無効にすると、メモリー検索はスキップされ、新しいイベントは記録されません。",
     "processingTitle": "メモリー処理",
-    "processingDesc": "1 日に 1 回、CraftBot は最近のイベントを長期メモリーに凝縮します。実行するタイミングと、待機している必要がある新しいイベントの最小数を選択できます。その時点までに蓄積されたイベントが少ない場合、実行はスキップされるため、静かな日は何も行われません。今すぐ待機中のすべてを処理することもできます。",
+    "processingDesc": "1 日に 1 回、CraftBot は最近のメッセージを長期メモリーに凝縮します。実行するタイミングと、待機している必要がある新しいメッセージの最小数を選択できます。その時点までに蓄積されたメッセージが少ない場合、実行はスキップされるため、静かな日は何も行われません。今すぐ待機中のすべてを処理することもできます。",
     "loadingSchedule": "スケジュールを読み込み中…",
     "dailyTime": "毎日の時刻",
-    "minEvents": "実行する最小イベント数",
-    "unprocessedEvents_one": "未処理のイベント {{count}} 件",
-    "unprocessedEvents_other": "未処理のイベント {{count}} 件",
-    "readoutNoMin": "{{events}} / 最小なし",
-    "readoutWithMin": "{{events}} / 実行に最小 {{threshold}}",
-    "legendUnprocessed": "未処理のイベント",
-    "legendMinimum": "実行の最小数",
-    "gateReady": "十分なイベントが蓄積されました。メモリーは {{when}} に処理されます。",
-    "gateNoEvents": "待機中のイベントはありません。次のスケジュールされた実行はスキップされます。",
-    "eventsNeeded_one": "あと {{count}} 件のイベントが必要です。それまでスケジュールされた実行はスキップされます。",
-    "eventsNeeded_other": "あと {{count}} 件のイベントが必要です。それまでスケジュールされた実行はスキップされます。",
-    "processNow": "今すぐメモリーを処理",
-    "processHint": "スケジュールと最小数を無視して、待機中のすべてのイベントを直ちに処理します。",
+    "minEvents": "実行する最小メッセージ数",
+    "unprocessedEvents_one": "待機中のメッセージ {{count}} 件",
+    "unprocessedEvents_other": "待機中のメッセージ {{count}} 件",
+    "gateReady": "十分なメッセージが蓄積されました。メモリーは {{when}} に処理されます。",
+    "gateNoEvents": "待機中のメッセージはありません。次のスケジュールされた実行はスキップされます。",
+    "eventsNeeded_one": "あと {{count}} 件のメッセージが必要です。それまでスケジュールされた実行はスキップされます。",
+    "eventsNeeded_other": "あと {{count}} 件のメッセージが必要です。それまでスケジュールされた実行はスキップされます。",
     "nextRunToday": "今日 {{time}}",
     "nextRunTomorrow": "明日 {{time}}",
     "resetTitle": "メモリーをリセット",
@@ -439,13 +463,104 @@
       "resetFailed": "メモリーのリセットに失敗しました",
       "processStarted": "メモリー処理を開始しました",
       "processFailed": "メモリー処理の開始に失敗しました",
+      "stopFailed": "メモリー処理を停止できませんでした",
       "scheduleFailed": "スケジュールの更新に失敗しました"
     },
     "processConfirmTitle": "メモリーを処理",
-    "processConfirmMessage": "未処理のすべてのイベントを長期メモリーに処理します。続行しますか？",
+    "processConfirmMessage": "待機中のすべてのメッセージを長期メモリーに処理します。続行しますか？",
     "processConfirmButton": "処理",
     "resetConfirmTitle": "メモリーをリセット",
-    "resetConfirmMessage": "すべてのメモリーをリセットしてもよろしいですか？すべてのメモリー項目と未処理のイベントがクリアされます。この操作は元に戻せません。"
+    "resetConfirmMessage": "すべてのメモリーをリセットしてもよろしいですか？すべてのメモリー項目と未処理のイベントがクリアされます。この操作は元に戻せません。",
+    "sections": {
+      "general": "一般",
+      "data": "データ"
+    },
+    "readoutNoMin": "{{events}} / 最小なし",
+    "readoutWithMin": "{{events}} / 実行に最小 {{threshold}}",
+    "legendUnprocessed": "未処理のイベント",
+    "legendMinimum": "実行の最小数",
+    "run": {
+      "titleRunning": "メモリーを処理中",
+      "stepOf": "ステップ {{step}}/{{count}}",
+      "startedAt": "{{time}} に開始",
+      "minutesLeft_one": "残り約 {{count}} 分",
+      "minutesLeft_other": "残り約 {{count}} 分",
+      "underMinute": "残り 1 分未満",
+      "estimating": "残り時間を計算中",
+      "slow": "通常より時間がかかっています",
+      "progressLabel": "メモリー処理の進行状況",
+      "stop": "停止",
+      "stopping": "停止中",
+      "processNow": "今すぐ処理",
+      "tryAgain": "再試行",
+      "titleUpToDate": "メモリーは最新です",
+      "titleWaiting_one": "{{count}} 件のメッセージが待機中",
+      "titleWaiting_other": "{{count}} 件のメッセージが待機中",
+      "titleFailed": "前回の実行は失敗しました",
+      "titleInterrupted": "前回の実行は中断されました",
+      "titleOff": "メモリーはオフです",
+      "nextRun": "次回の実行: {{when}}",
+      "nextRunAfter_one": "あと {{count}} 件で次回実行",
+      "nextRunAfter_other": "あと {{count}} 件で次回実行",
+      "checksDaily": "毎日 {{time}} に確認",
+      "interrupted": "実行中に CraftBot が終了しました。",
+      "off": "メッセージを処理するには、メモリーをオンにしてください。",
+      "steps": {
+        "review": "新しいメッセージを確認",
+        "cleanup": "古いメモリーを削除",
+        "link": "人物とトピックを関連付け",
+        "cleanupTip": "メモリーには最大 {{max}} 件まで保存できます。上限に達すると、新しい内容に置き換えられた項目から削除し、次に古い項目を削除します。"
+      },
+      "detail": {
+        "reviewPending_one": "{{count}} 件",
+        "reviewPending_other": "{{count}} 件",
+        "reviewActive_one": "{{count}} 件中 {{done}} 件",
+        "reviewActive_other": "{{count}} 件中 {{done}} 件",
+        "reviewDone_one": "{{count}} 件を保存",
+        "reviewDone_other": "{{count}} 件を保存",
+        "reviewSkipped": "新しいメッセージなし",
+        "cleanupPending": "メモリーが上限に達しています",
+        "cleanupActive": "約 {{count}} 件中 {{done}} 件を削除",
+        "cleanupDone": "{{count}} 件を削除",
+        "skipped": "不要",
+        "linkPending": "待機中",
+        "linkWorking": "確認中",
+        "linkActive": "{{count}} 件中 {{done}} 件を確認",
+        "linkDone_one": "{{count}} 件を確認",
+        "linkDone_other": "{{count}} 件を確認",
+        "linkNone": "関連付ける項目なし"
+      }
+    },
+    "lastRun": {
+      "title": "前回の実行",
+      "none": "まだ実行されていません",
+      "outcome": {
+        "completed": "完了",
+        "failed": "失敗",
+        "stopped": "停止",
+        "interrupted": "中断"
+      },
+      "origin": {
+        "schedule": "毎日のスケジュール",
+        "startup": "起動時",
+        "manual": "手動で開始"
+      },
+      "started": "開始",
+      "duration": "所要時間",
+      "usage": "使用量",
+      "tokens": "{{tokens}} トークン",
+      "reviewed": "確認したメッセージ",
+      "reviewedValue": "{{count}} 件中 {{done}} 件",
+      "kept": "{{count}} 件は次回に処理",
+      "added": "追加したメモリー",
+      "updated": "{{count}} 件を更新",
+      "noneUpdated": "更新なし",
+      "removed": "削除したメモリー",
+      "removedFull": "古い項目を整理",
+      "notFull": "上限に達していません",
+      "notRecorded": "記録なし",
+      "noMessages": "なし"
+    }
   },
   "skills": {
     "title": "スキル",
@@ -523,7 +638,6 @@
     "noMatch": "検索に一致するサーバーがありません。",
     "noneConfigured": "MCP サーバーが設定されていません。カスタムサーバーを追加して始めましょう。",
     "needsConfig": "設定が必要",
-    "heldBack": "未起動",
     "configure": "設定",
     "remove": "削除",
     "addServer": "サーバーを追加",
@@ -552,11 +666,8 @@
       "nameRequired": "設定には「name」フィールドが必要です",
       "invalidJson": "JSON 形式が無効です"
     },
-    "env": {
-      "title": "{{name}} を設定",
-      "desc": "この MCP サーバーに必要な環境変数を設定します。",
-      "none": "設定する環境変数はありません。",
-      "placeholder": "{{key}} を入力..."
+    "editor": {
+      "connection": "接続"
     }
   },
   "integrations": {
@@ -592,6 +703,8 @@
       "settingsFailed": "設定の保存に失敗しました",
       "qrFailed": "QR コードの取得に失敗しました",
       "whatsappConnected": "WhatsApp に接続しました",
+      "wechatConnected": "WeChat に接続しました",
+      "messengerConnected": "Facebook Messenger に接続しました",
       "qrExpired": "QR コードの有効期限が切れました — もう一度お試しください。",
       "sessionFailed": "セッションに失敗しました"
     },
@@ -609,26 +722,6 @@
       "waitingQrScan": "QR スキャンを待機中...",
       "connectNamed": "{{name}} に接続"
     },
-    "figma": {
-      "canvasTitle": "Figma でデザイン",
-      "canvasIntro": "ブラウザで Talk to Figma を使用します。接続は CraftBot が実行するため、デスクトップアプリや追加のサーバーをインストールする必要はありません。",
-      "canvasAccount": "CraftBot アカウント",
-      "canvasStepStart": "下のボタンで接続を開始します。",
-      "canvasPluginLink": "Talk to Figma MCP プラグインを開く",
-      "canvasStepPlugin": "（対象の Figma デザインで開き、ポート 3055 の Connect をクリックします。）",
-      "canvasStepChannel": "プラグインに表示されたチャネルを貼り付けて、CraftBot に接続します。",
-      "canvasConnected": "{{page}} に接続済み · チャネル {{channel}}",
-      "canvasWaiting": "接続を実行中 · プラグインのチャネルを待機しています",
-      "canvasStopped": "キャンバス接続を停止しました",
-      "canvasStart": "キャンバス接続を開始",
-      "canvasChannel": "プラグインのチャネル",
-      "canvasConnect": "チャネルに接続",
-      "canvasStop": "接続を停止",
-      "canvasRefresh": "状態を更新",
-      "canvasTimeout": "接続の確認がタイムアウトしました。状態を更新してからもう一度お試しください。",
-      "canvasTarget": "編集はプラグインで開いているファイルとページに適用されます。CraftBot の作業中は開いたままにし、ページを切り替えたり再起動したりした後は再接続してください。デフォルトの REST ファイルはキャンバスの選択には使われません。",
-      "canvasPrivacy": "このコミュニティプラグインは開いているデザインを読み取り・編集でき、利用状況の分析を行うと表明しています。CraftBot は Figma トークンをローカルに保存します。CraftBot と Figma の両方をこのコンピューターで実行する必要があります。"
-    },
     "whatsapp": {
       "starting": "WhatsApp Web セッションを開始中...",
       "scanDesc": "WhatsApp モバイルアプリでこの QR コードをスキャンして接続します。",
@@ -644,6 +737,47 @@
       "tryAgain": "もう一度試す",
       "idleDesc": "下のボタンをクリックして WhatsApp Web の QR コードを生成します。",
       "generateQr": "QR コードを生成"
+    },
+    "wechat": {
+      "starting": "WeChat の QR コードを取得中...",
+      "scanDesc": "スマートフォンの WeChat でこの QR コードをスキャンして接続します。",
+      "qrAlt": "WeChat QR コード",
+      "linkHint": "WeChat を開く → + をタップ → スキャン",
+      "accountNote": "中国本土（+86）の電話番号で登録された WeChat アカウントが必要です。それ以外のアカウントでは、スキャン後にこの機能は利用できないと表示されます。",
+      "refreshIn": "コードは {{time}} 後に更新されます",
+      "refreshing": "コードを更新中…",
+      "scanned": "QR をスキャンしました。スマートフォンの WeChat で接続を確認してください。",
+      "promoting": "もうすぐ完了。接続を仕上げています…",
+      "expired": "スキャンされる前に QR コードの有効期限が切れました。",
+      "startAgain": "もう一度開始",
+      "connectFailed": "WeChat への接続に失敗しました",
+      "tryAgain": "もう一度試す",
+      "idleDesc": "下のボタンをクリックして WeChat の QR コードを生成します。",
+      "generateQr": "QR コードを生成"
+    },
+    "messenger": {
+      "starting": "Facebook のサインイン画面を開いています…",
+      "signInDesc": "このパソコンで開いた画面から Facebook にサインインしてください。",
+      "signInHint": "サインインが終わると画面は自動で閉じます。2 段階認証のコード入力やセキュリティ確認も、その画面で行えます。",
+      "scanDesc": "このパソコンで開いた画面から Facebook にサインインしてください。",
+      "qrAlt": "Facebook サインイン",
+      "linkHint": "サインインが終わると画面は自動で閉じます。",
+      "refreshIn": "残り時間: {{time}}",
+      "refreshing": "サインイン画面を開き直しています…",
+      "scanned": "サインインしました。Messenger に接続しています…",
+      "promoting": "サインインしました。Messenger に接続しています…",
+      "expired": "サインインする前に画面が閉じられました。",
+      "startAgain": "もう一度開始",
+      "connectFailed": "Messenger への接続に失敗しました",
+      "tryAgain": "もう一度試す",
+      "idleDesc": "下のボタンをクリックして Facebook のサインイン画面を開きます。",
+      "generateQr": "サインイン画面を開く"
+    },
+    "qrCode": {
+      "label": "番号",
+      "desc": "{{name}} がスマートフォンに番号を表示しています。続行するにはここに入力してください。",
+      "rejected": "番号が一致しません。スマートフォンに表示された番号をもう一度入力してください。",
+      "submit": "続行"
     },
     "manage": {
       "state": {
@@ -685,6 +819,29 @@
       "disconnecting": "{{label}} を切断中…",
       "connecting": "{{label}} に接続中…",
       "takesTime": "最大 30 秒かかることがあります。"
+    },
+    "sections": {
+      "accounts": "アカウント"
+    },
+    "figma": {
+      "canvasTitle": "Figma でデザイン",
+      "canvasIntro": "ブラウザで Talk to Figma を使用します。接続は CraftBot が実行するため、デスクトップアプリや追加のサーバーをインストールする必要はありません。",
+      "canvasAccount": "CraftBot アカウント",
+      "canvasStepStart": "下のボタンで接続を開始します。",
+      "canvasPluginLink": "Talk to Figma MCP プラグインを開く",
+      "canvasStepPlugin": "（対象の Figma デザインで開き、ポート 3055 の Connect をクリックします。）",
+      "canvasStepChannel": "プラグインに表示されたチャネルを貼り付けて、CraftBot に接続します。",
+      "canvasConnected": "{{page}} に接続済み · チャネル {{channel}}",
+      "canvasWaiting": "接続を実行中 · プラグインのチャネルを待機しています",
+      "canvasStopped": "キャンバス接続を停止しました",
+      "canvasStart": "キャンバス接続を開始",
+      "canvasChannel": "プラグインのチャネル",
+      "canvasConnect": "チャネルに接続",
+      "canvasStop": "接続を停止",
+      "canvasRefresh": "状態を更新",
+      "canvasTimeout": "接続の確認がタイムアウトしました。状態を更新してからもう一度お試しください。",
+      "canvasTarget": "編集はプラグインで開いているファイルとページに適用されます。CraftBot の作業中は開いたままにし、ページを切り替えたり再起動したりした後は再接続してください。デフォルトの REST ファイルはキャンバスの選択には使われません。",
+      "canvasPrivacy": "このコミュニティプラグインは開いているデザインを読み取り・編集でき、利用状況の分析を行うと表明しています。CraftBot は Figma トークンをローカルに保存します。CraftBot と Figma の両方をこのコンピューターで実行する必要があります。"
     }
   },
   "agentApp": {
@@ -704,7 +861,6 @@
       "notRunning": "停止中"
     },
     "stop": "停止",
-    "launch": "起動",
     "exportProject": "プロジェクトをエクスポート",
     "deleteProject": "プロジェクトを削除",
     "copyPath": "パスをコピー",
@@ -768,7 +924,22 @@
     "publicHint": "インターネット上の誰でも(リンクが必要)",
     "createLanLink": "LANリンクを作成",
     "starting": "起動中...",
-    "createTunnel": "トンネルを作成"
+    "createTunnel": "トンネルを作成",
+    "sections": {
+      "details": "詳細",
+      "data": "データ"
+    },
+    "export": "エクスポート",
+    "openSettings": "{{name}} の設定"
+  },
+  "credentials": {
+    "sections": {
+      "vault": "保管庫"
+    }
+  },
+  "layout": {
+    "about": "{{name}}について",
+    "attention": "{{name}}の確認が必要です"
   },
   "security": {
     "title": "セキュリティ",

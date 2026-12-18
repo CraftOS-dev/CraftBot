@@ -15,8 +15,9 @@
   "agentapp_installing_marketplace": "正在从市场安装…",
 
   "memory_disabled": "记忆已禁用。请先启用记忆模式。",
-  "memory_no_unprocessed_events": "没有可处理的未处理事件。",
-  "memory_processing_queued": "记忆处理运行已加入队列",
+  "memory_no_unprocessed_events": "没有等待处理的消息。",
+  "memory_processing_started": "记忆处理已开始",
+  "memory_processing_running": "记忆处理已在运行中。",
 
   "schedule_not_found": "未找到计划",
 
@@ -65,6 +66,15 @@
   "onboarding_validate_api_key_too_short": "API 密钥似乎太短",
   "onboarding_agent_name_title": "为你的智能体命名",
   "onboarding_agent_name_desc": "给你的智能体起个名字。",
+  "onboarding_goal_title": "我能帮你做什么？",
+  "onboarding_goal_desc": "选择你需要帮助的方面，我会为此做好准备。",
+  "onboarding_priority_title": "眼下最重要的是什么？",
+  "onboarding_priority_desc": "选择一项，我会安装为它打造的智能体配置。",
+  "onboarding_bundle_title": "智能体角色",
+  "onboarding_bundle_desc": "选择我要担任的角色。已预先选好与你的回答相符的角色。",
+  "onboarding_bundle_default_label": "通用助手",
+  "onboarding_bundle_default_desc": "使用 CraftBot 内置技能处理日常任务",
+  "onboarding_validate_choice_required": "请选择一个选项。",
   "onboarding_field_agent_name_label": "智能体名称",
   "onboarding_field_agent_name_placeholder": "输入一个名称",
   "onboarding_validate_agent_name_too_long": "智能体名称不得超过 20 个字符",
@@ -75,5 +85,5 @@
   "onboarding_field_user_name_placeholder": "你的名字",
   "onboarding_validate_expected_dict": "预期为一个表单值字典",
   "onboarding_validate_user_name_too_long": "名字不得超过 20 个字符",
-  "question_dismissed": "已关闭问题。用户中断了任务。"
+  "questions_skipped": "已跳过所有问题"
 }

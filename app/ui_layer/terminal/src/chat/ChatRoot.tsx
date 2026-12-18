@@ -34,10 +34,12 @@ import { clearPendingPrefill, setDraftText } from '../../../browser/frontend/src
 import { RESOURCES, useResource } from '../../../browser/frontend/src/store/resources'
 import { answerApproval, markSeen, sendChat, stopSession } from './intents'
 import { choiceKey, rejectedKey, useSessionLive } from './sessionLive'
+import type { QuestionAnswer } from '../../../browser/frontend/src/types'
 import { RejectedBlock, REJECTED_ROWS } from './RejectedBlock'
 import { latestTodos } from './activity'
 import { pendingScrollback, reopenActiveSession, sessionTitle } from './transcriptWriter'
 import { WorkingBlock, workingBlockHeight } from './WorkingBlock'
+import { BackgroundTasks, backgroundTasksHeight } from './BackgroundTasks'
 import { DraftReplyBlock, draftReplyHeight } from './DraftReply'
 import { ChoiceBox, choiceBoxHeight } from './ChoiceBox'
 import { ApprovalBox, approvalBoxHeight } from './ApprovalBox'
@@ -81,7 +83,7 @@ export function ChatRoot() {
   const { columns, rows } = useWindowSize()
 
   const sessionId = useAppSelector(s => s.tui.activeSessionId)
-  const { activity, runState, busy, running, choice, choiceCount, runStart, subagents: subagentRows, stepStatus, drafts, preparing, rejected } = useSessionLive(sessionId)
+  const { activity, runState, busy, running, choice, runStart, subagents: subagentRows, stepStatus, drafts, preparing, rejected, backgroundTasks, waitingTasks } = useSessionLive(sessionId)
   const sessions = useAppSelector(s => s.sessions.sessions)
   const registryApps = useAppSelector(s => s.agentApp.framework.apps)
   const toasts = useAppSelector(s => s.tui.toasts)
@@ -119,6 +121,10 @@ export function ChatRoot() {
   // Chats and apps given as context with the next message.
   const [references, setReferences] = useState<Reference[]>([])
   const [optionIndex, setOptionIndex] = useState(0)
+  // The open question set's answers so far: its questions go in order.
+  const [stepAnswers, setStepAnswers] = useState<QuestionAnswer[]>([])
+  // The options ticked on the checklist question on show.
+  const [ticked, setTicked] = useState<number[]>([])
   const leaderAt = useRef<number | null>(null)
   const [leaderArmed, setLeaderArmed] = useState(false)
   // The keys that matter, shown until the first message is sent.
@@ -239,6 +245,8 @@ export function ChatRoot() {
   useEffect(() => {
     if (!choice) setQuestionFocus(false)
     setOptionIndex(0)
+    setStepAnswers([])
+    setTicked([])
   }, [choice?.messageId])
   useEffect(() => {
     if (!rejected) setRejectedFocus(false)
@@ -456,8 +464,14 @@ export function ChatRoot() {
     }
     // So does the pinned question box.
     if (questionFocus && choice) {
-      const result = choiceKey(choice, optionIndex, input, key)
+      const result = choiceKey(choice, optionIndex, input, key, stepAnswers, ticked)
       if (result.kind === 'move') setOptionIndex(result.index)
+      else if (result.kind === 'tick') setTicked(result.ticked)
+      else if (result.kind === 'next') {
+        setStepAnswers(result.answers)
+        setOptionIndex(0)
+        setTicked([])
+      }
       else if (result.kind === 'blur' || result.kind === 'done') setQuestionFocus(false)
       return
     }
@@ -509,7 +523,7 @@ export function ChatRoot() {
       setPopupClosed(false)
     }
     if (result.effect?.kind === 'submit') void submit(result.effect.text)
-  }, [approval, approvalFocus, approvalIndex, busy, choice, columns, dispatch, exit, optionIndex, popupItems, popupOpen, questionFocus, quitArmedAt, redraw, references, rejected, rejectedFocus, runLeader, runState, selectedSuggestion, sessionId, setModel, submit, t])
+  }, [approval, approvalFocus, approvalIndex, busy, choice, columns, dispatch, exit, optionIndex, stepAnswers, ticked, popupItems, popupOpen, questionFocus, quitArmedAt, redraw, references, rejected, rejectedFocus, runLeader, runState, selectedSuggestion, sessionId, setModel, submit, t])
 
   useInput(handleKey)
   usePaste(text => {
@@ -548,13 +562,14 @@ export function ChatRoot() {
   const approvalOptions = { language: i18n.language, sessionLabel: approvalSession }
   const approvalRows = approval ? approvalBoxHeight(approval, columns, approvalInputs, t, approvalOptions) : 0
   const todoRows = todos ? Math.min(6, todos.length + 1) : 0
+  const backgroundRows = backgroundTasksHeight(backgroundTasks)
   const toastRows = popupOpen ? 0 : toasts.length
   const firstRunRows = showFirstRun && !popupOpen ? 1 : 0
   const replyRows = replyTarget ? 1 : 0
   const rejectedRows = rejected ? REJECTED_ROWS : 0
   const referenceRows = references.length > 0 ? 1 : 0
   const popupRows = popupOpen ? popupItems.length : 0
-  const above = 1 + draftRows + workingRows + todoRows + approvalRows + choiceRows + rejectedRows + toastRows + popupRows + firstRunRows + replyRows + referenceRows
+  const above = 1 + draftRows + workingRows + todoRows + backgroundRows + approvalRows + choiceRows + rejectedRows + toastRows + popupRows + firstRunRows + replyRows + referenceRows
   const composerRows = Math.max(1, Math.min(6, budget - above - 1 - COMPOSER_CHROME_ROWS))
   const quitHint = quitArmedAt !== null && Date.now() - quitArmedAt < QUIT_WINDOW_MS
   const labelWidth = Math.min(26, Math.max(10, ...popupItems.map(item => width(item.label))) + 2)
@@ -568,6 +583,7 @@ export function ChatRoot() {
           stopping={runState === 'stopping'}
           waiting={!!choice || approvalHere}
           status={stepStatus}
+          waitingTasks={waitingTasks}
           items={workingItems}
           subagents={subagentRows}
           columns={columns}
@@ -594,6 +610,7 @@ export function ChatRoot() {
           })}
         </Box>
       ) : null}
+      <BackgroundTasks tasks={backgroundTasks} columns={columns} />
       {approval ? (
         <ApprovalBox
           request={approval}
@@ -608,8 +625,8 @@ export function ChatRoot() {
       {choice ? (
         <ChoiceBox
           message={choice}
-          index={0}
-          total={choiceCount}
+          step={stepAnswers.length}
+          ticked={ticked}
           focused={questionFocus}
           selected={optionIndex}
           columns={columns}

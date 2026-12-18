@@ -16,6 +16,8 @@ import inspect
 import textwrap
 import ast
 
+from agent_core.core.action.action import BACKGROUND_INPUT_SCHEMA, BackgroundMode
+
 # Setup basic logging
 logger = logging.getLogger("ActionRegistry")
 
@@ -101,6 +103,11 @@ class ActionMetadata:
     # Whether this action can be executed in parallel with other actions.
     # Set to False for: write operations, GUI actions, state changes, send_message, etc.
     parallelizable: bool = True
+    # Actions sharing a chain group may be listed together in one decision
+    # and then run one after another, in order, in that turn (a "chain"),
+    # stopping at the first that fails or changes what the next would act on.
+    # None: never chained (a non-parallelizable action then runs alone).
+    chain_group: Optional[str] = None
     # Whether this action's side effect cannot be undone once it reaches the
     # outside world (send email/message, post publicly). Irreversible actions
     # are guarded by the activity ledger: intent is recorded
@@ -134,6 +141,10 @@ class ActionMetadata:
     # The input naming a web address the action opens. Whatever the agent
     # puts in it reaches that site, so a run a third party started may not.
     address_param: Optional[str] = None
+    # Whether a call may go on as a background task (BackgroundMode value):
+    # "optional" adds the run_in_background / wait_for_result inputs to the
+    # schema the model reads.
+    background: str = BackgroundMode.NEVER.value
 
     @property
     def display_name(self) -> str:
@@ -179,6 +190,13 @@ class ActionRegistry:
     def register(self, action_def: RegisteredAction):
         """Registers an action implementation for its specified platforms."""
         name = action_def.metadata.name
+        background = BackgroundMode(action_def.metadata.background)
+        if background is not BackgroundMode.NEVER and action_def.metadata.irreversible:
+            # A background task's side effect would land after its turn, out
+            # of the idempotency guard's reach.
+            raise ValueError(
+                f"Action '{name}' is irreversible and cannot run in the background."
+            )
 
         if name not in self._registry:
             self._registry[name] = {}
@@ -349,6 +367,7 @@ class ActionRegistry:
             "code": main_code_str,
             "platform_overrides": {},
             "parallelizable": meta.parallelizable,
+            "chain_group": meta.chain_group,
             "irreversible": meta.irreversible,
             "integration": meta.integration,
             "effects": meta.effects,
@@ -356,7 +375,15 @@ class ActionRegistry:
             "recipient_param": meta.recipient_param,
             "file_params": meta.file_params,
             "address_param": meta.address_param,
+            "background": meta.background,
         }
+        if meta.background == BackgroundMode.OPTIONAL.value:
+            # The model chooses per call: it reads the background inputs in
+            # the action's own schema.
+            action_json["input_schema"] = {
+                **meta.input_schema,
+                **BACKGROUND_INPUT_SCHEMA,
+            }
 
         # 3. Handle Platform Overrides
         for platform_key, impl in platform_impls.items():
@@ -512,6 +539,7 @@ def action(
     test_payload: Optional[Dict[str, Any]] = None,
     action_sets: Optional[List[str]] = None,
     parallelizable: bool = True,
+    chain_group: Optional[str] = None,
     irreversible: bool = False,
     display_param: Optional[str] = None,
     icon: Optional[str] = None,
@@ -521,6 +549,7 @@ def action(
     recipient_param: Optional[str] = None,
     file_params: Optional[List[str]] = None,
     address_param: Optional[str] = None,
+    background: str = BackgroundMode.NEVER.value,
 ):
     """
     Decorator used by developers to register functions as actions.
@@ -541,6 +570,11 @@ def action(
                      (e.g., ["file_operations", "core"])
         parallelizable: Whether this action can run in parallel with others.
                         Set to False for write operations, GUI actions, state changes, etc.
+        chain_group: Actions of the same group may be chained: listed
+                     together in one decision and run in order in that turn,
+                     stopping at the first failure or change (see
+                     ActionManager.execute_action_chain). Never set it on an
+                     irreversible action.
         irreversible: Whether the action's side effect cannot be undone once
                       it reaches the outside world (send email/message, post
                       publicly). Guarded by the activity ledger: a completed
@@ -564,6 +598,10 @@ def action(
         file_params: Inputs naming local files the action reads and sends out
                      (uploads, attachments).
         address_param: The input naming a web address the action opens.
+        background: Whether a call may go on as a background task:
+                    "never" (default) or "optional" (the model chooses per
+                    call with run_in_background). Not allowed with
+                    irreversible=True.
     """
     # Normalize platforms input to a list of lowercase strings
     if platforms is None:
@@ -588,6 +626,7 @@ def action(
             test_payload=test_payload,
             action_sets=action_sets or [],
             parallelizable=parallelizable,
+            chain_group=chain_group,
             irreversible=irreversible,
             display_param=display_param,
             icon=icon,
@@ -597,6 +636,7 @@ def action(
             recipient_param=recipient_param,
             file_params=list(file_params) if file_params else None,
             address_param=address_param,
+            background=BackgroundMode(background).value,
         )
 
         # 2. Create the full registration object

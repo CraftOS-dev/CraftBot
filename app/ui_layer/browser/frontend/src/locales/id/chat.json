@@ -12,7 +12,9 @@
   },
   "working": {
     "label": "Bekerja",
-    "aria": "Agen sedang bekerja"
+    "aria": "Agen sedang bekerja",
+    "waitingTasks_one": "Menunggu {{count}} tugas latar belakang",
+    "waitingTasks_other": "Menunggu {{count}} tugas latar belakang"
   },
   "composer": {
     "placeholder": "Ada yang bisa saya bantu?",
@@ -104,12 +106,16 @@
   },
   "question": {
     "aria": "Pertanyaan dari agen",
-    "asking": "{{sender}} sedang bertanya",
-    "queuePosition": "1 dari {{total}}",
-    "dismissHint": "Tutup dan hentikan tugas. Agen berhenti sampai pesan Anda berikutnya.",
-    "dismissAria": "Tutup pertanyaan",
-    "recommended": "(disarankan)",
-    "freeTextPlaceholder": "Atau ketik jawaban Anda sendiri...",
+    "selectAll": "Pilih semua yang sesuai",
+    "somethingElse": "Jawaban lain",
+    "skip": "Lewati",
+    "next": "Berikutnya",
+    "send": "Kirim",
+    "previous": "Pertanyaan sebelumnya",
+    "nextQuestion": "Pertanyaan berikutnya",
+    "step": "Pertanyaan {{index}} dari {{total}}",
+    "skipped": "Dilewati",
+    "notAnswered": "Tidak dijawab",
     "sendAnswer": "Kirim jawaban"
   },
   "message": {
@@ -165,6 +171,14 @@
     "title": "Agent App",
     "noInstalled": "Tidak ada aplikasi terpasang.",
     "close": "Tutup"
+  },
+  "backgroundTasks": {
+    "summary_one": "{{count}} tugas latar belakang",
+    "summary_other": "{{count}} tugas latar belakang",
+    "button_one": "{{count}} tugas",
+    "button_other": "{{count}} tugas",
+    "stop": "Hentikan tugas",
+    "stopAria": "Hentikan {{name}}"
   },
   "approval": {
     "aria": "Permintaan persetujuan",

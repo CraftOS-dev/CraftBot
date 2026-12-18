@@ -15,8 +15,9 @@
   "agentapp_installing_marketplace": "마켓플레이스에서 설치하는 중...",
 
   "memory_disabled": "메모리가 비활성화되어 있습니다. 먼저 메모리 모드를 활성화하세요.",
-  "memory_no_unprocessed_events": "처리할 미처리 이벤트가 없습니다.",
-  "memory_processing_queued": "메모리 처리 실행이 대기열에 추가되었습니다",
+  "memory_no_unprocessed_events": "처리를 기다리는 메시지가 없습니다.",
+  "memory_processing_started": "메모리 처리를 시작했습니다",
+  "memory_processing_running": "메모리 처리가 이미 실행 중입니다.",
 
   "schedule_not_found": "일정을 찾을 수 없습니다",
 
@@ -65,6 +66,15 @@
   "onboarding_validate_api_key_too_short": "API 키가 너무 짧은 것 같습니다",
   "onboarding_agent_name_title": "에이전트 이름 짓기",
   "onboarding_agent_name_desc": "에이전트에 이름을 지어 주세요.",
+  "onboarding_goal_title": "무엇을 도와드릴까요?",
+  "onboarding_goal_desc": "도움이 필요한 일을 고르면 그에 맞게 준비할게요.",
+  "onboarding_priority_title": "지금 가장 중요한 일은 무엇인가요?",
+  "onboarding_priority_desc": "하나를 고르면 그 일에 맞춘 에이전트 프로필을 설치할게요.",
+  "onboarding_bundle_title": "에이전트 역할",
+  "onboarding_bundle_desc": "제가 맡을 역할을 골라 주세요. 답변에 맞는 역할이 미리 선택되어 있어요.",
+  "onboarding_bundle_default_label": "범용 어시스턴트",
+  "onboarding_bundle_default_desc": "CraftBot 기본 스킬로 일상 업무를 처리합니다",
+  "onboarding_validate_choice_required": "옵션 중 하나를 선택하세요.",
   "onboarding_field_agent_name_label": "에이전트 이름",
   "onboarding_field_agent_name_placeholder": "이름을 입력하세요",
   "onboarding_validate_agent_name_too_long": "에이전트 이름은 20자 이하여야 합니다",
@@ -75,5 +85,5 @@
   "onboarding_field_user_name_placeholder": "이름",
   "onboarding_validate_expected_dict": "폼 값의 딕셔너리가 필요합니다",
   "onboarding_validate_user_name_too_long": "이름은 20자 이하여야 합니다",
-  "question_dismissed": "질문을 닫았습니다. 사용자가 작업을 중단했습니다."
+  "questions_skipped": "모든 질문을 건너뛰었습니다"
 }

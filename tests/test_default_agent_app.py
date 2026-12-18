@@ -363,6 +363,83 @@ def test_native_install_and_interrupted_retry_reuse_registered_app(
         asyncio.run(default.install_bundled_app(CODE_ROOT, tmp_path))
 
 
+def test_entry_left_by_a_removed_data_folder_is_forgotten_then_installed(
+    tmp_path, monkeypatch
+):
+    # The registry (A2APP_HOME) outlives a data folder removed by hand or by
+    # the legacy uninstaller: its board is listed as "missing". Resuming it
+    # used to read the absent manifest.json and fail the install for good.
+    from types import SimpleNamespace
+    from app.agent_app import framework
+    from app.agent_app.framework_cli import CLIResult
+
+    destination = (tmp_path / "agent-apps/kanban-board").resolve()
+    stale = {
+        "id": "old-id",
+        "name": "Kanban Board",
+        "path": str(destination),
+        "status": "missing",
+    }
+    rows = [dict(stale)]
+    calls = []
+    forget_result = CLIResult(0, '{"ok":true}', "")
+
+    async def run(surface, args, **kwargs):
+        calls.append(args[:2])
+        if args == [str(destination), "forget"]:
+            if forget_result.ok:
+                rows[:] = [r for r in rows if r["path"] != str(destination)]
+            return forget_result
+        assert args[:2] == ["install", "kanban-board"]
+        assert not destination.exists()
+        destination.mkdir(parents=True)
+        (destination / "manifest.json").write_text("{}", encoding="utf-8")
+        rows.append(
+            {
+                "id": "new-id",
+                "name": "Kanban Board",
+                "path": str(destination),
+                "status": "running",
+            }
+        )
+        return CLIResult(0, '{"ok":true}', "")
+
+    cli = SimpleNamespace(
+        home=tmp_path / "home", package_dir=tmp_path, run=AsyncMock(side_effect=run)
+    )
+    monkeypatch.setattr(framework, "configured_cli", lambda: cli)
+    monkeypatch.setattr(
+        framework,
+        "_list_apps",
+        AsyncMock(side_effect=lambda _: {"status": "success", "data": {"apps": rows}}),
+    )
+    default.prepare_install(context(tmp_path, new_install=True))
+    asyncio.run(default.install_bundled_app(CODE_ROOT, tmp_path))
+    assert calls == [[str(destination), "forget"], ["install", "kanban-board"]]
+    receipt = default._read_receipt(tmp_path)
+    assert (receipt["status"], receipt["frameworkAppId"]) == ("installed", "new-id")
+
+    # A forget the framework refuses stops the install; nothing is installed.
+    forget_result = CLIResult(1, "", "refused")
+    rows[:] = [dict(stale)]
+    calls.clear()
+    destination.joinpath("manifest.json").unlink()
+    destination.rmdir()
+    default._write_receipt(tmp_path, {"status": "pending"})
+    with pytest.raises(RuntimeError, match="refused"):
+        asyncio.run(default.install_bundled_app(CODE_ROOT, tmp_path))
+    assert calls == [[str(destination), "forget"]]
+    assert default._read_receipt(tmp_path)["status"] == "pending"
+
+    # A folder still there without a manifest is never installed over.
+    forget_result = CLIResult(0, '{"ok":true}', "")
+    destination.mkdir(parents=True)
+    (destination / "notes.txt").write_text("keep me", encoding="utf-8")
+    with pytest.raises(ValueError, match="already exists"):
+        asyncio.run(default.install_bundled_app(CODE_ROOT, tmp_path))
+    assert (destination / "notes.txt").read_text(encoding="utf-8") == "keep me"
+
+
 def test_corrupt_bundle_does_not_register_an_app(tmp_path):
     code = tmp_path / "code"
     bundle = code / default.BUNDLE_DIR
@@ -403,6 +480,147 @@ def test_occupied_unregistered_destination_and_missing_registration_fail(
     with pytest.raises(ValueError, match="already exists"):
         asyncio.run(default.install_bundled_app(CODE_ROOT, tmp_path))
     cli.run.assert_not_called()
+
+
+# What Agent-App CLI 0.2.5 prints when the running Kanban fails its describe
+# budget: a progress log on stderr, and the result document on stdout.
+BUDGET_STEP = (
+    "describe budget (every level ≤ 12,000 chars and complete, the manual's"
+    " Modules and Conventions in its first 12,000)"
+)
+BUDGET_MESSAGE = (
+    "1 problem(s) across 5 describe level(s): a level too long, a level cut"
+    " short, or a manual too long:\n  AGENT_APP.md: its intro, ## Modules and"
+    " ## Conventions run to 28112 chars, and an agent reads the first 12000."
+)
+PROGRESS_LOG = (
+    "▸ acquire\n▸ inspect\n▸ place\n▸ register\n▸ dependencies\n▸ gate\n▸ serve\n"
+    f"✗ {BUDGET_STEP} failed\n"
+    "ℹ open: skipped — the running app failed its gate, so it was stopped\n"
+    '✗ installed "Kanban Board" at /apps/kanban-board, but the running app fails'
+    " its gate — it was stopped, and stays registered so it can be fixed\n"
+)
+GATE_RESULT = json.dumps(
+    {
+        "ok": False,
+        "gate": {
+            "ok": False,
+            "failures": [{"step": BUDGET_STEP, "message": BUDGET_MESSAGE}],
+        },
+        "served": False,
+        "next": ["fix what the gate reports"],
+    },
+    indent=2,
+)
+
+
+@pytest.mark.parametrize(
+    ("stdout", "stderr", "expected"),
+    [
+        # The gate's failures, as step: message, on one line.
+        (
+            GATE_RESULT,
+            PROGRESS_LOG,
+            f"{BUDGET_STEP}: 1 problem(s) across 5 describe level(s): a level too"
+            " long, a level cut short, or a manual too long: AGENT_APP.md: its"
+            " intro, ## Modules and ## Conventions run to 28112 chars, and an"
+            " agent reads the first 12000.",
+        ),
+        # A step that threw is named in the result document.
+        (
+            '{"ok": false, "step": "acquire", "error": "no app kanban-board\\nin the catalogue"}',
+            "▸ acquire\n✗ acquire: no app kanban-board\n",
+            "acquire: no app kanban-board in the catalogue",
+        ),
+        # Without a result document, the ✗ lines of the progress log.
+        (
+            "",
+            PROGRESS_LOG,
+            f'{BUDGET_STEP} failed; installed "Kanban Board" at'
+            " /apps/kanban-board, but the running app fails its gate — it was"
+            " stopped, and stays registered so it can be fixed",
+        ),
+        # Plain text: the last line, from stderr first, then stdout.
+        ("", "starting\nrefused\n\n", "refused"),
+        ("node: bad option\nusage: agent-app\n", "", "usage: agent-app"),
+        ("", "", "the Agent-App CLI exited with code 1"),
+    ],
+)
+def test_cli_failure_names_the_cause_on_one_line(stdout, stderr, expected):
+    from app.agent_app.framework_cli import CLIResult
+
+    assert default._cli_failure(CLIResult(1, stdout, stderr)) == expected
+
+
+def test_cli_timeout_says_so():
+    from app.agent_app.framework_cli import CLIResult
+
+    result = CLIResult(124, "", "▸ acquire\n▸ dependencies\n", timed_out=True)
+    assert default._cli_failure(result) == (
+        "the Agent-App CLI timed out (▸ dependencies)"
+    )
+
+
+@pytest.mark.parametrize("command", ["install", "serve", "forget"])
+def test_failed_cli_call_reaches_the_stage_summary(
+    tmp_path, monkeypatch, capsys, command
+):
+    # Every failure used to read "Could not install the included Kanban
+    # Board: ▸ acquire": the first line of the CLI's progress log.
+    from types import SimpleNamespace
+    from app import paths
+    from app.agent_app import framework
+    from app.agent_app.framework_cli import CLIResult
+    from app.provision import proc
+
+    destination = (tmp_path / "agent-apps/kanban-board").resolve()
+    # No entry installs; a stopped one is served; a missing one is forgotten.
+    status = {"serve": "stopped", "forget": "missing"}.get(command)
+    row = {"id": "id", "name": "Kanban", "path": str(destination), "status": status}
+    rows = [row] if status else []
+    if command == "serve":
+        catalogue = default.bundled_toolkits(CODE_ROOT, tmp_path).parent
+        destination.mkdir(parents=True)
+        (destination / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "source": {
+                        "catalogueId": "kanban-board",
+                        "location": str(catalogue),
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    async def run(surface, args, **kwargs):
+        assert command in args
+        return CLIResult(1, GATE_RESULT, PROGRESS_LOG)
+
+    cli = SimpleNamespace(
+        home=tmp_path / "home", package_dir=tmp_path, run=AsyncMock(side_effect=run)
+    )
+    monkeypatch.setattr(framework, "configured_cli", lambda: cli)
+    monkeypatch.setattr(
+        framework,
+        "_list_apps",
+        AsyncMock(return_value={"status": "success", "data": {"apps": rows}}),
+    )
+    monkeypatch.setattr(paths, "CODE_ROOT", CODE_ROOT)
+    monkeypatch.setattr(paths, "STATE_ROOT", tmp_path)
+    default.prepare_install(context(tmp_path, new_install=True))
+    assert default.main() == 1
+    cli.run.assert_awaited_once()
+    stderr = capsys.readouterr().err
+    assert stderr.count("\n") == 1
+    detail = proc.failure_detail(
+        subprocess.CompletedProcess([], 1, "", stderr), "Kanban install failed"
+    )
+    assert detail.startswith(
+        "ERROR: Could not install the included Kanban Board: describe budget ("
+    )
+    assert "▸" not in detail
+    assert default._read_receipt(tmp_path)["status"] == "pending"
 
 
 def test_bundle_builder_is_repeatable_and_rejects_user_data():

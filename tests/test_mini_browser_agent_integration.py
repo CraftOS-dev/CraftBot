@@ -51,6 +51,8 @@ ACTION_OPS: Dict[str, str] = {
     "mini_browser_login": "login",
     "mini_browser_screenshot": "screenshot",
     "mini_browser_tabs": "tabs",
+    "mini_browser_extract": "extract",
+    "mini_browser_script": "script",
 }
 
 # Parameters the LLM must see as REQUIRED; every other one must read as
@@ -70,6 +72,8 @@ REQUIRED_PARAMS: Dict[str, set] = {
     "mini_browser_login": set(),
     "mini_browser_screenshot": set(),
     "mini_browser_tabs": set(),  # action defaults to 'list'
+    "mini_browser_extract": set(),  # items defaults to 'auto'
+    "mini_browser_script": {"steps"},
 }
 
 OLD_PROTOTYPE_ACTIONS = (
@@ -139,6 +143,20 @@ def test_every_mini_browser_action_is_registered_in_its_set(registry):
         assert meta.execution_mode == "internal", name
         assert meta.mode == "ALL", name
         assert meta.parallelizable is False, name
+        # Steps on the page may run as a chain; logins, tabs, uploads,
+        # screenshots and the multi-step actions never do.
+        chained = ACTION_OPS[name] in {
+            "navigate",
+            "read",
+            "click",
+            "type",
+            "press_key",
+            "select_option",
+            "hover",
+            "scroll",
+            "wait",
+        }
+        assert meta.chain_group == ("mini_browser" if chained else None), name
         assert meta.irreversible is False, name
         assert meta.requirements == [], name  # no JIT pip install on the loop
         assert meta.test_payload and meta.test_payload.get("simulated_mode") is True
@@ -757,8 +775,21 @@ def bare_agent(monkeypatch):
     agent.busy_sessions = set()
     agent.ui_controller = None
     agent._interface_mode = "browser"
+    _no_background_tasks(agent)
     monkeypatch.setattr(agent, "_persist_session_stream", lambda sid: None)
     return agent
+
+
+def _no_background_tasks(agent) -> None:
+    """A hand-built agent's background-task state: no run waiting, no task."""
+
+    async def stop_session(session_id, reason, waiting_only=False):
+        return []
+
+    agent.waiting_runs = {}
+    agent.action_manager = types.SimpleNamespace(
+        background=types.SimpleNamespace(stop_session=stop_session)
+    )
 
 
 @pytest.mark.parametrize(
@@ -874,7 +905,7 @@ def test_stop_finaliser_cancels_again_as_a_safety_net(bare_agent, fake_lifecycle
 
     bare_agent.session_manager = _SessionManager()
     bare_agent.event_stream_manager = None
-    bare_agent._memory_run_snapshot = None
+    bare_agent._memory_run = None
     asyncio.run(bare_agent._on_run_stopped("chat1"))
     assert fake_lifecycle.calls[0] == (
         "cancel_owner",
@@ -1333,6 +1364,7 @@ def test_full_reset_keeps_surviving_sessions_in_their_own_streams(
         agent = AgentBase.__new__(AgentBase)
         agent.session_manager = manager
         agent.event_stream_manager = streams
+        _no_background_tasks(agent)
         null = types.SimpleNamespace(clear_all=lambda: None, reset=lambda: None)
         agent.trigger_store = agent.activity_log = agent.state_manager = null
 
@@ -1376,7 +1408,6 @@ def test_browser_agent_is_registered_with_existing_actions(registry):
     registered = registry.list_all_actions()
     for name in actions:
         assert name in registered, f"browser_agent lists unknown action {name}"
-    assert definition.max_iterations > 0 and definition.max_wall_seconds > 0
 
     # The type's own prompt only: the runtime appends <actions> and the
     # reply format (SUBAGENT_DECISION_INSTRUCTIONS).
@@ -1385,3 +1416,77 @@ def test_browser_agent_is_registered_with_existing_actions(registry):
     spawn = registry.find_action_by_name("spawn_subagent")
     assert "browser_agent" in spawn["input_schema"]["agent_type"]["enum"]
     assert "browser_agent:" in spawn["description"]
+
+
+# ── a wait in the browser ends when the user writes in the chat ─────────
+
+
+def test_the_session_runtime_says_when_the_user_wrote_in_the_chat():
+    from agent_core.core.trigger import Trigger
+    from app.triggers.runtime import SessionRuntimeManager
+    from app.triggers.sources import TriggerSource
+
+    async def scenario():
+        async def react(trigger):
+            pass
+
+        runtime = SessionRuntimeManager(react=react)
+        queue = runtime._ensure_queue("s1")
+
+        async def queue_trigger(source, payload=None):
+            await queue.put(
+                Trigger(
+                    fire_at=0,
+                    priority=5,
+                    next_action_description="x",
+                    source=source.value,
+                    payload=payload or {},
+                )
+            )
+
+        # Queued work that is not the user writing: no.
+        await queue_trigger(TriggerSource.RUN_CONTINUATION)
+        await queue_trigger(TriggerSource.BACKGROUND_TASK)
+        # A third party's message (someone else on WhatsApp): no.
+        await queue_trigger(TriggerSource.USER_MESSAGE, {"is_self_message": False})
+        assert runtime.has_user_message("s1") is False
+        # The user, in the chat: yes; only for their session.
+        await queue_trigger(TriggerSource.USER_MESSAGE, {"user_message": "skip it"})
+        assert runtime.has_user_message("s1") is True
+        assert runtime.has_user_message("other") is False
+
+    asyncio.run(scenario())
+
+
+def test_the_agent_hands_the_browser_its_user_message_check(monkeypatch):
+    from app.agent_base import AgentBase
+    from app.mini_browser import lifecycle
+
+    registered = []
+    monkeypatch.setattr(lifecycle, "set_user_message_probe", registered.append)
+    runtime = types.SimpleNamespace(has_user_message=lambda session_id: True)
+    # What AgentBase.__init__ does once its session runtime exists.
+    AgentBase._notify_mini_browser("set_user_message_probe", runtime.has_user_message)
+    assert registered == [runtime.has_user_message]
+
+
+def test_the_wait_action_ends_when_the_user_writes_in_the_chat(monkeypatch):
+    import time
+
+    from app.data.action.wait import wait
+    from app.internal_action_interface import InternalActionInterface
+
+    started = time.monotonic()
+    runtime = types.SimpleNamespace(
+        has_user_message=lambda sid: sid == "s1" and time.monotonic() - started > 0.3
+    )
+    monkeypatch.setattr(InternalActionInterface, "session_runtime", runtime)
+    result = wait({"seconds": 10, "_session_id": "s1"})
+    assert result["status"] == "success"
+    assert result["message"].startswith("The user sent a message in the chat")
+    assert time.monotonic() - started < 3
+    # A message to another session: it waits the full time.
+    started = time.monotonic()
+    result = wait({"seconds": 0.5, "_session_id": "s2"})
+    assert result == {"status": "success", "waited_seconds": 0.5}
+    assert time.monotonic() - started >= 0.5

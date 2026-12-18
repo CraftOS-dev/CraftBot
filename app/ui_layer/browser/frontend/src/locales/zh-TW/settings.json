@@ -84,13 +84,21 @@
       "loading": "正在載入 {{file}}…",
       "badgeUserProfile": "使用者設定檔",
       "badgePersonality": "個性",
+      "badgeRole": "角色",
       "badgeAgentManual": "代理手冊",
       "userDescription": "此檔案包含你的個人資訊與偏好，有助於代理瞭解該如何與你互動。編輯此檔案會改變代理稱呼你的方式，以及依你的偏好調整回應的方式。",
       "soulDescription": "此檔案定義代理的個性、語氣與行為特質。它會直接注入系統提示，形塑代理的溝通方式。編輯此檔案可為你的代理賦予獨特的個性。",
+      "roleDescription": "此檔案定義代理的角色：它負責的工作，以及為此使用的操作手冊、範本與工具。它會在 SOUL.md 之後直接注入系統提示。僅包含前 40,000 個字元，超出的部分會被截斷。",
       "agentDescription": "此檔案是代理的操作手冊 — 描述代理的運作方式，包括檔案處理、錯誤處理、自我改進協定與任務執行準則。代理在需要瞭解自身機制時會依需求讀取。請謹慎編輯。",
       "restoreConfirmTitle": "還原 {{file}}",
       "restoreConfirmMessage": "確定要將 {{file}} 還原為預設範本嗎？這會覆寫你目前的自訂內容。",
       "restoreConfirmMessageSoul": "確定要將 SOUL.md 還原為預設範本嗎？這會覆寫你目前的個性自訂內容。"
+    },
+    "sections": {
+      "agent": "代理",
+      "interface": "介面",
+      "data": "資料",
+      "advanced": "進階"
     }
   },
   "nav": {
@@ -102,13 +110,15 @@
     "mcps": "MCP",
     "skills": "技能",
     "integrations": "整合",
-    "security": "安全性",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "security": "安全性"
   },
   "model": {
     "title": "模型設定",
     "subtitle": "設定 AI 供應商與 API 金鑰",
     "provider": "供應商",
+    "providerSearch": "搜尋供應商…",
+    "providerNoMatch": "無相符項目",
     "llmModel": "LLM 模型",
     "vlmModel": "VLM 模型",
     "modelLabel": "模型",
@@ -126,6 +136,9 @@
       "slowModeEnabled": "已啟用慢速模式",
       "slowModeDisabled": "已停用慢速模式",
       "slowModeFailed": "更新慢速模式失敗",
+      "decisionReasoningEnabled": "已啟用步驟理由",
+      "decisionReasoningDisabled": "已停用步驟理由",
+      "decisionReasoningFailed": "更新步驟理由失敗",
       "installFailed": "安裝失敗",
       "openingBrowser": "正在開啟瀏覽器以使用 {{provider}} 登入…",
       "apiKeyRemoved": "已移除 API 金鑰",
@@ -145,13 +158,10 @@
       "recommended": "建議",
       "download": "下載",
       "downloading": "正在下載 {{model}}…",
-      "startingShort": "啟動中…"
+      "startingShort": "啟動中…",
+      "downloadLabel": "下載模型"
     },
     "subscription": {
-      "recoveryHint": "這個已儲存的訂閱仍處於選取狀態。中斷連接即可改用 API 金鑰，或重新登入。",
-      "claudeProfileNote": "請為 CraftBot 另外登入。中斷連接會登出此設定檔，不會影響你單獨使用的 Claude Code 登入。",
-      "disconnectFailed": "無法中斷訂閱連接。請再試一次。",
-      "connectFailed": "無法登入訂閱。請再試一次。",
       "label": "訂閱",
       "awaitingCode": "等待驗證碼",
       "pastePlaceholder": "貼上登入頁面上的驗證碼",
@@ -166,7 +176,10 @@
       "installingClaudeCode": "正在安裝 Claude Code…",
       "updatingClaudeCode": "正在更新 Claude Code…",
       "signInWith": "使用 {{provider}} 登入",
-      "useApiKeyInstead": "改用 API 金鑰"
+      "recoveryHint": "這個已儲存的訂閱仍處於選取狀態。中斷連接即可改用 API 金鑰，或重新登入。",
+      "claudeProfileNote": "請為 CraftBot 另外登入。中斷連接會登出此設定檔，不會影響你單獨使用的 Claude Code 登入。",
+      "disconnectFailed": "無法中斷訂閱連接。請再試一次。",
+      "connectFailed": "無法登入訂閱。請再試一次。"
     },
     "apiKey": {
       "label": "API 金鑰",
@@ -213,6 +226,10 @@
       "label": "慢速模式",
       "desc": "限制 Token 用量，以維持在 API 速率限制之內。若你遇到供應商的速率限制錯誤，請啟用此選項。"
     },
+    "decisionReasoning": {
+      "label": "步驟理由",
+      "desc": "代理會簡短寫下每個步驟的理由。使用 Anthropic 時預設關閉，因為其安全機制可能拒絕要求寫出這段說明的請求。"
+    },
     "testResult": {
       "successConfig": "連線與設定皆成功",
       "success": "連線成功",
@@ -254,7 +271,18 @@
       "pasteSlug": "或貼上 slug："
     },
     "inUse": "使用中",
-    "notInUse": "未使用"
+    "notInUse": "未使用",
+    "sections": {
+      "agent": "代理模型",
+      "behavior": "行為"
+    },
+    "credits": "額度",
+    "auth": {
+      "label": "連線方式",
+      "onlyOne": "只需其中一種。兩者都已儲存時，將使用訂閱。",
+      "inUse": "使用中",
+      "required": "請使用訂閱登入，或輸入 API 金鑰。"
+    }
   },
   "proactive": {
     "title": "主動行為",
@@ -382,7 +410,9 @@
       "instructionPlaceholder": "描述代理應執行的內容…",
       "instructionHint": "請具體且可執行。代理每次執行時都會依循這些指示。",
       "enabledLabel": "已啟用",
-      "enabledDesc": "任務會在排程時間執行"
+      "enabledDesc": "任務會在排程時間執行",
+      "schedule": "時間安排",
+      "options": "選項"
     },
     "reset": {
       "title": "還原預設",
@@ -409,22 +439,16 @@
     "enableLabel": "啟用記憶",
     "enableDesc": "啟用後，代理會記住對話中的事實，並在情境中運用。停用後，記憶搜尋會被略過，新事件也不會記錄。",
     "processingTitle": "記憶處理",
-    "processingDesc": "CraftBot 每天一次將近期事件萃取為長期記憶。你可以選擇執行時間，以及必須累積多少新事件；若屆時累積的事件較少，該次執行會被略過，因此平靜的日子不會有任何動作。你也可以立即處理目前所有待處理的事件。",
+    "processingDesc": "CraftBot 每天一次將近期訊息萃取為長期記憶。你可以選擇執行時間，以及必須累積多少新訊息；若屆時累積的訊息較少，該次執行會被略過，因此平靜的日子不會有任何動作。你也可以立即處理目前所有待處理的訊息。",
     "loadingSchedule": "正在載入排程…",
     "dailyTime": "每日時間",
-    "minEvents": "執行所需的最少事件數",
-    "unprocessedEvents_one": "{{count}} 個未處理事件",
-    "unprocessedEvents_other": "{{count}} 個未處理事件",
-    "readoutNoMin": "{{events}} / 無最低門檻",
-    "readoutWithMin": "{{events}} / 執行門檻 {{threshold}}",
-    "legendUnprocessed": "未處理事件",
-    "legendMinimum": "執行門檻",
-    "gateReady": "已累積足夠的事件：記憶將於{{when}}處理。",
-    "gateNoEvents": "沒有待處理的事件。下次排程的執行會被略過。",
-    "eventsNeeded_one": "還需要 {{count}} 個事件。在此之前，排程執行會被略過。",
-    "eventsNeeded_other": "還需要 {{count}} 個事件。在此之前，排程執行會被略過。",
-    "processNow": "立即處理記憶",
-    "processHint": "立即處理所有待處理的事件，忽略排程與最低門檻。",
+    "minEvents": "執行所需的最少訊息數",
+    "unprocessedEvents_one": "{{count}} 則訊息待處理",
+    "unprocessedEvents_other": "{{count}} 則訊息待處理",
+    "gateReady": "已累積足夠的訊息：記憶將於{{when}}處理。",
+    "gateNoEvents": "沒有待處理的訊息。下次排程的執行會被略過。",
+    "eventsNeeded_one": "還需要 {{count}} 則訊息。在此之前，排程執行會被略過。",
+    "eventsNeeded_other": "還需要 {{count}} 則訊息。在此之前，排程執行會被略過。",
     "nextRunToday": "今天 {{time}}",
     "nextRunTomorrow": "明天 {{time}}",
     "resetTitle": "重設記憶",
@@ -439,13 +463,104 @@
       "resetFailed": "重設記憶失敗",
       "processStarted": "記憶處理已開始",
       "processFailed": "無法開始記憶處理",
+      "stopFailed": "無法停止記憶處理",
       "scheduleFailed": "更新排程失敗"
     },
     "processConfirmTitle": "處理記憶",
-    "processConfirmMessage": "這會將所有未處理的事件處理成長期記憶。要繼續嗎？",
+    "processConfirmMessage": "這會將所有待處理的訊息處理成長期記憶。要繼續嗎？",
     "processConfirmButton": "處理",
     "resetConfirmTitle": "重設記憶",
-    "resetConfirmMessage": "確定要重設所有記憶嗎？這會清除所有記憶項目與未處理的事件。此操作無法復原。"
+    "resetConfirmMessage": "確定要重設所有記憶嗎？這會清除所有記憶項目與未處理的事件。此操作無法復原。",
+    "sections": {
+      "general": "一般",
+      "data": "資料"
+    },
+    "readoutNoMin": "{{events}} / 無最低門檻",
+    "readoutWithMin": "{{events}} / 執行門檻 {{threshold}}",
+    "legendUnprocessed": "未處理事件",
+    "legendMinimum": "執行門檻",
+    "run": {
+      "titleRunning": "正在處理記憶",
+      "stepOf": "第 {{step}} 步，共 {{count}} 步",
+      "startedAt": "開始於 {{time}}",
+      "minutesLeft_one": "大約還需 {{count}} 分鐘",
+      "minutesLeft_other": "大約還需 {{count}} 分鐘",
+      "underMinute": "不到 1 分鐘",
+      "estimating": "正在估算剩餘時間",
+      "slow": "耗時比平常久",
+      "progressLabel": "記憶處理進度",
+      "stop": "停止",
+      "stopping": "正在停止",
+      "processNow": "立即處理",
+      "tryAgain": "重試",
+      "titleUpToDate": "記憶已是最新",
+      "titleWaiting_one": "{{count}} 則訊息待處理",
+      "titleWaiting_other": "{{count}} 則訊息待處理",
+      "titleFailed": "上次執行失敗",
+      "titleInterrupted": "上次執行被中斷",
+      "titleOff": "記憶已關閉",
+      "nextRun": "下次執行：{{when}}",
+      "nextRunAfter_one": "再累積 {{count}} 則訊息後執行",
+      "nextRunAfter_other": "再累積 {{count}} 則訊息後執行",
+      "checksDaily": "每天 {{time}} 檢查",
+      "interrupted": "執行期間 CraftBot 已關閉。",
+      "off": "開啟記憶後即可處理訊息。",
+      "steps": {
+        "review": "查看新訊息",
+        "cleanup": "刪除過時記憶",
+        "link": "連結人物與主題",
+        "cleanupTip": "記憶最多可儲存 {{max}} 筆。存滿後，會先刪除已被新內容取代的項目，再刪除最舊的項目。"
+      },
+      "detail": {
+        "reviewPending_one": "{{count}} 則訊息",
+        "reviewPending_other": "{{count}} 則訊息",
+        "reviewActive_one": "{{done}}/{{count}} 則訊息",
+        "reviewActive_other": "{{done}}/{{count}} 則訊息",
+        "reviewDone_one": "已儲存 {{count}} 筆記憶",
+        "reviewDone_other": "已儲存 {{count}} 筆記憶",
+        "reviewSkipped": "沒有新訊息",
+        "cleanupPending": "記憶已滿",
+        "cleanupActive": "已刪除 {{done}}/約 {{count}} 筆",
+        "cleanupDone": "已刪除 {{count}} 筆",
+        "skipped": "不需要",
+        "linkPending": "等待中",
+        "linkWorking": "檢查中",
+        "linkActive": "已檢查 {{done}}/{{count}}",
+        "linkDone_one": "已檢查 {{count}} 個連結",
+        "linkDone_other": "已檢查 {{count}} 個連結",
+        "linkNone": "沒有需要連結的項目"
+      }
+    },
+    "lastRun": {
+      "title": "上次執行",
+      "none": "尚無執行紀錄",
+      "outcome": {
+        "completed": "已完成",
+        "failed": "失敗",
+        "stopped": "已停止",
+        "interrupted": "已中斷"
+      },
+      "origin": {
+        "schedule": "每日排程",
+        "startup": "啟動時",
+        "manual": "由你啟動"
+      },
+      "started": "開始時間",
+      "duration": "耗時",
+      "usage": "用量",
+      "tokens": "{{tokens}} 個 token",
+      "reviewed": "已查看訊息",
+      "reviewedValue": "{{done}}/{{count}}",
+      "kept": "{{count}} 則留待下次處理",
+      "added": "新增記憶",
+      "updated": "更新 {{count}} 筆",
+      "noneUpdated": "沒有更新",
+      "removed": "刪除記憶",
+      "removedFull": "刪除過時項目以騰出空間",
+      "notFull": "記憶未滿",
+      "notRecorded": "未記錄",
+      "noMessages": "無"
+    }
   },
   "skills": {
     "title": "技能",
@@ -523,7 +638,6 @@
     "noMatch": "沒有符合搜尋條件的伺服器。",
     "noneConfigured": "尚未設定任何 MCP 伺服器。新增自訂伺服器以開始使用。",
     "needsConfig": "需要設定",
-    "heldBack": "未啟動",
     "configure": "設定",
     "remove": "移除",
     "addServer": "新增伺服器",
@@ -552,11 +666,8 @@
       "nameRequired": "設定必須包含「name」欄位",
       "invalidJson": "JSON 格式無效"
     },
-    "env": {
-      "title": "設定 {{name}}",
-      "desc": "設定此 MCP 伺服器所需的環境變數。",
-      "none": "沒有需要設定的環境變數。",
-      "placeholder": "輸入 {{key}}…"
+    "editor": {
+      "connection": "連線"
     }
   },
   "integrations": {
@@ -592,6 +703,8 @@
       "settingsFailed": "儲存設定失敗",
       "qrFailed": "取得 QR 碼失敗",
       "whatsappConnected": "WhatsApp 已成功連接",
+      "wechatConnected": "微信已成功連接",
+      "messengerConnected": "Facebook Messenger 已成功連接",
       "qrExpired": "QR 碼已過期 — 請再試一次。",
       "sessionFailed": "工作階段失敗"
     },
@@ -609,26 +722,6 @@
       "waitingQrScan": "正在等待掃描 QR 碼…",
       "connectNamed": "連接 {{name}}"
     },
-    "figma": {
-      "canvasTitle": "在 Figma 中設計",
-      "canvasIntro": "在瀏覽器中使用 Talk to Figma。CraftBot 會為你執行連線，不需要安裝桌面應用程式或額外的伺服器。",
-      "canvasAccount": "CraftBot 帳號",
-      "canvasStepStart": "在下方啟動連線。",
-      "canvasPluginLink": "開啟 Talk to Figma MCP 外掛程式",
-      "canvasStepPlugin": "（在目標 Figma 設計中開啟，然後在連接埠 3055 上點按 Connect。）",
-      "canvasStepChannel": "貼上外掛程式顯示的頻道，並將其連接到 CraftBot。",
-      "canvasConnected": "已連接到 {{page}} · 頻道 {{channel}}",
-      "canvasWaiting": "連線執行中 · 正在等待外掛程式頻道",
-      "canvasStopped": "畫布連線已停止",
-      "canvasStart": "啟動畫布連線",
-      "canvasChannel": "外掛程式頻道",
-      "canvasConnect": "連接頻道",
-      "canvasStop": "停止連線",
-      "canvasRefresh": "重新整理狀態",
-      "canvasTimeout": "連線檢查逾時。請先重新整理狀態再重試。",
-      "canvasTarget": "編輯會套用到外掛程式目前開啟的檔案和頁面。CraftBot 工作時請保持開啟；切換頁面或重新啟動後請重新連接。預設的 REST 檔案不會決定畫布。",
-      "canvasPrivacy": "這個社群外掛程式可以讀取和編輯目前開啟的設計，並聲明會收集使用情況分析。CraftBot 會將你的 Figma 權杖保存在本機。CraftBot 和 Figma 都必須在這台電腦上執行。"
-    },
     "whatsapp": {
       "starting": "正在啟動 WhatsApp Web 工作階段…",
       "scanDesc": "用你的 WhatsApp 手機應用程式掃描此 QR 碼即可連接。",
@@ -644,6 +737,47 @@
       "tryAgain": "再試一次",
       "idleDesc": "點按下方按鈕以產生 WhatsApp Web 的 QR 碼。",
       "generateQr": "產生 QR 碼"
+    },
+    "wechat": {
+      "starting": "正在取得微信 QR 碼…",
+      "scanDesc": "用手機微信掃描此 QR 碼即可連接。",
+      "qrAlt": "微信 QR 碼",
+      "linkHint": "開啟微信 → 右上角 + → 掃一掃",
+      "accountNote": "需要使用中國大陸（+86）手機號碼註冊的微信帳號。其他帳號掃描後會顯示暫不支援使用此功能。",
+      "refreshIn": "QR 碼將於 {{time}} 後重新整理",
+      "refreshing": "正在重新整理 QR 碼…",
+      "scanned": "已掃描 QR 碼，請在手機微信上確認連接。",
+      "promoting": "即將完成，正在完成連接…",
+      "expired": "QR 碼在掃描前已過期。",
+      "startAgain": "重新開始",
+      "connectFailed": "連接微信失敗",
+      "tryAgain": "再試一次",
+      "idleDesc": "點按下方按鈕以產生微信的 QR 碼。",
+      "generateQr": "產生 QR 碼"
+    },
+    "messenger": {
+      "starting": "正在開啟 Facebook 登入視窗…",
+      "signInDesc": "請在這台電腦上開啟的視窗中登入 Facebook。",
+      "signInHint": "登入完成後視窗會自動關閉。雙重驗證碼和安全性檢查也在該視窗中完成。",
+      "scanDesc": "請在這台電腦上開啟的視窗中登入 Facebook。",
+      "qrAlt": "Facebook 登入",
+      "linkHint": "登入完成後視窗會自動關閉。",
+      "refreshIn": "剩餘時間：{{time}}",
+      "refreshing": "正在重新開啟登入視窗…",
+      "scanned": "已登入，正在連接 Messenger…",
+      "promoting": "已登入，正在連接 Messenger…",
+      "expired": "登入前視窗已關閉。",
+      "startAgain": "重新開始",
+      "connectFailed": "連接 Messenger 失敗",
+      "tryAgain": "再試一次",
+      "idleDesc": "點按下方按鈕以開啟 Facebook 登入視窗。",
+      "generateQr": "開啟登入視窗"
+    },
+    "qrCode": {
+      "label": "數字",
+      "desc": "{{name}} 在你的手機上顯示了一個數字，請在此輸入以繼續。",
+      "rejected": "數字不符，請重新輸入手機上顯示的數字。",
+      "submit": "繼續"
     },
     "manage": {
       "state": {
@@ -685,6 +819,29 @@
       "disconnecting": "正在中斷 {{label}} 的連接…",
       "connecting": "正在連接 {{label}}…",
       "takesTime": "這可能需要最多 30 秒。"
+    },
+    "sections": {
+      "accounts": "帳戶"
+    },
+    "figma": {
+      "canvasTitle": "在 Figma 中設計",
+      "canvasIntro": "在瀏覽器中使用 Talk to Figma。CraftBot 會為你執行連線，不需要安裝桌面應用程式或額外的伺服器。",
+      "canvasAccount": "CraftBot 帳號",
+      "canvasStepStart": "在下方啟動連線。",
+      "canvasPluginLink": "開啟 Talk to Figma MCP 外掛程式",
+      "canvasStepPlugin": "（在目標 Figma 設計中開啟，然後在連接埠 3055 上點按 Connect。）",
+      "canvasStepChannel": "貼上外掛程式顯示的頻道，並將其連接到 CraftBot。",
+      "canvasConnected": "已連接到 {{page}} · 頻道 {{channel}}",
+      "canvasWaiting": "連線執行中 · 正在等待外掛程式頻道",
+      "canvasStopped": "畫布連線已停止",
+      "canvasStart": "啟動畫布連線",
+      "canvasChannel": "外掛程式頻道",
+      "canvasConnect": "連接頻道",
+      "canvasStop": "停止連線",
+      "canvasRefresh": "重新整理狀態",
+      "canvasTimeout": "連線檢查逾時。請先重新整理狀態再重試。",
+      "canvasTarget": "編輯會套用到外掛程式目前開啟的檔案和頁面。CraftBot 工作時請保持開啟；切換頁面或重新啟動後請重新連接。預設的 REST 檔案不會決定畫布。",
+      "canvasPrivacy": "這個社群外掛程式可以讀取和編輯目前開啟的設計，並聲明會收集使用情況分析。CraftBot 會將你的 Figma 權杖保存在本機。CraftBot 和 Figma 都必須在這台電腦上執行。"
     }
   },
   "agentApp": {
@@ -704,7 +861,6 @@
       "notRunning": "未在執行中"
     },
     "stop": "停止",
-    "launch": "啟動",
     "exportProject": "匯出專案",
     "deleteProject": "刪除專案",
     "copyPath": "複製路徑",
@@ -768,7 +924,22 @@
     "publicHint": "網際網路上的任何人(需憑連結)",
     "createLanLink": "建立區域網路連結",
     "starting": "啟動中…",
-    "createTunnel": "建立通道"
+    "createTunnel": "建立通道",
+    "sections": {
+      "details": "詳細資訊",
+      "data": "資料"
+    },
+    "export": "匯出",
+    "openSettings": "{{name}} 設定"
+  },
+  "credentials": {
+    "sections": {
+      "vault": "密碼庫"
+    }
+  },
+  "layout": {
+    "about": "關於{{name}}",
+    "attention": "{{name}}需要處理"
   },
   "security": {
     "title": "安全性",

@@ -84,13 +84,21 @@
       "loading": "正在加载 {{file}}…",
       "badgeUserProfile": "用户档案",
       "badgePersonality": "个性",
+      "badgeRole": "角色",
       "badgeAgentManual": "智能体手册",
       "userDescription": "此文件包含你的个人信息和偏好，帮助智能体了解如何与你互动。编辑此文件将改变智能体对你的称呼方式以及如何按你的偏好调整回复。",
       "soulDescription": "此文件定义智能体的个性、语气和行为特征。它会直接注入到系统提示中，塑造智能体的沟通方式。编辑此文件可赋予你的智能体独特的性格。",
+      "roleDescription": "此文件定义智能体的角色：它负责的工作，以及为此使用的操作手册、模板和工具。它会在 SOUL.md 之后直接注入到系统提示中。仅包含前 40,000 个字符，超出部分会被截断。",
       "agentDescription": "此文件是智能体的使用手册——它描述智能体的工作方式，包括文件处理、错误处理、自我改进规程和任务执行准则。智能体在需要了解自身机制时会按需读取。请谨慎编辑。",
       "restoreConfirmTitle": "恢复 {{file}}",
       "restoreConfirmMessage": "确定要将 {{file}} 恢复到其默认模板吗？这将覆盖你当前的自定义内容。",
       "restoreConfirmMessageSoul": "确定要将 SOUL.md 恢复到其默认模板吗？这将覆盖你当前的个性自定义内容。"
+    },
+    "sections": {
+      "agent": "智能体",
+      "interface": "界面",
+      "data": "数据",
+      "advanced": "高级"
     }
   },
   "nav": {
@@ -102,13 +110,15 @@
     "mcps": "MCP",
     "skills": "技能",
     "integrations": "集成",
-    "security": "安全",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "security": "安全"
   },
   "model": {
     "title": "模型配置",
     "subtitle": "配置 AI 供应商和 API 密钥",
     "provider": "供应商",
+    "providerSearch": "搜索供应商…",
+    "providerNoMatch": "无匹配项",
     "llmModel": "LLM 模型",
     "vlmModel": "VLM 模型",
     "modelLabel": "模型",
@@ -126,6 +136,9 @@
       "slowModeEnabled": "已启用慢速模式",
       "slowModeDisabled": "已禁用慢速模式",
       "slowModeFailed": "更新慢速模式失败",
+      "decisionReasoningEnabled": "已启用步骤理由",
+      "decisionReasoningDisabled": "已禁用步骤理由",
+      "decisionReasoningFailed": "更新步骤理由失败",
       "installFailed": "安装失败",
       "openingBrowser": "正在打开浏览器以使用 {{provider}} 登录…",
       "apiKeyRemoved": "已移除 API 密钥",
@@ -145,13 +158,10 @@
       "recommended": "推荐",
       "download": "下载",
       "downloading": "正在下载 {{model}}…",
-      "startingShort": "启动中…"
+      "startingShort": "启动中…",
+      "downloadLabel": "下载模型"
     },
     "subscription": {
-      "recoveryHint": "此已保存的订阅仍处于选中状态。断开连接即可改用 API 密钥，或重新登录。",
-      "claudeProfileNote": "请为 CraftBot 单独登录。断开连接会退出此配置文件的登录，不会影响你单独使用的 Claude Code 登录。",
-      "disconnectFailed": "无法断开订阅连接。请重试。",
-      "connectFailed": "无法登录订阅。请重试。",
       "label": "订阅",
       "awaitingCode": "等待验证码",
       "pastePlaceholder": "粘贴登录页面上的验证码",
@@ -166,7 +176,10 @@
       "installingClaudeCode": "正在安装 Claude Code…",
       "updatingClaudeCode": "正在更新 Claude Code…",
       "signInWith": "使用 {{provider}} 登录",
-      "useApiKeyInstead": "改用 API 密钥"
+      "recoveryHint": "此已保存的订阅仍处于选中状态。断开连接即可改用 API 密钥，或重新登录。",
+      "claudeProfileNote": "请为 CraftBot 单独登录。断开连接会退出此配置文件的登录，不会影响你单独使用的 Claude Code 登录。",
+      "disconnectFailed": "无法断开订阅连接。请重试。",
+      "connectFailed": "无法登录订阅。请重试。"
     },
     "apiKey": {
       "label": "API 密钥",
@@ -213,6 +226,10 @@
       "label": "慢速模式",
       "desc": "限制 token 使用量以保持在 API 速率限制之内。如果你的供应商频繁返回速率限制错误，请启用此项。"
     },
+    "decisionReasoning": {
+      "label": "步骤理由",
+      "desc": "代理会简短写下每一步的理由。使用 Anthropic 时默认关闭，因为其安全机制可能拒绝要求写出这段说明的请求。"
+    },
     "testResult": {
       "successConfig": "连接与配置成功",
       "success": "连接成功",
@@ -254,7 +271,18 @@
       "pasteSlug": "或粘贴一个 slug："
     },
     "inUse": "使用中",
-    "notInUse": "未使用"
+    "notInUse": "未使用",
+    "sections": {
+      "agent": "智能体模型",
+      "behavior": "行为"
+    },
+    "credits": "额度",
+    "auth": {
+      "label": "连接方式",
+      "onlyOne": "只需其中一种。两者都已保存时，将使用订阅。",
+      "inUse": "使用中",
+      "required": "请使用订阅登录，或输入 API 密钥。"
+    }
   },
   "proactive": {
     "title": "主动行为",
@@ -382,7 +410,9 @@
       "instructionPlaceholder": "描述智能体应做什么…",
       "instructionHint": "请具体且可执行。智能体每次运行时都会遵循这些指令。",
       "enabledLabel": "已启用",
-      "enabledDesc": "任务将在计划时间运行"
+      "enabledDesc": "任务将在计划时间运行",
+      "schedule": "时间安排",
+      "options": "选项"
     },
     "reset": {
       "title": "恢复默认",
@@ -409,22 +439,16 @@
     "enableLabel": "启用记忆",
     "enableDesc": "启用后，智能体会记住对话中的事实并在上下文中加以使用。禁用时，将跳过记忆搜索且不再记录新事件。",
     "processingTitle": "记忆处理",
-    "processingDesc": "CraftBot 每天一次将近期事件提炼为长期记忆。选择运行时间以及需要等待的新事件数量下限；若届时累积的事件少于该下限，则跳过本次运行，因此清闲的日子不会有任何动作。你也可以立即处理当前所有等待中的事件。",
+    "processingDesc": "CraftBot 每天一次将近期消息提炼为长期记忆。选择运行时间以及需要等待的新消息数量下限；若届时累积的消息少于该下限，则跳过本次运行，因此清闲的日子不会有任何动作。你也可以立即处理当前所有等待中的消息。",
     "loadingSchedule": "正在加载计划…",
     "dailyTime": "每日时间",
-    "minEvents": "运行所需最少事件数",
-    "unprocessedEvents_one": "{{count}} 个未处理事件",
-    "unprocessedEvents_other": "{{count}} 个未处理事件",
-    "readoutNoMin": "{{events}} / 无下限",
-    "readoutWithMin": "{{events}} / 运行下限 {{threshold}}",
-    "legendUnprocessed": "未处理事件",
-    "legendMinimum": "运行下限",
-    "gateReady": "已累积足够事件：记忆将于{{when}}处理。",
-    "gateNoEvents": "没有等待中的事件。将跳过下一次计划运行。",
-    "eventsNeeded_one": "还需要 {{count}} 个事件。在此之前将跳过计划运行。",
-    "eventsNeeded_other": "还需要 {{count}} 个事件。在此之前将跳过计划运行。",
-    "processNow": "立即处理记忆",
-    "processHint": "立即处理所有等待中的事件，忽略计划和下限。",
+    "minEvents": "运行所需最少消息数",
+    "unprocessedEvents_one": "{{count}} 条消息等待处理",
+    "unprocessedEvents_other": "{{count}} 条消息等待处理",
+    "gateReady": "已累积足够消息：记忆将于{{when}}处理。",
+    "gateNoEvents": "没有等待中的消息。将跳过下一次计划运行。",
+    "eventsNeeded_one": "还需要 {{count}} 条消息。在此之前将跳过计划运行。",
+    "eventsNeeded_other": "还需要 {{count}} 条消息。在此之前将跳过计划运行。",
     "nextRunToday": "今天 {{time}}",
     "nextRunTomorrow": "明天 {{time}}",
     "resetTitle": "重置记忆",
@@ -439,13 +463,104 @@
       "resetFailed": "重置记忆失败",
       "processStarted": "记忆处理已开始",
       "processFailed": "启动记忆处理失败",
+      "stopFailed": "无法停止记忆处理",
       "scheduleFailed": "更新计划失败"
     },
     "processConfirmTitle": "处理记忆",
-    "processConfirmMessage": "这将把所有未处理事件处理为长期记忆。是否继续？",
+    "processConfirmMessage": "这将把所有等待中的消息处理为长期记忆。是否继续？",
     "processConfirmButton": "处理",
     "resetConfirmTitle": "重置记忆",
-    "resetConfirmMessage": "确定要重置所有记忆吗？这将清除所有记忆条目和未处理事件。此操作无法撤销。"
+    "resetConfirmMessage": "确定要重置所有记忆吗？这将清除所有记忆条目和未处理事件。此操作无法撤销。",
+    "sections": {
+      "general": "常规",
+      "data": "数据"
+    },
+    "readoutNoMin": "{{events}} / 无下限",
+    "readoutWithMin": "{{events}} / 运行下限 {{threshold}}",
+    "legendUnprocessed": "未处理事件",
+    "legendMinimum": "运行下限",
+    "run": {
+      "titleRunning": "正在处理记忆",
+      "stepOf": "第 {{step}} 步，共 {{count}} 步",
+      "startedAt": "开始于 {{time}}",
+      "minutesLeft_one": "大约还需 {{count}} 分钟",
+      "minutesLeft_other": "大约还需 {{count}} 分钟",
+      "underMinute": "不到 1 分钟",
+      "estimating": "正在估算剩余时间",
+      "slow": "耗时比平时长",
+      "progressLabel": "记忆处理进度",
+      "stop": "停止",
+      "stopping": "正在停止",
+      "processNow": "立即处理",
+      "tryAgain": "重试",
+      "titleUpToDate": "记忆已是最新",
+      "titleWaiting_one": "{{count}} 条消息等待处理",
+      "titleWaiting_other": "{{count}} 条消息等待处理",
+      "titleFailed": "上次运行失败",
+      "titleInterrupted": "上次运行被中断",
+      "titleOff": "记忆已关闭",
+      "nextRun": "下次运行：{{when}}",
+      "nextRunAfter_one": "再有 {{count}} 条消息后运行",
+      "nextRunAfter_other": "再有 {{count}} 条消息后运行",
+      "checksDaily": "每天 {{time}} 检查",
+      "interrupted": "运行期间 CraftBot 已关闭。",
+      "off": "开启记忆后即可处理消息。",
+      "steps": {
+        "review": "查看新消息",
+        "cleanup": "删除过时记忆",
+        "link": "关联人物和话题",
+        "cleanupTip": "记忆最多保存 {{max}} 条。存满后，先删除已被新内容取代的条目，再删除最早的条目。"
+      },
+      "detail": {
+        "reviewPending_one": "{{count}} 条消息",
+        "reviewPending_other": "{{count}} 条消息",
+        "reviewActive_one": "{{done}}/{{count}} 条消息",
+        "reviewActive_other": "{{done}}/{{count}} 条消息",
+        "reviewDone_one": "已保存 {{count}} 条记忆",
+        "reviewDone_other": "已保存 {{count}} 条记忆",
+        "reviewSkipped": "没有新消息",
+        "cleanupPending": "记忆已满",
+        "cleanupActive": "已删除 {{done}}/约 {{count}} 条",
+        "cleanupDone": "已删除 {{count}} 条",
+        "skipped": "无需执行",
+        "linkPending": "等待中",
+        "linkWorking": "检查中",
+        "linkActive": "已检查 {{done}}/{{count}}",
+        "linkDone_one": "已检查 {{count}} 个关联",
+        "linkDone_other": "已检查 {{count}} 个关联",
+        "linkNone": "无需关联"
+      }
+    },
+    "lastRun": {
+      "title": "上次运行",
+      "none": "尚无运行记录",
+      "outcome": {
+        "completed": "已完成",
+        "failed": "失败",
+        "stopped": "已停止",
+        "interrupted": "已中断"
+      },
+      "origin": {
+        "schedule": "每日计划",
+        "startup": "启动时",
+        "manual": "由你启动"
+      },
+      "started": "开始时间",
+      "duration": "耗时",
+      "usage": "用量",
+      "tokens": "{{tokens}} 个 token",
+      "reviewed": "已查看消息",
+      "reviewedValue": "{{done}}/{{count}}",
+      "kept": "{{count}} 条留待下次处理",
+      "added": "新增记忆",
+      "updated": "更新 {{count}} 条",
+      "noneUpdated": "无更新",
+      "removed": "删除记忆",
+      "removedFull": "删除过时条目以腾出空间",
+      "notFull": "记忆未满",
+      "notRecorded": "未记录",
+      "noMessages": "无"
+    }
   },
   "skills": {
     "title": "技能",
@@ -523,7 +638,6 @@
     "noMatch": "没有符合搜索的服务器。",
     "noneConfigured": "尚未配置任何 MCP 服务器。添加一个自定义服务器即可开始。",
     "needsConfig": "需要配置",
-    "heldBack": "未启动",
     "configure": "配置",
     "remove": "移除",
     "addServer": "添加服务器",
@@ -552,11 +666,8 @@
       "nameRequired": "配置必须包含 “name” 字段",
       "invalidJson": "JSON 格式无效"
     },
-    "env": {
-      "title": "配置 {{name}}",
-      "desc": "为此 MCP 服务器设置所需的环境变量。",
-      "none": "没有需要配置的环境变量。",
-      "placeholder": "输入 {{key}}…"
+    "editor": {
+      "connection": "连接"
     }
   },
   "integrations": {
@@ -592,6 +703,8 @@
       "settingsFailed": "保存设置失败",
       "qrFailed": "获取二维码失败",
       "whatsappConnected": "WhatsApp 连接成功",
+      "wechatConnected": "微信连接成功",
+      "messengerConnected": "Facebook Messenger 连接成功",
       "qrExpired": "二维码已过期——请重试。",
       "sessionFailed": "会话失败"
     },
@@ -609,26 +722,6 @@
       "waitingQrScan": "等待扫描二维码…",
       "connectNamed": "连接 {{name}}"
     },
-    "figma": {
-      "canvasTitle": "在 Figma 中设计",
-      "canvasIntro": "在浏览器中使用 Talk to Figma。CraftBot 会为你运行连接，无需安装桌面应用或额外的服务器。",
-      "canvasAccount": "CraftBot 账户",
-      "canvasStepStart": "在下方启动连接。",
-      "canvasPluginLink": "打开 Talk to Figma MCP 插件",
-      "canvasStepPlugin": "（在目标 Figma 设计中打开，然后在端口 3055 上点击 Connect。）",
-      "canvasStepChannel": "粘贴插件显示的频道，并将其连接到 CraftBot。",
-      "canvasConnected": "已连接到 {{page}} · 频道 {{channel}}",
-      "canvasWaiting": "连接运行中 · 正在等待插件频道",
-      "canvasStopped": "画布连接已停止",
-      "canvasStart": "启动画布连接",
-      "canvasChannel": "插件频道",
-      "canvasConnect": "连接频道",
-      "canvasStop": "停止连接",
-      "canvasRefresh": "刷新状态",
-      "canvasTimeout": "连接检查超时。请先刷新状态再重试。",
-      "canvasTarget": "编辑会作用于插件当前打开的文件和页面。CraftBot 工作时请保持其打开；切换页面或重启后请重新连接。默认的 REST 文件不决定画布。",
-      "canvasPrivacy": "此社区插件可以读取和编辑当前打开的设计，并声明会收集使用情况分析数据。CraftBot 会将你的 Figma 令牌保存在本地。CraftBot 和 Figma 都必须在这台电脑上运行。"
-    },
     "whatsapp": {
       "starting": "正在启动 WhatsApp Web 会话…",
       "scanDesc": "用你的 WhatsApp 手机应用扫描此二维码以连接。",
@@ -644,6 +737,47 @@
       "tryAgain": "重试",
       "idleDesc": "点击下方按钮为 WhatsApp Web 生成二维码。",
       "generateQr": "生成二维码"
+    },
+    "wechat": {
+      "starting": "正在获取微信二维码…",
+      "scanDesc": "用手机微信扫描此二维码以连接。",
+      "qrAlt": "微信二维码",
+      "linkHint": "打开微信 → 右上角 + → 扫一扫",
+      "accountNote": "需要使用中国大陆（+86）手机号注册的微信账号。其他账号扫码后会提示暂不支持使用此功能。",
+      "refreshIn": "二维码将在 {{time}} 后刷新",
+      "refreshing": "正在刷新二维码…",
+      "scanned": "二维码已扫描，请在手机微信上确认连接。",
+      "promoting": "即将完成，正在完成连接…",
+      "expired": "二维码在被扫描前已过期。",
+      "startAgain": "重新开始",
+      "connectFailed": "连接微信失败",
+      "tryAgain": "重试",
+      "idleDesc": "点击下方按钮生成微信二维码。",
+      "generateQr": "生成二维码"
+    },
+    "messenger": {
+      "starting": "正在打开 Facebook 登录窗口…",
+      "signInDesc": "请在这台电脑上打开的窗口中登录 Facebook。",
+      "signInHint": "登录完成后窗口会自动关闭。两步验证码和安全检查也在该窗口中完成。",
+      "scanDesc": "请在这台电脑上打开的窗口中登录 Facebook。",
+      "qrAlt": "Facebook 登录",
+      "linkHint": "登录完成后窗口会自动关闭。",
+      "refreshIn": "剩余时间：{{time}}",
+      "refreshing": "正在重新打开登录窗口…",
+      "scanned": "已登录，正在连接 Messenger…",
+      "promoting": "已登录，正在连接 Messenger…",
+      "expired": "登录前窗口已关闭。",
+      "startAgain": "重新开始",
+      "connectFailed": "连接 Messenger 失败",
+      "tryAgain": "重试",
+      "idleDesc": "点击下方按钮打开 Facebook 登录窗口。",
+      "generateQr": "打开登录窗口"
+    },
+    "qrCode": {
+      "label": "数字",
+      "desc": "{{name}} 在你的手机上显示了一个数字，请在此输入以继续。",
+      "rejected": "数字不匹配，请重新输入手机上显示的数字。",
+      "submit": "继续"
     },
     "manage": {
       "state": {
@@ -685,6 +819,29 @@
       "disconnecting": "正在断开 {{label}}…",
       "connecting": "正在连接 {{label}}…",
       "takesTime": "这可能需要最多 30 秒。"
+    },
+    "sections": {
+      "accounts": "账户"
+    },
+    "figma": {
+      "canvasTitle": "在 Figma 中设计",
+      "canvasIntro": "在浏览器中使用 Talk to Figma。CraftBot 会为你运行连接，无需安装桌面应用或额外的服务器。",
+      "canvasAccount": "CraftBot 账户",
+      "canvasStepStart": "在下方启动连接。",
+      "canvasPluginLink": "打开 Talk to Figma MCP 插件",
+      "canvasStepPlugin": "（在目标 Figma 设计中打开，然后在端口 3055 上点击 Connect。）",
+      "canvasStepChannel": "粘贴插件显示的频道，并将其连接到 CraftBot。",
+      "canvasConnected": "已连接到 {{page}} · 频道 {{channel}}",
+      "canvasWaiting": "连接运行中 · 正在等待插件频道",
+      "canvasStopped": "画布连接已停止",
+      "canvasStart": "启动画布连接",
+      "canvasChannel": "插件频道",
+      "canvasConnect": "连接频道",
+      "canvasStop": "停止连接",
+      "canvasRefresh": "刷新状态",
+      "canvasTimeout": "连接检查超时。请先刷新状态再重试。",
+      "canvasTarget": "编辑会作用于插件当前打开的文件和页面。CraftBot 工作时请保持其打开；切换页面或重启后请重新连接。默认的 REST 文件不决定画布。",
+      "canvasPrivacy": "此社区插件可以读取和编辑当前打开的设计，并声明会收集使用情况分析数据。CraftBot 会将你的 Figma 令牌保存在本地。CraftBot 和 Figma 都必须在这台电脑上运行。"
     }
   },
   "agentApp": {
@@ -704,7 +861,6 @@
       "notRunning": "未运行"
     },
     "stop": "停止",
-    "launch": "启动",
     "exportProject": "导出项目",
     "deleteProject": "删除项目",
     "copyPath": "复制路径",
@@ -768,7 +924,22 @@
     "publicHint": "互联网上的任何人(需凭链接)",
     "createLanLink": "创建局域网链接",
     "starting": "启动中…",
-    "createTunnel": "创建隧道"
+    "createTunnel": "创建隧道",
+    "sections": {
+      "details": "详细信息",
+      "data": "数据"
+    },
+    "export": "导出",
+    "openSettings": "{{name}} 设置"
+  },
+  "credentials": {
+    "sections": {
+      "vault": "密码库"
+    }
+  },
+  "layout": {
+    "about": "关于{{name}}",
+    "attention": "{{name}}需要处理"
   },
   "security": {
     "title": "安全",

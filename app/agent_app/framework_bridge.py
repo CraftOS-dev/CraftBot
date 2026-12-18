@@ -718,11 +718,15 @@ class FrameworkBridge:
             f"starting with {target}: that address carries this task's credential. Discover the root and "
             "follow module screens. App access is supplied privately by CraftBot. "
             "Report progress and finish with tasks complete, a summary or reason. "
-            "Use send_message with suggested_responses for a question in this task's chat. "
+            "Use send_message with questions to ask something in this task's chat. "
             + (
-                f"The app's manual is {manual}: read it with read_file before acting. It says how "
-                "this app wants each kind of work it asks for done. Where it writes `a2app <app> ...`, "
-                f"call a2app_command with args starting with {target}. "
+                f"Read the app's whole manual before acting: a2app_command with args [{target!r}, 'manual', '--all']. "
+                "Its section for this capability says how the app wants this work done. Where it writes "
+                f"`a2app <app> ...`, call a2app_command with args starting with {target}. "
+                "A module screen lists every operation with its parameters, and --items "
+                "'[{...},{...}]' runs one for many records in one call. An operation that "
+                "needs a person's approval answers with a link: ask for it in this task's chat "
+                "with send_message, and run the same command again once they approve. "
                 if manual
                 else ""
             )

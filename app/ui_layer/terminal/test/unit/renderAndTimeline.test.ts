@@ -95,10 +95,11 @@ describe('timeline units', () => {
     expect(units.map(u => u.key)).toEqual(['msg:r'])
   })
 
-  it('marks unanswered questions open until answered', () => {
-    const q = msg('q', 5, { isQuestion: true, options: [{ label: 'Yes', value: 'yes' }] })
+  it('marks unanswered questions open until answered or closed', () => {
+    const q = msg('q', 5, { questions: [{ question: 'Ship it?', options: ['Yes', 'No'], allowFreeText: true }] })
     expect(isOpenChoice(q)).toBe(true)
-    expect(isOpenChoice({ ...q, optionSelected: 'yes' })).toBe(false)
+    expect(isOpenChoice({ ...q, questionResponse: { answers: [['Yes']] } })).toBe(false)
+    expect(isOpenChoice({ ...q, questionResponse: { answers: [null], closed: true } })).toBe(false)
     const units = buildUnits([q], [], false)
     expect(units[0].kind === 'message' && units[0].open).toBe(true)
   })

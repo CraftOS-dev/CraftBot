@@ -8,6 +8,12 @@ const MAX_OFFSET_X = 4
 const MAX_OFFSET_Y = 3
 const MAX_DIST = 250
 
+// The antenna moves with the gaze too, horizontally only and the opposite
+// way: the eyes sit on the front face, ahead of the axis the head turns
+// around, and the antenna stands behind it, so when the face turns toward
+// the cursor the antenna swings away. At most ±ANTENNA_MAX_OFFSET_X.
+const ANTENNA_MAX_OFFSET_X = 2.5
+
 interface Options {
   /** When false, the hook detaches its listeners and resets the eye
    *  transform to identity. Driven by useMascotBehavior.isEyeTracking. */
@@ -19,7 +25,9 @@ interface Options {
 }
 
 /** Drives the eye-tracking idle animation: while enabled, the mascot's
- *  eyes shift toward the user's cursor position.
+ *  eyes shift toward the user's cursor position, and its antenna slides
+ *  the opposite way by a smaller amount (via --mascot-antenna-x on the
+ *  <svg> that holds the eye group; CraftBotMascot's .antennaPart reads it).
  *
  *  Implementation note: this hook deliberately bypasses React state and
  *  writes the SVG `transform` attribute directly. Eye tracking fires on
@@ -40,7 +48,9 @@ export function useCursorEyeTracking(
   useEffect(() => {
     const reset = () => {
       const g = eyeGroupRef.current
-      if (g) g.setAttribute('transform', 'translate(0 0)')
+      if (!g) return
+      g.setAttribute('transform', 'translate(0 0)')
+      setAntennaShift(g, 0)
     }
 
     if (!enabled) {
@@ -68,6 +78,9 @@ export function useCursorEyeTracking(
       // out and keep the gaze tracking the cursor's actual screen X.
       const finalX = facing === 'left' ? -ox : ox
       g.setAttribute('transform', `translate(${finalX} ${oy})`)
+      // The antenna sits in the same mirror group, so it takes the same
+      // pre-flipped X, scaled down and reversed.
+      setAntennaShift(g, -(finalX / MAX_OFFSET_X) * ANTENNA_MAX_OFFSET_X)
     }
 
     const onMove = (e: MouseEvent) => update(e.clientX, e.clientY)
@@ -77,6 +90,12 @@ export function useCursorEyeTracking(
       reset()
     }
   }, [enabled, facing, mascotRef, eyeGroupRef])
+}
+
+/** Publish the antenna's horizontal shift (SVG user units) on the mascot's
+ *  <svg>. React never binds a style on that element, so the write sticks. */
+function setAntennaShift(eyeGroup: SVGGElement, x: number): void {
+  eyeGroup.ownerSVGElement?.style.setProperty('--mascot-antenna-x', `${x}px`)
 }
 
 function clamp(v: number, lo: number, hi: number): number {

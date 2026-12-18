@@ -28,7 +28,7 @@ interface Response {
 interface Client {
   baseUrl: string
   describe(path?: string): Promise<Record<string, unknown> | null>
-  callOperation(name: string, args?: Record<string, unknown>, approvalKey?: string): Promise<Response>
+  callOperation(name: string, args?: Record<string, unknown>): Promise<Response>
   listRecords(entity: string, query?: { sort?: string; perPage?: number }): Promise<Response>
   pollEvents(since?: string): Promise<Response>
   request(method: string, path: string): Promise<Response>
@@ -188,7 +188,7 @@ export async function loadApp(app: FrameworkRegistryApp): Promise<LoadedApp> {
   return { client, ops, views: generateViews(ops, modules), entities, remote: false }
 }
 
-export type OpOutcome = { kind: 'done'; data: unknown } | { kind: 'approval'; approvalKey: string }
+export type OpOutcome = { kind: 'done'; data: unknown } | { kind: 'approval'; url: string }
 
 /** An operation's result without the protocol's success envelope ({a2app, ok, operation, result}). */
 export function unwrapResult(body: unknown): unknown {
@@ -200,15 +200,16 @@ export function unwrapResult(body: unknown): unknown {
 }
 
 /**
- * Run an operation. A destructive one first answers with an approval key;
- * the person confirms and it runs again with that key (the protocol's
- * approval flow: the terminal never approves on its own).
+ * Run an operation. The person at the terminal confirms a destructive one before
+ * it is sent (the screen's own confirm). An app that still waits for a person's
+ * approval (this terminal holds an agent's credential for it) answers with the
+ * link they approve it at; the same call made again then returns the result.
  */
-export async function runOp(app: LoadedApp, op: Operation, params: Record<string, unknown>, approvalKey?: string): Promise<OpOutcome> {
-  const res = await app.client.callOperation(op.name, params, approvalKey)
-  const body = res.json as { code?: string; approvalKey?: string } | null
-  if (res.status === 428 && body?.code === 'approval_required' && body.approvalKey && !approvalKey) {
-    return { kind: 'approval', approvalKey: body.approvalKey }
+export async function runOp(app: LoadedApp, op: Operation, params: Record<string, unknown>): Promise<OpOutcome> {
+  const res = await app.client.callOperation(op.name, params)
+  const body = res.json as { code?: string; approval?: { url?: string } } | null
+  if (res.status === 428 && body?.code === 'approval_required' && typeof body.approval?.url === 'string') {
+    return { kind: 'approval', url: body.approval.url }
   }
   if (!res.ok) throw errorOf(res)
   return { kind: 'done', data: unwrapResult(res.json ?? (res.body || null)) }
