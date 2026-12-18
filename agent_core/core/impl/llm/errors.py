@@ -24,6 +24,7 @@ from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional
 
 from agent_core.core.errors import (
+    ClassifiedError,
     ErrorAction,
     ErrorCategory,
     Severity,
@@ -282,6 +283,12 @@ def _try_classify(
     provider: Optional[str],
 ) -> Optional[LLMErrorInfo]:
     """Try each provider extractor in turn. Returns None if nothing matches."""
+    # Already classified where the cause is known (e.g. the ChatGPT
+    # subscription client telling a rejected model from a rejected sign-in):
+    # keep that category and message rather than falling through to UNKNOWN.
+    if isinstance(error, ClassifiedError):
+        return _from_classified(error, provider)
+
     # OpenAI SDK exceptions cover openai/openrouter/grok/deepseek/moonshot/minimax
     if openai is not None and isinstance(error, openai.OpenAIError):
         return _classify_openai_compat(error, provider or "openai")
@@ -314,6 +321,24 @@ def _try_classify(
         return _classify_gemini_runtime(error, provider or "gemini")
 
     return None
+
+
+def _from_classified(error: ClassifiedError, provider: Optional[str]) -> LLMErrorInfo:
+    info = error.info
+    if isinstance(info, LLMErrorInfo):
+        return info
+    status = getattr(error.__cause__, "status_code", None)
+    return LLMErrorInfo(
+        category=info.category,
+        title=info.title,
+        message=info.message,
+        provider=provider or "unknown",
+        http_status=status if isinstance(status, int) else None,
+        actions=list(info.actions),
+        raw_message=_truncate(getattr(info, "raw_message", None) or info.message),
+        code=getattr(info, "code", None),
+        severity=getattr(info, "severity", Severity.ERROR),
+    )
 
 
 # ─── OpenAI / OpenAI-compatible (openai, openrouter, grok, deepseek, ...) ───
