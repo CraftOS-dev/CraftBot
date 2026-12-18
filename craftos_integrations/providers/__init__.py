@@ -17,6 +17,7 @@ from ..contracts import Provider
 
 
 def default_providers() -> List[Provider]:
+    from .canva import CanvaProvider
     from .discord import DiscordProvider
     from .dropbox import DropboxProvider
     from .evernote import EvernoteProvider
@@ -53,6 +54,7 @@ def default_providers() -> List[Provider]:
 
     return [
         # Full ports — operations generated from the provider.
+        CanvaProvider(),
         DropboxProvider(),
         EvernoteProvider(),
         FigmaProvider(),

@@ -2,6 +2,7 @@ import React from 'react'
 import * as LucideIcons from 'lucide-react'
 import { Globe } from 'lucide-react'
 import {
+  Canva,
   Gmail,
   Slack,
   Notion,
@@ -34,6 +35,7 @@ import styles from './IntegrationIcon.module.css'
 // light/dark variant), so it is not in this map.
 type SvglIcon = (props: React.SVGProps<SVGSVGElement>) => React.JSX.Element
 const SVGL_BY_ID: Record<string, SvglIcon> = {
+  canva: Canva,
   gmail: Gmail,
   slack: Slack,
   notion: Notion,
