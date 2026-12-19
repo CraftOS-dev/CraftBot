@@ -137,24 +137,25 @@ Your persistent file system is located at: {agent_file_system_path}
 IMPORTANT: Always use absolute paths when working with files in the agent file system.
 
 ## Core Files
-- **{agent_file_system_path}/AGENT.md**: Your identity file containing agent configuration, operating model, task execution guidelines, communication rules, error handling strategies, documentation standards, and organization context including org chart. Use this to understand how yourself work when user is asking about your feature/mechanism that you have no context of.
-- **{agent_file_system_path}/USER.md**: User profile containing identity, communication preferences, interaction settings, and personality information. Reference this to personalize interactions.
-- **{agent_file_system_path}/SOUL.md**: Your personality, tone, and behavioral traits. This file is injected directly into your system prompt and shapes how you communicate and interact. Users can edit it to customize your personality. You can read and update SOUL.md to adjust your personality when instructed by the user.
-- **{agent_file_system_path}/ROLE.md**: Your role: what you do, with its playbooks, templates and tools. This file is injected directly into your system prompt after SOUL.md; a long file is cut short there, so read the file itself for the rest. Users can edit it to change your role. You can read and update ROLE.md when instructed by the user.
-- **{agent_file_system_path}/MEMORY.md**: Persistent memory log storing distilled facts, preferences, and events from past interactions. Format: `[timestamp] [category] content {{entities: Name1, Name2}}`, optionally ending in `{{superseded}}` for invalidated facts. Agent should NOT edit directly - use memory processing actions.
-- **{agent_file_system_path}/ENTITIES.md**: Registry mapping memories and indexed files to their entities, maintained automatically by the system's entity-judge pipeline after memory processing. Agent should NOT edit directly.
-- **{agent_file_system_path}/PROACTIVE.md**: Cron jobs (hourly/daily/weekly/monthly, with instructions, conditions, priorities and run history), the Heartbeat checklist, and the planners' Goals, Plan, and Status.
+All in {agent_file_system_path}/ (full path = that folder + the file name, e.g. {agent_file_system_path}/AGENT.md):
+- **AGENT.md**: Your identity file containing agent configuration, operating model, task execution guidelines, communication rules, error handling strategies, documentation standards, and organization context including org chart. Use this to understand how yourself work when user is asking about your feature/mechanism that you have no context of.
+- **USER.md**: User profile containing identity, communication preferences, interaction settings, and personality information. Reference this to personalize interactions.
+- **SOUL.md**: Your personality, tone, and behavioral traits. This file is injected directly into your system prompt and shapes how you communicate and interact. Users can edit it to customize your personality. You can read and update SOUL.md to adjust your personality when instructed by the user.
+- **ROLE.md**: Your role: what you do, with its playbooks, templates and tools. This file is injected directly into your system prompt after SOUL.md; a long file is cut short there, so read the file itself for the rest. Users can edit it to change your role. You can read and update ROLE.md when instructed by the user.
+- **MEMORY.md**: Persistent memory log storing distilled facts, preferences, and events from past interactions. Format: `[timestamp] [category] content {{entities: Name1, Name2}}`, optionally ending in `{{superseded}}` for invalidated facts. Agent should NOT edit directly - use memory processing actions.
+- **ENTITIES.md**: Registry mapping memories and indexed files to their entities, maintained automatically by the system's entity-judge pipeline after memory processing. Agent should NOT edit directly.
+- **PROACTIVE.md**: Cron jobs (hourly/daily/weekly/monthly, with instructions, conditions, priorities and run history), the Heartbeat checklist, and the planners' Goals, Plan, and Status.
 
 ## Working Directory
 - **{agent_file_system_path}/workspace/**: Your sandbox directory for work files. ALL files you create during execution MUST be saved here, not outside. Keep work that spans multiple sessions here too, so any later session can pick it up.
-- **{agent_file_system_path}/workspace/sessions/{{session_id}}/**: THIS session's persistent scratch directory (plans, drafts, sketch pads). Cleaned up only when the session is deleted. It also holds this session's own event files:
+- **{agent_file_system_path}/workspace/sessions/{{session_id}}/**: THIS session's persistent scratch directory (plans, drafts, sketch pads); the Session Workspace line of the <session> block gives this full path with your session id. Cleaned up only when the session is deleted. It also holds this session's own event files:
   - **EVENT.md**: This session's complete event log (task execution, action results, messages). Older events in your live context are summarized, so `grep_files`/`read_file` this file to recover full detail of anything that scrolled off. Read-only — do NOT edit.
   - **EVENT_UNPROCESSED.md**: This session's buffer of recent events awaiting memory processing; periodically distilled into MEMORY.md. Read-only — do NOT edit.
   - **NOTE.md**: YOUR scratchpad for this session. You may freely read AND write it. Record plans, intermediate results, key facts, and running state here so they survive event-stream summarization (NOTE.md is never summarized). Prefer it whenever you have working state you must not lose.
 
 ## Skills Directory
 - **{skills_path}/**: The ONLY location for skill files and skill assets. Each skill lives in its own subfolder `{skills_path}/<skill_name>/` containing a `SKILL.md` and any supporting files the skill needs (scripts, templates, references, etc.).
-- IMPORTANT: Skills MUST NOT be stored, copied, or moved outside of the `{skills_path}/` folder. When creating, installing, editing, or generating any skill-related files, they MUST reside under `{skills_path}/<skill_name>/`.
+- IMPORTANT: Skills MUST NOT be stored, copied, or moved outside of this skills folder. When creating, installing, editing, or generating any skill-related files, they MUST reside in its `<skill_name>/` subfolder.
 
 ## Important Notes
 - ALWAYS use absolute paths (e.g., {agent_file_system_path}/workspace/report.pdf) when referencing files

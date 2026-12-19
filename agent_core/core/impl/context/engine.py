@@ -402,17 +402,15 @@ class ContextEngine(EventStreamContext):
         tail instead (see `current_datetime_block` / `get_event_stream`). Only
         stable environment facts belong in this cached block.
         """
+        import os
         import platform
-
-        try:
-            from app.config import AGENT_WORKSPACE_ROOT
-        except ImportError:
-            AGENT_WORKSPACE_ROOT = "."
 
         local_timezone = get_localzone()
         return ENVIRONMENTAL_CONTEXT_PROMPT.format(
             user_location=local_timezone,
-            working_directory=AGENT_WORKSPACE_ROOT,
+            # The real one: actions and shell commands resolve relative
+            # paths from it.
+            working_directory=os.getcwd(),
             operating_system=platform.system(),
             os_version=platform.release(),
             os_platform=platform.platform(),
@@ -592,18 +590,22 @@ class ContextEngine(EventStreamContext):
             if workspace_dir:
                 lines.append(f"Session Workspace: {workspace_dir}")
                 lines.append(
-                    f"  - EVENT.md ({workspace_dir}/EVENT.md): this session's full "
-                    f"event log, never trimmed: its first line is the session's "
-                    f"first event, each fold is marked by a [summarization] entry "
-                    f"with the summary you were given, and large outputs are "
-                    f"referenced by file path. Use it for full traceability "
-                    f"(grep/read it to recover detail summarized out of context). "
-                    f"Read-only."
+                    f"Its files (full path = Session Workspace + the file name, "
+                    f"e.g. {workspace_dir}/EVENT.md):"
                 )
                 lines.append(
-                    f"  - NOTE.md ({workspace_dir}/NOTE.md): the notes you wrote; "
-                    f"read AND write it to keep working notes that must survive "
-                    f"event-stream summarization."
+                    "  - EVENT.md: this session's full "
+                    "event log, never trimmed: its first line is the session's "
+                    "first event, each fold is marked by a [summarization] entry "
+                    "with the summary you were given, and large outputs are "
+                    "referenced by file path. Use it for full traceability "
+                    "(grep/read it to recover detail summarized out of context). "
+                    "Read-only."
+                )
+                lines.append(
+                    "  - NOTE.md: the notes you wrote; "
+                    "read AND write it to keep working notes that must survive "
+                    "event-stream summarization."
                 )
             # Loaded skills are not listed here: this block sits ahead of the
             # event stream in the cached prefix, so a load would break it. A
