@@ -456,13 +456,6 @@ class AgentBase:
         # Bind session_manager so state_manager can look up sessions by id
         self.state_manager.bind_session_manager(self.session_manager)
 
-        # The edition (browser or terminal) is fixed for the whole process
-        # (app/edition.py); set before restore so make_prompt() sees it and
-        # every prompt built from it stays identical turn after turn.
-        from app import edition
-
-        self._interface_mode: str = edition.current()
-
         # Restore persisted sessions (main + chats + agent app) from the
         # previous run, then guarantee the main session exists.
         self._restore_sessions()
@@ -3611,62 +3604,6 @@ class AgentBase:
         """
         return ""
 
-    def _get_interface_capabilities_prompt(self) -> str:
-        """
-        Return interface-specific capabilities prompt.
-        This is automatically included in the role info for subclasses to use.
-        """
-        if self._interface_mode == "browser":
-            prompt = (
-                "\n\n## Replies\n"
-                "The chat renders the messages you send (send_message, "
-                "send_message_with_attachment) as Markdown: bold, lists, tables, "
-                "links and code blocks show formatted, and a single line break is kept."
-                "\n\n## File Sharing\n"
-                "You can send files to the user using the `send_message_with_attachment` action. "
-                "Use this when the user asks you to share, send, or provide a file from the workspace."
-            )
-            if self._mini_browser_usable():
-                prompt += (
-                    "\n\n## Mini Browser\n"
-                    "This chat has a browser of its own (its own cookies and signed-in sites; "
-                    "saved passwords are shared). It opens in the chat's browser panel when you "
-                    "start browsing, so the user can watch your tabs live and take control of them. "
-                    "When a site needs the user (a CAPTCHA, a sign-in with no saved login), tell "
-                    "them (send_message with continue_work=true) to do it in the browser panel, "
-                    "then call `mini_browser_wait` with for_user=true: it returns once they have "
-                    "taken control of your tab and handed it back. If it times out, ask them in "
-                    "chat as your final message. Ask for a 2FA code in chat; never guess one."
-                )
-            return prompt
-        # The terminal edition (app/edition.py): the Ink client in a terminal.
-        prompt = (
-            "\n\n## Replies\n"
-            "The terminal renders the messages you send (send_message, "
-            "send_message_with_attachment) as Markdown: bold, lists, tables, "
-            "links and code blocks show formatted, and a single line break is kept. "
-            "Keep tables under 100 characters wide and never send HTML. Interactive "
-            "pages and the output panel do not exist here: answer in text."
-            "\n\n## File Sharing\n"
-            "You can send files to the user using the `send_message_with_attachment` action. "
-            "Use this when the user asks you to share, send, or provide a file from the workspace. "
-            "The user sees each file's name and path and opens it from the terminal."
-        )
-        if self._mini_browser_usable():
-            prompt += (
-                "\n\n## Mini Browser\n"
-                "This chat has a browser of its own (its own cookies and signed-in sites; "
-                "saved passwords are shared). It opens as a window on the user's desktop "
-                "when you start browsing, so they can watch it. When a site needs the user "
-                "(a CAPTCHA, a sign-in with no saved login), tell them (send_message with "
-                "continue_work=true) to take control of your tab in the Browser screen "
-                "(Ctrl+X b, then t) and do it in that window, then call `mini_browser_wait` "
-                "with for_user=true: it returns once they hand the tab back there. If it "
-                "times out, ask them in chat as your final message. Ask for a 2FA code in "
-                "chat; never guess one."
-            )
-        return prompt
-
     @staticmethod
     def _mini_browser_usable() -> bool:
         """Whether agents should be steered to the Mini Browser here.
@@ -3712,12 +3649,8 @@ class AgentBase:
         """
         Subclasses override this to return role-specific system instructions
         (responsibilities, behaviour constraints, expected domain tasks, etc).
-
-        Note: Call `self._get_interface_capabilities_prompt()` and append it to include
-        interface-specific capabilities (e.g., file attachment support in browser mode).
         """
-        base_prompt = "You are a general computer-use AI agent."
-        return base_prompt + self._get_interface_capabilities_prompt()
+        return "You are a general computer-use AI agent."
 
     def _build_db_interface(self, *, data_dir: str, chroma_path: str):
         """A tiny wrapper so a subclass can point to another DB/collection."""
