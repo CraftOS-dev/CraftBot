@@ -27,7 +27,6 @@ from agent_core.core.prompts import (
     SOUL_PROMPT,
     ROLE_PROMPT,
     ROLE_TRUNCATED_NOTE,
-    LANGUAGE_INSTRUCTION,
     decision_system_prompt,
 )
 from agent_core.core.state import get_state, get_session_or_none
@@ -376,7 +375,6 @@ class ContextEngine(EventStreamContext):
                         "user_profile",
                         "soul",
                         "role",
-                        "language_instruction",
                         "environment",
                         "file_system",
                         "capability_catalog",
@@ -514,14 +512,6 @@ class ContextEngine(EventStreamContext):
             logger.warning(f"[CONTEXT] Failed to read ROLE.md: {e}")
 
         return ""
-
-    def create_system_language_instruction(self) -> str:
-        """Create a system message block with language instruction.
-
-        Returns the language instruction that tells the agent to use
-        the user's preferred language as specified in USER.md.
-        """
-        return LANGUAGE_INSTRUCTION
 
     def create_system_capability_catalog(self) -> str:
         """Create the Capability Catalog system block.
@@ -715,7 +705,6 @@ class ContextEngine(EventStreamContext):
             "user_profile": True,
             "soul": True,
             "role": True,
-            "language_instruction": True,
             "policy": True,
             "environment": True,
             "file_system": True,
@@ -745,7 +734,6 @@ class ContextEngine(EventStreamContext):
             ("user_profile", self.create_system_user_profile),
             ("soul", self.create_system_soul),
             ("role", self.create_system_role),
-            ("language_instruction", self.create_system_language_instruction),
             ("policy", self.create_system_policy),
             ("role_info", self.create_system_role_info),
             ("environment", self.create_system_environmental_context),

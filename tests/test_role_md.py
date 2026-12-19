@@ -27,7 +27,6 @@ ONLY_SOUL_AND_ROLE = {
     "user_profile": False,
     "soul": True,
     "role": True,
-    "language_instruction": False,
     "policy": False,
     "environment": False,
     "file_system": False,

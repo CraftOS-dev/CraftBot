@@ -1,7 +1,7 @@
 """Shared PDF render engine for the <source>_to_pdf action family.
 
 Provides:
-  * resolve_style()  — 3-layer style merge: FORMAT.md defaults -> embedded style
+  * resolve_style()  — 3-layer style merge: house style -> embedded style
                        (on update) -> explicit agent overrides.
   * render_markdown()/render_images() — the fpdf2 pipelines.
   * convert_markdown()/convert_images() — orchestrators used by the actions
@@ -12,8 +12,7 @@ Provides:
 Heavy deps (fpdf2, markdown2, pypdf, pillow) are imported INSIDE functions:
 action bodies are exec'd in a minimal namespace and these packages are pip-
 installed at action-exec time via the action's requirement=[...]. Top-level
-imports stay stdlib-only (this module is imported in-body, mirroring how
-create_pdf imports app.utils.pdf_format).
+imports stay stdlib-only (this module is imported in-body).
 
 Design: docs/design/multi-source-pdf-actions.md
 """
@@ -71,8 +70,23 @@ _STR_OVERRIDES = (
 )
 _BOOL_OVERRIDES = ("banner", "page_numbers")
 
-# Defaults for the new (non-FORMAT.md) knobs layered on top of pdf_format's dict.
-_EXTRA_DEFAULTS = {
+# The CraftBot house style every new document starts from.
+_DEFAULTS: Dict[str, Any] = {
+    "base": (20, 21, 23),  # #141517
+    "highlight": (255, 79, 24),  # #FF4F18
+    "muted": (107, 110, 118),  # #6B6E76
+    "border": (46, 47, 51),  # #2E2F33
+    "surface": (30, 31, 34),  # #1E1F22
+    "light_grey": (244, 244, 245),  # #F4F4F5
+    "white": (255, 255, 255),
+    "h1_pt": 24.0,
+    "h2_pt": 17.0,
+    "h3_pt": 13.5,
+    "body_pt": 11.0,
+    "code_pt": 10.0,
+    "small_pt": 9.5,
+    "margin_in": 1.0,
+    "header_height_in": 0.4,
     "page_size": "A4",
     "orientation": "portrait",
     "banner": True,
@@ -130,32 +144,15 @@ def _apply_overrides(style: Dict[str, Any], ov: Dict[str, Any]) -> List[str]:
 
 
 def resolve_style(
-    format_md_path: Optional[str] = None,
     embedded: Optional[Dict[str, Any]] = None,
     overrides: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Resolve the style. FORMAT.md is applied in EXACTLY ONE case — a brand-new
-    document with no user-requested styles. Otherwise:
-      * editing an existing styled doc (embedded present) -> keep its style; FORMAT.md
-        is never consulted, so an edit can't silently restyle the document;
-      * new doc + user-requested overrides -> brand-default floor + the user's styles
-        (FORMAT.md not consulted — honor exactly what the user asked for).
-    """
-    from app.utils.pdf_format import load_style
-
-    # Brand-default floor (load_style(None) reads no file) — guarantees completeness
-    # without pulling FORMAT.md.
-    style = load_style(None)
-    for k, v in _EXTRA_DEFAULTS.items():
-        style.setdefault(k, v)
-
+    """Resolve the style: the house style, then the style embedded in the
+    document being edited (so an edit can't silently restyle it), then the
+    agent's explicit overrides."""
+    style = dict(_DEFAULTS)
     if embedded:
-        # EDITING: the existing document's style is the base. Do NOT apply FORMAT.md.
         style.update(embedded)
-    elif not overrides:
-        # NEW from scratch + no requested styles -> FORMAT.md house style.
-        style.update(load_style(format_md_path))
-    # else: NEW + user-requested styles -> brand floor only; overrides applied below.
     _normalize_colors(style)
 
     if overrides:
@@ -165,15 +162,19 @@ def resolve_style(
 
 
 def build_theme(style: Dict[str, Any]) -> Dict[str, Any]:
-    """Map the resolved style to create_pdf's render-theme dict, honoring code overrides."""
-    from app.utils.pdf_format import build_theme as _base_build
-
-    t = _base_build(style)
-    if style.get("code_fg"):
-        t["cc"] = style["code_fg"]
-    if style.get("code_bg"):
-        t["cbg"] = style["code_bg"]
-    return t
+    """Map the resolved style to the render-theme dict, honoring code overrides."""
+    return {
+        "hbg": [style["base"], style["base"]],  # solid header bar
+        "accent": style["highlight"],
+        "h2": style["base"],
+        "h3": style["muted"],
+        "body": style["base"],
+        "cbg": style.get("code_bg") or style["light_grey"],
+        "cc": style.get("code_fg") or style["base"],
+        "rule": style["highlight"],  # orange accent rule below header banner
+        "htxt": style["white"],
+        "subtitle": style["light_grey"],
+    }
 
 
 # ── Unicode sanitizer (fpdf2 built-in fonts are latin-1 only) ──────────────
@@ -845,15 +846,6 @@ def read_embedded_style(path: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-def _format_md_path() -> Optional[str]:
-    try:
-        from app.config import AGENT_FILE_SYSTEM_PATH
-
-        return str(AGENT_FILE_SYSTEM_PATH / "FORMAT.md")
-    except Exception:
-        return None
-
-
 def convert_markdown(
     markdown_text: str,
     output_path: str,
@@ -862,7 +854,7 @@ def convert_markdown(
 ) -> Dict[str, Any]:
     """Full markdown->PDF flow: reload embedded style (update), resolve, render, re-embed."""
     embedded = read_embedded_style(output_path)
-    style = resolve_style(_format_md_path(), embedded, overrides)
+    style = resolve_style(embedded, overrides)
     if subtitle:
         style["subtitle"] = subtitle
     result = render_markdown(markdown_text, output_path, style)
@@ -878,7 +870,7 @@ def convert_images(
 ) -> Dict[str, Any]:
     """Full images->PDF flow with the same style resolution + persistence."""
     embedded = read_embedded_style(output_path)
-    style = resolve_style(_format_md_path(), embedded, overrides)
+    style = resolve_style(embedded, overrides)
     result = render_images(image_paths, output_path, style)
     embed_style(result["path"], style)
     result["size_bytes"] = os.path.getsize(result["path"])

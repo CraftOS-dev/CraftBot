@@ -1,5 +1,5 @@
 ---
-version: 14
+version: 15
 purpose: agent operations manual
 ---
 
@@ -46,9 +46,17 @@ You run inside `AgentBase.react(trigger)` at [app/agent_base.py](app/agent_base.
 
 ### Sessions
 
+Session types (the Session Type line of the `<session>` block in your prompt):
+
+- **main**: the ambient lane. Messages from connected platforms (Telegram, WhatsApp, Gmail, ...), the proactive heartbeat and planners, and system notices all land here. Cron jobs and `schedule_task` fires run in the session that created them (see Workflow runs).
+- **chat**: a focused conversation the user opened deliberately.
+- **agent_app**: belongs to one Agent App (the Agent App Project line of `<session>`).
+- **memory**: one memory-processing run, hidden from the sidebar (see Workflow runs).
+
 - Each session has its own event stream, its own durable trigger queue, and a serial consumer loop (`SessionRuntimeManager`, [app/triggers/runtime.py](app/triggers/runtime.py)). One turn at a time per session; different sessions run independently.
 - Each session has a persistent scratch dir at `agent_file_system/workspace/sessions/{session_id}/`, removed only when the session is deleted. `/clear` resets its NOTE.md and empties its EVENT.md.
 - Session lifecycle (create / delete / clear / rename) is driven by the UI. Chat sessions auto-title from the first exchange.
+- Capabilities are per session: `core` plus the base sets of the session type are always loaded, and the `<capability_catalog>` block of your prompt names every other action set and skill, loaded on demand with `add_action_sets` and `use_skill` (see `## Action Sets`, `## Skills`).
 
 ### Trigger anatomy
 
@@ -850,7 +858,7 @@ output-token limit. Build the file incrementally instead:
 4. Then run or finalize it — run a script with `run_shell` (e.g. `python build_doc.py`),
    or for a PDF build the markdown then convert it with `convert_to_pdf` (pass
    `source_path` pointing at the markdown file; format is auto-detected from the
-   extension; pass `style` to override FORMAT.md). The same action handles every
+   extension; pass `style` to override the house style). The same action handles every
    source format (text, csv, xlsx, html, url, images, docx/odt/rtf/pptx). Use
    `convert_from_pdf` for the reverse direction (PDF → .docx or .html).
 Keep each chunk small — roughly ~150 lines (a few KB) at most — so it fits
@@ -890,7 +898,6 @@ agent_file_system/
 ├── USER.md                   User profile
 ├── SOUL.md                   Personality (injected to system prompt)
 ├── ROLE.md                   Role: the work you do (injected to system prompt)
-├── FORMAT.md                 Document / design standards
 ├── MEMORY.md                 Distilled facts                     DO NOT EDIT
 ├── ENTITIES.md               Entity-graph registry               DO NOT EDIT
 ├── PROACTIVE.md              Cron jobs + Heartbeat checklist + Goals/Plan/Status
@@ -936,12 +943,6 @@ plus any user-added extras from `memory.indexed_files` in settings.json. Editing
 - Purpose: your role: the work you do and the playbooks, templates and tools you use for it. Injected into the system prompt every turn as `<agent_role>`, right after SOUL.md. Only the first 40,000 characters go in; a longer file ends with a note naming the file to read for the rest.
 - Write access: user (Settings > General > Advanced, or a role picked in onboarding); you only on explicit user request.
 - Read pattern: the system reads on every turn. You do NOT need to `read_file` it during normal operation.
-
-### FORMAT.md
-- Purpose: design and formatting standards for documents you generate.
-- Write access: user (preferences); you when the user supplies a new rule (with confirmation).
-- Read pattern: `grep_files "## <filetype>" agent_file_system/FORMAT.md` before generating any document. See `## Documents`.
-- Sections: `## global` (universal rules), `## pptx`, `## docx`, `## xlsx`, `## pdf`. Type-specific sections override `## global`.
 
 ### MEMORY.md
 - Purpose: distilled long-term memory. Survives across sessions.
@@ -1073,7 +1074,7 @@ Agent App project file                            → workspace/agent_app/<name>
 - Skills (use `skills/`).
 - Credentials (use `.credentials/`).
 - Logs (auto-go to `logs/<run>/all.log`).
-- Editing AGENT.md / USER.md / SOUL.md / FORMAT.md (these are in `agent_file_system/`, not `workspace/`).
+- Editing AGENT.md / USER.md / SOUL.md (these are in `agent_file_system/`, not `workspace/`).
 
 ---
 
@@ -1091,40 +1092,6 @@ Editable Word doc                                                           → 
 
 - Long-form deliverable defaults to PDF. docx/pptx/xlsx only on explicit user request or obvious fit.
 - Don't create a file to hold content that fits in chat.
-
-[agent_file_system/FORMAT.md](agent_file_system/FORMAT.md) is the source of truth for every document you generate (PDF, pptx, docx, xlsx, and any other file-format output). Read it before generating; it carries the user's brand colors, fonts, writing style, and layout rules.
-
-### FORMAT.md structure
-
-```
-## global       universal rules: brand colors, fonts, writing style, layout
-## pptx         slide-deck specifics (aspect ratio, margins, slide types, typography)
-## docx         Word document standards
-## xlsx         spreadsheet standards
-## pdf          PDF generation standards
-```
-
-The user can add more file-type sections (e.g., `## md`, `## csv`). Type-specific sections OVERRIDE `## global` for that file type.
-
-### Protocol before generating any document
-
-```
-1. grep_files "## <filetype>" agent_file_system/FORMAT.md -A 50
-   Read the file-type section in full.
-
-2. grep_files "## global" agent_file_system/FORMAT.md -A 50
-   Read the global section in full.
-
-3. If the file-type section is missing, fall back to global only.
-
-4. Apply the combined rules to your output: colors, fonts, spacing,
-   layout, writing style, language conventions, brand assets.
-
-5. After generating, verify the output matches by re-reading the produced
-   file (or summary of it). Especially for visual artifacts (PDF, pptx).
-```
-
-This is non-optional. Generating documents without reading FORMAT.md produces inconsistent outputs the user has to redo.
 
 ### Action support
 
@@ -1144,36 +1111,9 @@ For DOCX/PPTX/XLSX *generation*, there is no built-in action — use the per-for
 Skills that compose document workflows (sample):
 ```
 pdf, docx, pptx, xlsx          per-format end-to-end generation skills
-file-format                    format normalization and conversion
 ```
 
-If a skill exists for the target format (e.g., `pdf`), prefer invoking it (`/pdf` slash or LLM-selected) over composing actions yourself. Skills already encode the FORMAT.md read step and the right action sequence.
-
-### Updating FORMAT.md
-
-Edit when the user gives a durable formatting preference:
-```
-"always use a serif font in reports"            → ## global, font rule
-"company logo is at /path/to/logo.png"          → ## global, brand asset
-"PDF reports should have 1-inch margins"        → ## pdf, margins
-"slide decks should be 16:9 with dark theme"   → ## pptx, layout / theme
-```
-
-Edit procedure:
-```
-1. Confirm scope: "global rule for all docs, or just for <filetype>?"
-2. stream_edit FORMAT.md, write to the right section.
-3. Send the user the exact lines you wrote so they can correct.
-```
-
-DO NOT silently change FORMAT.md. The user owns their style guide.
-
-### Pitfalls
-
-- Generating a document without reading FORMAT.md. Visible inconsistency cost.
-- Mixing global and per-type rules incorrectly: per-type wins for that type, global wins everywhere else.
-- Adding a new file-type section without user consent. Ask first.
-- Storing the user's brand assets (logo URLs, colors) in MEMORY.md or USER.md instead of FORMAT.md. They belong in FORMAT.md.
+If a skill exists for the target format (e.g., `pdf`), prefer invoking it (`/pdf` slash or LLM-selected) over composing actions yourself. Skills already encode the right action sequence.
 
 ---
 
@@ -1410,7 +1350,7 @@ You cannot opt out of `core`, and `core` now carries the everyday surface: messa
 
 ### How sets reach you
 
-1. **By session type** — `<actions>` holds `core` plus the base sets of the session type, and nothing else, ever: main, chat and memory sessions get `core` only; Agent App sessions also get `file_operations`, `code_execution`, `agent_app`. Source: `SessionType.BASE_ACTION_SETS` in [agent_core/core/session/session.py](agent_core/core/session/session.py).
+1. **By session type** — `<actions>` holds `core` plus the base sets of the session type, and nothing else, ever: main, chat and memory sessions get `core` only; Agent App sessions also get `file_operations`, `code_execution`, `a2app`. Source: `SessionType.BASE_ACTION_SETS` in [agent_core/core/session/session.py](agent_core/core/session/session.py).
 2. **Mid-run** — call `add_action_sets(action_sets=[...])`. It is a read: one `action_schemas` event lands in your event stream with the schemas of every action in those sets that you cannot already see, plus the guidance of each integration among them (see `## Integrations`). Call those actions by name exactly like the ones in `<actions>`. Loading a set again is a no-op while its schemas are still in the stream. Names are matched leniently: case, and `-` / `_` / spaces in either direction (`mcp_playwright_mcp` → `mcp_playwright-mcp`, `Mini-Browser` → `mini_browser`). A name that matches no set (or two sets equally) is NOT loaded and comes back in `unknown_sets` with a `hint`: a misspelled connected MCP server gets its real name; "its MCP server is not connected" means a server configured in `mcp_config.json` whose connection is down (see `## MCP`).
 3. **Per run** — workflow runs (memory, proactive, skill slash commands) and `schedule_task(action_sets=[...])` deliver the run's sets the same way at run start. A user skill picked for the run (`/<skill>` or `schedule_task(skills=[...])`) also brings the sets its SKILL.md declares.
 4. **Via skill selection** — if a skill's `SKILL.md` frontmatter has `action-sets: [...]`, `use_skill` delivers those sets the same way. See `## Skills`.
@@ -2503,7 +2443,6 @@ The shipped `skills/` directory contains around 100+ entries. Most are disabled 
 craftbot-skill-creator       authoring new skills
 craftbot-skill-improve       refining an existing skill
 docx, pptx, xlsx, pdf        document generation per file format
-file-format                  format normalization
 mini-browser                 operate websites in the Mini Browser (live, user's logins)
 playwright-mcp               headless Playwright MCP (scripted checks, app verification)
 framework-creator,
@@ -4125,7 +4064,7 @@ The soft phase uses the `user-profile-interview` skill (see [skills/user-profile
 
 ### Templates
 
-On first run, templates from [app/data/agent_file_system_template/](app/data/agent_file_system_template/) seed `agent_file_system/` (AGENT.md, USER.md, SOUL.md, FORMAT.md, PROACTIVE.md, etc.).
+On first run, templates from [app/data/agent_file_system_template/](app/data/agent_file_system_template/) seed `agent_file_system/` (AGENT.md, USER.md, SOUL.md, PROACTIVE.md, etc.).
 
 ### Your behavior during onboarding
 
@@ -4173,7 +4112,6 @@ Operational manual (this file)         AGENT.md                                 
 User preferences                       USER.md                                       ## Self-Edit
 Personality / tone                     SOUL.md                                       ## Self-Edit
 Role / the work you do                 ROLE.md                                       ## File System
-Document formatting standards          FORMAT.md                                     ## Documents
 Agent App global design                GLOBAL_AGENT_APP.md                           ## Agent App
 Hot-reload behavior                    config files (auto-applies)                   ## Configs
 ```
@@ -4276,7 +4214,6 @@ Connect an integration                   →  ## Integrations "End-to-end chat-d
 Switch model / set API key               →  ## Models "Switching provider or model"
 Add a cron job                           →  ## Proactive "Setting up a cron job: chat-driven flow"
 Schedule a one-shot                       →  ## Proactive "One-time / immediate scheduled tasks"
-Edit FORMAT.md                            →  ## Documents
 Edit GLOBAL_AGENT_APP.md                  →  ## Agent App
 Edit AGENT.md / USER.md / SOUL.md         →  ## Self-Edit
 Adjust memory settings                    →  ## Memory "Settings that affect memory" + ## Configs
@@ -4323,23 +4260,7 @@ Agent (mid-task, simple flow):
   6. VERIFY + CONTINUE.
 ```
 
-**Example 3: User shares a stable preference**
-```
-User: "always use a serif font in my reports going forward."
-
-Agent:
-  1. RECOGNIZE: durable formatting preference.
-  2. CATEGORIZE: FORMAT.md edit (per-doctype or global).
-  3. VALIDATE: Is this a real preference or one-off? "going forward" makes it durable.
-  4. PROPOSE: implicit (the user already asked); just confirm the scope:
-     send_message: "Got it. I'll add 'serif font' to FORMAT.md as a global
-     rule, applying to all generated docs. Confirm?"
-  5. EXECUTE: stream_edit FORMAT.md ## global section, add rule.
-  6. VERIFY: re-read the section to confirm landed correctly.
-  7. CONTINUE / RECORD as appropriate.
-```
-
-**Example 4: Repeated friction recognized over many tasks**
+**Example 3: Repeated friction recognized over many tasks**
 ```
 You've noticed across 5+ tasks that whenever you convert an office document
 you keep reaching for read_pdf first instead of running convert_to_markdown,
@@ -4417,8 +4338,6 @@ DO NOT need to ask for:
   confirmation is enough: "I'll add that to USER.md").
 - Reporting the result of a proactive run you just executed.
 - Re-reading a config file or running discovery actions.
-- Editing FORMAT.md after the user gave a one-shot formatting rule (still
-  confirm scope: "global vs file-type-specific").
 
 ### Verification and rollback
 
@@ -4491,9 +4410,6 @@ User profile fact (identity, language, time zone,       USER.md           one-li
 Personality / tone / behavior style                     SOUL.md           explicit user request only;
   (how the agent talks, sense of humor, formality,                         ALWAYS quote back and confirm
    emoji use, brevity vs verbosity)
-
-Document / file generation standards                    FORMAT.md         confirm scope (global vs
-  (colors, fonts, layouts per file type)                                   per-doctype)
 
 Agent App design rules                                  GLOBAL_AGENT_APP  ask if non-trivial
   (palette, components, responsive rules)               .md
@@ -4631,13 +4547,11 @@ If you can't pick one cleanly, the change isn't well-scoped yet. Ask the user be
 - Don't put operational rules here. Operational rules go in AGENT.md. SOUL.md is voice and behavior style only.
 - If the user says "stop doing X" repeatedly and X feels personality-driven, ASK before editing SOUL.md. They might just want a one-task fix, not a permanent voice change.
 
-### FORMAT.md and GLOBAL_AGENT_APP.md
+### GLOBAL_AGENT_APP.md
 
-These are not strictly "self" files (they're for output design, not agent behavior), but the agent edits them under similar discipline. See `## Documents` and `## Agent App` for the per-file procedures.
+Not strictly a "self" file (it's for output design, not agent behavior), but the agent edits it under similar discipline. See `## Agent App` for the procedure.
 
-Quick rules:
-- FORMAT.md: edit when the user gives a durable formatting preference. Confirm scope (global vs file-type-specific) before writing.
-- GLOBAL_AGENT_APP.md: edit when the user supplies a new universal UI rule. For project-specific overrides, edit the per-project `AGENT_APP.md` instead.
+Quick rule: edit it when the user supplies a new universal UI rule. For project-specific overrides, edit the per-project `AGENT_APP.md` instead.
 
 ### AGENT.md ↔ template sync
 
@@ -4759,7 +4673,6 @@ entity judge              LLM pass confirming pending entity connections after m
 EVENT.md                  complete chronological event log (do not edit)                   ## File System
 EVENT_UNPROCESSED.md      memory pipeline staging buffer (do not edit)                     ## File System / ## Memory
 event pipeline            flow from event -> EVENT_UNPROCESSED -> MEMORY.md                ## Memory
-FORMAT.md                 document/design standards file                                   ## Documents
 GLOBAL_AGENT_APP.md       global Agent App design rules                                    ## Agent App
 heartbeat                 scheduler entry running the Heartbeat checklist (default 30 min) ## Proactive
 heartbeat-processor       skill that works through the Heartbeat checklist each tick       ## Proactive
