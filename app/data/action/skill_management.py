@@ -28,7 +28,6 @@ from agent_core import action
     test_payload={
         "simulated_mode": True,
     },
-    display_param=None,
     icon="Library",
 )
 def list_skills(input_data: dict) -> dict:
@@ -100,7 +99,6 @@ def list_skills(input_data: dict) -> dict:
         "skill_name": "pdf",
         "simulated_mode": True,
     },
-    display_param="skill_name",
     icon="BookOpenCheck",
 )
 def use_skill(input_data: dict) -> dict:
@@ -166,7 +164,6 @@ def use_skill(input_data: dict) -> dict:
         "skill_name": "pdf",
         "simulated_mode": True,
     },
-    display_param="skill_name",
     icon="BookX",
 )
 def unload_skill(input_data: dict) -> dict:

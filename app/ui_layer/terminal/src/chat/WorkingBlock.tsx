@@ -3,23 +3,24 @@
  *
  *   ⠹ Working… 12s · esc stop
  *     ├ ✓ 6 more done
- *     ├ ✓ Read file      src/main.ts                       0.8s
- *     └ ◐ Run shell      npm test                          3.2s
+ *     ├ ✓ Read the brief  with read file                   0.8s
+ *     └ ◐ Ran the tests  with run shell                    3.2s
  *
  * The working row heads it: the one animated glyph on screen, the state in
  * words (what the current step is doing, once the agent has said), the
  * elapsed time and the way to stop. While a question waits on the
  * user the spinner gives way to a still mark. Under it hang the running
- * chunk's latest actions (status glyph, name, one-line preview, timer) and
- * the sub-agents still at work; older finished actions fold into one row.
+ * chunk's latest actions (status glyph, what the run does, the action it
+ * used, timer) and the sub-agents still at work; older finished actions
+ * fold into one row.
  * The block never unmounts between actions, so the region does not jump.
  */
 import { Box, Text } from 'ink'
 import { useTranslation } from 'react-i18next'
 import type { ActionItem } from '../../../browser/frontend/src/types'
-import { actionPreview, displayActionName, formatDuration } from './activity'
+import { actionError, actionText, actionVia, formatDuration } from './activity'
 import { glyphs, ink, spinnerFrames } from '../theme/theme'
-import { padEnd, truncate, width } from '../text/width'
+import { truncate, width } from '../text/width'
 import { useTicker } from '../ui/useTicker'
 
 /** Child rows under the working row, the fold row included. */
@@ -47,21 +48,24 @@ function Connector({ last }: { last: boolean }) {
   return <Text color={ink.border}>{`  ${last ? g.last : g.tee} `}</Text>
 }
 
-function ActionRow({ item, columns, now, last, nameCol }: { item: ActionItem; columns: number; now: number; last: boolean; nameCol: number }) {
+function ActionRow({ item, columns, now, last }: { item: ActionItem; columns: number; now: number; last: boolean }) {
   const { glyph, color } = statusGlyph(item)
+  const g = glyphs()
   const end = item.completedAt ?? now
   const ms = item.createdAt ? end - item.createdAt : 0
   // Times show once an action has taken half a second.
   const timer = ms >= 500 ? formatDuration(ms) : ''
-  const previewCols = Math.max(0, columns - 7 - nameCol - (timer ? width(timer) + 2 : 0))
-  const preview = truncate(actionPreview(item), previewCols)
-  const pad = Math.max(0, previewCols - width(preview))
+  const room = Math.max(0, columns - 7 - (timer ? width(timer) + 2 : 0))
+  const text = truncate(actionText(item), room)
+  const muted = [actionVia(item), actionError(item)].filter(Boolean).join(` ${g.sep} `)
+  const rest = muted && room - width(text) > 4 ? `  ${truncate(muted, room - width(text) - 2)}` : ''
+  const pad = Math.max(0, room - width(text) - width(rest))
   return (
     <Box>
       <Connector last={last} />
       <Text color={color}>{glyph} </Text>
-      <Text color={item.status === 'pending' ? ink.dim : undefined}>{padEnd(displayActionName(item.name), nameCol)}</Text>
-      <Text color={ink.muted}>{preview}</Text>
+      <Text color={item.status === 'pending' ? ink.dim : undefined}>{text}</Text>
+      <Text color={ink.muted}>{rest}</Text>
       {timer ? <Text color={ink.dim}>{' '.repeat(pad + 2) + timer}</Text> : null}
     </Box>
   )
@@ -112,7 +116,6 @@ export function WorkingBlock({ startedAt, stopping, waiting = false, status, wai
   const label = waiting ? t('working.waiting') : stopping ? t('working.stopping') : `${working}${g.ellipsis}`
   const hint = stopping || waiting ? '' : t('working.stopHint')
   const { shown, folded } = shownActions(items, subagents.length)
-  const nameCol = Math.min(18, Math.max(10, ...shown.map(i => width(displayActionName(i.name)))) + 2)
   const childCount = (folded > 0 ? 1 : 0) + shown.length + subagents.length
   let index = 0
   const isLast = () => ++index === childCount
@@ -133,7 +136,7 @@ export function WorkingBlock({ startedAt, stopping, waiting = false, status, wai
         </Box>
       ) : null}
       {shown.map(item => (
-        <ActionRow key={item.id} item={item} columns={columns} now={now} last={isLast()} nameCol={nameCol} />
+        <ActionRow key={item.id} item={item} columns={columns} now={now} last={isLast()} />
       ))}
       {subagents.map(sub => (
         <Box key={sub.id}>

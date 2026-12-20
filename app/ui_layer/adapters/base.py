@@ -362,6 +362,7 @@ class InterfaceAdapter(ABC):
                         item_type="action",
                         session_id=session_id,
                         input_data=event.data.get("input"),
+                        description=event.data.get("description"),
                     )
                 )
             )

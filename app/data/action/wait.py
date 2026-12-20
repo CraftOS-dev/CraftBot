@@ -29,7 +29,6 @@ from agent_core import action
     },
     test_payload={"seconds": 0.1, "simulated_mode": True},
     background="always",
-    display_param="seconds",
     icon="Timer",
 )
 def wait(input_data: dict) -> dict:

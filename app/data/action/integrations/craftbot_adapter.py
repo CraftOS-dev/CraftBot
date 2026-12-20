@@ -102,7 +102,6 @@ def _register(provider: Provider, op: Operation) -> None:
         output_schema=op.output_schema,
         parallelizable=op.parallelizable,
         irreversible=op.destructive,
-        display_param=op.display_param,
         integration=provider.id,
     )(_make_handler(provider.id, op.name))
     # Each set is described by, and listed only while connected with, the

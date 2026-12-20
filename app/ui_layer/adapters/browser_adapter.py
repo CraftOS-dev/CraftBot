@@ -602,6 +602,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
                         input_data=stored.input_data,
                         output_data=stored.output_data,
                         error_message=stored.error_message,
+                        description=stored.description,
                     )
                 )
         except Exception:
@@ -628,6 +629,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
                     input_data=item.input_data,
                     output_data=item.output_data,
                     error_message=item.error_message,
+                    description=item.description,
                 )
             )
         except Exception as e:
@@ -637,9 +639,10 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
     def _item_payload(item: ActionItem) -> Dict[str, Any]:
         """Wire payload for an activity item (always carries sessionId).
 
-        An action item also carries how its row shows it: the action's
-        display_param, icon and integration (ActionMetadata), looked up by
-        name when it is sent, so a stored item shows the same way."""
+        An action item also carries its row's line (what the model said the
+        call does) and icon (the action's icon or integration, ActionMetadata,
+        looked up by name when it is sent, so a stored item shows the same
+        way)."""
         payload = {
             "id": item.id,
             "name": item.name,
@@ -656,6 +659,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
             "error": item.error_message,
         }
         if item.item_type == "action":
+            payload["description"] = item.description
             payload.update(action_row_display(item.name))
         if item.background:
             payload["background"] = item.background

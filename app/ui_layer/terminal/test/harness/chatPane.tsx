@@ -103,13 +103,13 @@ if (mode === 'app') {
 show('working')
 // The reply as it is written: the step's status line, an action being
 // prepared (a pending row under the working row), and the reply so far.
-const stream = (messages: { id: string; text: string; done: boolean }[], actions: { id: string; name: string; input: string; done: boolean; displayParam?: string | null }[]) =>
+const stream = (messages: { id: string; text: string; done: boolean }[], actions: { id: string; name: string; input: string; done: boolean; description?: string | null }[]) =>
   store.dispatch(streamReceived({
     sessionId: session, streamId: 'st1', attempt: 1, sender: 'CraftBot', startedAt: Date.now(), phase: 'update',
     reasoning: null, status: 'Checking tomorrow morning', actions, messages: messages.map(m => ({ ...m, continueWork: true })),
   }))
 stream([{ id: 'd1', text: 'Tomorrow morning you have the dentist at 09:15', done: false }], [
-  { id: 'p1', name: 'run_op', input: '{"op":"plan.get","day":"tomorrow"}', done: true, displayParam: 'op' },
+  { id: 'p1', name: 'run_op', input: '{"op":"plan.get","day":"tomorrow"}', done: true, description: "Read tomorrow's plan" },
 ])
 await wait(300)
 show('streaming')

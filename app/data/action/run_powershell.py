@@ -49,7 +49,6 @@ from agent_core import action
         "simulated_mode": True,
     },
     background="optional",
-    display_param="script",
     icon="TerminalSquare",
 )
 def powershell_exec_windows(input_data: dict) -> dict:

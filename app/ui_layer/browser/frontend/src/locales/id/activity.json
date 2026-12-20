@@ -12,6 +12,7 @@
     "thinking": "Berpikir…"
   },
   "row": {
-    "background": "Latar belakang"
+    "background": "Latar belakang",
+    "with": "dengan {{action}}"
   }
 }

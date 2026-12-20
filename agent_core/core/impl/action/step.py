@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from agent_core.core.event_stream.event import EventType
 from agent_core.core.impl.action.chain import split_chain
+from agent_core.core.impl.action.reply_stream import chat_line
 from agent_core.utils.logger import logger
 
 # A loop's check of one chosen action: (action_name, parameters) → why it
@@ -118,29 +119,24 @@ class AgentStep:
         decisions: List[Dict[str, Any]],
         session_id: str,
         check: Optional[ActionCheck] = None,
-    ) -> List[Tuple[Any, Dict[str, Any]]]:
-        """The decided actions with their parameters, ready to run.
+    ) -> Tuple[
+        List[Tuple[Any, Dict[str, Any]]], List[Optional[str]], List[Optional[str]]
+    ]:
+        """The decided actions with their parameters, ready to run, with the
+        run id each carries (the id of its row while the reply streamed; None
+        when it did not stream) and its description (what the model said it
+        does, its line in the chat; None when it gave none).
 
         An action the router dropped (``_error``) or ``check`` refuses does
         not run: the session's stream gets an action error saying why, so
         the next turn sees it.
-        """
-        return self.prepare_with_ids(decisions, session_id, check)[0]
-
-    def prepare_with_ids(
-        self,
-        decisions: List[Dict[str, Any]],
-        session_id: str,
-        check: Optional[ActionCheck] = None,
-    ) -> Tuple[List[Tuple[Any, Dict[str, Any]]], List[Optional[str]]]:
-        """prepare, plus the run id each prepared action carries (the id of
-        its row while the reply streamed; None when it did not stream).
 
         A chain (see agent_core.core.impl.action.chain) never runs with a
         gap: once one of its steps is refused, the steps after it do not run
         either (each gets an action error saying so)."""
         prepared = []
         run_ids: List[Optional[str]] = []
+        descriptions: List[Optional[str]] = []
         chained = self._is_chain([d for d in decisions if d.get("_error") is None])
         broken: Optional[str] = None
         for decision in decisions:
@@ -157,9 +153,10 @@ class AgentStep:
             if ready is not None:
                 prepared.append(ready)
                 run_ids.append(decision.get("_run_id"))
+                descriptions.append(chat_line(decision.get("description")))
             elif chained and broken is None and refusable:
                 broken = f"{decision.get('action_name')} (an earlier step) was refused"
-        return prepared, run_ids
+        return prepared, run_ids, descriptions
 
     def _is_chain(self, decisions: List[Dict[str, Any]]) -> bool:
         def group_of(decision: Dict[str, Any]) -> Optional[str]:
