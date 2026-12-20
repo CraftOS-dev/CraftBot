@@ -20,6 +20,7 @@ arguments, which are evaluated once at import time.
 """
 
 from agent_core import action
+from app.mini_browser import user_steps
 
 _SET = ["mini_browser"]
 # Browser actions an agent may chain in one reply (run in order, stopping at
@@ -586,7 +587,7 @@ async def mini_browser_scroll(input_data: dict) -> dict:
         "(if they already control it, until they hand it back). Use for_user "
         "after an action is refused because the user took control, or after "
         "telling the user (send_message, continue_work=true) to do a step "
-        "only they can do in this chat's browser panel (a CAPTCHA, a sign-in). "
+        f"only they can do (a CAPTCHA, a sign-in): {user_steps.do_in_tab('do it')}. "
         "It returns early if the tab or browser is closed, and when the user "
         "sends a message in the chat (read it before going on). With no "
         "argument it waits for the page to settle."
@@ -716,9 +717,8 @@ async def mini_browser_upload_file(input_data: dict) -> dict:
         "Two-step sign-ins (email first, then password) are handled. The "
         "result's outcome (signed_in, needs_verification, captcha or unknown) "
         "and message say what to do next; never assume success on unknown. "
-        "If no saved login matches the site, ask the user to add one under "
-        "Passwords in the browser panel or to sign in themselves in the live "
-        "view; never ask for a password in chat."
+        "If no saved login matches the site, ask the user to "
+        f"{user_steps.add_login()}; never ask for a password in chat."
     ),
     mode="ALL",
     execution_mode="internal",

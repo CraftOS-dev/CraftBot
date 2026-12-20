@@ -18,8 +18,8 @@ what make that router a sub-agent's. The router gets from it:
 - the event stream: the sub-agent's own (EventStreamContext).
 
 Deliberately absent: persona, soul, user profile, memory, skills, the
-capability catalog and anything else of the spawning session. The only
-thing a sub-agent knows of its parent is the query.
+action set and skill catalogs and anything else of the spawning session.
+The only thing a sub-agent knows of its parent is the query.
 """
 
 from __future__ import annotations
@@ -110,20 +110,16 @@ def _render_environment_block() -> str:
     """The environment and current DATE block of a sub-agent's system
     prompt. Date only, no time: a wall-clock time would move the cached
     prefix every turn."""
+    import os
     import platform
     from datetime import datetime
 
     from tzlocal import get_localzone
 
-    try:
-        from app.config import AGENT_WORKSPACE_ROOT
-    except ImportError:
-        AGENT_WORKSPACE_ROOT = "."
-
     local_timezone = get_localzone()
     environment = ENVIRONMENTAL_CONTEXT_PROMPT.format(
         user_location=local_timezone,
-        working_directory=AGENT_WORKSPACE_ROOT,
+        working_directory=os.getcwd(),
         operating_system=platform.system(),
         os_version=platform.release(),
         os_platform=platform.platform(),

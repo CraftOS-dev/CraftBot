@@ -423,6 +423,7 @@ class EventStream:
         platform: Optional[str] = None,
         continue_work: Optional[bool] = None,
         questions: Optional[List[dict]] = None,
+        attachments: Optional[List[str]] = None,
         ui_artifact: Optional[dict] = None,
         schema_actions: Optional[List[str]] = None,
         skill_name: Optional[str] = None,
@@ -464,6 +465,8 @@ class EventStream:
             questions: For AGENT_MESSAGE events: the set of questions the
                 message asks (``[{"question", "options", "allowFreeText"}]``),
                 shown as a question card under the message.
+            attachments: For AGENT_MESSAGE events: the paths of the files the
+                message sends, shown under the message.
             schema_actions: For ACTION_SCHEMAS events: the action names whose
                 schemas ``message`` carries (drives the fold rule).
             action_status: For ACTION_END events: how the run ended
@@ -507,6 +510,7 @@ class EventStream:
             platform=platform,
             continue_work=continue_work,
             questions=questions,
+            attachments=attachments,
             ui_artifact=ui_artifact,
             schema_actions=schema_actions,
             skill_name=skill_name,

@@ -240,8 +240,9 @@ def test_every_type_decides_on_its_own_prompt_and_actions(runtime, agent_type):
             assert f'"name":"{name}"' in instructions, name
         assert '"actions": [' in instructions  # the main agent's reply format
         # Nothing of the main agent's own rules or catalog.
-        assert "Message Routing" not in system + instructions
-        assert "capability_catalog" not in system + instructions
+        assert "How a run ends" not in system + instructions
+        assert "action_set_catalog" not in system + instructions
+        assert "skill_catalog" not in system + instructions
     finally:
         runtime.manager.release(sub.id)
 

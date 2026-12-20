@@ -185,6 +185,9 @@ class Event:
             ``{"question": "Which plan?", "options": ["Starter", "Pro"],
             "allowFreeText": true}``. The chat shows them as a question card
             under the message. None for ordinary messages.
+        attachments: For AGENT_MESSAGE events only: the paths of the files
+            the message sends (send_message_with_attachment's file_paths).
+            The chat shows them under the message. None for ordinary messages.
         schema_actions: For ACTION_SCHEMAS events only: the names of the
             actions whose schemas the message carries. The event stream keeps
             the event across a fold while any of these actions appears in the
@@ -219,6 +222,7 @@ class Event:
     platform: Optional[str] = None
     continue_work: Optional[bool] = None
     questions: Optional[List[Dict[str, Any]]] = None
+    attachments: Optional[List[str]] = None
     ui_artifact: Optional[Dict[str, Any]] = None
     schema_actions: Optional[List[str]] = None
     skill_name: Optional[str] = None
@@ -258,6 +262,7 @@ class Event:
             "platform": self.platform,
             "continue_work": self.continue_work,
             "questions": self.questions,
+            "attachments": self.attachments,
             "ui_artifact": self.ui_artifact,
             "schema_actions": self.schema_actions,
             "skill_name": self.skill_name,
@@ -304,6 +309,7 @@ class Event:
             platform=data.get("platform"),
             continue_work=data.get("continue_work"),
             questions=data.get("questions"),
+            attachments=data.get("attachments"),
             ui_artifact=data.get("ui_artifact"),
             schema_actions=data.get("schema_actions"),
             skill_name=data.get("skill_name"),

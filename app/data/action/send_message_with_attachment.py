@@ -13,7 +13,7 @@ from agent_core import action
             "type": "string",
             "required": True,
             "example": "Here are the files you requested.",
-            "description": "The chat message to accompany the attachments. Explain what the files are and any relevant context.",
+            "description": "The chat message to accompany the attachments, formatted like send_message's message. Explain what the files are and any relevant context.",
         },
         "file_paths": {
             "type": "array",

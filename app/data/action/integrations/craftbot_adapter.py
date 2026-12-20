@@ -114,7 +114,8 @@ def _register(provider: Provider, op: Operation) -> None:
         display_param=op.display_param,
         integration=provider.id,
     )(_make_handler(provider.id, op.name))
-    # The capability catalog lists each set under the provider it serves.
+    # Each set is described by, and listed only while connected with, the
+    # provider it serves (ActionSetManager.list_all_sets).
     for set_name in op.tags:
         action_set_manager.declare_integration_set(set_name, provider.id)
 

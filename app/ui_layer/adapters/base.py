@@ -15,7 +15,12 @@ from app.ui_layer.components.protocols import (
     InputComponentProtocol,
     FootageComponentProtocol,
 )
-from app.ui_layer.components.types import ChatMessage, ChatMessageOption, ActionItem
+from app.ui_layer.components.types import (
+    ActionItem,
+    Attachment,
+    ChatMessage,
+    ChatMessageOption,
+)
 
 if TYPE_CHECKING:
     from app.ui_layer.controller.ui_controller import UIController
@@ -306,6 +311,7 @@ class InterfaceAdapter(ABC):
                 continue_work=bool(event.data.get("continue_work", False)),
                 questions=questions,
                 ui_artifact=event.data.get("ui_artifact"),
+                attachments=event.data.get("attachments") or None,
             )
         )
 
@@ -451,6 +457,7 @@ class InterfaceAdapter(ABC):
         questions: Optional[List[dict]] = None,
         details: Optional[str] = None,
         ui_artifact: Optional[dict] = None,
+        attachments: Optional[List[str]] = None,
     ) -> None:
         """
         Display a chat message.
@@ -468,8 +475,20 @@ class InterfaceAdapter(ABC):
                 shown as a question card under it
             details: Optional expandable payload rendered behind a disclosure
                 (e.g. the raw body of an incoming integration message)
+            attachments: Paths of the files the message sends, shown under it
         """
         import time
+
+        files = None
+        if attachments:
+            from agent_core.utils.logger import logger
+
+            files = []
+            for path in attachments:
+                try:
+                    files.append(self._prepare_attachment(path))
+                except Exception as e:
+                    logger.warning(f"[CHAT] Could not attach {path}: {e}")
 
         await self.chat_component.append_message(
             ChatMessage(
@@ -484,8 +503,14 @@ class InterfaceAdapter(ABC):
                 questions=questions,
                 details=details,
                 ui_artifact=ui_artifact,
+                attachments=files,
             )
         )
+
+    def _prepare_attachment(self, file_path: str) -> Attachment:
+        """The chat attachment for a file an agent message sends. The browser
+        adapter, which serves files to the chat, implements it."""
+        raise NotImplementedError
 
     async def submit_message(
         self, message: str, session_id: Optional[str] = None
