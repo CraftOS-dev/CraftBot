@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { Layout } from './components/layout'
 import { ChatPage } from './pages/Chat'
-import { DashboardPage } from './pages/Dashboard'
 import { MemoryPage } from './pages/Memory'
 import { ScreenPage } from './pages/Screen'
 import { WorkspacePage } from './pages/Workspace'
@@ -155,7 +154,6 @@ function App() {
       <Routes>
         <Route path="/" element={<ChatPage key="main" sessionId="main" />} />
         <Route path="/session/:id" element={<SessionChatRoute />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/memory" element={<MemoryPage />} />
         <Route path="/screen" element={<ScreenPage />} />
         <Route path="/workspace" element={<WorkspacePage />} />

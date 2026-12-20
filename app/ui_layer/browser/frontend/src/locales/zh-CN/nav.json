@@ -2,7 +2,6 @@
   "items": {
     "main": "主对话",
     "newChat": "新建任务",
-    "dashboard": "仪表盘",
     "memory": "记忆",
     "workspace": "工作区",
     "settings": "设置"
@@ -63,15 +62,7 @@
     "backendBusy": "CraftBot 正忙，更新将自动恢复"
   },
   "agentStatus": {
-    "waiting": "智能体正在等待你的回复",
-    "running_one": "智能体正在运行 {{names}}",
-    "running_other": "智能体正在运行 {{names}}",
-    "thinking": "智能体正在思考",
-    "working": "智能体工作中",
-    "idle": "智能体空闲中",
-    "ready": "就绪",
-    "background_one": "{{count}} 个后台任务正在运行",
-    "background_other": "{{count}} 个后台任务正在运行"
+    "ready": "就绪"
   },
   "workspace": {
     "failedToNavigate": "导航失败",

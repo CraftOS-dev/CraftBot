@@ -53,7 +53,7 @@ export function defineUiState<T>(
 }
 
 /**
- * One descriptor per instance — per chat session, per widget, per picker.
+ * One descriptor per instance — per chat session, per settings tab, per picker.
  * Descriptors are cached per id so hooks see a stable identity across renders.
  */
 export function defineUiStateFamily<T>(

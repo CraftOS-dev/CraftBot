@@ -110,7 +110,8 @@
     "mcps": "MCP",
     "skills": "Keahlian",
     "integrations": "Integrasi",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "Data & Statistik"
   },
   "model": {
     "title": "Konfigurasi Model",
@@ -909,6 +910,41 @@
   "credentials": {
     "sections": {
       "vault": "Brankas"
+    }
+  },
+  "statistics": {
+    "period": "Rentang waktu",
+    "periods": {
+      "1h": "Satu jam terakhir",
+      "1d": "24 jam terakhir",
+      "1w": "7 hari terakhir",
+      "1m": "30 hari terakhir",
+      "total": "Sepanjang waktu"
+    },
+    "loading": "Memuat statistik...",
+    "usage": {
+      "title": "Pola penggunaan",
+      "tip": "Permintaan LLM per jam dalam sehari, menurut waktu lokal Anda.",
+      "requests": "Permintaan",
+      "peakHour": "Jam puncak",
+      "peakCount": "Permintaan pada jam puncak",
+      "none": "Tidak ada",
+      "barTooltip_one": "{{time}}: {{count}} permintaan",
+      "barTooltip_other": "{{time}}: {{count}} permintaan"
+    },
+    "tokens": {
+      "title": "Penggunaan token",
+      "tip": "Input menghitung token prompt yang baru dikirim. Tersimpan cache menghitung token prompt yang dibaca dari cache penyedia.",
+      "input": "Input",
+      "output": "Output",
+      "cached": "Tersimpan cache"
+    },
+    "uptime": {
+      "title": "Waktu aktif",
+      "sinceStart": "Sejak terakhir dimulai",
+      "dhm": "{{days}}h {{hours}}j {{minutes}}m",
+      "hm": "{{hours}}j {{minutes}}m",
+      "m": "{{minutes}}m"
     }
   },
   "layout": {

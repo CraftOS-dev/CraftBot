@@ -1130,16 +1130,6 @@ class InternalActionInterface:
 
         cls.session_manager.add_skill(sid, skill_name)
 
-        # Record the skill invocation for metrics
-        try:
-            from app.ui_layer.metrics.collector import MetricsCollector
-
-            collector = MetricsCollector.get_instance()
-            if collector:
-                collector.record_skill_invocation(skill_name)
-        except Exception:
-            pass
-
         # Deliver the schemas of the skill's recommended action sets.
         added_action_sets = []
         recommended_sets = skill_manager.get_skill_action_sets([skill_name])

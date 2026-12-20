@@ -110,7 +110,8 @@
     "mcps": "MCP",
     "skills": "技能",
     "integrations": "整合",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "資料與統計"
   },
   "model": {
     "title": "模型設定",
@@ -909,6 +910,41 @@
   "credentials": {
     "sections": {
       "vault": "密碼庫"
+    }
+  },
+  "statistics": {
+    "period": "時間範圍",
+    "periods": {
+      "1h": "過去 1 小時",
+      "1d": "過去 24 小時",
+      "1w": "過去 7 天",
+      "1m": "過去 30 天",
+      "total": "所有時間"
+    },
+    "loading": "正在載入統計資料...",
+    "usage": {
+      "title": "使用模式",
+      "tip": "依一天中的時段（當地時間）統計的 LLM 請求數。",
+      "requests": "請求",
+      "peakHour": "尖峰時段",
+      "peakCount": "尖峰時段請求數",
+      "none": "無",
+      "barTooltip_one": "{{time}}：{{count}} 個請求",
+      "barTooltip_other": "{{time}}：{{count}} 個請求"
+    },
+    "tokens": {
+      "title": "Token 用量",
+      "tip": "輸入為新送出的提示 token，已快取為從供應商快取讀取的提示 token。",
+      "input": "輸入",
+      "output": "輸出",
+      "cached": "已快取"
+    },
+    "uptime": {
+      "title": "運行時間",
+      "sinceStart": "自上次啟動",
+      "dhm": "{{days}} 天 {{hours}} 小時 {{minutes}} 分",
+      "hm": "{{hours}} 小時 {{minutes}} 分",
+      "m": "{{minutes}} 分"
     }
   },
   "layout": {

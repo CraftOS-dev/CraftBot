@@ -11,7 +11,8 @@
       "skills": "Skills",
       "integrations": "Integrations",
       "credentials": "Credentials",
-      "agentApps": "Agent Apps"
+      "agentApps": "Agent Apps",
+      "statistics": "Data & Statistics"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent Apps",
     "memory": "Memory",
     "workspace": "Workspace",
-    "dashboard": "Dashboard",
     "browser": "Browser",
     "settings": "Settings",
     "transcript": "Transcript",
@@ -41,7 +41,7 @@
     "placeholder": "Ask anything · / commands · ? keys",
     "moreAbove": "↑ {{count}} more",
     "moreBelow": "↓ {{count}} more",
-    "leaderHint": "s sessions · a apps · m memory · w workspace · d dashboard · b browser · , settings · n new chat",
+    "leaderHint": "s sessions · a apps · m memory · w workspace · b browser · , settings · n new chat",
     "invisibleRemoved_one": "Removed {{count}} invisible character from your message",
     "invisibleRemoved_other": "Removed {{count}} invisible characters from your message",
     "sendFailed": "Could not send: {{error}}",

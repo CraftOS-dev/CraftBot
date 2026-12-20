@@ -80,15 +80,6 @@ def _make_handler(provider_id: str, op_name: str):
         # AccountResolutionError / LookupError / anything else -- the
         # action contract is an error dict, never a raised exception.
         return {{"status": "error", "message": str(e)}}
-    if result.get("status") != "error":
-        try:
-            from app.ui_layer.metrics.collector import MetricsCollector
-
-            collector = MetricsCollector.get_instance()
-            if collector:
-                collector.record_integration_call(_provider_id)
-        except Exception:
-            pass
     return result
 '''
     namespace: Dict[str, Any] = {}

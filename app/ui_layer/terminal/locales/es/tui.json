@@ -11,7 +11,8 @@
       "skills": "Habilidades",
       "integrations": "Integraciones",
       "credentials": "Credenciales",
-      "agentApps": "Agent Apps"
+      "agentApps": "Agent Apps",
+      "statistics": "Datos y estadísticas"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent Apps",
     "memory": "Memoria",
     "workspace": "Espacio de trabajo",
-    "dashboard": "Panel",
     "browser": "Navegador",
     "settings": "Ajustes",
     "transcript": "Transcripción",
@@ -41,7 +41,7 @@
     "placeholder": "Pregunta lo que quieras · / comandos · ? teclas",
     "moreAbove": "↑ {{count}} más",
     "moreBelow": "↓ {{count}} más",
-    "leaderHint": "s sesiones · a apps · m memoria · w espacio de trabajo · d panel · b navegador · , ajustes · n nuevo chat",
+    "leaderHint": "s sesiones · a apps · m memoria · w espacio de trabajo · b navegador · , ajustes · n nuevo chat",
     "invisibleRemoved_one": "Se quitó {{count}} carácter invisible de tu mensaje",
     "invisibleRemoved_other": "Se quitaron {{count}} caracteres invisibles de tu mensaje",
     "sendFailed": "No se pudo enviar: {{error}}",

@@ -4,7 +4,7 @@ import { useAppSelector } from '../../store/hooks'
 import { selectActivityOverview } from '../../store/selectors/activity'
 import { selectConnected } from '../../store/selectors/connection'
 import { selectLatestMessage } from '../../store/selectors/messages'
-import { useDerivedAgentStatus } from '../../hooks/useDerivedAgentStatus'
+import { useDerivedAgentState } from '../../hooks/useDerivedAgentState'
 
 // How long the agent must stay continuously idle before the mascot transitions
 // from the "resting" pose (awake but quiet) into the full sleeping pose.
@@ -25,7 +25,7 @@ export function useMascotState(): MascotStateSnapshot {
   const activity = useAppSelector(selectActivityOverview)
   const lastMessage = useAppSelector(selectLatestMessage)
   const connected = useAppSelector(selectConnected)
-  const status = useDerivedAgentStatus({ activity, lastMessage, connected })
+  const agentState = useDerivedAgentState({ activity, lastMessage, connected })
 
   // Compute the "raw" snapshot — the state the agent's signals point to,
   // before the sleep-delay rule kicks in. If raw state is 'idle', the
@@ -44,22 +44,22 @@ export function useMascotState(): MascotStateSnapshot {
 
     // Priority resolution: error > waiting > paused > working/thinking > idle.
     let rawState: MascotState
-    if (status.state === 'error') {
+    if (agentState === 'error') {
       rawState = 'error'
-    } else if (status.state === 'waiting') {
+    } else if (agentState === 'waiting') {
       rawState = 'waiting'
     } else if (hasPaused) {
       rawState = 'paused'
-    } else if (status.state === 'working') {
+    } else if (agentState === 'working') {
       rawState = hasRunningAction ? 'working' : 'thinking'
-    } else if (status.state === 'thinking') {
+    } else if (agentState === 'thinking') {
       rawState = 'thinking'
     } else {
       rawState = 'idle'
     }
 
     return { rawState, completedCount, abortedTaskCount }
-  }, [activity, status])
+  }, [activity, agentState])
 
   // With per-task lifecycle events gone, a "successful run" is the agent
   // transitioning from busy (working/thinking) to quiet (idle/resting) with

@@ -31,8 +31,8 @@ background service.
     question, toasts, the composer and the status line. It stays well under
     the viewport height so Ink never falls back to clearing the screen;
   - the screen root renders on the alternate screen while any full-screen
-    screen is open (sessions, settings, memory, workspace, dashboard, browser,
-    Agent Apps). Screens form a stack.
+    screen is open (sessions, settings, memory, workspace, browser, Agent
+    Apps). Screens form a stack.
   Swapping clears the old root's frame first, so nothing stale is left in
   scrollback.
 

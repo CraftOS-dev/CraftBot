@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useCal
 import { useNavigate } from 'react-router-dom'
 import { useStore } from 'react-redux'
 import type {
-  ChatMessage, QuestionAnswer, SessionInfo, WSMessage, MetricsTimePeriod,
+  ChatMessage, QuestionAnswer, SessionInfo, WSMessage,
   ReasoningChoice,
 } from '../types'
 import i18n from '../i18n/config'
@@ -139,9 +139,6 @@ interface WebSocketContextType extends WebSocketState {
   markSessionSeen: (sessionId: string) => void
   openFile: (path: string) => void
   openFolder: (path: string) => void
-  requestFilteredMetrics: (period: MetricsTimePeriod) => void
-  subscribeDashboardMetrics: () => void
-  unsubscribeDashboardMetrics: () => void
   // Onboarding methods
   requestOnboardingStep: () => void
   submitOnboardingStep: (value: string | string[] | Record<string, unknown>) => void
@@ -608,27 +605,6 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     sendOrQueue(JSON.stringify({ type: 'open_folder', path }))
   }, [sendOrQueue])
 
-  const requestFilteredMetrics = useCallback((period: MetricsTimePeriod) => {
-    if (client.isConnected) {
-      client.sendString(JSON.stringify({
-        type: 'dashboard_metrics_filter',
-        period
-      }))
-    }
-  }, [])
-
-  const subscribeDashboardMetrics = useCallback(() => {
-    if (client.isConnected) {
-      client.sendString(JSON.stringify({ type: 'subscribe_dashboard_metrics' }))
-    }
-  }, [])
-
-  const unsubscribeDashboardMetrics = useCallback(() => {
-    if (client.isConnected) {
-      client.sendString(JSON.stringify({ type: 'unsubscribe_dashboard_metrics' }))
-    }
-  }, [])
-
   // Onboarding methods
   const requestOnboardingStep = useCallback(() => {
     if (client.isConnected) {
@@ -711,9 +687,6 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     markSessionSeen,
     openFile,
     openFolder,
-    requestFilteredMetrics,
-    subscribeDashboardMetrics,
-    unsubscribeDashboardMetrics,
     requestOnboardingStep,
     submitOnboardingStep,
     skipOnboardingStep,
@@ -733,8 +706,8 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     requestAgentAppList,
   }), [
     initReceived, enhancedPrompt, sendMessage, retryMessage, editMessage, sendCommand, stopSession, stopBackgroundTask, deleteSession, renameSession, clearSession, closeGenerativeUI,
-    setSessionReasoning, foldSession, requestChatHistory, markSessionSeen, openFile, openFolder, requestFilteredMetrics,
-    subscribeDashboardMetrics, unsubscribeDashboardMetrics, requestOnboardingStep,
+    setSessionReasoning, foldSession, requestChatHistory, markSessionSeen, openFile, openFolder,
+    requestOnboardingStep,
     submitOnboardingStep, skipOnboardingStep, goBackOnboardingStep, checkLocalLLM,
     testLocalLLMConnection, installLocalLLM, startLocalLLM, requestSuggestedModels, pullOllamaModel,
     enhancePrompt, clearEnhancedPrompt, sendOptionClick, sendQuestionAnswer,

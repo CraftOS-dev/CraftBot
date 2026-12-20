@@ -11,7 +11,8 @@
       "skills": "Keahlian",
       "integrations": "Integrasi",
       "credentials": "Kredensial",
-      "agentApps": "Agent App"
+      "agentApps": "Agent App",
+      "statistics": "Data & Statistik"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent App",
     "memory": "Memori",
     "workspace": "Ruang Kerja",
-    "dashboard": "Dasbor",
     "browser": "Peramban",
     "settings": "Pengaturan",
     "transcript": "Transkrip",
@@ -41,7 +41,7 @@
     "placeholder": "Tanyakan apa saja · / perintah · ? tombol",
     "moreAbove": "↑ {{count}} lagi",
     "moreBelow": "↓ {{count}} lagi",
-    "leaderHint": "s sesi · a aplikasi · m memori · w ruang kerja · d dasbor · b peramban · , pengaturan · n obrolan baru",
+    "leaderHint": "s sesi · a aplikasi · m memori · w ruang kerja · b peramban · , pengaturan · n obrolan baru",
     "invisibleRemoved_one": "Menghapus {{count}} karakter tak terlihat dari pesan Anda",
     "invisibleRemoved_other": "Menghapus {{count}} karakter tak terlihat dari pesan Anda",
     "sendFailed": "Tidak dapat mengirim: {{error}}",

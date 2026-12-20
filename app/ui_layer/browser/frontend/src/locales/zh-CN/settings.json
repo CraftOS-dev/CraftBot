@@ -110,7 +110,8 @@
     "mcps": "MCP",
     "skills": "技能",
     "integrations": "集成",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "数据与统计"
   },
   "model": {
     "title": "模型配置",
@@ -909,6 +910,41 @@
   "credentials": {
     "sections": {
       "vault": "密码库"
+    }
+  },
+  "statistics": {
+    "period": "时间范围",
+    "periods": {
+      "1h": "最近一小时",
+      "1d": "最近 24 小时",
+      "1w": "最近 7 天",
+      "1m": "最近 30 天",
+      "total": "全部时间"
+    },
+    "loading": "正在加载统计数据...",
+    "usage": {
+      "title": "使用规律",
+      "tip": "按一天中的小时（本地时间）统计的 LLM 请求数。",
+      "requests": "请求数",
+      "peakHour": "高峰时段",
+      "peakCount": "高峰时段请求数",
+      "none": "无",
+      "barTooltip_one": "{{time}}：{{count}} 个请求",
+      "barTooltip_other": "{{time}}：{{count}} 个请求"
+    },
+    "tokens": {
+      "title": "Token 用量",
+      "tip": "输入为新发送的提示 token，缓存为从服务商缓存读取的提示 token。",
+      "input": "输入",
+      "output": "输出",
+      "cached": "缓存"
+    },
+    "uptime": {
+      "title": "运行时长",
+      "sinceStart": "自上次启动",
+      "dhm": "{{days}} 天 {{hours}} 小时 {{minutes}} 分",
+      "hm": "{{hours}} 小时 {{minutes}} 分",
+      "m": "{{minutes}} 分"
     }
   },
   "layout": {

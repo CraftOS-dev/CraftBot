@@ -2,7 +2,6 @@
   "items": {
     "main": "主要",
     "newChat": "新任務",
-    "dashboard": "儀表板",
     "memory": "記憶",
     "workspace": "工作區",
     "settings": "設定"
@@ -63,15 +62,7 @@
     "backendBusy": "CraftBot 忙碌中，更新將自動恢復"
   },
   "agentStatus": {
-    "waiting": "代理正在等待你的回覆",
-    "running_one": "代理正在執行 {{names}}",
-    "running_other": "代理正在執行 {{names}}",
-    "thinking": "代理思考中",
-    "working": "代理處理中",
-    "idle": "代理閒置中",
-    "ready": "就緒",
-    "background_one": "{{count}} 個背景任務正在執行",
-    "background_other": "{{count}} 個背景任務正在執行"
+    "ready": "就緒"
   },
   "workspace": {
     "failedToNavigate": "瀏覽失敗",

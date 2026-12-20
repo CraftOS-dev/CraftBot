@@ -110,7 +110,8 @@
     "mcps": "MCP",
     "skills": "Habilidades",
     "integrations": "Integraciones",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "Datos y estadísticas"
   },
   "model": {
     "title": "Configuración del modelo",
@@ -909,6 +910,41 @@
   "credentials": {
     "sections": {
       "vault": "Bóveda"
+    }
+  },
+  "statistics": {
+    "period": "Intervalo de tiempo",
+    "periods": {
+      "1h": "Última hora",
+      "1d": "Últimas 24 horas",
+      "1w": "Últimos 7 días",
+      "1m": "Últimos 30 días",
+      "total": "Todo el tiempo"
+    },
+    "loading": "Cargando estadísticas...",
+    "usage": {
+      "title": "Patrones de uso",
+      "tip": "Solicitudes al LLM por hora del día, en tu hora local.",
+      "requests": "Solicitudes",
+      "peakHour": "Hora punta",
+      "peakCount": "Solicitudes en la hora punta",
+      "none": "Ninguna",
+      "barTooltip_one": "{{time}}: {{count}} solicitud",
+      "barTooltip_other": "{{time}}: {{count}} solicitudes"
+    },
+    "tokens": {
+      "title": "Uso de tokens",
+      "tip": "Entrada cuenta los tokens de prompt enviados de nuevo. En caché cuenta los tokens de prompt leídos de la caché del proveedor.",
+      "input": "Entrada",
+      "output": "Salida",
+      "cached": "En caché"
+    },
+    "uptime": {
+      "title": "Tiempo activo",
+      "sinceStart": "Desde el último inicio",
+      "dhm": "{{days}} d {{hours}} h {{minutes}} min",
+      "hm": "{{hours}} h {{minutes}} min",
+      "m": "{{minutes}} min"
     }
   },
   "layout": {

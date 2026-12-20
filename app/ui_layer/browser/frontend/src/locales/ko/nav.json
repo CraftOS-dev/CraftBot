@@ -2,7 +2,6 @@
   "items": {
     "main": "메인",
     "newChat": "새 작업",
-    "dashboard": "대시보드",
     "memory": "메모리",
     "workspace": "작업 공간",
     "settings": "설정"
@@ -63,15 +62,7 @@
     "backendBusy": "CraftBot이 작업 중입니다. 업데이트가 자동으로 다시 시작됩니다"
   },
   "agentStatus": {
-    "waiting": "에이전트가 답변을 기다리고 있습니다",
-    "running_one": "에이전트가 {{names}} 실행 중",
-    "running_other": "에이전트가 {{names}} 실행 중",
-    "thinking": "에이전트가 생각 중",
-    "working": "에이전트가 작업 중",
-    "idle": "에이전트 대기 중",
-    "ready": "준비 완료",
-    "background_one": "백그라운드 작업 {{count}}개 실행 중",
-    "background_other": "백그라운드 작업 {{count}}개 실행 중"
+    "ready": "준비 완료"
   },
   "workspace": {
     "failedToNavigate": "이동하지 못했습니다",

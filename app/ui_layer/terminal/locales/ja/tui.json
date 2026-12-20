@@ -11,7 +11,8 @@
       "skills": "スキル",
       "integrations": "連携",
       "credentials": "認証情報",
-      "agentApps": "Agent App"
+      "agentApps": "Agent App",
+      "statistics": "データと統計"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent App",
     "memory": "メモリー",
     "workspace": "ワークスペース",
-    "dashboard": "ダッシュボード",
     "browser": "ブラウザ",
     "settings": "設定",
     "transcript": "会話ログ",
@@ -41,7 +41,7 @@
     "placeholder": "何でも聞いてください · / コマンド · ? キー操作",
     "moreAbove": "↑ ほか {{count}} 行",
     "moreBelow": "↓ ほか {{count}} 行",
-    "leaderHint": "s セッション · a アプリ · m メモリー · w ワークスペース · d ダッシュボード · b ブラウザ · , 設定 · n 新規チャット",
+    "leaderHint": "s セッション · a アプリ · m メモリー · w ワークスペース · b ブラウザ · , 設定 · n 新規チャット",
     "invisibleRemoved_one": "メッセージから不可視文字を {{count}} 個削除しました",
     "invisibleRemoved_other": "メッセージから不可視文字を {{count}} 個削除しました",
     "sendFailed": "送信できませんでした: {{error}}",
