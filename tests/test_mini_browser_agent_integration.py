@@ -312,7 +312,7 @@ def test_action_prompt_rule_and_placeholders():
     )
     from agent_core.core.prompts.context import AGENT_INFO_PROMPT
 
-    assert "load the 'mini_browser' action set" in MINI_BROWSER_RULE
+    assert "load\n  the 'mini_browser' action set" in MINI_BROWSER_RULE
     # The rule is one whole bullet of the instructions, so the host can drop it.
     assert MINI_BROWSER_RULE in SELECT_ACTION_INSTRUCTIONS
     assert MINI_BROWSER_RULE.startswith("- ") and MINI_BROWSER_RULE.endswith("\n")
@@ -1235,7 +1235,10 @@ def test_action_prompt_rule_is_dropped_while_the_browser_is_unusable(
     assert MINI_BROWSER_RULE not in filtered
     assert "mini_browser" not in filtered and "Mini Browser" not in filtered
     # The bullet list stays intact around the gap.
-    assert "(catalogs + dynamic loading):\n- Your system prompt contains" in filtered
+    assert (
+        "the user what is stopping you.\n\nSelf-Awareness Before Asking the User:"
+        in filtered
+    )
 
 
 def test_agent_routes_its_action_prompt_through_the_filter():
