@@ -1,0 +1,66 @@
+/* Codex-style comment card: an elevated card with the note field on top and
+   its actions below, right-aligned. */
+.card {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(340px, calc(100vw - 16px));
+  padding: var(--space-2);
+  border: 1px solid var(--border-hover);
+  border-radius: calc(12px * var(--corner-scale, 1));
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+  animation: appear 120ms ease-out;
+}
+
+.input {
+  width: 100%;
+  min-height: 60px;
+  max-height: 160px;
+  padding: var(--space-2);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  resize: none;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--border-hover);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* The passage being commented on (quoteHighlight.ts): the same blue as a
+   selection in a chat bubble, so it reads as still selected. */
+::highlight(craftbot-quote) {
+  background-color: #A5C8F5;
+  color: var(--color-black);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}

@@ -76,9 +76,19 @@
       "noExpiry": "Tanpa batas waktu tetap"
     }
   },
-  "reply": {
-    "replyingTo": "Membalas: <1>{{name}}</1>",
-    "cancel": "Batalkan balasan"
+  "quote": {
+    "add": "Tambahkan ke obrolan",
+    "label": "Teks kutipan",
+    "remove": "Hapus kutipan",
+    "commentLabel": "Komentari teks yang dipilih",
+    "commentPlaceholder": "Tambahkan komentar…",
+    "addComment": "Tambahkan komentar",
+    "commentsLabel": "Komentar yang akan dikirim",
+    "commentItem": "Komentar",
+    "removeComment": "Hapus komentar",
+    "comments_one": "{{count}} komentar",
+    "comments_other": "{{count}} komentar",
+    "clearAll": "Hapus semua"
   },
   "scrollToLatest": "Gulir ke pesan terbaru",
   "dismiss": "Tutup",

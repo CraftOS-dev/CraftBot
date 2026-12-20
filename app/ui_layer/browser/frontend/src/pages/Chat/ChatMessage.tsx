@@ -14,6 +14,7 @@ import { formatTime } from '../../i18n/format'
 import styles from './ChatPage.module.css'
 import { OutputReference } from '../../components/ChatWorkspace/OutputReference'
 import { QuestionCard } from '../../components/Chat/QuestionCard'
+import { quoteSourceProps } from '../../features/quote'
 
 interface ChatMessageProps {
   message: ChatMessageType
@@ -22,8 +23,9 @@ interface ChatMessageProps {
   onOptionClick?: (value: string, messageId: string) => void
   /** Send the answers to the set of questions an agent message asks. */
   onQuestionSend?: (messageId: string, answers: QuestionAnswer[]) => void
-  /** Hover action on agent bubbles: quote this message in the next send. */
-  onReply?: (displayName: string, originalContent: string) => void
+  /** Quote text of an agent bubble in the next send: the whole message (hover
+   *  Reply) or the part the user selected ("Add to chat"). */
+  onReply?: (text: string) => void
 }
 
 // Reply context marker appended by the backend to a replying user
@@ -79,8 +81,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   const canCopy = message.style === 'user' || message.style === 'agent'
 
-  // Reply is offered on agent bubbles, except ones presenting options
-  // that require an explicit choice via the option buttons.
+  // Reply and quoting a selection are offered on agent bubbles, except ones
+  // presenting options that require an explicit choice via the option buttons.
   const hasPendingOptions = !!(message.options && message.options.length > 0)
   const canReply = message.style === 'agent' && !!onReply && !hasPendingOptions
 
@@ -96,10 +98,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const handleReply = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (!canReply) return
-    const displayName = message.content.length > 50
-      ? message.content.slice(0, 50) + '...'
-      : message.content
-    onReply?.(displayName, message.content)
+    onReply?.(message.content)
   }
 
   const handleCopy = (e: React.MouseEvent) => {
@@ -141,7 +140,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             <MarkdownContent content={replyContext} />
           </div>
         )}
-        <div className={styles.messageContent}>
+        <div className={styles.messageContent} {...(canReply ? quoteSourceProps : {})}>
           {(!isAgent || !message.uiArtifact || userMessage.trim() !== message.uiArtifact.title.trim()) && <MarkdownContent content={userMessage} />}
           {isAgent && message.uiArtifact && <OutputReference artifact={message.uiArtifact} />}
         </div>

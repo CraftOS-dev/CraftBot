@@ -110,9 +110,19 @@
       "noExpiry": "No fixed expiry"
     }
   },
-  "reply": {
-    "replyingTo": "Replying to: <1>{{name}}</1>",
-    "cancel": "Cancel reply"
+  "quote": {
+    "add": "Add to chat",
+    "label": "Quoted text",
+    "remove": "Remove quote",
+    "commentLabel": "Comment on the selected text",
+    "commentPlaceholder": "Add a comment…",
+    "addComment": "Add comment",
+    "commentsLabel": "Comments to send",
+    "commentItem": "Comment",
+    "removeComment": "Remove comment",
+    "comments_one": "{{count}} comment",
+    "comments_other": "{{count}} comments",
+    "clearAll": "Clear all"
   },
   "scrollToLatest": "Scroll to latest message",
   "dismiss": "Dismiss",

@@ -1,0 +1,50 @@
+/* Codex-style pill: text only, on an elevated surface above the selection. */
+.button {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  padding: 6px var(--space-3);
+  /* The elevated surface matches the agent bubble in the dark theme: the
+     stronger border sets the pill off it. A small shadow, since a large one
+     falls on the selected line just below. */
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  /* No tap highlight or long-press callout on touch screens. */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  animation: appear 120ms ease-out;
+}
+
+.button:hover {
+  /* --bg-hover is translucent: layered on the opaque surface so the text
+     under the pill never shows through. */
+  background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-elevated);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--border-hover);
+  outline-offset: 2px;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    animation: none;
+  }
+}

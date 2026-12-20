@@ -1,0 +1,71 @@
+/* A quote block, as the sent message shows it: an accent bar on the left and
+   the text clamped to two lines; with a comment, the quote takes one line and
+   the comment up to two under it. */
+.card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-left: 3px solid var(--border-hover);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.text,
+.comment {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  /* A preview: line breaks fold into spaces so every line carries text. The
+     quote and the comment themselves keep them. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.text {
+  color: var(--text-secondary);
+}
+
+.oneLine {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.comment {
+  color: var(--text-primary);
+}
+
+.remove {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.remove:hover {
+  color: var(--text-primary);
+}
+
+.remove:focus-visible {
+  outline: 1px solid var(--border-hover);
+}

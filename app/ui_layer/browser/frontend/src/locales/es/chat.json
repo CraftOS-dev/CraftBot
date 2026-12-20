@@ -76,9 +76,19 @@
       "noExpiry": "Sin caducidad fija"
     }
   },
-  "reply": {
-    "replyingTo": "Respondiendo a: <1>{{name}}</1>",
-    "cancel": "Cancelar respuesta"
+  "quote": {
+    "add": "Añadir al chat",
+    "label": "Texto citado",
+    "remove": "Quitar cita",
+    "commentLabel": "Comentar el texto seleccionado",
+    "commentPlaceholder": "Añade un comentario…",
+    "addComment": "Añadir comentario",
+    "commentsLabel": "Comentarios por enviar",
+    "commentItem": "Comentario",
+    "removeComment": "Quitar comentario",
+    "comments_one": "{{count}} comentario",
+    "comments_other": "{{count}} comentarios",
+    "clearAll": "Borrar todo"
   },
   "scrollToLatest": "Ir al último mensaje",
   "dismiss": "Descartar",

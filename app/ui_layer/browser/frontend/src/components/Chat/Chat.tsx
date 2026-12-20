@@ -4,11 +4,11 @@ import { ReferenceChip } from '../References/ReferenceChip'
 import { ReferenceAutocomplete, type ReferenceAutocompleteHandle } from '../References/ReferenceAutocomplete'
 import { referenceCatalog, referenceKey, referenceQuery, searchReferences, type ReferenceCandidate } from '../References/references'
 import React, { useState, useRef, useEffect, useLayoutEffect, KeyboardEvent, useCallback, ChangeEvent, useMemo } from 'react'
-import { useTranslation, Trans } from 'react-i18next'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import i18n from '../../i18n/config'
 import { formatDate } from '../../i18n/format'
-import { Send, Square, Paperclip, Plus, X, Loader2, File, AlertCircle, Mic, MicOff, ChevronDown, ChevronRight, Sparkles, BookOpen, Reply } from 'lucide-react'
+import { Send, Square, Paperclip, Plus, X, Loader2, File, AlertCircle, Mic, MicOff, ChevronDown, ChevronRight, Sparkles, BookOpen } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useStore } from 'react-redux'
 import { useWebSocket } from '../../contexts/WebSocketContext'
@@ -43,6 +43,7 @@ import {
 } from '../../store/slices/chatInputSlice'
 import { RESOURCES, useResource } from '../../store/resources'
 import { DraftMascot, DRAFT_MASCOT_EXIT_MS } from '@mascot'
+import { CommentsButton, QuoteCard, SelectionComment, withComments } from '../../features/quote'
 import {
   selectSessionMessages,
   selectSessionHasMoreMessages,
@@ -462,11 +463,16 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     setEnhancing(false)
   }, [])
 
-  // Reply-to-bubble: set from an agent bubble's hover Reply action. The
-  // next send carries the quoted original so the event stream records
-  // which message the user replied to. No routing — session is explicit.
-  // Persisted per session, alongside the draft it belongs to.
+  // The quote the next send replies to: a whole agent bubble (its hover
+  // Reply action) or the part of one the user selected ("Add to chat"). The
+  // send carries it as replyContext so the event stream records what the
+  // user replied to. No routing — session is explicit. Persisted per
+  // session, alongside the draft it belongs to.
   const [replyTarget, setReplyTarget] = usePersistedState(UI_STATE.chat.replyTarget(sessionId))
+  // Comments on selected agent text, added from the comment card and sent
+  // with the next message under its text (withComments). Persisted per
+  // session, like the draft they belong to.
+  const [comments, setComments] = usePersistedState(UI_STATE.chat.comments(sessionId))
   const pendingPrefill = useAppSelector(selectPendingPrefill)
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([])
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
@@ -531,8 +537,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     setPendingAttachments(previous => [...previous, ...restoredSubmission.attachments])
     setPendingReferences(previous => [...new Map([...previous, ...restoredSubmission.references.map(r => ({ ...r, description: '', updatedAt: '' }))].map(r => [referenceKey(r), r])).values()])
     if (restoredSubmission.replyContext?.originalMessage) {
-      const originalContent = restoredSubmission.replyContext.originalMessage
-      setReplyTarget({ displayName: originalContent.slice(0, 50), originalContent })
+      setReplyTarget({ originalContent: restoredSubmission.replyContext.originalMessage })
     }
     dispatch(consumeSubmission(sessionId))
     inputRef.current?.focus()
@@ -1179,11 +1184,19 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     sendQuestionAnswer(messageId, answers, sessionId)
   }, [sendQuestionAnswer, sessionId])
 
-  // Reply action from an agent bubble — arm the reply bar and focus the
-  // input so the user can type straight away.
-  const handleChatReply = useCallback((displayName: string, originalContent: string) => {
-    setReplyTarget({ displayName, originalContent })
+  // Reply from an agent bubble — show its text above the input and focus the
+  // input so the user can type straight away. A new quote replaces the last.
+  const handleQuote = useCallback((text: string) => {
+    setReplyTarget({ originalContent: text })
   }, [setReplyTarget])
+
+  // A comment on selected agent text, added from its comment card: it waits,
+  // counted in the input's controls row, for the message the user writes
+  // next, as in Codex.
+  const handleAddComment = useCallback((quote: string, comment: string) => {
+    setComments(previous => [...previous, { quote, comment }])
+    inputRef.current?.focus()
+  }, [setComments])
 
   useEffect(() => {
     if (replyTarget) inputRef.current?.focus()
@@ -1250,7 +1263,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const handleSend = () => {
     if (!attachmentValidation.valid) return
     if (pendingReferences.length > 8) { setAttachmentError(t('chat:references.limit')); return }
-    if (input.trim() || pendingAttachments.length > 0 || pendingReferences.length > 0) {
+    if (input.trim() || pendingAttachments.length > 0 || pendingReferences.length > 0 || comments.length > 0) {
       // Save to input history
       if (input.trim()) {
         setInputHistory(prev => [...prev, input.trim()].slice(-INPUT_HISTORY_LIMIT))
@@ -1267,15 +1280,16 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
       // Slash commands route through the dedicated command channel so no
       // optimistic user bubble is inserted — the backend's CommandExecutor
       // responds with system/error messages rather than echoing user input.
-      // Attachments + slash command falls through to chat (commands don't
-      // accept attachments), which preserves the existing behavior for that
-      // edge case.
+      // Attachments (or references, or comments) + slash command falls
+      // through to chat (commands don't accept them), which preserves the
+      // existing behavior for that edge case.
       const isSlashCommand = trimmed.startsWith('/') && pendingAttachments.length === 0 && pendingReferences.length === 0
+        && comments.length === 0
       if (isSlashCommand) {
         sendCommand(trimmed, sessionId)
       } else {
         sendMessage(
-          trimmed,
+          withComments(trimmed, comments),
           pendingAttachments.length > 0 ? pendingAttachments : undefined,
           sessionId,
           replyTarget ? { originalMessage: replyTarget.originalContent } : undefined,
@@ -1289,6 +1303,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
       stickToBottomRef.current = true
       setInput('')
       setReplyTarget(null)
+      setComments([])
       setPendingAttachments([])
       setPendingReferences([])
       setDismissedReferenceStart(null)
@@ -1306,7 +1321,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   // input flips it back to stop. 'stopping' pins the button to a spinner
   // until the backend confirms the run is fully shut (turn cancelled, child
   // processes killed), which arrives as the terminal session_busy 'idle'.
-  const composerHasContent = !!input.trim() || pendingAttachments.length > 0 || pendingReferences.length > 0
+  const composerHasContent = !!input.trim() || pendingAttachments.length > 0 || pendingReferences.length > 0 || comments.length > 0
   const stopping = runState === 'stopping'
   const showStopButton =
     !isDraft && (stopping || (runState === 'running' && !composerHasContent))
@@ -1670,7 +1685,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         onOpenFolder={openFolder}
                         onOptionClick={handleOptionClick}
                         onQuestionSend={handleQuestionSend}
-                        onReply={handleChatReply}
+                        onReply={handleQuote}
                       />
                     ) : entry.kind === 'chunkHeader' ? (
                       <ChunkHeaderRow
@@ -1695,6 +1710,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
             </div>
           )}
         </div>
+        <SelectionComment root={parentRef} onAdd={handleAddComment} />
         {/* Draft hero: the lightweight mascot wanders just above the
             centered input. On the first send it dives into the input box
             (exit animation) and then unmounts. */}
@@ -1729,22 +1745,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
           onDrop={handleDrop}
           {...tourAnchorProps('chat-composer')}
         >
-          {replyTarget && (
-            <div className={styles.replyBar}>
-              <Reply size={14} />
-              <span className={styles.replyText}>
-                <Trans
-                  ns="chat"
-                  i18nKey="reply.replyingTo"
-                  values={{ name: replyTarget.displayName }}
-                  components={{ 1: <em /> }}
-                />
-              </span>
-              <button className={styles.replyCancel} onClick={() => setReplyTarget(null)} title={t('chat:reply.cancel')}>
-                <X size={14} />
-              </button>
-            </div>
-          )}
+          {replyTarget && <QuoteCard text={replyTarget.originalContent} onRemove={() => setReplyTarget(null)} />}
 
           {(attachmentError || !attachmentValidation.valid) && (
             <div className={styles.attachmentError}>
@@ -1880,6 +1881,12 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                   onStop={stopBackgroundTask}
                 />
               )}
+              <CommentsButton
+                comments={comments}
+                onRemove={index => setComments(previous => previous.filter((_, i) => i !== index))}
+                onClear={() => setComments([])}
+                compact={composerCompact}
+              />
             </div>
 
             <div className={styles.controlsRight}>
