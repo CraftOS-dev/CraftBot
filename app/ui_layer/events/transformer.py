@@ -116,6 +116,7 @@ class EventTransformer:
                 "session_id": session_id,
                 "continue_work": bool(event.continue_work),
                 "questions": event.questions,
+                "attachments": event.attachments,
                 "ui_artifact": event.ui_artifact,
                 # The run of the action that sent it: the chat matches it to
                 # the message it showed while the reply was written.

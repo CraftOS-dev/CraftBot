@@ -695,9 +695,7 @@ class InternalActionInterface:
             Dict with 'success' (bool), 'files_sent' (int), and optionally 'errors' (list of str)
         """
         import os
-        from app.onboarding import onboarding_manager
 
-        # Validate file paths before passing to UI adapter
         errors = []
         for fp in file_paths:
             if not os.path.exists(fp):
@@ -708,39 +706,22 @@ class InternalActionInterface:
         if errors:
             return {"success": False, "files_sent": 0, "errors": errors}
 
-        ui_adapter = InternalActionInterface.ui_adapter
-
-        # Get the actual agent name from onboarding state
-        agent_name = onboarding_manager.state.agent_name or "Agent"
-
-        # Check if UI adapter supports attachments (browser adapter)
-        if ui_adapter and hasattr(ui_adapter, "send_message_with_attachments"):
-            return await ui_adapter.send_message_with_attachments(
-                message,
-                file_paths,
-                sender=agent_name,
-                session_id=session_id,
-                continue_work=continue_work,
+        if InternalActionInterface.state_manager is None:
+            raise RuntimeError(
+                "InternalActionInterface not initialized with StateManager."
             )
-        else:
-            # Fallback: send message with attachment notes for non-browser adapters
-            if InternalActionInterface.state_manager is None:
-                raise RuntimeError(
-                    "InternalActionInterface not initialized with StateManager."
-                )
-
-            attachment_notes = "\n".join([f"[Attachment: {fp}]" for fp in file_paths])
-            resolved_platform = InternalActionInterface._resolve_outbound_platform(
+        # Recorded like send_message's message (do_chat): the chat shows it,
+        # with its files, from the event.
+        InternalActionInterface.state_manager.record_agent_message(
+            message,
+            session_id=session_id,
+            platform=InternalActionInterface._resolve_outbound_platform(
                 None, session_id
-            )
-            InternalActionInterface.state_manager.record_agent_message(
-                f"{message}\n\n{attachment_notes}",
-                session_id=session_id,
-                platform=resolved_platform,
-                continue_work=continue_work,
-            )
-            # For non-browser adapters, we can't verify files exist, so assume success
-            return {"success": True, "files_sent": len(file_paths), "errors": None}
+            ),
+            continue_work=continue_work,
+            attachments=list(file_paths),
+        )
+        return {"success": True, "files_sent": len(file_paths), "errors": None}
 
     @staticmethod
     def do_end_turn():

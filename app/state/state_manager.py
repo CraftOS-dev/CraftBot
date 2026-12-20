@@ -136,6 +136,7 @@ class StateManager:
         continue_work: bool = False,
         questions: Optional[List[dict]] = None,
         ui_artifact: Optional[dict] = None,
+        attachments: Optional[List[str]] = None,
     ) -> None:
         """Record an agent message to a session's event stream.
 
@@ -151,6 +152,9 @@ class StateManager:
                 any. Carried on the event so the UI shows them as a question
                 card under the message; the stream copy also lists them with
                 their options so the agent remembers what it asked.
+            attachments: The paths of the files the message sends
+                (send_message_with_attachment). Carried on the event so the UI
+                shows them under the message; the stream copy lists them.
         """
         target = session_id or MAIN_SESSION_ID
 
@@ -167,6 +171,9 @@ class StateManager:
                 for number, q in enumerate(questions, 1)
             )
             stream_content = f"{content}\n[Questions asked:\n{asked}]"
+        if attachments:
+            sent = "\n".join(f"[Attachment: {path}]" for path in attachments)
+            stream_content = f"{stream_content}\n\n{sent}"
 
         from agent_core.core.impl.action.context import current_action_run_id
 
@@ -178,6 +185,7 @@ class StateManager:
             platform=platform,
             continue_work=continue_work,
             questions=questions or None,
+            attachments=attachments or None,
             ui_artifact=ui_artifact,
             # The run of the action sending it (send_message): the chat
             # message shown while the reply was written takes this one's
