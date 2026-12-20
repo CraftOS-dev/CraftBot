@@ -29,10 +29,6 @@
       "title": "가져오기",
       "description": "ZIP, 폴더, 또는 git URL에서 기존 Agent App를 가져오세요."
     },
-    "dashboard": {
-      "title": "CraftBot 대시보드",
-      "description": "사용량, 활동, 시스템 상태를 추적하는 CraftBot의 실시간 관제실입니다."
-    },
     "memory": {
       "title": "CraftBot 메모리",
       "description": "CraftBot이 당신과 당신의 작업에 대해 배우는 모든 것이 메모리, 엔티티, 파일로 이루어진 탐색 가능한 그래프로 여기에 저장됩니다. CraftBot을 많이 쓸수록 당신을 더 잘 기억합니다."

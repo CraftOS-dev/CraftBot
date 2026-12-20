@@ -15,7 +15,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
 from aiohttp.client_exceptions import ClientConnectionResetError
 
@@ -136,7 +136,6 @@ from app.ui_layer.components.types import (
 from app.ui_layer.events import UIEvent, UIEventType
 from app.ui_layer.commands.executor import CommandExecutor
 from app.ui_layer.onboarding import OnboardingFlowController
-from app.ui_layer.metrics import MetricsCollector
 from app.ui_layer.diagnostics import LoopStallMonitor
 from app.ui_layer.adapters.ws_channel import CLIENT_PROTOCOL, ClientChannel
 from app.ui_layer.adapters.ws_lanes import message_lane
@@ -996,7 +995,6 @@ class BrowserAdapter(InterfaceAdapter):
         self._framework_app_list_task: Optional[asyncio.Task] = None
         self._framework_app_list_version = 0
         self._framework_lifecycle_pending: Dict[str, dict] = {}
-        self._metrics_subscribers: Set = set()
         # Chat browser panels (every session's Mini Browser): their viewers,
         # live views and requests. Constructing it starts nothing (no browser
         # thread, no Chromium).
@@ -1010,10 +1008,6 @@ class BrowserAdapter(InterfaceAdapter):
         self._runner: Optional["web.AppRunner"] = None
         self._started_at: float = 0.0
         self._ws_prepare_failures: int = 0
-
-        # Dashboard metrics collector
-        self._metrics_collector = MetricsCollector(controller.agent)
-        self._metrics_task: Optional[asyncio.Task] = None
 
         # Logs event-loop stalls with the blocking stack (observation only)
         self._loop_monitor = LoopStallMonitor()
@@ -1081,11 +1075,6 @@ class BrowserAdapter(InterfaceAdapter):
     @property
     def footage_component(self) -> FootageComponentProtocol:
         return self._footage
-
-    @property
-    def metrics_collector(self) -> MetricsCollector:
-        """Get the metrics collector for dashboard data."""
-        return self._metrics_collector
 
     @property
     def ui_hosts(self) -> frozenset:
@@ -1358,9 +1347,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
         )
 
-        # Start metrics broadcasting task
-        self._metrics_task = asyncio.create_task(self._broadcast_metrics_loop())
-
         # Keep running
         while self._running and self._controller.agent.is_running:
             await asyncio.sleep(1)
@@ -1387,14 +1373,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # lock on its profile until it exits).
         if getattr(self, "_mini_browser_ws", None) is not None:
             await self._mini_browser_ws.shutdown()
-
-        # Cancel metrics broadcasting task
-        if self._metrics_task:
-            self._metrics_task.cancel()
-            try:
-                await self._metrics_task
-            except asyncio.CancelledError:
-                pass
 
         self._loop_monitor.stop()
         if getattr(self, "_change_detection", None) is not None:
@@ -1472,11 +1450,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
             return ws
 
-        # The connect snapshot's blocking reads run in worker threads BEFORE
+        # The connect snapshot's blocking read runs in a worker thread BEFORE
         # this client joins the broadcast set: from joining until init is
         # queued nothing awaits, so init still precedes every broadcast.
         try:
-            snapshot_reads = await self._initial_state_reads()
+            last_seen_message_ids = await self._initial_state_reads()
         except Exception:
             await ws.close()
             return ws
@@ -1501,7 +1479,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # Send initial state (through the channel, so it stays ordered with
         # broadcasts queued for this client)
         try:
-            initial_state = self._get_initial_state(*snapshot_reads)
+            initial_state = self._get_initial_state(last_seen_message_ids)
             channel.send_json(
                 {
                     "type": "init",
@@ -1572,7 +1550,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
         finally:
             self._ws_clients.discard(ws)
-            self._metrics_subscribers.discard(ws)
             mini_browser = getattr(self, "_mini_browser_ws", None)
             if mini_browser is not None:
                 mini_browser.forget(ws)
@@ -2310,17 +2287,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 data.get("id", ""), data.get("session_id", ""), ws
             )
 
-        elif msg_type == "subscribe_dashboard_metrics":
-            if ws is not None:
-                self._metrics_subscribers.add(ws)
-
-        elif msg_type == "unsubscribe_dashboard_metrics":
-            if ws is not None:
-                self._metrics_subscribers.discard(ws)
-
-        elif msg_type == "dashboard_metrics_filter":
-            period = data.get("period", "total")
-            await self._handle_dashboard_metrics_filter(period)
+        elif msg_type == "usage_stats_get":
+            await self._handle_usage_stats_get(ws)
 
         # Onboarding handlers
         elif msg_type == "onboarding_step_get":
@@ -2425,37 +2393,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
-    async def _handle_dashboard_metrics_filter(self, period: str) -> None:
-        """Handle filtered metrics request for specific time period."""
+    async def _handle_usage_stats_get(self, ws) -> None:
+        """Settings > Data & Statistics: uptime and LLM usage per period,
+        to the asking tab only (it polls while the tab is open)."""
+        from app.ui_layer.settings.usage_stats import get_usage_stats
+
+        uptime = time.monotonic() - self._started_at if self._started_at else 0.0
         try:
-            from app.ui_layer.metrics.collector import TimePeriod
-
-            # Parse period string to enum
-            try:
-                period_enum = TimePeriod(period)
-            except ValueError:
-                period_enum = TimePeriod.TOTAL
-
-            filtered_metrics = await asyncio.to_thread(
-                self._metrics_collector.get_filtered_metrics, period_enum
-            )
-
-            await self._broadcast(
-                {
-                    "type": "dashboard_filtered_metrics",
-                    "data": filtered_metrics.to_dict(),
-                }
-            )
+            data = await asyncio.to_thread(get_usage_stats, uptime)
         except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "dashboard_filtered_metrics",
-                    "data": {
-                        "error": str(e),
-                        "period": period,
-                    },
-                }
-            )
+            logger.warning(f"[BROWSER ADAPTER] Usage statistics unavailable: {e}")
+            return
+        await self._send_to(ws, {"type": "usage_stats_get", "data": data})
 
     # -------------------------------------------------------------------------
     # Onboarding Handlers
@@ -8152,29 +8101,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # If broadcast fails, at least print to console
             print(f"[BROWSER ADAPTER] Failed to broadcast error: {error_message}")
 
-    async def _broadcast_metrics_loop(self) -> None:
-        """Periodically broadcast dashboard metrics to subscribed clients only."""
-        while self._running:
-            try:
-                if self._metrics_subscribers:
-                    # Reads every integration's account file: a worker thread.
-                    metrics = await asyncio.to_thread(
-                        self._metrics_collector.get_metrics
-                    )
-                    payload = {"type": "dashboard_metrics", "data": metrics.to_dict()}
-                    text = json.dumps(payload)
-                    for ws in self._metrics_subscribers.copy():
-                        channel = self._channels.get(ws)
-                        if channel is None or channel.closed:
-                            self._metrics_subscribers.discard(ws)
-                        else:
-                            channel.send_text(text)
-                await asyncio.sleep(2)  # Update every 2 seconds
-            except asyncio.CancelledError:
-                break
-            except Exception:
-                await asyncio.sleep(5)  # Back off on error
-
     # ─────────────────────────────────────────────────────────────────────
     # File Operation Handlers
     # ─────────────────────────────────────────────────────────────────────
@@ -9297,24 +9223,19 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             url=f"/api/workspace/{relative_path}",
         )
 
-    async def _initial_state_reads(self) -> Tuple[Any, Dict[str, Any]]:
-        """The blocking parts of the connect snapshot, read in worker threads:
-        (dashboard metrics, last-seen message ids). Metrics read every
-        integration's account file; the ids are a chat-storage query, run on
-        the ordered chat worker so they see every earlier insert."""
-        metrics = await asyncio.to_thread(self._metrics_collector.get_metrics)
+    async def _initial_state_reads(self) -> Dict[str, Any]:
+        """The blocking part of the connect snapshot: the last-seen message
+        ids, a chat-storage query run on the ordered chat worker so it sees
+        every earlier insert."""
         storage = self._chat._storage
-        last_seen = (
-            await self._chat.run_storage(storage.get_last_seen_message_ids)
-            if storage is not None
-            else {}
-        )
-        return metrics, last_seen
+        if storage is None:
+            return {}
+        return await self._chat.run_storage(storage.get_last_seen_message_ids)
 
     def _get_initial_state(
-        self, metrics: Any, last_seen_message_ids: Dict[str, Any]
+        self, last_seen_message_ids: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """Get initial state for new connections, from the blocking reads
+        """Get initial state for new connections, from the blocking read
         _initial_state_reads made."""
         from app.onboarding import onboarding_manager
         from app.ui_layer.settings.general_settings import (
@@ -9358,7 +9279,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 for a in self._action_panel.get_recent_items()
             ],
             "status": self._status_bar.get_status(),
-            "dashboardMetrics": metrics.to_dict(),
         }
 
     async def _spa_handler(self, request: "web.Request") -> "web.Response":
@@ -9451,7 +9371,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         from aiohttp import web
 
         return web.json_response(
-            self._get_initial_state(*await self._initial_state_reads())
+            self._get_initial_state(await self._initial_state_reads())
         )
 
     async def _debug_loop_handler(self, request: "web.Request") -> "web.Response":

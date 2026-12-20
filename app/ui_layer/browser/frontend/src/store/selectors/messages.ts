@@ -36,8 +36,8 @@ export const selectOpenQuestionSets = createSelector(
   (items): ChatMessage[] => items.filter(m => !!m.questions?.length && !m.questionResponse),
 )
 
-// The newest message across every session, for global consumers (mascot,
-// dashboard status) that only look at the latest message. Buckets are kept in
+// The newest message across every session, for the mascot's agent state,
+// which only looks at the latest message. Buckets are kept in
 // timestamp order, so each bucket's last item is its newest; `>=` lets a later
 // session win ties, matching the last element of a stable sort of all messages.
 export const selectLatestMessage = createSelector(

@@ -110,7 +110,8 @@
     "mcps": "MCP",
     "skills": "スキル",
     "integrations": "連携",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "データと統計"
   },
   "model": {
     "title": "モデル設定",
@@ -909,6 +910,41 @@
   "credentials": {
     "sections": {
       "vault": "保管庫"
+    }
+  },
+  "statistics": {
+    "period": "期間",
+    "periods": {
+      "1h": "直近 1 時間",
+      "1d": "直近 24 時間",
+      "1w": "直近 7 日間",
+      "1m": "直近 30 日間",
+      "total": "全期間"
+    },
+    "loading": "統計を読み込み中...",
+    "usage": {
+      "title": "利用パターン",
+      "tip": "LLM へのリクエスト数を時間帯ごと（ローカル時刻）に表示します。",
+      "requests": "リクエスト",
+      "peakHour": "ピーク時間帯",
+      "peakCount": "ピーク時間帯のリクエスト",
+      "none": "なし",
+      "barTooltip_one": "{{time}}: {{count}} 件のリクエスト",
+      "barTooltip_other": "{{time}}: {{count}} 件のリクエスト"
+    },
+    "tokens": {
+      "title": "トークン使用量",
+      "tip": "入力は新たに送信したプロンプトのトークン、キャッシュはプロバイダーのキャッシュから読み込んだプロンプトのトークンです。",
+      "input": "入力",
+      "output": "出力",
+      "cached": "キャッシュ"
+    },
+    "uptime": {
+      "title": "稼働時間",
+      "sinceStart": "前回の起動から",
+      "dhm": "{{days}}日 {{hours}}時間 {{minutes}}分",
+      "hm": "{{hours}}時間 {{minutes}}分",
+      "m": "{{minutes}}分"
     }
   },
   "layout": {

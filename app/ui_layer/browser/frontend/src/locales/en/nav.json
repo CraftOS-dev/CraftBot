@@ -2,7 +2,6 @@
   "items": {
     "main": "Main",
     "newChat": "New Task",
-    "dashboard": "Dashboard",
     "memory": "Memory",
     "workspace": "Workspace",
     "settings": "Settings"
@@ -64,15 +63,7 @@
     "backendBusy": "CraftBot is busy — updates will resume automatically"
   },
   "agentStatus": {
-    "waiting": "Agent is waiting for your reply",
-    "running_one": "Agent is running {{names}}",
-    "running_other": "Agent is running {{names}}",
-    "thinking": "Agent is thinking",
-    "working": "Agent is working",
-    "idle": "Agent is idle",
-    "ready": "Ready",
-    "background_one": "{{count}} background task running",
-    "background_other": "{{count}} background tasks running"
+    "ready": "Ready"
   },
   "workspace": {
     "failedToNavigate": "Failed to navigate",

@@ -29,10 +29,6 @@
       "title": "Import",
       "description": "Bring in an existing Agent App from a ZIP, a folder, or a git URL."
     },
-    "dashboard": {
-      "title": "CraftBot Dashboard",
-      "description": "A live control room for CraftBot, tracking usage, activity, and system health."
-    },
     "memory": {
       "title": "CraftBot memory",
       "description": "Everything CraftBot learns about you and your work lives here as a browsable graph of memories, entities, and files. The more you use CraftBot, the better it remembers you."

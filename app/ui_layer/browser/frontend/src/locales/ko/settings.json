@@ -110,7 +110,8 @@
     "mcps": "MCP",
     "skills": "스킬",
     "integrations": "연동",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "데이터 및 통계"
   },
   "model": {
     "title": "모델 구성",
@@ -909,6 +910,41 @@
   "credentials": {
     "sections": {
       "vault": "보관함"
+    }
+  },
+  "statistics": {
+    "period": "기간",
+    "periods": {
+      "1h": "최근 1시간",
+      "1d": "최근 24시간",
+      "1w": "최근 7일",
+      "1m": "최근 30일",
+      "total": "전체 기간"
+    },
+    "loading": "통계를 불러오는 중...",
+    "usage": {
+      "title": "사용 패턴",
+      "tip": "하루 중 시간대별 LLM 요청 수입니다(현지 시간 기준).",
+      "requests": "요청",
+      "peakHour": "최대 시간대",
+      "peakCount": "최대 시간대 요청 수",
+      "none": "없음",
+      "barTooltip_one": "{{time}}: 요청 {{count}}건",
+      "barTooltip_other": "{{time}}: 요청 {{count}}건"
+    },
+    "tokens": {
+      "title": "토큰 사용량",
+      "tip": "입력은 새로 보낸 프롬프트 토큰이고, 캐시됨은 제공업체 캐시에서 읽은 프롬프트 토큰입니다.",
+      "input": "입력",
+      "output": "출력",
+      "cached": "캐시됨"
+    },
+    "uptime": {
+      "title": "가동 시간",
+      "sinceStart": "마지막 시작 이후",
+      "dhm": "{{days}}일 {{hours}}시간 {{minutes}}분",
+      "hm": "{{hours}}시간 {{minutes}}분",
+      "m": "{{minutes}}분"
     }
   },
   "layout": {

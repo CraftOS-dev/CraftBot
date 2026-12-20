@@ -47,9 +47,9 @@
   justify-content: center;
 }
 
-/* Icon wrapper. Transparent: these rows render on several surfaces
-   (white chat, the Agent App's off-white panel, dashboard cards), so any
-   fixed fill would show as a box on all but one of them. */
+/* Icon wrapper. Transparent: these rows render on two surfaces (white
+   chat, the Agent App's off-white panel), so any fixed fill would show as
+   a box on one of them. */
 .gutterIcon {
   position: relative;
   z-index: 1;

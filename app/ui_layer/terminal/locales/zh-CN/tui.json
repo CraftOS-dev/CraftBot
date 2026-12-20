@@ -11,7 +11,8 @@
       "skills": "技能",
       "integrations": "集成",
       "credentials": "凭据",
-      "agentApps": "Agent App"
+      "agentApps": "Agent App",
+      "statistics": "数据与统计"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent App",
     "memory": "记忆",
     "workspace": "工作区",
-    "dashboard": "仪表盘",
     "browser": "浏览器",
     "settings": "设置",
     "transcript": "对话记录",
@@ -41,7 +41,7 @@
     "placeholder": "问我任何事 · / 命令 · ? 快捷键",
     "moreAbove": "↑ 还有 {{count}} 行",
     "moreBelow": "↓ 还有 {{count}} 行",
-    "leaderHint": "s 会话 · a 应用 · m 记忆 · w 工作区 · d 仪表盘 · b 浏览器 · , 设置 · n 新建对话",
+    "leaderHint": "s 会话 · a 应用 · m 记忆 · w 工作区 · b 浏览器 · , 设置 · n 新建对话",
     "invisibleRemoved_one": "已从你的消息中移除 {{count}} 个不可见字符",
     "invisibleRemoved_other": "已从你的消息中移除 {{count}} 个不可见字符",
     "sendFailed": "无法发送：{{error}}",

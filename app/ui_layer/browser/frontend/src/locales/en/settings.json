@@ -110,7 +110,8 @@
     "mcps": "MCPs",
     "skills": "Skills",
     "integrations": "Integrations",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "Data & Statistics"
   },
   "model": {
     "title": "Model Configuration",
@@ -972,6 +973,41 @@
   "credentials": {
     "sections": {
       "vault": "Vault"
+    }
+  },
+  "statistics": {
+    "period": "Time range",
+    "periods": {
+      "1h": "Last hour",
+      "1d": "Last 24 hours",
+      "1w": "Last 7 days",
+      "1m": "Last 30 days",
+      "total": "All time"
+    },
+    "loading": "Loading statistics...",
+    "usage": {
+      "title": "Usage patterns",
+      "tip": "LLM requests by hour of the day, in your local time.",
+      "requests": "Requests",
+      "peakHour": "Peak hour",
+      "peakCount": "Requests in peak hour",
+      "none": "None",
+      "barTooltip_one": "{{time}}: {{count}} request",
+      "barTooltip_other": "{{time}}: {{count}} requests"
+    },
+    "tokens": {
+      "title": "Token usage",
+      "tip": "Input counts prompt tokens sent fresh. Cached counts prompt tokens read from the provider's cache.",
+      "input": "Input",
+      "output": "Output",
+      "cached": "Cached"
+    },
+    "uptime": {
+      "title": "Uptime",
+      "sinceStart": "Since last start",
+      "dhm": "{{days}}d {{hours}}h {{minutes}}m",
+      "hm": "{{hours}}h {{minutes}}m",
+      "m": "{{minutes}}m"
     }
   },
   "layout": {

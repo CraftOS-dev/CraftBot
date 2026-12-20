@@ -11,7 +11,8 @@
       "skills": "技能",
       "integrations": "整合",
       "credentials": "認證資料",
-      "agentApps": "Agent App"
+      "agentApps": "Agent App",
+      "statistics": "資料與統計"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent App",
     "memory": "記憶",
     "workspace": "工作區",
-    "dashboard": "儀表板",
     "browser": "瀏覽器",
     "settings": "設定",
     "transcript": "對話記錄",
@@ -41,7 +41,7 @@
     "placeholder": "問我任何事 · / 指令 · ? 快速鍵",
     "moreAbove": "↑ 還有 {{count}} 行",
     "moreBelow": "↓ 還有 {{count}} 行",
-    "leaderHint": "s 工作階段 · a 應用程式 · m 記憶 · w 工作區 · d 儀表板 · b 瀏覽器 · , 設定 · n 新對話",
+    "leaderHint": "s 工作階段 · a 應用程式 · m 記憶 · w 工作區 · b 瀏覽器 · , 設定 · n 新對話",
     "invisibleRemoved_one": "已從你的訊息中移除 {{count}} 個不可見字元",
     "invisibleRemoved_other": "已從你的訊息中移除 {{count}} 個不可見字元",
     "sendFailed": "無法傳送：{{error}}",

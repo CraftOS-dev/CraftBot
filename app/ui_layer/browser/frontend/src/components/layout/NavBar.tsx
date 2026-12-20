@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import {
   MessageSquare,
   MessageCircle,
-  LayoutDashboard,
   FolderOpen,
   Settings,
   Waypoints,
@@ -118,7 +117,6 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   const navigate = useNavigate()
 
   const utilityNavItems: NavItem[] = useMemo(() => [
-    { id: 'dashboard', label: t('nav:items.dashboard'), icon: <LayoutDashboard size={16} />, path: '/dashboard', tourAnchor: 'nav-dashboard' },
     { id: 'memory', label: t('nav:items.memory'), icon: <Waypoints size={16} />, path: '/memory', tourAnchor: 'nav-memory' },
     { id: 'workspace', label: t('nav:items.workspace'), icon: <FolderOpen size={16} />, path: '/workspace', tourAnchor: 'nav-workspace' },
   ], [t])

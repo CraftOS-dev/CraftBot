@@ -1,8 +1,8 @@
 /**
  * Pure helpers shared by the settings tabs and the effort picker: meters,
- * clock and cron text, the external editor's command line, where an export
- * lands, and option filtering. No React, no I/O, so all of it is unit-tested
- * (test/unit/settingsCore.test.ts).
+ * clock and cron text, the statistics chart axis and uptime, the external
+ * editor's command line, where an export lands, and option filtering. No
+ * React, no I/O, so all of it is unit-tested (test/unit/settingsCore.test.ts).
  */
 import { join } from 'node:path'
 import { width } from '../../text/width'
@@ -215,6 +215,44 @@ export function scheduleUpdate(edited: PlannerTiming): { update: Record<string, 
     sent.month = edited.month
   }
   return { update, sent }
+}
+
+// ── Data & Statistics ───────────────────────────────────────────────────
+
+/**
+ * The hour labels under a 24-value bar chart drawn by charts.bars with the
+ * same `width`: a label at hours 0, 6, 12 and 18 where it fits.
+ */
+export function hourAxis(width: number, hours = 24, label: (hour: number) => string = h => String(h)): string {
+  if (width <= 0 || hours <= 0) return ''
+  const values = Math.min(hours, width)
+  const column = Math.max(1, Math.floor(width / values))
+  const cells = new Array<string>(width).fill(' ')
+  for (let hour = 0; hour < hours; hour += 6) {
+    const index = Math.floor((hour * values) / hours)
+    const start = index * column
+    const text = label(hour)
+    if (start + text.length > width) break
+    // Keep one space between labels.
+    if (start > 0 && cells[start - 1] !== ' ') continue
+    for (let i = 0; i < text.length; i++) cells[start + i] = text[i]
+  }
+  return cells.join('')
+}
+
+export interface UptimeParts {
+  days: number
+  hours: number
+  minutes: number
+}
+
+export function uptimeParts(seconds: number): UptimeParts {
+  const s = Number.isFinite(seconds) && seconds > 0 ? seconds : 0
+  return {
+    days: Math.floor(s / 86400),
+    hours: Math.floor((s % 86400) / 3600),
+    minutes: Math.floor((s % 3600) / 60),
+  }
 }
 
 // ── External programs ───────────────────────────────────────────────────
