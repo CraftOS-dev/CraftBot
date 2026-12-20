@@ -4454,7 +4454,7 @@ class AgentBase:
         This method:
         1. Loads skills configuration from app/config/skills_config.json
         2. Discovers skills from global (~/.whitecollar/skills/) and project directories
-        3. Makes skills available in the capability catalog for sessions to
+        3. Makes skills available in the Skill Catalog for sessions to
            load via use_skill.
         """
         try:

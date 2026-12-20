@@ -377,7 +377,8 @@ class ContextEngine(EventStreamContext):
                         "role",
                         "environment",
                         "file_system",
-                        "capability_catalog",
+                        "action_set_catalog",
+                        "skill_catalog",
                     )
                 }
                 if isolated
@@ -511,41 +512,62 @@ class ContextEngine(EventStreamContext):
 
         return ""
 
-    def create_system_capability_catalog(self) -> str:
-        """Create the Capability Catalog system block.
+    def create_system_action_set_catalog(self) -> str:
+        """Create the Action Set Catalog system block.
 
-        Names every available action set and every enabled skill, so any
-        session can load capabilities on demand (add_action_sets /
-        use_skill); list_action_sets / list_skills give their descriptions.
-        Sorted: the catalog is stable per boot, so it lives in the cached
-        system prefix.
+        Names every action set a session can load on demand with
+        add_action_sets (list_action_sets gives their descriptions): the
+        application's, each connected MCP server's and each connected
+        integration's (ActionSetManager.list_all_sets). Sorted, so it moves
+        only when a set appears or goes (an MCP server or an integration is
+        connected or disconnected); it lives in the cached system prefix.
         """
-        lines = ["<capability_catalog>"]
-
         try:
             from app.action.action_set import action_set_manager
 
             sets = sorted(n for n in action_set_manager.list_all_sets() if n != "core")
-            lines.append(
-                "Action sets you can load with 'add_action_sets' "
-                "(your session always has 'core'):"
-            )
-            lines.append(", ".join(sets) if sets else "(no additional action sets)")
         except Exception as e:
-            logger.debug(f"[CONTEXT] Capability catalog: action sets failed: {e}")
+            logger.debug(f"[CONTEXT] Action set catalog failed: {e}")
+            return ""
+        return "\n".join(
+            [
+                "<action_set_catalog>",
+                "Action sets you can load with 'add_action_sets' "
+                "(your session always has 'core'):",
+                ", ".join(sets) if sets else "(no additional action sets)",
+                "",
+                "Integrations have action sets here only while connected. "
+                "'list_available_integrations' lists every integration, "
+                "connected or not. When one gets connected (with "
+                "'connect_integration' or by the user), its action sets "
+                "appear in this list from your next turn.",
+                "</action_set_catalog>",
+                "",
+            ]
+        )
 
+    def create_system_skill_catalog(self) -> str:
+        """Create the Skill Catalog system block.
+
+        Names every enabled skill, loaded on demand with use_skill
+        (list_skills gives their descriptions). Sorted, so it moves only
+        when a skill is enabled, disabled or installed.
+        """
         try:
             from app.skill import skill_manager
 
             skills = sorted(skill_manager.list_skills_for_selection())
-            lines.append("")
-            lines.append("Skills you can load with 'use_skill':")
-            lines.append(", ".join(skills) if skills else "(no skills available)")
         except Exception as e:
-            logger.debug(f"[CONTEXT] Capability catalog: skills failed: {e}")
-
-        lines.append("</capability_catalog>")
-        return "\n".join(lines)
+            logger.debug(f"[CONTEXT] Skill catalog failed: {e}")
+            return ""
+        return "\n".join(
+            [
+                "<skill_catalog>",
+                "Skills you can load with 'use_skill':",
+                ", ".join(skills) if skills else "(no skills available)",
+                "</skill_catalog>",
+            ]
+        )
 
     # ─────────────── USER PROMPT DYNAMIC COMPONENTS ───────────────
 
@@ -710,7 +732,8 @@ class ContextEngine(EventStreamContext):
             "policy": True,
             "environment": True,
             "file_system": True,
-            "capability_catalog": True,
+            "action_set_catalog": True,
+            "skill_catalog": True,
         }
         user_default_flags = {
             "query": True,
@@ -740,7 +763,8 @@ class ContextEngine(EventStreamContext):
             ("role_info", self.create_system_role_info),
             ("environment", self.create_system_environmental_context),
             ("file_system", self.create_system_file_system_context),
-            ("capability_catalog", self.create_system_capability_catalog),
+            ("action_set_catalog", self.create_system_action_set_catalog),
+            ("skill_catalog", self.create_system_skill_catalog),
         ]
 
         system_content_list = []

@@ -114,6 +114,25 @@ def _configured_mcp_set_names() -> List[str]:
         return []
 
 
+def _unconnected_integration_of(name: str) -> Optional[str]:
+    """The name of the integration a set name belongs to when that
+    integration has no connected account (its sets are not loadable until
+    it is connected), else None."""
+    try:
+        from app.action.action_set import action_set_manager
+    except Exception:
+        return None
+    key = _set_name_key(name)
+    if not key:
+        return None
+    for integration, sets in action_set_manager.integration_sets().items():
+        if any(_set_name_key(set_name) == key for set_name in sets):
+            if action_set_manager.integration_connected(integration):
+                return None
+            return action_set_manager.integration_description(integration)[0]
+    return None
+
+
 def _skill_named(name: str) -> Optional[str]:
     """The loadable skill a (possibly mis-spelled) name refers to, if any."""
     try:
@@ -164,15 +183,26 @@ def _unknown_action_sets_hint(
 
     ``curated`` are the set names with a built-in description: one of those
     that matched nothing exists in name only (its actions moved to core, or
-    its feature is missing from this installation). An ``mcp_`` name is
-    reported as a disconnected MCP server only when it really is a configured
-    server without actions; a misspelling of a connected one gets the right
-    name instead.
+    its feature is missing from this installation). A set of an integration
+    with no connected account is reported as such, before a skill of the
+    same name (slack is both). An ``mcp_`` name is reported as a
+    disconnected MCP server only when it really is a configured server
+    without actions; a misspelling of a connected one gets the right name
+    instead.
     """
     known_list = sorted(known)
     curated_keys = {_set_name_key(name) for name in curated}
     parts: List[str] = []
     for name in unknown:
+        integration = _unconnected_integration_of(name)
+        if integration:
+            parts.append(
+                f"'{name}' has no actions right now: {integration} is not "
+                "connected. list_available_integrations shows every "
+                "integration and whether it is connected; connect_integration "
+                "connects one."
+            )
+            continue
         skill = _skill_named(name)
         if skill:
             parts.append(
@@ -224,7 +254,7 @@ def _unknown_action_sets_hint(
         else:
             parts.append(f"'{name}' is not an action set.")
     parts.append(
-        "Use set names exactly as listed in the Capability Catalog "
+        "Use set names exactly as listed in the Action Set Catalog "
         "(list_action_sets shows them all)."
     )
     return " ".join(parts)
@@ -908,7 +938,7 @@ class InternalActionInterface:
         ``hint``. ``success`` is False only when no valid name was given.
 
         Args:
-            set_names: Action set names from the capability catalog.
+            set_names: Action set names from the Action Set Catalog.
             session_id: The session to deliver into.
 
         Returns:

@@ -1235,7 +1235,7 @@ def test_action_prompt_rule_is_dropped_while_the_browser_is_unusable(
     assert MINI_BROWSER_RULE not in filtered
     assert "mini_browser" not in filtered and "Mini Browser" not in filtered
     # The bullet list stays intact around the gap.
-    assert "(catalog + dynamic loading):\n- Your system prompt contains" in filtered
+    assert "(catalogs + dynamic loading):\n- Your system prompt contains" in filtered
 
 
 def test_agent_routes_its_action_prompt_through_the_filter():
@@ -1293,7 +1293,7 @@ def test_router_sends_the_filtered_prompt(monkeypatch):
         return prompt.replace(MINI_BROWSER_RULE, "")
 
     for text in run_selection(drop).values():
-        assert MINI_BROWSER_RULE not in text and "Capability Catalog" in text
+        assert MINI_BROWSER_RULE not in text and "Action Set Catalog" in text
 
     def broken(prompt):
         raise RuntimeError("filter bug")

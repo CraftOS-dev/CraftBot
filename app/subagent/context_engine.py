@@ -18,8 +18,8 @@ what make that router a sub-agent's. The router gets from it:
 - the event stream: the sub-agent's own (EventStreamContext).
 
 Deliberately absent: persona, soul, user profile, memory, skills, the
-capability catalog and anything else of the spawning session. The only
-thing a sub-agent knows of its parent is the query.
+action set and skill catalogs and anything else of the spawning session.
+The only thing a sub-agent knows of its parent is the query.
 """
 
 from __future__ import annotations

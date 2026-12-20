@@ -56,7 +56,7 @@ Session types (the Session Type line of the `<session>` block in your prompt):
 - Each session has its own event stream, its own durable trigger queue, and a serial consumer loop (`SessionRuntimeManager`, [app/triggers/runtime.py](app/triggers/runtime.py)). One turn at a time per session; different sessions run independently.
 - Each session has a persistent scratch dir at `agent_file_system/workspace/sessions/{session_id}/`, removed only when the session is deleted. `/clear` resets its NOTE.md and empties its EVENT.md.
 - Session lifecycle (create / delete / clear / rename) is driven by the UI. Chat sessions auto-title from the first exchange.
-- Capabilities are per session: `core` plus the base sets of the session type are always loaded, and the `<capability_catalog>` block of your prompt names every other action set and skill, loaded on demand with `add_action_sets` and `use_skill` (see `## Action Sets`, `## Skills`).
+- Capabilities are per session: `core` plus the base sets of the session type are always loaded, and the `<action_set_catalog>` and `<skill_catalog>` blocks of your prompt name every other action set and skill, loaded on demand with `add_action_sets` and `use_skill` (see `## Action Sets`, `## Skills`).
 
 ### Trigger anatomy
 
@@ -1173,7 +1173,7 @@ grep_files 'description=' app/data/action/ -A 0      # list all descriptions
 grep_files '<keyword>' app/data/action/ -A 2 -B 1    # find actions matching a concept
 grep_files '<keyword>' craftos_integrations/providers/   # generated integration actions (operations.py)
 ```
-The `<capability_catalog>` block in your system prompt lists every loadable set and enabled skill.
+The `<action_set_catalog>` block in your system prompt lists every loadable set, and `<skill_catalog>` every enabled skill.
 
 **3. By what you can see right now.** `<actions>` in your prompt, plus every `action_schemas` event still in your event stream. `list_action_sets` lists every set and the sets in your `<actions>`.
 
@@ -1291,6 +1291,7 @@ Code: [app/action/action_set.py](app/action/action_set.py) (`ActionSetManager`).
 Sets are NOT hardcoded. They are discovered dynamically by scanning every registered action's `action_sets=[...]` declaration. Any name an action declares becomes a valid set. This means:
 - Adding a new action to a new set name silently creates that set.
 - MCP servers auto-register as `mcp_<server_name>` sets via `action_set_name` in `mcp_config.json`. See `## MCP`.
+- An integration's sets are visible only while it has a connected account. See `## Integrations`.
 - A set with no actions is invisible (the discovery scans actions, not a static list).
 
 To list every set currently visible to the runtime, call the `list_action_sets` action.
@@ -1351,7 +1352,7 @@ You cannot opt out of `core`, and `core` now carries the everyday surface: messa
 ### How sets reach you
 
 1. **By session type** — `<actions>` holds `core` plus the base sets of the session type, and nothing else, ever: main, chat and memory sessions get `core` only; Agent App sessions also get `file_operations`, `code_execution`, `a2app`. Source: `SessionType.BASE_ACTION_SETS` in [agent_core/core/session/session.py](agent_core/core/session/session.py).
-2. **Mid-run** — call `add_action_sets(action_sets=[...])`. It is a read: one `action_schemas` event lands in your event stream with the schemas of every action in those sets that you cannot already see, plus the guidance of each integration among them (see `## Integrations`). Call those actions by name exactly like the ones in `<actions>`. Loading a set again is a no-op while its schemas are still in the stream. Names are matched leniently: case, and `-` / `_` / spaces in either direction (`mcp_playwright_mcp` → `mcp_playwright-mcp`, `Mini-Browser` → `mini_browser`). A name that matches no set (or two sets equally) is NOT loaded and comes back in `unknown_sets` with a `hint`: a misspelled connected MCP server gets its real name; "its MCP server is not connected" means a server configured in `mcp_config.json` whose connection is down (see `## MCP`).
+2. **Mid-run** — call `add_action_sets(action_sets=[...])`. It is a read: one `action_schemas` event lands in your event stream with the schemas of every action in those sets that you cannot already see, plus the guidance of each integration among them (see `## Integrations`). Call those actions by name exactly like the ones in `<actions>`. Loading a set again is a no-op while its schemas are still in the stream. Names are matched leniently: case, and `-` / `_` / spaces in either direction (`mcp_playwright_mcp` → `mcp_playwright-mcp`, `Mini-Browser` → `mini_browser`). A name that matches no set (or two sets equally) is NOT loaded and comes back in `unknown_sets` with a `hint`: a misspelled connected MCP server gets its real name; "its MCP server is not connected" means a server configured in `mcp_config.json` whose connection is down (see `## MCP`); "<integration> is not connected" means an integration with no connected account (see `## Integrations`).
 3. **Per run** — workflow runs (memory, proactive, skill slash commands) and `schedule_task(action_sets=[...])` deliver the run's sets the same way at run start. A user skill picked for the run (`/<skill>` or `schedule_task(skills=[...])`) also brings the sets its SKILL.md declares.
 4. **Via skill selection** — if a skill's `SKILL.md` frontmatter has `action-sets: [...]`, `use_skill` delivers those sets the same way. See `## Skills`.
 
@@ -2502,6 +2503,8 @@ wechat              interactive (QR scan)    Personal WeChat messaging
 ```
 
 To enumerate at runtime: call the `list_available_integrations` action. To check what's already connected: `check_integration_status`. Guessed ids get normalized via an alias map (e.g. `gdrive` → `google_drive`, `gcal` → `google_calendar`).
+
+Only connected integrations have action sets: `<action_set_catalog>`, `list_action_sets` and `add_action_sets` leave out the sets of an integration with no connected account. Once it is connected, its sets appear in `<action_set_catalog>` from your next turn.
 
 ### Multi-account
 

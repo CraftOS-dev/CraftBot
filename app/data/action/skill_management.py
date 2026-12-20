@@ -58,8 +58,8 @@ def list_skills(input_data: dict) -> dict:
         "Load a skill into this session: its instructions are injected into "
         "your context and its recommended action sets are loaded. Skills are "
         "additive — loading one keeps the others. Unload skills you no longer "
-        "need with 'unload_skill' to keep your context small. The capability "
-        "catalog in your system prompt lists every available skill. If you "
+        "need with 'unload_skill' to keep your context small. The Skill "
+        "Catalog in your system prompt lists every available skill. If you "
         "only need to read a skill's instructions once, use 'read_file' on "
         "its SKILL.md instead."
     ),
