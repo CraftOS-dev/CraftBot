@@ -96,7 +96,6 @@ from agent_core import action
         "timeout": 20,
         "simulated_mode": True,
     },
-    display_param="url",
     icon="Globe",
 )
 def web_fetch(input_data: dict) -> dict:

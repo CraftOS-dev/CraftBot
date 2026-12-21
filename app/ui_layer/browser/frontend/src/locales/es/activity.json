@@ -12,6 +12,7 @@
     "thinking": "Pensando…"
   },
   "row": {
-    "background": "Segundo plano"
+    "background": "Segundo plano",
+    "with": "con {{action}}"
   }
 }

@@ -12,6 +12,7 @@
     "thinking": "Thinking…"
   },
   "row": {
-    "background": "Background"
+    "background": "Background",
+    "with": "with {{action}}"
   }
 }

@@ -112,6 +112,7 @@ Return ONLY a valid JSON object with this structure and no extra commentary:
   "actions": [
     {{
       "action_name": "<name of the chosen action>",
+      "description": "<what this action does, its line in the user's activity list>",
       "parameters": {{
         "<parameter name>": <value>
       }}
@@ -127,12 +128,18 @@ present continuous, in the user's language, naming what the actions do (e.g.
 "Searching for weather sites", "Finding evidence", "Writing the login form").
 No trailing punctuation.
 
+"description" is the action's line in the user's activity list, which shows
+the action's name beside it: a few words in the past tense, in the user's
+language, saying what this call does for the task, not which action it is
+(e.g. "Read the brief", "Built the pricing table", "Opened the pull
+request"). No trailing punctuation.
+
 Example (quick reply — ends the run):
 {{
   "reasoning": "Simple greeting, no work needed. Reply and finish.",
   "status": "Replying",
   "actions": [
-    {{"action_name": "send_message", "parameters": {{"message": "Hi! What can I do for you?"}}}}
+    {{"action_name": "send_message", "description": "Replied to the greeting", "parameters": {{"message": "Hi! What can I do for you?"}}}}
   ]
 }}
 
@@ -141,7 +148,7 @@ Example (loading a missing capability):
   "reasoning": "Need PDF handling which is not loaded — loading document_processing",
   "status": "Loading PDF tools",
   "actions": [
-    {{"action_name": "add_action_sets", "parameters": {{"action_sets": ["document_processing"]}}}}
+    {{"action_name": "add_action_sets", "description": "Loaded the PDF tools", "parameters": {{"action_sets": ["document_processing"]}}}}
   ]
 }}
 </output_format>

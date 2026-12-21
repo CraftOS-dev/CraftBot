@@ -12,6 +12,7 @@
     "thinking": "思考中…"
   },
   "row": {
-    "background": "バックグラウンド"
+    "background": "バックグラウンド",
+    "with": "{{action}} で"
   }
 }

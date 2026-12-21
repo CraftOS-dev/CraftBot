@@ -58,6 +58,7 @@ Return ONLY a valid JSON object with this structure and no extra commentary:
   "actions": [
     {{
       "action_name": "<name of the chosen action>",
+      "description": "<what this action does, its line in the user's activity list>",
       "parameters": {{
         "<parameter name>": <value>
       }}
@@ -67,6 +68,12 @@ Return ONLY a valid JSON object with this structure and no extra commentary:
 
 For parallel actions, include multiple entries in the "actions" array.
 For a single action, use an array with one entry.
+
+"description" is the action's line in the user's activity list, which shows
+the action's name beside it: a few words in the past tense, in the user's
+language, saying what this call does for the task, not which action it is
+(e.g. "Read the brief", "Built the pricing table", "Opened the pull
+request"). No trailing punctuation.
 </output_format>
 
 <actions>

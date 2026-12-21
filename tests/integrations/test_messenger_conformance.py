@@ -174,12 +174,6 @@ def test_sends_and_irreversible_changes_are_serial_and_flagged():
             assert not op.parallelizable, op.name
 
 
-def test_every_operation_names_its_display_param():
-    for op in MessengerProvider().operations():
-        if op.display_param is not None:
-            assert op.display_param in op.input_schema, op.name
-
-
 # ── sign-in window ───────────────────────────────────────────────────────
 
 

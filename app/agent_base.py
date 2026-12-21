@@ -36,6 +36,7 @@ from typing import Awaitable, Callable, Dict, Iterable, Optional
 
 from agent_core import ActionLibrary, ActionManager, ActionRouter
 from agent_core.core.impl.action import AgentStep
+from agent_core.core.impl.action.reply_stream import chat_line
 from agent_core import settings_manager, config_watcher
 
 from app.config import (
@@ -898,7 +899,7 @@ class AgentBase:
                 reply_stream.finish(action_decisions)
                 started = reply_stream.started_tasks(action_decisions)
 
-                prepared_actions, run_ids = self.agent_step.prepare_with_ids(
+                prepared_actions, run_ids, descriptions = self.agent_step.prepare(
                     [d for d in action_decisions if not d.get("_started")],
                     session_id,
                 )
@@ -909,6 +910,7 @@ class AgentBase:
                     reasoning,
                     session_id,
                     run_ids=run_ids,
+                    descriptions=descriptions,
                     started=started,
                 )
             except asyncio.CancelledError:
@@ -1800,7 +1802,8 @@ class AgentBase:
 
         It runs as the batch's actions do (execute_actions_parallel): with
         the turn's message origin, under the session, logging its own start
-        and end, and with the run id its streamed row already shows.
+        and end, and with the run id and description its streamed row
+        already shows.
         """
         prepared = self.agent_step.prepare_one(decision, session_id)
         if prepared is None:
@@ -1808,6 +1811,7 @@ class AgentBase:
         action, params = prepared
         context = decision.get("reasoning") or trigger_data.query
         run_id = decision.get("_run_id")
+        description = chat_line(decision.get("description"))
 
         async def run() -> dict:
             from agent_core.core.impl.action.context import current_message_origin
@@ -1823,6 +1827,7 @@ class AgentBase:
                     is_running_task=True,
                     input_data=params,
                     run_id=run_id,
+                    description=description,
                 )
             finally:
                 current_message_origin.reset(token)
@@ -1840,6 +1845,7 @@ class AgentBase:
         session_id: str,
         *,
         run_ids: Optional[list] = None,
+        descriptions: Optional[list] = None,
         started: Optional[list] = None,
     ) -> dict:
         """
@@ -1852,6 +1858,7 @@ class AgentBase:
         still being written (ReplyStream, only on turns _early_start_allowed
         lets); they run on, and their outputs join this batch's.
         ``run_ids``: each prepared action's run id (its streamed row's).
+        ``descriptions``: each prepared action's description (its row's line).
         """
         started = list(started or [])
         if not prepared_actions:
@@ -1996,6 +2003,7 @@ class AgentBase:
                 session_id=session_id,
                 is_running_task=True,
                 run_ids=run_ids,
+                descriptions=descriptions,
             )
             if started:
                 early, results = await asyncio.gather(_settle_actions(started), batch)
