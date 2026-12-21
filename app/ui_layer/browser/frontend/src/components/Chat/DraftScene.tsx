@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTheme } from '../../contexts/ThemeContext'
 import {
   buildLandscape,
@@ -24,7 +24,13 @@ import styles from './DraftScene.module.css'
 const PIXEL = 4
 /** Shorter panels show no scene: it would crowd the composer. */
 const MIN_PANEL_HEIGHT = 680
-const TICK_MS = 250
+const TICK_MS = 100
+/** How long each frame of the wind's sway over the landscape is shown. */
+const WIND_FRAME_SECONDS = 0.1
+/** The wind's frames are painted in the background after the scene has
+ *  appeared: this long after, then for at most a slice at a time. */
+const WIND_PAINT_DELAY_MS = 400
+const WIND_PAINT_SLICE_MS = 6
 
 const mod = (n: number, m: number) => ((n % m) + m) % m
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
@@ -105,8 +111,30 @@ export function DraftScene({ leaving = false }: Props) {
   const land = useMemo(() => {
     if (landRows === 0) return null
     const art = buildLandscape(landRows, theme)
-    return { front: toCanvas(art.front), banks: art.banks, twinkles: art.twinkles }
+    return { ...art, still: toCanvas(art.still) }
   }, [landRows, theme])
+
+  // The landscape under the wind. Opening New Task never waits on these:
+  // the still landscape shows first, and the sway starts once every frame
+  // is painted (about a second later).
+  const [windFrames, setWindFrames] = useState<{ of: typeof land; frames: HTMLCanvasElement[] } | null>(null)
+  useEffect(() => {
+    if (!land || prefersReducedMotion()) return
+    const frames: HTMLCanvasElement[] = []
+    let timer = 0
+    const paintSome = () => {
+      const until = performance.now() + WIND_PAINT_SLICE_MS
+      do {
+        frames.push(toCanvas(land.paintWindFrame(frames.length)))
+      } while (frames.length < land.windFrames && performance.now() < until)
+      if (frames.length < land.windFrames) timer = window.setTimeout(paintSome, 16)
+      else setWindFrames({ of: land, frames })
+    }
+    timer = window.setTimeout(paintSome, WIND_PAINT_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [land])
+  // Frames painted for an earlier theme or size are not this landscape's.
+  const swaying = windFrames?.of === land ? windFrames.frames : null
 
   const skyClouds = useMemo(
     () => (skyRows === 0 ? [] : buildSkyClouds(skyRows, theme).map(cloud => toSprite(cloud, 0))),
@@ -141,7 +169,9 @@ export function DraftScene({ leaving = false }: Props) {
     const draw = (seconds: number) => {
       const shifts = clouds.map(cloud => Math.floor(cloud.speed * seconds))
       const lit = twinkles.map(twinkle => (seconds / twinkle.period + twinkle.phase) % 1 < twinkle.lit)
-      const state = `${shifts.join()}|${lit.map(Number).join('')}`
+      // The grass and the trees sway: the wind's frames in turn.
+      const wind = swaying ? Math.floor(seconds / WIND_FRAME_SECONDS) % swaying.length : -1
+      const state = `${shifts.join()}|${lit.map(Number).join('')}|${wind}`
       if (state === drawn) return
       drawn = state
 
@@ -164,7 +194,8 @@ export function DraftScene({ leaving = false }: Props) {
       ctx.globalCompositeOperation = 'destination-out'
       ctx.drawImage(sky.clearing, 0, 0)
       ctx.globalCompositeOperation = 'source-over'
-      eachTile(0, left => ctx.drawImage(land.front, left, landTop))
+      const ground = swaying ? swaying[wind] : land.still
+      eachTile(0, left => ctx.drawImage(ground, left, landTop))
       lights(stars.length, twinkles.length)
     }
 
@@ -178,7 +209,7 @@ export function DraftScene({ leaving = false }: Props) {
     tick()
     const timer = window.setInterval(tick, TICK_MS)
     return () => window.clearInterval(timer)
-  }, [sky, land, skyClouds, cols, rows, landRows])
+  }, [sky, land, swaying, skyClouds, cols, rows, landRows])
 
   return (
     <div

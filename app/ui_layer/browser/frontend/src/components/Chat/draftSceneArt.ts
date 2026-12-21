@@ -64,8 +64,13 @@ export interface SkyArt {
 
 /** The strip along the bottom of the panel. Rows count from its top. */
 export interface LandscapeArt {
-  /** Treeline, trees and the field. Transparent above them. */
-  front: PixelLayer
+  /** Treeline, trees and the field with no wind. Transparent above them. */
+  still: PixelLayer
+  /** The same under the wind: `windFrames` frames of its sway, each painted
+   *  on request (a few milliseconds apiece, so the caller can spread them
+   *  out). */
+  windFrames: number
+  paintWindFrame: (frame: number) => PixelLayer
   /** Cloud banks that stand behind the treeline. */
   banks: CloudSprite[]
   /** Fireflies. */
@@ -495,6 +500,35 @@ function paintNightSky(
 }
 
 // ─────────────────────────────────────────────────────────────────────
+// Wind
+// ─────────────────────────────────────────────────────────────────────
+
+/** The landscape is painted once per frame of a slow sway: a wave of wind
+ *  that travels across the field. It is a light breeze: a blade of grass
+ *  or the edge of a crown gives by one pixel as the wave passes, and
+ *  nothing more. Many frames, so the wave moves on a few pixels at a time
+ *  and only a little changes from one frame to the next. */
+const WIND_FRAMES = 32
+
+/** Art pixels from one crest of the wave to the next. The world is a whole
+ *  number of waves wide, so the scene still tiles. */
+const WIND_WAVE = 96
+
+/** How hard the wind pushes whatever stands at world x: -1 to 1. */
+type Wind = (x: number) => number
+
+const STILL: Wind = () => 0
+const windFrame = (frame: number): Wind => x =>
+  Math.sin(2 * Math.PI * (frame / WIND_FRAMES - x / WIND_WAVE))
+
+/** The most the wind moves the top of a tree crown, the tip of a tall
+ *  blade of grass and the head of a flower, in art pixels. Under one, so
+ *  only the tallest give, and only at the crest of the wave. */
+const TREE_SWAY = 0.6
+const GRASS_SWAY = 0.8
+const FLOWER_SWAY = 0.6
+
+// ─────────────────────────────────────────────────────────────────────
 // Trees
 // ─────────────────────────────────────────────────────────────────────
 
@@ -531,7 +565,7 @@ function speckle(
 
 function paintTree(
   layer: PixelLayer, rng: () => number, x: number, ground: number, rx: number, ry: number, trunk: number,
-  pal: Palette,
+  pal: Palette, wind: Wind,
 ) {
   const cy = ground - trunk - ry * 0.82
   if (trunk > 0) {
@@ -545,7 +579,13 @@ function paintTree(
       put(layer, x, y, pal.trunk[1], true)
     }
   }
-  paintPile(layer, crown(rng, x, cy, rx, ry), pal.trees, TREE_LIGHT, 0.46, true)
+  // The crown leans with the wind: its top moves, its foot stays put.
+  const push = wind(x) * TREE_SWAY
+  const discs = crown(rng, x, cy, rx, ry).map(disc => ({
+    ...disc,
+    x: disc.x + push * clamp((cy + ry - disc.y) / (2 * ry), 0, 1),
+  }))
+  paintPile(layer, discs, pal.trees, TREE_LIGHT, 0.46, true)
   speckle(layer, rng, x, cy, rx, ry, pal.trees)
 }
 
@@ -556,7 +596,7 @@ const FIELD_TREES = [
   { x: 198, rx: 8, ry: 8.5, trunk: 4, drop: 2 },
 ]
 
-function paintTreeline(layer: PixelLayer, horizon: number, pal: Palette) {
+function paintTreeline(layer: PixelLayer, horizon: number, pal: Palette, wind: Wind) {
   const width = layer.width
   const middle = width / 2
 
@@ -581,7 +621,7 @@ function paintTreeline(layer: PixelLayer, horizon: number, pal: Palette) {
       x += r * (1.1 + near() * 0.5)
       const blocked = FIELD_TREES.some(tree => Math.abs(cx - (middle + tree.x)) < tree.rx + r + 8)
       if (blocked || cx > width - 12) continue
-      paintTree(layer, near, cx, horizon + 1, r * 1.08, r, 0, pal)
+      paintTree(layer, near, cx, horizon + 1, r * 1.08, r, 0, pal, wind)
     }
     x += 16 + near() * 64
   }
@@ -623,18 +663,25 @@ function paintField(layer: PixelLayer, horizon: number, pal: Palette) {
   }
 }
 
-function paintForeground(layer: PixelLayer, horizon: number, pal: Palette, twinkles: Twinkle[]) {
+function paintForeground(
+  layer: PixelLayer, horizon: number, pal: Palette, twinkles: Twinkle[], wind: Wind,
+) {
   const width = layer.width
   const height = layer.height
   const depth = height - horizon
   const rng = createRng(47)
   const [dark, light] = pal.blades
 
-  // A fringe of blades along the bottom edge.
+  // A fringe of blades along the bottom edge. The wind bends a blade from
+  // its foot: the higher up, the further it moves.
   for (let x = 0; x < width; x++) {
     const tall = 2 + Math.floor(rng() * 3) + (rng() < 0.16 ? 2 + Math.floor(rng() * 3) : 0)
     const color = rng() < 0.3 ? light : dark
-    for (let d = 0; d < tall; d++) put(layer, x, height - 1 - d, d === tall - 1 && tall > 4 ? light : color, true)
+    const push = wind(x) * GRASS_SWAY
+    for (let d = 0; d < tall; d++) {
+      const bend = Math.round((push * d * d) / (tall * tall))
+      put(layer, x + bend, height - 1 - d, d === tall - 1 && tall > 4 ? light : color, true)
+    }
   }
   // Taller leaning blades in clumps.
   for (let x = 0; x < width; ) {
@@ -645,21 +692,24 @@ function paintForeground(layer: PixelLayer, horizon: number, pal: Palette, twink
       const length = 5 + rng() * Math.min(8, depth * 0.35)
       const bx = x + Math.floor(rng() * 6)
       const color = rng() < 0.35 ? light : dark
+      const bend = lean + wind(bx) * GRASS_SWAY
       for (let d = 0; d < length; d++) {
-        put(layer, Math.round(bx + (lean * d * d) / (length * length)), height - 1 - d, color, true)
+        put(layer, Math.round(bx + (bend * d * d) / (length * length)), height - 1 - d, color, true)
       }
     }
   }
 
   // Flowers: CraftBot orange in the near grass, white specks further out.
+  // A flower's head nods a pixel with the wind; its stem stays put.
   const flowers = createRng(59)
   for (let i = 0; i < width / 24; i++) {
     const x = Math.floor(flowers() * width)
     const y = height - 4 - Math.floor(flowers() * Math.max(2, depth * 0.42))
+    const head = x + Math.round(wind(x) * FLOWER_SWAY)
     put(layer, x, y + 2, dark, true)
     put(layer, x, y + 3, dark, true)
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) put(layer, x + dx, y + dy, pal.flower, true)
-    put(layer, x, y, pal.flowerCore, true)
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) put(layer, head + dx, y + dy, pal.flower, true)
+    put(layer, head, y, pal.flowerCore, true)
   }
   for (let i = 0; i < width / 14; i++) {
     const x = Math.floor(flowers() * width)
@@ -706,15 +756,27 @@ export function buildLandscape(landRows: number, theme: SceneTheme): LandscapeAr
     ),
   )
 
-  const front = createLayer(width, landRows)
-  paintTreeline(front, horizon, pal)
-  paintField(front, horizon, pal)
-  FIELD_TREES.forEach((tree, i) => {
-    paintTree(front, createRng(101 + i), middle + tree.x, horizon + tree.drop, tree.rx, tree.ry, tree.trunk, pal)
-  })
-  paintForeground(front, horizon, pal, twinkles)
-
-  return { front, banks, twinkles }
+  // Every frame is painted from the same seeds, so only what the wind
+  // moves differs between them. The fireflies are collected once.
+  const paint = (wind: Wind, lights: Twinkle[]) => {
+    const front = createLayer(width, landRows)
+    paintTreeline(front, horizon, pal, wind)
+    paintField(front, horizon, pal)
+    FIELD_TREES.forEach((tree, i) => {
+      paintTree(
+        front, createRng(101 + i), middle + tree.x, horizon + tree.drop, tree.rx, tree.ry, tree.trunk, pal, wind,
+      )
+    })
+    paintForeground(front, horizon, pal, lights, wind)
+    return front
+  }
+  return {
+    still: paint(STILL, twinkles),
+    windFrames: WIND_FRAMES,
+    paintWindFrame: frame => paint(windFrame(frame), []),
+    banks,
+    twinkles,
+  }
 }
 
 /** The clouds along the top of the panel, for a sky `skyRows` thick there.
