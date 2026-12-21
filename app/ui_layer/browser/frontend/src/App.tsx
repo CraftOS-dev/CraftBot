@@ -11,6 +11,7 @@ import { OnboardingPage } from './pages/Onboarding'
 import { AgentAppPage } from './pages/AgentApp'
 import { FrameworkAppPage } from './pages/AgentApp/FrameworkAppPage'
 import { BuildQuestionNotice } from './features/agentApps/BuildQuestionNotice'
+import { ChatPrewarm } from './components/Chat/ChatPrewarm'
 import { useWebSocket } from './contexts/WebSocketContext'
 import { useAppSelector } from './store/hooks'
 import { selectNeedsHardOnboarding } from './store/selectors/onboarding'
@@ -150,6 +151,9 @@ function App() {
         started from another chat, or left running), so its notice has to be
         mounted somewhere that never unmounts. Renders nothing. */}
     <BuildQuestionNotice />
+    {/* Root-level too: gets the chats most likely to be opened next ready
+        while the app is idle, whatever page is showing. Renders nothing. */}
+    <ChatPrewarm />
     {/* Every live mascot inside reads the agent's state from here. */}
     <MascotAgentProvider>
     <Layout>

@@ -23,6 +23,7 @@ import { ReasoningBlock, ActionBlock, ChunkHeaderRow, StreamLiveRow } from '../a
 import { selectSessionStream, selectSessionStatus } from '../../store/slices/streamSlice'
 import { DraftWidthGate } from './DraftWidthGate'
 import { DraftScene } from './DraftScene'
+import { warmedRowHeight } from './ChatPrewarm'
 import { normalizeActionName } from '../activity/actionNames'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import type { RootState } from '../../store'
@@ -724,7 +725,11 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     // corrections negligible.
     estimateSize: (index) => {
       if (index >= displayRows.length) return 54 // live status row + bottom padding
-      return displayRows[index].kind === 'message' ? 96 : 36
+      const row = displayRows[index]
+      if (row.kind !== 'message') return 36
+      // A message laid out ahead of the visit (ChatPrewarm) has a known
+      // height: the right rows mount on the first pass.
+      return warmedRowHeight(row.message.messageId) ?? 96
     },
     overscan: 5,
   })
@@ -1536,7 +1541,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
           paint over it. */}
       {mascotPhase !== 'hidden' && <DraftScene leaving={mascotPhase === 'leaving'} />}
       <div className={`${styles.messagesArea}${mascotPhase !== 'hidden' ? ` ${styles.messagesAreaHero}` : ''}`}>
-        <div className={styles.messagesContainer} ref={parentRef}>
+        <div className={styles.messagesContainer} ref={parentRef} data-chat-timeline="">
           {/* Pagination indicator. Must live OUTSIDE timelineColumn: the
               column's virtual rows are absolutely positioned from its top
               (translateY(0) onward), so anything placed inside it in normal
