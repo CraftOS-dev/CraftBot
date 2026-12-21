@@ -757,7 +757,8 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const firstUnreadMessageIdRef = useRef<string | null | undefined>(undefined)
   const [unreadDismissed, setUnreadDismissed] = useState(false)
 
-  // The component persists across /session/* routes (no key-remount — a
+  // The component persists across the chat routes, / (the main chat) and
+  // /session/* (no key-remount — a
   // remount recreated the draft spacer in its final state and killed the
   // dock animation). So per-session UI state resets IN PLACE on a session
   // switch — except the draft→real handoff, which is the same conversation

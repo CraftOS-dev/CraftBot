@@ -25,14 +25,16 @@ function AgentAppPageRoute() {
   return <AgentAppPage key={projectId} />
 }
 
-// Per-session chat route. Deliberately NO key: /session/new ->
-// /session/{id} must keep the same mounted ChatPage so the draft input's
-// dock-to-bottom animation runs through the navigation. Chat resets its
-// own per-session UI state internally on real session switches.
-function SessionChatRoute() {
+// The chat page for the main chat ("/") and every session
+// ("/session/{id}"): the parent route of both, so it stays mounted while
+// navigating between them. Deliberately NO key: leaving /session/new for a
+// session or for the main chat must keep the same mounted ChatPage so the
+// draft hero's exit (the input docking to the bottom, the mascot's dive,
+// the backdrop fading) runs through the navigation. Chat resets its own
+// per-session UI state internally on real session switches.
+function ChatRoute() {
   const { id } = useParams<{ id: string }>()
-  if (!id) return <Navigate to="/" replace />
-  return <ChatPage sessionId={id} />
+  return <ChatPage sessionId={id ?? 'main'} />
 }
 
 // How long the splash waits for the backend's initial state before saying
@@ -152,8 +154,10 @@ function App() {
     <MascotAgentProvider>
     <Layout>
       <Routes>
-        <Route path="/" element={<ChatPage key="main" sessionId="main" />} />
-        <Route path="/session/:id" element={<SessionChatRoute />} />
+        <Route element={<ChatRoute />}>
+          <Route path="/" element={null} />
+          <Route path="/session/:id" element={null} />
+        </Route>
         <Route path="/memory" element={<MemoryPage />} />
         <Route path="/screen" element={<ScreenPage />} />
         <Route path="/workspace" element={<WorkspacePage />} />
