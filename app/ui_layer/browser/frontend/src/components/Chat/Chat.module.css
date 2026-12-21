@@ -1,6 +1,8 @@
 /* Self-contained Chat Component Styles */
 
 .chat {
+  /* Anchors the draft hero's backdrop (DraftScene). */
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -38,6 +40,12 @@
   );
   pointer-events: none;
   z-index: 4;
+}
+
+/* Draft hero: nothing scrolls under the top edge, and the overlay would
+   wash out the sky painted there (DraftScene). */
+.messagesAreaHero::before {
+  display: none;
 }
 
 .messagesContainer {
@@ -174,6 +182,8 @@
    shell to match the conversation column. No border-top/background: the
    shell is the visual input, so it can float mid-screen in a draft. */
 .inputArea {
+  /* Positioned so it paints over the draft hero's backdrop. */
+  position: relative;
   width: 100%;
   max-width: calc(780px + 2 * var(--space-3));
   margin: 0 auto;

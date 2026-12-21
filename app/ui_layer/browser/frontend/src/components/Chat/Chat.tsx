@@ -22,6 +22,7 @@ import { TypingIndicatorRow } from '../../pages/Chat/TypingIndicator'
 import { ReasoningBlock, ActionBlock, ChunkHeaderRow, StreamLiveRow } from '../activity/ActivityBlocks'
 import { selectSessionStream, selectSessionStatus } from '../../store/slices/streamSlice'
 import { DraftWidthGate } from './DraftWidthGate'
+import { DraftScene } from './DraftScene'
 import { normalizeActionName } from '../activity/actionNames'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import type { RootState } from '../../store'
@@ -693,7 +694,8 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
 
   // Draft mascot lifecycle: shown while centered; on the first send it
   // plays its exit dive (into the input box) and unmounts after the
-  // animation instead of popping out of existence.
+  // animation instead of popping out of existence. The landscape behind
+  // the hero (DraftScene) follows the same phases.
   const [mascotPhase, setMascotPhase] = useState<'shown' | 'leaving' | 'hidden'>(
     () => (centered ? 'shown' : 'hidden'),
   )
@@ -1528,7 +1530,11 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   return (
     <ChatWorkspace sessionId={sessionId} messages={messages} browser={browser} apps={panelApps} layout={panelLayout} onCloseOutput={closeOutput}>
     <div className={styles.chat}>
-      <div className={styles.messagesArea}>
+      {/* Draft hero backdrop: sky along the top of the panel, grass along
+          the bottom. First in the DOM so the timeline and the composer
+          paint over it. */}
+      {mascotPhase !== 'hidden' && <DraftScene leaving={mascotPhase === 'leaving'} />}
+      <div className={`${styles.messagesArea}${mascotPhase !== 'hidden' ? ` ${styles.messagesAreaHero}` : ''}`}>
         <div className={styles.messagesContainer} ref={parentRef}>
           {/* Pagination indicator. Must live OUTSIDE timelineColumn: the
               column's virtual rows are absolutely positioned from its top
