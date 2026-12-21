@@ -87,15 +87,24 @@
 
 /* Draft-hero mascot dock: pinned to the bottom of the messages area so
    the mascot hops around directly above the centered input. Same width
-   cap as the input column so its wander range matches. The negative
-   bottom margin swallows the input area's top padding plus the SVG's
-   internal bottom whitespace so the feet sit ON the shell's border. */
+   cap as the input column so its wander range matches. It hangs 12px
+   below the area, over the input area's top padding and the SVG's
+   internal bottom whitespace, so the feet sit ON the shell's border.
+
+   Out of the flow: while the mascot plays its exit over a conversation
+   that has just opened, it takes no room from the timeline, so nothing
+   shifts when it unmounts. Only the mascot itself takes clicks (see
+   .draftBody); the rest of the strip lets them through to the rows under
+   it. */
 .draftMascotDock {
-  flex-shrink: 0;
-  width: 100%;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -12px;
   max-width: 780px;
-  margin: 0 auto -12px;
+  margin: 0 auto;
   padding: 0 var(--space-3);
+  pointer-events: none;
 }
 
 /* Animated draft spacer — sits AFTER the input area in the flex column.

@@ -205,6 +205,8 @@
 
 .draftBody {
   cursor: pointer;
+  /* Stays clickable when a host makes the strip itself click-through. */
+  pointer-events: auto;
   will-change: transform;
   transform-origin: 50% 95%;
 }
