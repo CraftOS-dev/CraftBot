@@ -82,8 +82,6 @@ interface Palette {
   farTrees: number[]
   trees: number[]
   trunk: [number, number]
-  /** The pale strip where the field meets the treeline. */
-  straw: number
   /** Far field to near field. */
   grass: [number, number, number]
   shadow: number
@@ -100,7 +98,6 @@ const DAY: Palette = {
   farTrees: [0x5a9a94, 0x6eaca1, 0x86bfae],
   trees: [0x2f7044, 0x45904a, 0x66ae4f, 0x8fcb5c],
   trunk: [0x4e3524, 0x6f4e33],
-  straw: 0xe6d892,
   grass: [0xa9d562, 0x8ac455, 0x6dae4b],
   shadow: 0x4f9443,
   blades: [0x3b7f3f, 0x57a247],
@@ -115,7 +112,6 @@ const NIGHT: Palette = {
   farTrees: [0x13213a, 0x172844, 0x1c3050],
   trees: [0x0f2430, 0x15303a, 0x1c3f44, 0x275250],
   trunk: [0x14110f, 0x221a15],
-  straw: 0x2a3b55,
   grass: [0x24503f, 0x1d4337, 0x17372f],
   shadow: 0x122b28,
   blades: [0x0e2424, 0x183833],
@@ -608,7 +604,7 @@ function paintField(layer: PixelLayer, horizon: number, pal: Palette) {
     const toNear = depth * 0.68 + 1.8 * Math.sin(x * turn * 4 + 2) + 1.2 * Math.sin(x * turn * 11)
     for (let d = 0; d < depth; d++) {
       const tuft = (x * 7 + (x >> 2) * 3) % 5 === 0 ? 1 : 0
-      const color = d < 2 ? pal.straw : d < toMid + tuft ? far : d < toNear + tuft ? mid : near
+      const color = d < toMid + tuft ? far : d < toNear + tuft ? mid : near
       put(layer, x, horizon + d, color, true)
     }
   }
