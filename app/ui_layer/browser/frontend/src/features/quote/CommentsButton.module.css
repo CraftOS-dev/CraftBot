@@ -73,6 +73,8 @@
 }
 
 .list {
+  /* Cards concentric with the menu: its radius minus its 1px border and 4px padding. */
+  --quote-card-radius: max(0px, calc(var(--radius-md) - 1px - 4px));
   display: flex;
   flex-direction: column;
   gap: var(--space-1);

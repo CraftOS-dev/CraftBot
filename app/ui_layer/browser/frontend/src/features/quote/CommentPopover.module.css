@@ -1,48 +1,108 @@
-/* Codex-style comment card: an elevated card with the note field on top and
-   its actions below, right-aligned. */
+/* The comment card is a small chat input: one container (the chat input's
+   surface, border, corners and focus border) holding a borderless field on
+   top and its controls row below, right-aligned. */
 .card {
   position: fixed;
   z-index: var(--z-tooltip);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   width: min(340px, calc(100vw - 16px));
   padding: var(--space-2);
-  border: 1px solid var(--border-hover);
-  border-radius: calc(12px * var(--corner-scale, 1));
-  background: var(--bg-elevated);
-  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border-primary);
+  border-radius: calc(14px * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-md);
+  transition: border-color var(--transition-fast);
   animation: appear 120ms ease-out;
 }
 
+.card:focus-within {
+  border-color: var(--border-hover);
+}
+
+/* The chat input's field. */
 .input {
+  display: block;
   width: 100%;
-  min-height: 60px;
+  box-sizing: border-box;
   max-height: 160px;
-  padding: var(--space-2);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-sm);
-  background: var(--bg-secondary);
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  border: none;
+  background: transparent;
   color: var(--text-primary);
-  font: inherit;
+  font-family: inherit;
   font-size: var(--text-sm);
-  line-height: 1.5;
+  line-height: var(--leading-normal);
   resize: none;
 }
 
 .input:focus {
   outline: none;
-  border-color: var(--border-hover);
 }
 
 .input::placeholder {
   color: var(--text-muted);
 }
 
+/* The chat input's controls row: 30px controls. */
 .actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+
+.cancel {
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 15px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.cancel:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+/* The chat input's round send button. */
+.add {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-white);
+  cursor: pointer;
+  transition: opacity var(--transition-fast);
+}
+
+.add:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.add:disabled {
+  background: var(--bg-tertiary);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.cancel:focus-visible,
+.add:focus-visible {
+  outline: 2px solid var(--border-hover);
+  outline-offset: 2px;
 }
 
 /* The passage being commented on (quoteHighlight.ts): the same blue as a

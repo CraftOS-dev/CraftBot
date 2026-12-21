@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Button } from '../../components/ui'
+import { ArrowUp } from 'lucide-react'
 import { measure, type QuotableSelection } from './quotableSelection'
 import { placeBeside, type Placement } from './placement'
 import { highlightQuote } from './quoteHighlight'
@@ -103,15 +103,21 @@ export function CommentPopover({ quote, area, onAdd, onCancel }: CommentPopoverP
         onKeyDown={onKeyDown}
         placeholder={t('chat:quote.commentPlaceholder')}
         aria-label={t('chat:quote.commentLabel')}
-        rows={3}
+        rows={2}
       />
       <div className={styles.actions}>
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+        <button type="button" className={styles.cancel} onClick={onCancel}>
           {t('common:actions.cancel')}
-        </Button>
-        <Button type="submit" size="sm" disabled={empty}>
-          {t('chat:quote.addComment')}
-        </Button>
+        </button>
+        <button
+          type="submit"
+          className={styles.add}
+          disabled={empty}
+          aria-label={t('chat:quote.addComment')}
+          title={t('chat:quote.addComment')}
+        >
+          <ArrowUp size={16} />
+        </button>
       </div>
     </form>,
     document.body,

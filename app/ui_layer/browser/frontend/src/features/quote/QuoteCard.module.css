@@ -1,13 +1,15 @@
-/* A quote block, as the sent message shows it: an accent bar on the left and
-   the text clamped to two lines; with a comment, the quote takes one line and
-   the comment up to two under it. */
+/* A quote block: the text clamped to two lines; with a comment, the quote
+   takes one line and the comment up to two under it. Its corners are
+   concentric with its container's: the container's radius minus its border
+   and padding, the gap between the two edges. The default is the input
+   shell's; another container sets --quote-card-radius. */
 .card {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
-  border-left: 3px solid var(--border-hover);
-  border-radius: var(--radius-sm);
+  border-radius: var(--quote-card-radius, max(0px, calc(14px * var(--corner-scale) - 1px - var(--space-2))));
+  corner-shape: var(--corner-continuous);
   background: var(--bg-tertiary);
 }
 
