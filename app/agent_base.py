@@ -3143,19 +3143,21 @@ class AgentBase:
                 "is_self_message", False
             )
 
-            # Agent App session: append the interaction context (project
-            # name, path, docs and log locations) to the STREAM copy of the
-            # message so the agent knows the request concerns this Living
-            # UI. Mirrors the pre-redesign agent_app prefix; display_message
-            # stays the raw text so the chat bubble is clean.
+            # An Agent App on screen beside the chat: one line saying what it
+            # showed when the person sent this follows their text in the
+            # STREAM copy of the message. display_message stays the raw text
+            # so the chat bubble is clean. Which app a session belongs to is
+            # said once, in the <session> block, never on each message.
             stream_content = chat_content
             from app.agent_app.framework_host import get_host
 
             framework_host = get_host()
             if framework_host and session is not None:
-                framework_note = framework_host.note(session.id)
-                if framework_note:
-                    stream_content += f"\n\n{framework_note}"
+                view_note = framework_host.view_note(
+                    session.id, payload.get("app_view")
+                )
+                if view_note:
+                    stream_content += f"\n\n{view_note}"
 
             # DEFERRED stream write: the message is NOT logged to the
             # session's event stream here. It rides in the trigger payload

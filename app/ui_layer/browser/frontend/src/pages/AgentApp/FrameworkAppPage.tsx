@@ -39,11 +39,14 @@ function usableFrameUrl(value: string, remoteOrigin?: string): string | null {
 }
 
 /**
- * Where an app is framed. The list sends `url` only for an app that answered
- * as itself; an unconfirmed local app is at the same address on its port, so a
- * status flip between list refreshes never changes the frame's address.
+ * Where an app is framed: at CraftBot's relay for it (`viewUrl`), which keeps
+ * one address per app. Without a relay, at the app's own address: the list
+ * sends `url` only for an app that answered as itself; an unconfirmed local
+ * app is at the same address on its port, so a status flip between list
+ * refreshes never changes the frame's address.
  */
 function appAddress(app: FrameworkRegistryApp): string | null {
+  if (app.viewUrl) return app.viewUrl
   if (app.url) return app.url
   return !app.connection && app.port ? `http://127.0.0.1:${app.port}` : null
 }
@@ -79,7 +82,8 @@ export function FrameworkView({ path, appId, blocked = false, moving = false }: 
   // app shows the moment it is picked. A status probe that missed its answer
   // window (`unreachable`) still shows it, without comment: see keepsFrame.
   const address = app && keepsFrame(app.status) && !app.separateView ? appAddress(app) : null
-  const url = address ? usableFrameUrl(address, app?.connection?.origin) : null
+  // The relay is on this machine, whichever host the app itself is on.
+  const url = address ? usableFrameUrl(address, app?.viewUrl ? undefined : app?.connection?.origin) : null
   const code = !path || !appId ? 'not_registered'
     : !listed ? (listFailed ? 'query_failed' : null)
     : !app ? (replaced ? 'identity_changed' : 'not_registered')
@@ -177,7 +181,7 @@ function FrameworkWorkspace({ path, appId, knownSessionId }: { path: string; app
     <p>{error ? t('registry.view.chatFailed') : t(connected ? 'registry.view.chatLoading' : 'registry.disconnected')}</p>
     {error && <><p>{error}</p><Button variant="secondary" disabled={!connected} onClick={() => setAttempt(value => value + 1)}>{t('registry.view.retry')}</Button></>}
   </div> : undefined
-  return <AgentAppWorkspace sessionId={sessionId} chatFallback={fallback} revealChat={asking}>
+  return <AgentAppWorkspace sessionId={sessionId} appFrameId={path && appId ? frameworkFrameId(path, appId) : undefined} chatFallback={fallback} revealChat={asking}>
     {moving => building && sessionId && waitingForPerson(session?.agentAppBuild?.checkpoint)
       // The build stopped for the person: its questions or the requirements, here.
       ? <BuildCheckpoints sessionId={sessionId} />

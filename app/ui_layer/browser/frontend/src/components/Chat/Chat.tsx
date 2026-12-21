@@ -1,4 +1,5 @@
 import { usePanelApps } from '../../features/agentApps/usePanelApps'
+import { messageAppView } from '../../features/agentApps/appView'
 import { ReferencePicker } from '../References/ReferencePicker'
 import { ReferenceChip } from '../References/ReferenceChip'
 import { ReferenceAutocomplete, type ReferenceAutocompleteHandle } from '../References/ReferenceAutocomplete'
@@ -97,6 +98,9 @@ interface ChatProps {
   /** Shown centered in the timeline while the session has no messages, once
    *  its history has loaded (so it never flashes before them). */
   emptyState?: React.ReactNode
+  /** The frame of the Agent App this chat sits beside (an app's own chat).
+   *  A message carries what that app shows as it is sent. */
+  appFrameId?: string
 }
 
 // One RENDERED row. Activity entries are grouped into chunks (consecutive
@@ -191,7 +195,7 @@ const formatDateDivider = (tsMs: number): string => {
   return formatDate(date, { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
-export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisible = true, showAgentApps = true, emptyState }: ChatProps) {
+export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisible = true, showAgentApps = true, emptyState, appFrameId }: ChatProps) {
   const { t } = useTranslation(['chat', 'common'])
   const navigate = useNavigate()
   const {
@@ -1332,6 +1336,8 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
           sessionId,
           replyTarget ? { originalMessage: replyTarget.originalContent } : undefined,
           pendingReferences,
+          // The app on screen beside this chat: its own app, or the one in its panel.
+          messageAppView(store.getState(), appFrameId ?? panelApps?.selected?.id),
         )
       }
       if (!connected) {

@@ -52,6 +52,10 @@ class FrameworkHost:
 
         self.maintenance = FrameworkMaintenance(self)
         self.sharing = FrameworkSharing(self)
+        from app.agent_app.framework_views import FrameworkViews
+
+        # The relay each app is framed through in CraftBot's own view.
+        self.views = FrameworkViews(self)
         from app.agent_app.framework_build_feed import BuildFeed
 
         # The construction dock's picture of each build in progress.
@@ -605,15 +609,19 @@ class FrameworkHost:
             )
         )
 
-    def note(self, session_id):
-        if session_id == MAIN_SESSION_ID:
-            return ""  # Old attachments must not add an app context to Main.
+    def view_note(self, session_id, report):
+        """The app view the browser sent with a message, for the agent's copy."""
+        from app.agent_app.framework_view import same_app, view_note
+
         item = self.store.get("conversation", session_id)
-        return (
-            context_note(item["path"], item.get("appId", "pending creation"))
-            if item
-            else ""
-        )
+        # Old attachments must not make Main an app's own chat.
+        if item and session_id != MAIN_SESSION_ID:
+            # An app's own chat shows only its app; another app's report there
+            # is not what the person was looking at.
+            if not same_app(report, item.get("path"), item.get("appId")):
+                return ""
+            return view_note(report, own_chat=True)
+        return view_note(report, own_chat=False)
 
     async def disconnect(self, path, app_id):
         from app.agent_app.framework_connections import is_connection
@@ -1304,6 +1312,7 @@ class FrameworkHost:
         self.closing = True
         await self.maintenance.close()
         await self.sharing.shutdown()
+        await self.views.close()
         if self.restoring:
             self.restoring.cancel()
             await asyncio.gather(self.restoring, return_exceptions=True)

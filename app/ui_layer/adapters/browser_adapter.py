@@ -1101,6 +1101,7 @@ class BrowserAdapter(InterfaceAdapter):
         message: str,
         session_id: Optional[str] = None,
         client_id: Optional[str] = None,
+        app_view: Optional[Dict[str, Any]] = None,
     ) -> None:
         """
         Submit a message from the user.
@@ -1112,6 +1113,8 @@ class BrowserAdapter(InterfaceAdapter):
             message: The user's input message
             session_id: The session the message was typed in (main if omitted)
             client_id: Optional client-generated UUID for reconciling optimistic UI
+            app_view: What the Agent App beside the chat showed when the
+                message was sent, as its page reported it
         """
         agent_text = None
         if not CommandExecutor.handles(message):
@@ -1122,6 +1125,7 @@ class BrowserAdapter(InterfaceAdapter):
             session_id=session_id,
             client_id=client_id,
             agent_text=agent_text,
+            app_view=app_view,
         )
 
     async def _handle_enhance_prompt(self, data: Dict[str, Any], ws) -> None:
@@ -1649,6 +1653,12 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             references = data.get("references", [])
             session_id = data.get("sessionId") or "main"
             client_id = data.get("clientId")
+            # What the Agent App beside the chat showed when this was sent
+            # (its page's own report). It goes to the agent's copy of the
+            # message only; the bubble and the stored message keep the text.
+            app_view = data.get("appView")
+            if not isinstance(app_view, dict):
+                app_view = None
 
             # Reply-to-bubble: append the quoted agent message so both the
             # stored user message and the agent's event stream record which
@@ -1690,13 +1700,22 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             if attachments or references:
                 asyncio.create_task(
                     self._handle_chat_message_with_attachments(
-                        content, attachments, session_id, client_id, references, ws
+                        content,
+                        attachments,
+                        session_id,
+                        client_id,
+                        references,
+                        ws,
+                        app_view,
                     )
                 )
             elif content:
                 asyncio.create_task(
                     self.submit_message(
-                        content, session_id=session_id, client_id=client_id
+                        content,
+                        session_id=session_id,
+                        client_id=client_id,
+                        app_view=app_view,
                     )
                 )
 
@@ -3166,10 +3185,25 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 (a["path"], a["appId"]): a.get("uiTheme")
                 for a in (await host.snapshot())["attachments"]
             }
+            # CraftBot frames each app through its own relay (framework_views):
+            # an app without one is framed at its own address, as before.
+            try:
+                views = await host.views.addresses(result["data"]["apps"])
+            except Exception as error:
+                logger.warning(f"[AGENT_APP:VIEW] Relays unavailable: {error}")
+                views = {}
             if version < self._framework_app_list_version:
                 return
             apps = [
-                {**row, "uiTheme": preferences.get((row["path"], row["id"]))}
+                {
+                    **row,
+                    "uiTheme": preferences.get((row["path"], row["id"])),
+                    **(
+                        {"viewUrl": views[(row["path"], row["id"])]}
+                        if (row["path"], row["id"]) in views
+                        else {}
+                    ),
+                }
                 for row in result["data"]["apps"]
             ]
             aliases = {}
@@ -8700,12 +8734,13 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         client_id: Optional[str] = None,
         references: Optional[List[Dict[str, Any]]] = None,
         ws=None,
+        app_view: Optional[Dict[str, Any]] = None,
     ) -> None:
         """Deduplicate retries of one client submission before resolving
         sources, saving attachments or enqueueing."""
         if not client_id or not self._chat._storage:
             await self._submit_chat_context(
-                content, attachments, session_id, client_id, references, ws
+                content, attachments, session_id, client_id, references, ws, app_view
             )
             return
         from app.references.service import SubmissionGate, submission_message_id
@@ -8744,7 +8779,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 )
                 return
             await self._submit_chat_context(
-                content, attachments, session_id, client_id, references, ws
+                content, attachments, session_id, client_id, references, ws, app_view
             )
 
     async def _submit_chat_context(
@@ -8755,6 +8790,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         client_id: Optional[str] = None,
         references: Optional[List[Dict[str, Any]]] = None,
         ws=None,
+        app_view: Optional[Dict[str, Any]] = None,
     ) -> None:
         """Normalize attachments/references and submit one enriched user message."""
         import uuid
@@ -8904,6 +8940,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             }
 
             payload["strict_session"] = bool(snapshots)
+            if app_view:
+                payload["app_view"] = app_view
             await self._controller._agent._handle_chat_message(payload)
 
         except Exception as e:

@@ -9,6 +9,7 @@ import type {
 import i18n from '../i18n/config'
 import { useToast } from './ToastContext'
 import type { AppDispatch, RootState } from '../store'
+import type { MessageAppView } from '../features/agentApps/appView'
 import { getSocketClient } from '../store/socket/socketInstance'
 import { onInboundMessage } from '../store/socket/socketMiddleware'
 import type { OutboundEnvelope } from '../store/socket/types'
@@ -114,6 +115,8 @@ interface WebSocketContextType extends WebSocketState {
     sessionId: string,
     replyContext?: { originalMessage: string },
     references?: (ReferenceInput & { label: string })[],
+    /** What the Agent App beside the chat shows as the message is sent. */
+    appView?: MessageAppView,
   ) => void
   retryMessage: (clientId: string) => void
   editMessage: (clientId: string) => void
@@ -375,6 +378,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     sessionId: string,
     replyContext?: { originalMessage: string },
     references?: (ReferenceInput & { label: string })[],
+    appView?: MessageAppView,
   ) => {
     const clientId = newClientId()
     pruneSubmissions()
@@ -436,6 +440,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
       references: (references || []).map(({ kind, targetId }) => ({ kind, targetId })),
       replyContext: replyContext || null,
       clientId,
+      ...(appView ? { appView } : {}),
       ...draftReasoning(sessionId),
     })
     // A slash command has no bubble to retry from and gets no echo.

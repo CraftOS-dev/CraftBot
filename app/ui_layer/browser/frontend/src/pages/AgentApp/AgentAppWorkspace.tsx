@@ -32,8 +32,10 @@ const MOBILE_MAX_RATIO = 0.85
 const MOBILE_COLLAPSE_RATIO = 0.07
 
 /** The existing CraftBot app/chat split, used by framework apps and in-progress builds. */
-export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, children }: {
+export function AgentAppWorkspace({ sessionId, appFrameId, chatFallback, revealChat, children }: {
   sessionId?: string
+  /** The app's frame: its chat's messages carry what the app shows. */
+  appFrameId?: string
   chatFallback?: React.ReactNode
   /** Opens the chat panel each time it changes to a new value (the id of a
    *  question waiting there), even if the person had collapsed it. */
@@ -218,6 +220,7 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
                 panelLayout="stacked"
                 panelVisible={showChat}
                 showAgentApps={false}
+                appFrameId={appFrameId}
                 emptyState={
                   <div className={styles.chatEmpty}>
                     <Box size={20} className={styles.chatEmptyIcon} aria-hidden="true" />

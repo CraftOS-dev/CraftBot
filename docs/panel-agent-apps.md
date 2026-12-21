@@ -106,6 +106,52 @@ cannot be reached from the browser can still prevent display. Opening the full
 app page does not bypass an app's embedding policy. This feature retains the
 existing local runtime addressing model rather than introducing a remote proxy.
 
+## App view relay
+
+CraftBot frames every app through its own relay (`app/agent_app/framework_views.py`),
+one loopback port per app. The app list carries that address as `viewUrl`; an
+app without a relay is framed at its own address. The relay is built on the
+share links' `LanRelay`, and apps and the framework carry nothing for it:
+
+- The app sees its own page calling it at its own address (`Host` and `Origin`
+  are the app's), for an app on this machine and for one connected by URL.
+- Only the relay's own page may call it: a foreign `Origin`, a cross-site
+  request that is not CraftBot's frame loading the page, a change with no
+  `Origin`, or another `Host` is refused before anything is forwarded.
+- A cookie the app sets is kept at the relay's address (`Domain`, `Secure` and
+  `Partitioned` are dropped, `SameSite=None` becomes `Lax`), so a sign-in made
+  in CraftBot's frame holds. A connected app gets back only the cookies it set
+  through its relay; the host store remembers their names.
+- The relayed page is framed by CraftBot's own pages on this machine, whatever
+  framing policy the app's own address sends.
+- Each app keeps its relay port (host store, kind `view`), because the browser
+  keeps sign-in and saved state per address.
+
+The relay adds one script of CraftBot's own, `/__craftbot/view.js`, as the
+first script of the app's page. It posts to the frame's parent when the page
+loads and whenever any of this changes:
+
+```js
+{ type: 'craftbot-view', route, title, heading }
+```
+
+- `route`: the page's address inside the app (path, query and hash).
+- `title`: `document.title`. `heading`: the page's first `<h1>`.
+
+The frame host accepts the message only from a pooled frame's own window and
+exact origin, keeps the latest report per frame, and drops it when the frame
+navigates or is removed.
+
+A chat message carries the report of the app on screen beside that chat (the
+app's own chat, or the app in a chat's panel) as `appView`, with the app's
+`path`, `appId` and `name`. A hidden or parked frame sends nothing. The backend
+reduces the report to short single-line fields (`app/agent_app/framework_view.py`)
+and appends one line to the agent's copy of that message:
+`[On screen: "<heading or title>" at "<route>"]`. Nothing else rides on a
+message. Which app a session belongs to is said once, in the `<session>` block
+of the prompt, with what that line means. The chat bubble, the stored message
+and the memory search keep the person's text alone.
+
 ## Verification
 
 Verified on 2026-10-27: TypeScript checking passed and the full 92-test browser
