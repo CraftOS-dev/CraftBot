@@ -1,0 +1,38 @@
+/* Pixel-art backdrop of the New Task hero: sky and landscape around a clear
+   middle. Painted behind the composer; never takes pointer events. */
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  animation: sceneEnter 320ms ease-out;
+  transition: opacity 320ms ease-out;
+}
+
+/* First message sent: the scene fades away as the composer docks. */
+.leaving {
+  opacity: 0;
+}
+
+/* Sized in whole art pixels by DraftScene and anchored to the bottom, so it
+   can overhang the panel by a few CSS pixels on the right and at the top
+   (clipped). */
+.canvas {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  image-rendering: pixelated;
+}
+
+@keyframes sceneEnter {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene {
+    animation: none;
+  }
+}

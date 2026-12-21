@@ -142,7 +142,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           </div>
         )}
         <div className={styles.messageContent}>
-          {(!isAgent || !message.uiArtifact || userMessage.trim() !== message.uiArtifact.title.trim()) && <MarkdownContent content={userMessage} />}
+          {(!isAgent || !message.uiArtifact || userMessage.trim() !== message.uiArtifact.title.trim()) && <MarkdownContent content={userMessage} streaming={message.streaming} />}
           {isAgent && message.uiArtifact && <OutputReference artifact={message.uiArtifact} />}
         </div>
         {message.details && (

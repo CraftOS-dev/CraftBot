@@ -22,6 +22,8 @@ import { TypingIndicatorRow } from '../../pages/Chat/TypingIndicator'
 import { ReasoningBlock, ActionBlock, ChunkHeaderRow, StreamLiveRow } from '../activity/ActivityBlocks'
 import { selectSessionStream, selectSessionStatus } from '../../store/slices/streamSlice'
 import { DraftWidthGate } from './DraftWidthGate'
+import { DraftScene } from './DraftScene'
+import { warmedRowHeight } from './ChatPrewarm'
 import { normalizeActionName } from '../activity/actionNames'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import type { RootState } from '../../store'
@@ -693,7 +695,8 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
 
   // Draft mascot lifecycle: shown while centered; on the first send it
   // plays its exit dive (into the input box) and unmounts after the
-  // animation instead of popping out of existence.
+  // animation instead of popping out of existence. The landscape behind
+  // the hero (DraftScene) follows the same phases.
   const [mascotPhase, setMascotPhase] = useState<'shown' | 'leaving' | 'hidden'>(
     () => (centered ? 'shown' : 'hidden'),
   )
@@ -722,7 +725,11 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     // corrections negligible.
     estimateSize: (index) => {
       if (index >= displayRows.length) return 54 // live status row + bottom padding
-      return displayRows[index].kind === 'message' ? 96 : 36
+      const row = displayRows[index]
+      if (row.kind !== 'message') return 36
+      // A message laid out ahead of the visit (ChatPrewarm) has a known
+      // height: the right rows mount on the first pass.
+      return warmedRowHeight(row.message.messageId) ?? 96
     },
     overscan: 5,
   })
@@ -755,7 +762,8 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const firstUnreadMessageIdRef = useRef<string | null | undefined>(undefined)
   const [unreadDismissed, setUnreadDismissed] = useState(false)
 
-  // The component persists across /session/* routes (no key-remount — a
+  // The component persists across the chat routes, / (the main chat) and
+  // /session/* (no key-remount — a
   // remount recreated the draft spacer in its final state and killed the
   // dock animation). So per-session UI state resets IN PLACE on a session
   // switch — except the draft→real handoff, which is the same conversation
@@ -864,6 +872,15 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     }
     setSuggestedPlaybooks(pool.slice(0, SUGGESTED_PLAYBOOK_COUNT))
   }, [isDraft, allPlaybooks])
+
+  // The chips sit in two rows. The longest name goes on the second row,
+  // which it shares only with the short "All playbooks" chip; the others
+  // share the first. Names are cut as rarely as the width allows.
+  const suggestionRows = useMemo((): [Playbook[], Playbook[]] => {
+    if (suggestedPlaybooks.length < 3) return [suggestedPlaybooks, []]
+    const longest = suggestedPlaybooks.reduce((a, b) => (b.name.length > a.name.length ? b : a))
+    return [suggestedPlaybooks.filter(p => p !== longest), [longest]]
+  }, [suggestedPlaybooks])
 
   // Scroll bookkeeping. Scroll events only RE-ENGAGE the pin (reaching the
   // bottom) and drive the jump button + history loading — they never
@@ -1528,8 +1545,12 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   return (
     <ChatWorkspace sessionId={sessionId} messages={messages} browser={browser} apps={panelApps} layout={panelLayout} onCloseOutput={closeOutput}>
     <div className={styles.chat}>
-      <div className={styles.messagesArea}>
-        <div className={styles.messagesContainer} ref={parentRef}>
+      {/* Draft hero backdrop: sky along the top of the panel, grass along
+          the bottom. First in the DOM so the timeline and the composer
+          paint over it. */}
+      {mascotPhase !== 'hidden' && <DraftScene leaving={mascotPhase === 'leaving'} />}
+      <div className={`${styles.messagesArea}${mascotPhase !== 'hidden' ? ` ${styles.messagesAreaHero}` : ''}`}>
+        <div className={styles.messagesContainer} ref={parentRef} data-chat-timeline="">
           {/* Pagination indicator. Must live OUTSIDE timelineColumn: the
               column's virtual rows are absolutely positioned from its top
               (translateY(0) onward), so anything placed inside it in normal
@@ -1951,29 +1972,37 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
 
         {/* Playbook suggestions: a few quick-start chips, ending with the
             entry point into the full playbook browser. Draft-only — they
-            disappear once the first request is sent. */}
+            disappear once the first request is sent. Two rows, so the names
+            have room to show in full (always two, even before the playbooks
+            have loaded, so the composer never moves). */}
         {centered && (
-        <div className={styles.suggestionsRow}>
-          {suggestedPlaybooks.map(p => (
-            <button
-              key={p.id}
-              type="button"
-              className={styles.suggestionChip}
-              title={p.description || p.name}
-              onClick={() => dispatch(setPendingPrefill(p.prompt))}
-            >
-              <span aria-hidden="true">{p.emoji || '📖'}</span>
-              <span className={styles.suggestionChipName}>{p.name}</span>
-            </button>
+        <div className={styles.suggestions}>
+          {suggestionRows.map((row, rowIndex) => (
+            <div key={rowIndex} className={styles.suggestionsRow}>
+              {row.map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={styles.suggestionChip}
+                  title={p.description || p.name}
+                  onClick={() => dispatch(setPendingPrefill(p.prompt))}
+                >
+                  <span aria-hidden="true">{p.emoji || '📖'}</span>
+                  <span className={styles.suggestionChipName}>{p.name}</span>
+                </button>
+              ))}
+              {rowIndex === suggestionRows.length - 1 && (
+                <button
+                  type="button"
+                  className={`${styles.suggestionChip} ${styles.suggestionMore}`}
+                  onClick={() => setPlaybookOpen(true)}
+                >
+                  <BookOpen size={13} />
+                  <span>{t('chat:playbooks.all')}</span>
+                </button>
+              )}
+            </div>
           ))}
-          <button
-            type="button"
-            className={`${styles.suggestionChip} ${styles.suggestionMore}`}
-            onClick={() => setPlaybookOpen(true)}
-          >
-            <BookOpen size={13} />
-            <span>{t('chat:playbooks.all')}</span>
-          </button>
         </div>
         )}
       </div>
