@@ -10,7 +10,7 @@
 ARG BASE_IMAGE=craftbot-base
 FROM ${BASE_IMAGE}
 
-LABEL org.opencontainers.image.source="https://github.com/CraftOS-dev/CraftBot" `
+LABEL org.opencontainers.image.source="https://github.com/CraftOS-dev/CraftBot" \
       org.opencontainers.image.description="CraftBot as an AgentBeats A2A purple agent"
 
 USER 10001:10001
