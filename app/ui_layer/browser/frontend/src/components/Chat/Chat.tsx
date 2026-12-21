@@ -873,6 +873,15 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     setSuggestedPlaybooks(pool.slice(0, SUGGESTED_PLAYBOOK_COUNT))
   }, [isDraft, allPlaybooks])
 
+  // The chips sit in two rows. The longest name goes on the second row,
+  // which it shares only with the short "All playbooks" chip; the others
+  // share the first. Names are cut as rarely as the width allows.
+  const suggestionRows = useMemo((): [Playbook[], Playbook[]] => {
+    if (suggestedPlaybooks.length < 3) return [suggestedPlaybooks, []]
+    const longest = suggestedPlaybooks.reduce((a, b) => (b.name.length > a.name.length ? b : a))
+    return [suggestedPlaybooks.filter(p => p !== longest), [longest]]
+  }, [suggestedPlaybooks])
+
   // Scroll bookkeeping. Scroll events only RE-ENGAGE the pin (reaching the
   // bottom) and drive the jump button + history loading — they never
   // release the pin, because scrollTop also moves programmatically (see
@@ -1963,29 +1972,37 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
 
         {/* Playbook suggestions: a few quick-start chips, ending with the
             entry point into the full playbook browser. Draft-only — they
-            disappear once the first request is sent. */}
+            disappear once the first request is sent. Two rows, so the names
+            have room to show in full (always two, even before the playbooks
+            have loaded, so the composer never moves). */}
         {centered && (
-        <div className={styles.suggestionsRow}>
-          {suggestedPlaybooks.map(p => (
-            <button
-              key={p.id}
-              type="button"
-              className={styles.suggestionChip}
-              title={p.description || p.name}
-              onClick={() => dispatch(setPendingPrefill(p.prompt))}
-            >
-              <span aria-hidden="true">{p.emoji || '📖'}</span>
-              <span className={styles.suggestionChipName}>{p.name}</span>
-            </button>
+        <div className={styles.suggestions}>
+          {suggestionRows.map((row, rowIndex) => (
+            <div key={rowIndex} className={styles.suggestionsRow}>
+              {row.map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={styles.suggestionChip}
+                  title={p.description || p.name}
+                  onClick={() => dispatch(setPendingPrefill(p.prompt))}
+                >
+                  <span aria-hidden="true">{p.emoji || '📖'}</span>
+                  <span className={styles.suggestionChipName}>{p.name}</span>
+                </button>
+              ))}
+              {rowIndex === suggestionRows.length - 1 && (
+                <button
+                  type="button"
+                  className={`${styles.suggestionChip} ${styles.suggestionMore}`}
+                  onClick={() => setPlaybookOpen(true)}
+                >
+                  <BookOpen size={13} />
+                  <span>{t('chat:playbooks.all')}</span>
+                </button>
+              )}
+            </div>
           ))}
-          <button
-            type="button"
-            className={`${styles.suggestionChip} ${styles.suggestionMore}`}
-            onClick={() => setPlaybookOpen(true)}
-          >
-            <BookOpen size={13} />
-            <span>{t('chat:playbooks.all')}</span>
-          </button>
         </div>
         )}
       </div>

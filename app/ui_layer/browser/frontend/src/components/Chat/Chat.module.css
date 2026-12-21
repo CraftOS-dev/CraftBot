@@ -409,16 +409,25 @@
   color: var(--color-error);
 }
 
-/* Playbook suggestion chips under the input shell — ONE row, never
-   wrapping. Chip labels truncate with an ellipsis when space runs out;
-   the "All playbooks" entry point never shrinks. */
+/* Playbook suggestion chips under the input shell — TWO rows, each never
+   wrapping, so most names fit in full. A chip label still truncates with
+   an ellipsis when its row runs out of space; the "All playbooks" entry
+   point never shrinks. */
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+}
+
 .suggestionsRow {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  padding-top: var(--space-4);
+  /* A chip's height: a row keeps its place while it has no chips yet. */
+  min-height: 28px;
   overflow: hidden;
 }
 
