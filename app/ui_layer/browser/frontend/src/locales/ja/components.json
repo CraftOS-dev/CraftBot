@@ -3,6 +3,8 @@
     "clickToPreview": "クリックしてプレビュー",
     "openFile": "ファイルを開く",
     "openFolder": "フォルダーを開く",
+    "playVideo": "動画を再生",
+    "expandVideo": "拡大表示",
     "preview": "プレビュー",
     "source": "ソース",
     "decodeFailed": "ファイルのデコードに失敗しました。",

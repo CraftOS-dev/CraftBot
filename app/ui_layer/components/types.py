@@ -20,6 +20,8 @@ class Attachment:
         type: MIME type of the file
         size: File size in bytes
         url: URL to access the file (for browser display)
+        width: Width of a picture in pixels, 0 when unknown
+        height: Height of a picture in pixels, 0 when unknown
     """
 
     name: str
@@ -27,6 +29,8 @@ class Attachment:
     type: str
     size: int
     url: str
+    width: int = 0
+    height: int = 0
 
 
 @dataclass
@@ -147,6 +151,13 @@ class ChatMessage:
                     "type": att.type,
                     "size": att.size,
                     "url": att.url,
+                    # A picture's size lets the browser give it its final
+                    # shape in the chat before the file has loaded.
+                    **(
+                        {"width": att.width, "height": att.height}
+                        if att.width and att.height
+                        else {}
+                    ),
                 }
                 for att in self.attachments
             ]

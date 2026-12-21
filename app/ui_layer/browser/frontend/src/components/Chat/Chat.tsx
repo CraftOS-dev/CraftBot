@@ -594,6 +594,10 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   // Re-engaged when the user returns to the bottom, clicks the jump
   // button, or sends a message.
   const stickToBottomRef = useRef(true)
+  // Until when a scroll this component started itself is travelling away
+  // from the bottom (performance.now()): its first frames are still within
+  // reach of the bottom and must not re-engage the pin.
+  const leavingBottomUntilRef = useRef(0)
   const prevRowCountRef = useRef(0)
   const hasInitialScrolled = useRef(false)
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
@@ -936,6 +940,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
       } else if (
         !pointerHeld &&
         now > upwardUntil &&
+        now > leavingBottomUntilRef.current &&
         (distFromBottom < 2 || (nearBottom && now < downwardUntil))
       ) {
         stickToBottomRef.current = true
@@ -1201,6 +1206,36 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const handleChatReply = useCallback((displayName: string, originalContent: string) => {
     setReplyTarget({ displayName, originalContent })
   }, [setReplyTarget])
+
+  // A click on a reply's reference: scroll to the message it quotes and
+  // light that message up briefly. A reply carries the text it answered and
+  // no id, so the message is the nearest agent message above the reply
+  // with exactly that text. Message rows keep their first callbacks, so
+  // this one reads the rows through a ref.
+  const displayRowsRef = useRef(displayRows)
+  displayRowsRef.current = displayRows
+  const [pointedAtMessageId, setPointedAtMessageId] = useState<string | null>(null)
+  const pointedAtTimerRef = useRef(0)
+  useEffect(() => () => window.clearTimeout(pointedAtTimerRef.current), [])
+  const showRepliedMessage = useCallback((replyingMessageId: string, quoted: string) => {
+    const rows = displayRowsRef.current
+    let from = rows.findIndex(row => row.kind === 'message' && row.message.messageId === replyingMessageId)
+    if (from === -1) from = rows.length
+    for (let index = from - 1; index >= 0; index--) {
+      const row = rows[index]
+      if (row.kind !== 'message' || row.message.style !== 'agent' || row.message.content.trim() !== quoted) continue
+      const targetId = row.message.messageId
+      stickToBottomRef.current = false
+      leavingBottomUntilRef.current = performance.now() + 1000
+      virtualizer.scrollToIndex(index, { align: 'center', behavior: 'smooth' })
+      // Off, then on a frame later: a second click plays the highlight again.
+      window.clearTimeout(pointedAtTimerRef.current)
+      setPointedAtMessageId(null)
+      requestAnimationFrame(() => setPointedAtMessageId(targetId))
+      pointedAtTimerRef.current = window.setTimeout(() => setPointedAtMessageId(null), 1800)
+      return
+    }
+  }, [virtualizer])
 
   useEffect(() => {
     if (replyTarget) inputRef.current?.focus()
@@ -1692,6 +1727,8 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         onOptionClick={handleOptionClick}
                         onQuestionSend={handleQuestionSend}
                         onReply={handleChatReply}
+                        onShowReplied={showRepliedMessage}
+                        highlighted={entry.message.messageId === pointedAtMessageId}
                       />
                     ) : entry.kind === 'chunkHeader' ? (
                       <ChunkHeaderRow

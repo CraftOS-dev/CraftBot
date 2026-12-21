@@ -10,6 +10,9 @@ export interface Attachment {
   type: string
   size: number
   url: string
+  /** A picture's size in pixels, when the server could read it. */
+  width?: number
+  height?: number
 }
 
 export interface ChatMessageOption {
