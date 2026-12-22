@@ -21,6 +21,16 @@ const cases: { markdown: string, text: string, links: [string, string][] }[] = [
   // Inside bold; trailing ASCII punctuation before the cut is left out.
   { markdown: '**http://x.com/。強調**', text: 'http://x.com/。強調', links: [['http://x.com/', 'http://x.com/']] },
   { markdown: '詳細は https://example.com/a.。です', text: '詳細は https://example.com/a.。です', links: [['https://example.com/a', 'https://example.com/a']] },
+  // "www." after full-width punctuation, and a URL in plain brackets: GFM
+  // finds these in a second pass that gives the links no source position.
+  { markdown: 'アプリは（www.example.com）です。', text: 'アプリは（www.example.com）です。', links: [['www.example.com', 'http://www.example.com']] },
+  { markdown: '詳細は「www.example.com/a」です', text: '詳細は「www.example.com/a」です', links: [['www.example.com/a', 'http://www.example.com/a']] },
+  { markdown: '[参考: http://127.0.0.1:3110/。次]', text: '[参考: http://127.0.0.1:3110/。次]', links: [['http://127.0.0.1:3110/', 'http://127.0.0.1:3110/']] },
+  // ASCII closers before the cut are left out; a ")" that closes a "(" stays.
+  { markdown: 'アプリ(http://127.0.0.1:3110/)で起動しました', text: 'アプリ(http://127.0.0.1:3110/)で起動しました', links: [['http://127.0.0.1:3110/', 'http://127.0.0.1:3110/']] },
+  { markdown: '(http://127.0.0.1:3110)で', text: '(http://127.0.0.1:3110)で', links: [['http://127.0.0.1:3110', 'http://127.0.0.1:3110']] },
+  { markdown: '**http://127.0.0.1:3110/**で起動しました', text: '**http://127.0.0.1:3110/**で起動しました', links: [['http://127.0.0.1:3110/', 'http://127.0.0.1:3110/']] },
+  { markdown: 'https://ja.wikipedia.org/wiki/A_(B)です', text: 'https://ja.wikipedia.org/wiki/A_(B)です', links: [['https://ja.wikipedia.org/wiki/A_(B)', 'https://ja.wikipedia.org/wiki/A_(B)']] },
   // Unchanged: ASCII ")" trimmed by GFM, a path/query/fragment, an email.
   { markdown: 'see (http://127.0.0.1:3110/) ok', text: 'see (http://127.0.0.1:3110/) ok', links: [['http://127.0.0.1:3110/', 'http://127.0.0.1:3110/']] },
   { markdown: 'go https://example.com/a/b?q=1&r=2#frag now', text: 'go https://example.com/a/b?q=1&r=2#frag now', links: [['https://example.com/a/b?q=1&r=2#frag', 'https://example.com/a/b?q=1&r=2#frag']] },
@@ -34,6 +44,13 @@ const cases: { markdown: string, text: string, links: [string, string][] }[] = [
   // No host left after the cut: plain text, no link.
   { markdown: 'see http://日本.jp/ ok', text: 'see http://日本.jp/ ok', links: [] },
   { markdown: 'www.日本.jp ok', text: 'www.日本.jp ok', links: [] },
+  // Cut inside a longer domain name: plain text, never a link to another host.
+  { markdown: 'https://münchen.de/ ok', text: 'https://münchen.de/ ok', links: [] },
+  { markdown: 'http://www.日本.jp/ ok', text: 'http://www.日本.jp/ ok', links: [] },
+  { markdown: 'https://blog.日本語.jp/ ok', text: 'https://blog.日本語.jp/ ok', links: [] },
+  // Words after a whole domain name do not count as more of it.
+  { markdown: 'http://example.comです。詳細', text: 'http://example.comです。詳細', links: [['http://example.com', 'http://example.com']] },
+  { markdown: 'https://example.comは3.5倍です', text: 'https://example.comは3.5倍です', links: [['https://example.com', 'https://example.com']] },
 ]
 
 test('a bare URL ends at the first character not allowed in a URL, and other links are unchanged', async ({ page }) => {
