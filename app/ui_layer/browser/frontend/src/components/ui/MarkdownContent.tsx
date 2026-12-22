@@ -2,6 +2,7 @@ import { memo, type ReactElement } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkBreaks from 'remark-breaks'
+import { remarkAutolinkUrlBoundary } from './remarkAutolinkUrlBoundary'
 import styles from './MarkdownContent.module.css'
 
 interface MarkdownContentProps {
@@ -22,7 +23,7 @@ const components: Components = {
   ),
 }
 
-const remarkPlugins = [remarkGfm, remarkBreaks]
+const remarkPlugins = [remarkGfm, remarkAutolinkUrlBoundary, remarkBreaks]
 
 // Parsing Markdown is the costly part of mounting a message, and the chat
 // timeline mounts the same messages over and over: its list is virtualized,
