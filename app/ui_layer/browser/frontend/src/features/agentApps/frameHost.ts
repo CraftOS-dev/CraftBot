@@ -5,6 +5,7 @@
  * unmounted by React Router navigation. Visible surfaces hold exclusive leases.
  */
 
+import { frameworkKey } from './frameworkIdentity'
 import i18n from '../../i18n/config'
 import { buildThemeMessage, DEFAULT_CUSTOM_COLORS, type AgentAppTheme, type LegacyThemeSupport } from '../../pages/AgentApp/themeCatalog'
 
@@ -12,7 +13,8 @@ const MAX_POOL_SIZE = 5
 export const APP_FRAME_PERMISSIONS = 'microphone; camera; display-capture; clipboard-read; clipboard-write; fullscreen'
 
 const pool = new Map<string, HTMLIFrameElement>()
-export const frameworkFrameId = (path: string, appId: string) => `framework:${JSON.stringify([path, appId])}`
+/** An app's frame goes by the app's own key, so a chat's panel can name it. */
+export const frameworkFrameId = frameworkKey
 // Track access order for LRU eviction
 const accessOrder: string[] = []
 const owners = new Map<string, symbol>()
@@ -25,7 +27,7 @@ let legacyThemes = new Map<string, LegacyThemeSupport | undefined>()
  * What the person has open in an app: its page's address inside the app, its
  * title and its heading. CraftBot's own script reports it (`craftbot-view`)
  * from the app's page, which CraftBot frames through its relay and adds the
- * script to (app/agent_app/framework_views.py). Apps carry nothing for this.
+ * script to (app/agent_app/framework_view_relay.py). Apps carry nothing for this.
  */
 export interface AppViewReport {
   route?: string
@@ -35,12 +37,14 @@ export interface AppViewReport {
 const VIEW_TEXT_LIMITS = { route: 300, title: 120, heading: 120 } as const
 const views = new Map<string, AppViewReport>()
 
-/** The report's fields at their size limits; the server reduces it again. */
+/** The report's fields on one line at their size limits; the server reduces
+ *  it again. Empty once the page is left: nothing is known about the next. */
 function readViewReport(data: Record<string, unknown>): AppViewReport {
   const report: AppViewReport = {}
   for (const key of Object.keys(VIEW_TEXT_LIMITS) as (keyof typeof VIEW_TEXT_LIMITS)[]) {
     const value = data[key]
-    if (typeof value === 'string' && value.trim()) report[key] = value.trim().slice(0, VIEW_TEXT_LIMITS[key])
+    const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
+    if (text) report[key] = text.slice(0, VIEW_TEXT_LIMITS[key])
   }
   return report
 }

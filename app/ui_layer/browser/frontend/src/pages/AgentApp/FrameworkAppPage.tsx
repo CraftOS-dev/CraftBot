@@ -10,6 +10,7 @@ import { frameworkAppKey, receiveBuildFeed, receiveFrameworkAttachment } from '.
 import { FrameworkAppControls } from '../../features/agentApps/FrameworkAppControls'
 import { FrameworkRequestFeedback, useFrameworkRequests } from '../../features/agentApps/FrameworkRequestFeedback'
 import { frameUrl, frameworkFrameId, keepsFrame, removeIframe } from '../../features/agentApps/frameHost'
+import { useRelayReach } from '../../features/agentApps/useRelayReach'
 import { usePersistentAppFrame } from '../../features/agentApps/useAgentAppFrame'
 import { frameworkRequest, type FrameworkAttachment } from '../../features/agentApps/frameworkApi'
 import { BuildCheckpoints, waitingForPerson } from '../../features/agentApps/BuildCheckpoints'
@@ -40,13 +41,14 @@ function usableFrameUrl(value: string, remoteOrigin?: string): string | null {
 
 /**
  * Where an app is framed: at CraftBot's relay for it (`viewUrl`), which keeps
- * one address per app. Without a relay, at the app's own address: the list
+ * one address per app. Without a relay, or with one this browser cannot reach,
+ * at the app's own address: the list
  * sends `url` only for an app that answered as itself; an unconfirmed local
  * app is at the same address on its port, so a status flip between list
  * refreshes never changes the frame's address.
  */
-function appAddress(app: FrameworkRegistryApp): string | null {
-  if (app.viewUrl) return app.viewUrl
+function appAddress(app: FrameworkRegistryApp, relayed: boolean): string | null {
+  if (relayed && app.viewUrl) return app.viewUrl
   if (app.url) return app.url
   return !app.connection && app.port ? `http://127.0.0.1:${app.port}` : null
 }
@@ -81,15 +83,18 @@ export function FrameworkView({ path, appId, blocked = false, moving = false }: 
   // The view comes straight from the app list the sidebar already holds, so an
   // app shows the moment it is picked. A status probe that missed its answer
   // window (`unreachable`) still shows it, without comment: see keepsFrame.
-  const address = app && keepsFrame(app.status) && !app.separateView ? appAddress(app) : null
+  // Only an app connected by URL can be reachable where its relay is not: a
+  // local app is on the same machine as its relay.
+  const relayed = useRelayReach(app?.connection ? app.viewUrl : null, frameAttempt)
+  const address = app && keepsFrame(app.status) && !app.separateView && relayed !== null ? appAddress(app, relayed) : null
   // The relay is on this machine, whichever host the app itself is on.
-  const url = address ? usableFrameUrl(address, app?.viewUrl ? undefined : app?.connection?.origin) : null
+  const url = address ? usableFrameUrl(address, relayed && app?.viewUrl ? undefined : app?.connection?.origin) : null
   const code = !path || !appId ? 'not_registered'
     : !listed ? (listFailed ? 'query_failed' : null)
     : !app ? (replaced ? 'identity_changed' : 'not_registered')
     : app.separateView ? 'separate_view'
     : app.status === 'stopped' || app.status === 'missing' ? app.status
-    : !url ? 'unreachable' : null
+    : !url && relayed !== null ? 'unreachable' : null
   const message = code ? t(errors[code]) : null
   const framed = url && !message && !busy ? url : null
   const name = app?.name || t('registry.view.title')

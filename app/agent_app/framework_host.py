@@ -52,7 +52,7 @@ class FrameworkHost:
 
         self.maintenance = FrameworkMaintenance(self)
         self.sharing = FrameworkSharing(self)
-        from app.agent_app.framework_views import FrameworkViews
+        from app.agent_app.framework_view_relay import FrameworkViews
 
         # The relay each app is framed through in CraftBot's own view.
         self.views = FrameworkViews(self)
@@ -609,20 +609,6 @@ class FrameworkHost:
             )
         )
 
-    def view_note(self, session_id, report):
-        """The app view the browser sent with a message, for the agent's copy."""
-        from app.agent_app.framework_view import same_app, view_note
-
-        item = self.store.get("conversation", session_id)
-        # Old attachments must not make Main an app's own chat.
-        if item and session_id != MAIN_SESSION_ID:
-            # An app's own chat shows only its app; another app's report there
-            # is not what the person was looking at.
-            if not same_app(report, item.get("path"), item.get("appId")):
-                return ""
-            return view_note(report, own_chat=True)
-        return view_note(report, own_chat=False)
-
     async def disconnect(self, path, app_id):
         from app.agent_app.framework_connections import is_connection
 
@@ -660,14 +646,13 @@ class FrameworkHost:
             raise RuntimeError("Wait for the Agent Apps reset to finish.")
         from app.agent_app.framework_connections import is_connection
 
-        if is_connection(path) and activity != "operate":
+        if is_connection(path):
             raise ValueError(
-                "Connected apps can be operated here; modify their code on their host."
+                "Connected apps can be used here; modify their code on their host."
             )
         activities = {
             "create": "creator",
             "modify": "modify",
-            "operate": "operator",
             "import": "importer",
             "convert": "importer",
             "verify": "walk-verify",
@@ -821,11 +806,7 @@ class FrameworkHost:
                 description=prompt,
                 payload={
                     "workflow_skills": [f"framework-{activities[activity]}"],
-                    "workflow_action_sets": [
-                        s
-                        for s in BUILD_ACTION_SETS
-                        if activity != "operate" or s != "agent_app"
-                    ],
+                    "workflow_action_sets": list(BUILD_ACTION_SETS),
                     "run_source": "framework_workflow",
                 },
             )

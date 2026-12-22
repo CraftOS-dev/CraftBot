@@ -810,7 +810,7 @@ export interface FrameworkRegistryApp {
   /** The app's address; the list reports it only once the app answered as itself. */
   url?: string | null
   /** Where CraftBot frames the app: its relay for it, on this machine. */
-  viewUrl?: string
+  viewUrl?: string | null
   /** The app serves protocol pages at its port and its interface elsewhere (sidecar blueprint). */
   separateView?: boolean
   /** The app's screenshot (thumbnail.png in its folder), when it has one. */

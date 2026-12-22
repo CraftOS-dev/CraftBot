@@ -3185,24 +3185,24 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 (a["path"], a["appId"]): a.get("uiTheme")
                 for a in (await host.snapshot())["attachments"]
             }
-            # CraftBot frames each app through its own relay (framework_views):
-            # an app without one is framed at its own address, as before.
-            try:
-                views = await host.views.addresses(result["data"]["apps"])
-            except Exception as error:
-                logger.warning(f"[AGENT_APP:VIEW] Relays unavailable: {error}")
-                views = {}
+            # CraftBot frames each app through its own relay
+            # (framework_view_relay). An app without one is framed at its own
+            # address. The terminal edition frames nothing.
+            from app import edition
+
+            views = {}
+            if not edition.is_terminal():
+                try:
+                    views = await host.views.sync(result["data"]["apps"])
+                except Exception as error:
+                    logger.warning(f"[AGENT_APP:VIEW] Relays unavailable: {error}")
             if version < self._framework_app_list_version:
                 return
             apps = [
                 {
                     **row,
                     "uiTheme": preferences.get((row["path"], row["id"])),
-                    **(
-                        {"viewUrl": views[(row["path"], row["id"])]}
-                        if (row["path"], row["id"]) in views
-                        else {}
-                    ),
+                    "viewUrl": views.get((row["path"], row["id"])),
                 }
                 for row in result["data"]["apps"]
             ]

@@ -15,6 +15,7 @@ Sessions exist until the user deletes them (main is permanent).
 from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
+import json
 from typing import List, Dict, Any, Optional, Tuple
 
 from agent_core.core.models.reasoning import ReasoningChoice
@@ -121,6 +122,19 @@ class Session:
     total_input_tokens: int = 0
     total_output_tokens: int = 0
     total_cache_tokens: int = 0
+
+    @property
+    def agent_app(self) -> Optional[Tuple[str, str]]:
+        """(location, id) of the Agent App this session belongs to, from its
+        registry identity: a JSON list ending in the app's location (its
+        directory, or its URL when it is connected by one) and its id."""
+        try:
+            _, location, app_id = json.loads(self.agent_app_framework_key or "")
+        except (TypeError, ValueError):
+            return None
+        if not all(isinstance(part, str) and part for part in (location, app_id)):
+            return None
+        return location, app_id
 
     @property
     def base_action_sets(self) -> List[str]:

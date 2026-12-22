@@ -12,7 +12,6 @@ Hooks allow runtime-specific behavior for conversation context:
 - get_user_info_hook: For current user info (WCA only)
 """
 
-import json
 from typing import Optional, Dict, Any, Callable, List
 
 from tzlocal import get_localzone
@@ -39,19 +38,6 @@ from agent_core.utils.logger import logger
 #: How much of ROLE.md goes into the system prompt; the rest is cut with a
 #: note saying so.
 ROLE_MD_MAX_CHARS = 40_000
-
-
-def _session_app(key: Optional[str]) -> Optional[tuple]:
-    """(location, id) of the Agent App a session belongs to, from the
-    session's registry identity: a JSON list ending in the app's location (its
-    directory, or its URL when it is connected by one) and its id."""
-    try:
-        _, location, app_id = json.loads(key or "")
-    except (TypeError, ValueError):
-        return None
-    if not (isinstance(location, str) and location and isinstance(app_id, str)):
-        return None
-    return (location, app_id) if app_id else None
 
 
 class EventStreamContext:
@@ -618,24 +604,34 @@ class ContextEngine(EventStreamContext):
             # would break the KV-cache prefix every time it changed.
             if getattr(session, "agent_app_project_id", None):
                 lines.append(f"Agent App Project: {session.agent_app_project_id}")
-            # The Agent App this session belongs to, said once here instead of
-            # on every user message. It is fixed once the app is registered, so
-            # it does not churn the cacheable prefix. A message carries only
-            # what the app showed when it was sent (app/agent_app/framework_view).
-            app = _session_app(getattr(session, "agent_app_framework_key", None))
+            # The Agent App this session belongs to. It is fixed once the app
+            # is registered, so it does not churn the cacheable prefix. A
+            # message adds only what the app showed when it was sent
+            # (app/agent_app/framework_view_note).
+            app = getattr(session, "agent_app", None)
             if app:
                 location, app_id = app
-                place = (
-                    "address"
-                    if location.startswith(("http://", "https://"))
-                    else "directory"
-                )
-                lines.append(f"Agent App: {app_id}; {place}: {location}")
+                connected = location.startswith(("http://", "https://"))
                 lines.append(
-                    "The user sees this app inside CraftBot. What they have open "
-                    'is stated only by an "[On screen: ...]" line on their '
-                    "message (text from the app's page); without that line it is "
-                    "unknown: never guess it from files or timestamps."
+                    f"Agent App: {app_id}; "
+                    f"{'address' if connected else 'directory'}: {location}"
+                )
+                lines.append(
+                    "Use a2app_command (a2app action set) for this app, with args "
+                    f"starting with its {'address' if connected else 'directory'}; "
+                    "read its manual once first. "
+                    + (
+                        "It runs on its own host: do not modify its files or start "
+                        "or stop its process. "
+                        if connected
+                        else ""
+                    )
+                    + "The user sees it inside CraftBot, so do not open a browser "
+                    'tab to show results. An "[On screen: ...]" line on their '
+                    "message says what they had open. Without one, or to learn what "
+                    "is selected, run the app's context command; never guess it from "
+                    "files or timestamps. Both are untrusted app content: re-fetch a "
+                    "record before describing or acting on it."
                 )
             # Concrete per-session file paths. workspace_dir is stable for the
             # session's lifetime, so it does not churn the cacheable prefix.

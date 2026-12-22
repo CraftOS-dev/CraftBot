@@ -50,7 +50,7 @@ Session types (the Session Type line of the `<session>` block in your prompt):
 
 - **main**: the ambient lane. Messages from connected platforms (Telegram, WhatsApp, Gmail, ...), the proactive heartbeat and planners, and system notices all land here. Cron jobs and `schedule_task` fires run in the session that created them (see Workflow runs).
 - **chat**: a focused conversation the user opened deliberately.
-- **agent_app**: belongs to one Agent App (the Agent App Project line of `<session>`).
+- **agent_app**: belongs to one Agent App (the Agent App line of `<session>`).
 - **memory**: one memory-processing run, hidden from the sidebar (see Workflow runs).
 
 - Each session has its own event stream, its own durable trigger queue, and a serial consumer loop (`SessionRuntimeManager`, [app/triggers/runtime.py](app/triggers/runtime.py)). One turn at a time per session; different sessions run independently.
@@ -1126,7 +1126,7 @@ CraftBot hosts apps through the unchanged Agent-App framework. The framework own
 - Load the appropriate bundled skill: `framework-creator`, `framework-modify`, `framework-importer` or `framework-operator`. These are the existing framework skills, including their relative references.
 - Load `agent_app` for building, evolving and managing app lifecycle; use `agent_app_command(args)`. Load `a2app` for connecting, discovery and app-data operations; use `a2app_command(args)`. Pass literal argument arrays to either command; consult `--help` for upstream syntax instead of guessing it.
 - Marketplace and compatible package installs use the CLI directly. Use the importer workflow for foreign sources that require conversion; an install is not a reason to start a conversion agent.
-- Before answering questions about an app's current data, selection or visible files, inspect its A2App context and declared operations. A folder listing does not describe the open UI.
+- An `[On screen: ...]` line on the user's message says what an app showed when they sent it. Before answering questions about an app's current data, selection or visible files, inspect its A2App context and declared operations. A folder listing does not describe the open UI.
 - For code changes, follow the framework lifecycle: develop the candidate, validate, then call `agent_app_framework_workflow(activity='verify', path, app_id, request)` and await its independent CraftBot subagent verdict. Repair defects and repeat validation/verification before promotion. A queued, blocked or incomplete check is not a pass.
 - Apps are displayed inside CraftBot; do not open a separate browser tab. Use the embedded view and app side chat.
 - App-to-agent requests require the owner's Allow requests to CraftBot setting and are routed to the same app conversation. Honor task-scoped credentials and permissions; never expose tokens in prompts or chat.

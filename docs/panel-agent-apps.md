@@ -102,16 +102,19 @@ not user-entered URLs or persisted panel state.
 A frame `load` event indicates navigation completion, not application health.
 The process status remains backend-owned. A slow navigation offers Retry after
 20 seconds. Embedding restrictions, redirects, a broken app or a runtime that
-cannot be reached from the browser can still prevent display. Opening the full
-app page does not bypass an app's embedding policy. This feature retains the
-existing local runtime addressing model rather than introducing a remote proxy.
+cannot be reached from the browser can still prevent display. An app's embedding
+policy applies only when it is framed at its own address, without its relay (see
+below).
 
 ## App view relay
 
-CraftBot frames every app through its own relay (`app/agent_app/framework_views.py`),
+CraftBot frames every app through its own relay (`app/agent_app/framework_view_relay.py`),
 one loopback port per app. The app list carries that address as `viewUrl`; an
-app without a relay is framed at its own address. The relay is built on the
-share links' `LanRelay`, and apps and the framework carry nothing for it:
+app without a relay is framed at its own address. So is an app connected by URL
+when the browser cannot reach its relay, as in Docker or through an SSH tunnel
+that passes on only CraftBot's own ports. The terminal edition frames no app and
+starts no relays. The relay is built on the share links' `LanRelay`, and apps and
+the framework carry nothing for it:
 
 - The app sees its own page calling it at its own address (`Host` and `Origin`
   are the app's), for an app on this machine and for one connected by URL.
@@ -120,23 +123,35 @@ share links' `LanRelay`, and apps and the framework carry nothing for it:
   `Origin`, or another `Host` is refused before anything is forwarded.
 - A cookie the app sets is kept at the relay's address (`Domain`, `Secure` and
   `Partitioned` are dropped, `SameSite=None` becomes `Lax`), so a sign-in made
-  in CraftBot's frame holds. A connected app gets back only the cookies it set
-  through its relay; the host store remembers their names.
+  in CraftBot's frame holds. A browser shares cookies between every port of this
+  machine, so the relay stores each app's under a prefix of that app's own
+  (`cb_<hash>_`) and passes on only those, without the prefix. The added script
+  does the same for `document.cookie`. No app gets another app's cookies.
 - The relayed page is framed by CraftBot's own pages on this machine, whatever
   framing policy the app's own address sends.
 - Each app keeps its relay port (host store, kind `view`), because the browser
-  keeps sign-in and saved state per address.
+  keeps saved state per address. When something else holds that port, the app is
+  shown at another one until the next start and keeps its claim to its own.
+- Stopping a relay ends its open event streams and WebSockets.
+
+**Upgrading.** Apps used to be framed at their own address. What a browser saved
+there (`localStorage`, IndexedDB, cookies, camera and microphone permission)
+stays at that address and is not carried over to the relay's, so people sign in
+to their apps once more, and a page that keeps its data only in the browser
+starts empty in CraftBot. That data is still there when the app is opened at its
+own address. Data an app keeps on its server is unaffected.
 
 The relay adds one script of CraftBot's own, `/__craftbot/view.js`, as the
-first script of the app's page. It posts to the frame's parent when the page
-loads and whenever any of this changes:
+first script of the app's page (not of downloads or of HTML the app's own code
+fetches). It posts to the frame's parent when the page loads and whenever any of
+this changes, and posts it empty when the person leaves the page:
 
 ```js
 { type: 'craftbot-view', route, title, heading }
 ```
 
 - `route`: the page's address inside the app (path, query and hash).
-- `title`: `document.title`. `heading`: the page's first `<h1>`.
+- `title`: `document.title`. `heading`: the page's first visible `<h1>`.
 
 The frame host accepts the message only from a pooled frame's own window and
 exact origin, keeps the latest report per frame, and drops it when the frame
@@ -145,11 +160,12 @@ navigates or is removed.
 A chat message carries the report of the app on screen beside that chat (the
 app's own chat, or the app in a chat's panel) as `appView`, with the app's
 `path`, `appId` and `name`. A hidden or parked frame sends nothing. The backend
-reduces the report to short single-line fields (`app/agent_app/framework_view.py`)
+reduces the report to short single-line fields (`app/agent_app/framework_view_note.py`)
 and appends one line to the agent's copy of that message:
-`[On screen: "<heading or title>" at "<route>"]`. Nothing else rides on a
-message. Which app a session belongs to is said once, in the `<session>` block
-of the prompt, with what that line means. The chat bubble, the stored message
+`[On screen: "<heading or title>" at "<route>"]`, or a longer one naming the app
+when it is not the session's own. Nothing else rides on a message. Which app a
+session belongs to is said once, in the `<session>` block of the prompt, with
+what that line means and how to look further without it. The chat bubble, the stored message
 and the memory search keep the person's text alone.
 
 ## Verification

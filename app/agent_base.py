@@ -3146,18 +3146,14 @@ class AgentBase:
             # An Agent App on screen beside the chat: one line saying what it
             # showed when the person sent this follows their text in the
             # STREAM copy of the message. display_message stays the raw text
-            # so the chat bubble is clean. Which app a session belongs to is
-            # said once, in the <session> block, never on each message.
+            # so the chat bubble is clean.
             stream_content = chat_content
-            from app.agent_app.framework_host import get_host
+            if session is not None and payload.get("app_view"):
+                from app.agent_app.framework_view_note import view_note
 
-            framework_host = get_host()
-            if framework_host and session is not None:
-                view_note = framework_host.view_note(
-                    session.id, payload.get("app_view")
-                )
-                if view_note:
-                    stream_content += f"\n\n{view_note}"
+                on_screen = view_note(payload["app_view"], session.agent_app)
+                if on_screen:
+                    stream_content += f"\n\n{on_screen}"
 
             # DEFERRED stream write: the message is NOT logged to the
             # session's event stream here. It rides in the trigger payload

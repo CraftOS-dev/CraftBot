@@ -57,6 +57,28 @@ test("an app is framed at CraftBot's relay for it, and at its own address withou
   expect((await messages(page))[0].appView).toMatchObject({ appId: 'notes', route: '#/inbox', heading: 'Inbox' })
 })
 
+test('an app connected by URL is framed at its own address when its relay cannot be reached', async ({ page }) => {
+  await page.goto(`/tests/panel-agent-apps.html?route=${encodeURIComponent(appRoute)}`)
+  await expect(note(page)).toBeVisible({ timeout: 15_000 })
+  const framed = () => page.locator('iframe[title="Notes"]').evaluate((frame: HTMLIFrameElement) => frame.dataset.requestedSrc)
+  const connect = (viewUrl: string) => page.evaluate(viewUrl => {
+    const w = window as any
+    const apps = w.panelProjects.map((app: any) => app.id === 'notes'
+      ? { ...app, url: 'http://localhost:7935/tests/fixtures/panel-app.html?own', connection: { origin: 'http://localhost:7935' }, viewUrl } : app)
+    w.panelReceive({ type: 'agent_app_framework_list', data: { status: 'success', data: { apps, connected: [] } } })
+  }, viewUrl)
+
+  // Nothing listens there, as when a container does not publish the port.
+  await connect('http://localhost:9/')
+  await expect.poll(framed).toContain('panel-app.html?own')
+  await expect(note(page)).toBeVisible()
+
+  // A relay that answers is used.
+  await connect('http://localhost:7935/tests/fixtures/panel-app.html?relayed')
+  await expect.poll(framed).toContain('panel-app.html?relayed')
+  await expect(note(page)).toBeVisible()
+})
+
 test('a chat sends the view of the app in its panel only while that app is on screen', async ({ page }) => {
   await page.goto('/tests/panel-agent-apps.html')
   await appsButton(page).click()
@@ -69,16 +91,26 @@ test('a chat sends the view of the app in its panel only while that app is on sc
     path: 'C:/test/calendar', appId: 'calendar', name: 'Calendar', route: '#/week?start=2026-12-21', heading: 'This week',
   })
 
+  // The app left for a page that reports nothing: what it showed is over.
+  await report(appFrame(page, 'calendar'), { route: '', title: '', heading: '' })
+  await send(page, 'And this?')
+  expect((await messages(page))[1]).not.toHaveProperty('appView')
+  await report(appFrame(page, 'calendar'), { route: '#/week', heading: '\n   This\n   week ' })
+  await send(page, 'Back again')
+  expect((await messages(page))[2].appView).toMatchObject({ route: '#/week', heading: 'This week' })
+
   // The panel hidden (its app still picked): the person no longer sees the app.
   await page.getByRole('separator', { name: 'Resize conversation and output', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Agent Apps panel', exact: true })).toHaveCount(0)
   await expect(appsButton(page)).toHaveAttribute('title', 'Calendar')
   await send(page, 'Thanks')
-  expect((await messages(page))[1]).not.toHaveProperty('appView')
+  expect((await messages(page))[3]).not.toHaveProperty('appView')
 })
 
 test('only the framed app itself can report its view, and a removed frame reports none', async ({ page }) => {
   await page.goto('/tests/panel-agent-apps.html')
+  // The first app list disposes frames of apps it does not name, as this one.
+  await page.waitForFunction(() => 'panelReceive' in window)
   const forged = await page.evaluate(async () => {
     const host = await import('/src/features/agentApps/frameHost.ts')
     const lease = host.acquireIframe('viewer', 'http://localhost:7935/tests/fixtures/panel-app.html?viewer')!
