@@ -23,6 +23,10 @@ line) and the comment (two lines), with **×** to remove it, and **Clear all**
 removes them all. The comments stay with the chat (switching chats and
 reloading keep them) until the message is sent.
 
+Comments count as something to send, like text: Send is on while any are
+queued, even with an empty input, and during a run it takes Stop's place until
+they are sent or removed.
+
 The hover **Reply** action on an agent bubble works differently: it puts the
 whole message in a quote card above the input, and the next message you send
 replies to it. The card's **×** removes it.
@@ -151,6 +155,7 @@ offline transport. It covers:
 - the pill's and the card's placement, and how both follow scrolling;
 - the card's focus, highlight, Enter, Shift+Enter, Add comment, Escape,
   Cancel and click-outside rules;
+- the Send and Stop buttons with comments queued, idle and during a run;
 - several comments and an overall message going out as one message, the pill's
   count and list, comments alone, removing one, Clear all, and keeping them
   across a reload;

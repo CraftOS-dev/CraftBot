@@ -1312,10 +1312,14 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     return () => { recognitionRef.current?.abort() }
   }, [])
 
+  // Whether there is anything to send. The one rule for Enter, the send
+  // button and the send ↔ stop switch, so they always agree.
+  const composerHasContent = !!input.trim() || pendingAttachments.length > 0 || pendingReferences.length > 0 || comments.length > 0
+
   const handleSend = () => {
     if (!attachmentValidation.valid) return
     if (pendingReferences.length > 8) { setAttachmentError(t('chat:references.limit')); return }
-    if (input.trim() || pendingAttachments.length > 0 || pendingReferences.length > 0 || comments.length > 0) {
+    if (composerHasContent) {
       // Save to input history
       if (input.trim()) {
         setInputHistory(prev => [...prev, input.trim()].slice(-INPUT_HISTORY_LIMIT))
@@ -1373,7 +1377,6 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   // input flips it back to stop. 'stopping' pins the button to a spinner
   // until the backend confirms the run is fully shut (turn cancelled, child
   // processes killed), which arrives as the terminal session_busy 'idle'.
-  const composerHasContent = !!input.trim() || pendingAttachments.length > 0 || pendingReferences.length > 0 || comments.length > 0
   const stopping = runState === 'stopping'
   const showStopButton =
     !isDraft && (stopping || (runState === 'running' && !composerHasContent))
@@ -2003,7 +2006,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                   type="button"
                   className={styles.sendBtn}
                   onClick={handleSend}
-                  disabled={(!input.trim() && pendingAttachments.length === 0 && pendingReferences.length === 0) || !attachmentValidation.valid || enhancing}
+                  disabled={!composerHasContent || !attachmentValidation.valid || enhancing}
                   title={t('chat:composer.send')}
                   aria-label={t('chat:composer.sendMessage')}
                 >

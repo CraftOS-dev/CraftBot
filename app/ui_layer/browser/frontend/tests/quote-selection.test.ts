@@ -194,6 +194,46 @@ test('comments alone can be sent; X removes one; Clear all removes all', async (
   await expect(commentsMenu(page)).toHaveCount(0)
 })
 
+test('a queued comment turns the send button on, and the button sends it', async ({ page }) => {
+  await open(page)
+  const send = page.getByRole('button', { name: 'Send message' })
+  await expect(send).toBeDisabled()
+  await comment(page, 'Book the ryokan', 'ahead', 'Which one?')
+  await expect(composer(page)).toHaveValue('')
+  await expect(send).toBeEnabled()
+
+  // Without comments there is nothing to send: off again, for Enter too.
+  await commentsPill(page).click()
+  await commentsMenu(page).getByRole('button', { name: 'Clear all' }).click()
+  await expect(send).toBeDisabled()
+  await composer(page).press('Enter')
+  expect(await sentMessages(page)).toHaveLength(0)
+
+  await comment(page, 'Book the ryokan', 'ahead', 'Which one?')
+  await send.click()
+  expect((await lastSent(page))!.content).toBe('> Book the ryokan at least a month ahead\n\nWhich one?')
+})
+
+test('during a run a queued comment can be sent; without one the run can be stopped', async ({ page }) => {
+  await open(page)
+  await page.evaluate(() => {
+    (window as unknown as { fixtureReceive: (e: unknown) => void }).fixtureReceive({
+      type: 'session_busy', data: { sessionId: 'dest', busy: true, state: 'running' },
+    })
+  })
+  const send = page.getByRole('button', { name: 'Send message' })
+  const stop = page.getByRole('button', { name: 'Stop run' })
+  await expect(stop).toBeEnabled()
+
+  // As with typed text: send takes the place of stop, and it works.
+  await comment(page, 'Book the ryokan', 'ahead', 'Which one?')
+  await expect(stop).toHaveCount(0)
+  await expect(send).toBeEnabled()
+  await send.click()
+  expect(await sentMessages(page)).toHaveLength(1)
+  await expect(stop).toBeEnabled()
+})
+
 test('comments stay with the chat across a reload', async ({ page }) => {
   await open(page)
   await comment(page, 'Book the ryokan', 'ahead', 'Which one?')

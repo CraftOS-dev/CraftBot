@@ -25,8 +25,7 @@ interface ChatMessageProps {
   onOptionClick?: (value: string, messageId: string) => void
   /** Send the answers to the set of questions an agent message asks. */
   onQuestionSend?: (messageId: string, answers: QuestionAnswer[]) => void
-  /** Quote text of an agent bubble in the next send: the whole message (hover
-   *  Reply) or the part the user selected ("Add to chat"). */
+  /** Hover Reply on agent bubbles: quote this message's text in the next send. */
   onReply?: (text: string) => void
   /** A click on the reference to the message this one replied to: bring
    *  that message into view. Given this message's id and the quoted text. */
