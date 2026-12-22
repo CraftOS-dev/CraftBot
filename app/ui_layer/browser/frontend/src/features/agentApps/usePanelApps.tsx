@@ -13,7 +13,8 @@ import { frameworkKey } from './frameworkIdentity'
 
 /**
  * The installed app a chat shows in its panel. Presentation only: showing an
- * app never references it for the agent, launches, stops or deletes it.
+ * app never launches, stops or deletes it. While it is on screen, the chat's
+ * messages carry the view the app reports (features/agentApps/appView.ts).
  */
 export function usePanelApps(sessionId: string, enabled: boolean, visible = true): AppsPanelMode | undefined {
   useResource(enabled ? RESOURCES.agentAppsList : null)

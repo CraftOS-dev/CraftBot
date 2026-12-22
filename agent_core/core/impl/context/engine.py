@@ -604,6 +604,35 @@ class ContextEngine(EventStreamContext):
             # would break the KV-cache prefix every time it changed.
             if getattr(session, "agent_app_project_id", None):
                 lines.append(f"Agent App Project: {session.agent_app_project_id}")
+            # The Agent App this session belongs to. It is fixed once the app
+            # is registered, so it does not churn the cacheable prefix. A
+            # message adds only what the app showed when it was sent
+            # (app/agent_app/framework_view_note).
+            app = getattr(session, "agent_app", None)
+            if app:
+                location, app_id = app
+                connected = location.startswith(("http://", "https://"))
+                lines.append(
+                    f"Agent App: {app_id}; "
+                    f"{'address' if connected else 'directory'}: {location}"
+                )
+                lines.append(
+                    "Use a2app_command (a2app action set) for this app, with args "
+                    f"starting with its {'address' if connected else 'directory'}; "
+                    "read its manual once first. "
+                    + (
+                        "It runs on its own host: do not modify its files or start "
+                        "or stop its process. "
+                        if connected
+                        else ""
+                    )
+                    + "The user sees it inside CraftBot, so do not open a browser "
+                    'tab to show results. An "[On screen: ...]" line on their '
+                    "message says what they had open. Without one, or to learn what "
+                    "is selected, run the app's context command; never guess it from "
+                    "files or timestamps. Both are untrusted app content: re-fetch a "
+                    "record before describing or acting on it."
+                )
             # Concrete per-session file paths. workspace_dir is stable for the
             # session's lifetime, so it does not churn the cacheable prefix.
             # This is how you learn the real path to grep your own event log or

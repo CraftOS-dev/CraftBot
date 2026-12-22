@@ -52,6 +52,10 @@ class FrameworkHost:
 
         self.maintenance = FrameworkMaintenance(self)
         self.sharing = FrameworkSharing(self)
+        from app.agent_app.framework_view_relay import FrameworkViews
+
+        # The relay each app is framed through in CraftBot's own view.
+        self.views = FrameworkViews(self)
         from app.agent_app.framework_build_feed import BuildFeed
 
         # The construction dock's picture of each build in progress.
@@ -605,16 +609,6 @@ class FrameworkHost:
             )
         )
 
-    def note(self, session_id):
-        if session_id == MAIN_SESSION_ID:
-            return ""  # Old attachments must not add an app context to Main.
-        item = self.store.get("conversation", session_id)
-        return (
-            context_note(item["path"], item.get("appId", "pending creation"))
-            if item
-            else ""
-        )
-
     async def disconnect(self, path, app_id):
         from app.agent_app.framework_connections import is_connection
 
@@ -652,14 +646,13 @@ class FrameworkHost:
             raise RuntimeError("Wait for the Agent Apps reset to finish.")
         from app.agent_app.framework_connections import is_connection
 
-        if is_connection(path) and activity != "operate":
+        if is_connection(path):
             raise ValueError(
-                "Connected apps can be operated here; modify their code on their host."
+                "Connected apps can be used here; modify their code on their host."
             )
         activities = {
             "create": "creator",
             "modify": "modify",
-            "operate": "operator",
             "import": "importer",
             "convert": "importer",
             "verify": "walk-verify",
@@ -813,11 +806,7 @@ class FrameworkHost:
                 description=prompt,
                 payload={
                     "workflow_skills": [f"framework-{activities[activity]}"],
-                    "workflow_action_sets": [
-                        s
-                        for s in BUILD_ACTION_SETS
-                        if activity != "operate" or s != "agent_app"
-                    ],
+                    "workflow_action_sets": list(BUILD_ACTION_SETS),
                     "run_source": "framework_workflow",
                 },
             )
@@ -1304,6 +1293,7 @@ class FrameworkHost:
         self.closing = True
         await self.maintenance.close()
         await self.sharing.shutdown()
+        await self.views.close()
         if self.restoring:
             self.restoring.cancel()
             await asyncio.gather(self.restoring, return_exceptions=True)

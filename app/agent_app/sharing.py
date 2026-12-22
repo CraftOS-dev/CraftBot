@@ -1,4 +1,4 @@
-"""LAN relay and cloudflared transport for CraftBot framework app sharing."""
+"""App relay and cloudflared transport for CraftBot framework app sharing."""
 
 import asyncio
 import os
@@ -11,7 +11,8 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, Optional, Tuple
+from urllib.parse import urlsplit
 
 from app.process_ledger import ROLE_TUNNEL, get_ledger
 
@@ -39,32 +40,53 @@ class ShareError(RuntimeError):
     """A channel could not be opened; the message is for the owner."""
 
 
-# ── private: the LAN relay ─────────────────────────────────────────────────
+# ── the relay ─────────────────────────────────────────────────────────────
+
+
+def _close_code(ws) -> int:
+    """The code to close the other side with. 1005 and 1006 only describe how
+    a socket ended and may not be sent."""
+    if ws.close_code in (None, 1005):
+        return 1000
+    return 1011 if ws.close_code == 1006 else ws.close_code
+
+
+def _relocated(value: str, upstream: str, origin: str) -> str:
+    """An address the app gave under its own origin, moved to the relay's."""
+    rest = value[len(upstream) :]
+    if value.lower().startswith(upstream.lower()) and rest[:1] in ("", "/", "?", "#"):
+        return origin + rest
+    return value
 
 
 class LanRelay:
-    """HTTP + WebSocket relay from <lan-ip>:<port> to 127.0.0.1:<upstream>.
+    """HTTP + WebSocket relay from <host>:<port> to an app's own address.
 
-    HTTP-aware on purpose: it stamps X-Forwarded-For on everything it
-    forwards, overwriting whatever the visitor sent, so the app's guard sees
-    every LAN request as remote. A raw TCP relay could not, and a LAN caller
-    sending `Host: 127.0.0.1` would pass for local.
+    The app sees its own page calling it at its own address: the caller's
+    proxy, security and origin headers are dropped, never passed on. Each
+    subclass decides who may call (`_handle`) and which cookies go through
+    (`_upstream_cookie`).
 
     Runs in its own thread and event loop (a SelectorEventLoop, as the
     external-app proxy does on Windows), so relaying never competes with
     CraftBot's own loop.
     """
 
-    def __init__(self, host: str, port: int, upstream_port: int):
+    def __init__(self, host: str, ports: Iterable[int], upstream: str):
         self.host = host
-        self.port = port
-        self.upstream = f"http://127.0.0.1:{upstream_port}"
+        # Tried in order; 0 is any free port.
+        self.ports = tuple(ports)
+        self.upstream = upstream
+        self.bound = 0
+        # Requests being answered, so stop() can end the ones that never
+        # finish by themselves (event streams and WebSockets).
+        self._live: set = set()
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._runner = None
         self._session = None
 
     async def start(self) -> int:
-        """Listen, preferring the app's own port; returns the bound port."""
+        """Listen on the first of the ports that is free; returns it."""
         self._loop = asyncio.SelectorEventLoop()
         ready = threading.Event()
         result: list = [None]
@@ -79,14 +101,13 @@ class LanRelay:
             if not isinstance(result[0], Exception):
                 self._loop.run_forever()
 
-        threading.Thread(
-            target=_run, daemon=True, name=f"lan-relay-{self.port}"
-        ).start()
+        threading.Thread(target=_run, daemon=True, name="app-relay").start()
         await asyncio.get_running_loop().run_in_executor(None, ready.wait, 10)
         if not isinstance(result[0], int):
             self._loop = None
             raise ShareError(f"Could not listen on {self.host}: {result[0]}")
-        return result[0]
+        self.bound = result[0]
+        return self.bound
 
     async def _setup(self) -> int:
         import aiohttp
@@ -96,23 +117,33 @@ class LanRelay:
             cookie_jar=aiohttp.DummyCookieJar(),
             auto_decompress=False,
             timeout=aiohttp.ClientTimeout(total=None, sock_connect=10),
+            # The browser already limits its connections. A limit here would
+            # let open event streams hold up every other request.
+            connector=aiohttp.TCPConnector(limit=0),
         )
         app = web.Application(client_max_size=1024**3)
-        app.router.add_route("*", "/{tail:.*}", self._handle)
-        self._runner = web.AppRunner(app, access_log=None)
+        app.router.add_route("*", "/{tail:.*}", self._answer)
+        self._runner = web.AppRunner(
+            app,
+            access_log=None,
+            # A caller that leaves ends its request to the app too, even a
+            # stream the app is not writing to.
+            handler_cancellation=True,
+            shutdown_timeout=2,
+        )
         await self._runner.setup()
-        # The app's own port when free on this address (a stable URL);
-        # otherwise any port — the link carries it either way.
-        for port in (self.port, 0):
+        error: Optional[OSError] = None
+        for port in self.ports:
             site = web.TCPSite(self._runner, self.host, port)
             try:
                 await site.start()
-            except OSError:
-                if port == 0:
-                    raise
+            except OSError as e:
+                error = e
                 continue
             return site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]
-        raise OSError("unreachable")
+        await self._runner.cleanup()
+        await self._session.close()
+        raise error or OSError("no port to listen on")
 
     async def stop(self) -> None:
         loop, self._loop = self._loop, None
@@ -120,10 +151,12 @@ class LanRelay:
             return
 
         async def _cleanup() -> None:
-            if self._runner is not None:
-                await self._runner.cleanup()
-            if self._session is not None:
-                await self._session.close()
+            for site in list(self._runner.sites):
+                await site.stop()  # nothing new comes in
+            for task in list(self._live):
+                task.cancel()
+            await self._runner.cleanup()
+            await self._session.close()
 
         try:
             fut = asyncio.run_coroutine_threadsafe(_cleanup(), loop)
@@ -132,18 +165,39 @@ class LanRelay:
             pass
         loop.call_soon_threadsafe(loop.stop)
 
+    def _upstream_cookie(self, name: str) -> Optional[str]:
+        """The app's name for a cookie the browser sent; None keeps it back."""
+        return name
+
     def _forward_headers(self, request, drop=()) -> Dict[str, str]:
+        dropped = {"forwarded", "origin", "referer", "cookie", *HOP_HEADERS, *drop}
         headers = {
             k: v
             for k, v in request.headers.items()
-            if k.lower() not in HOP_HEADERS and k.lower() not in drop
+            if k.lower() not in dropped
+            and not k.lower().startswith(("x-forwarded-", "sec-fetch-"))
         }
-        # The remote marker (see a2app_proxy.REMOTE_MARKER_HEADERS): set, never
-        # appended — nothing the visitor sends survives.
-        headers["X-Forwarded-For"] = request.remote or "unknown"
-        headers["X-Forwarded-Proto"] = "http"
-        headers["X-Forwarded-Host"] = request.host
+        headers["Host"] = urlsplit(self.upstream).netloc
+        headers["Origin"] = self.upstream
+        # The pairs as the browser sent them: parsing and rewriting them
+        # changes values such as JSON.
+        cookies = []
+        for pair in request.headers.get("Cookie", "").split(";"):
+            name, equals, value = pair.strip().partition("=")
+            kept = self._upstream_cookie(name) if name else None
+            if kept is not None:
+                cookies.append(f"{kept}{equals}{value}")
+        if cookies:
+            headers["Cookie"] = "; ".join(cookies)
         return headers
+
+    async def _answer(self, request):
+        task = asyncio.current_task()
+        self._live.add(task)
+        try:
+            return await self._handle(request)
+        finally:
+            self._live.discard(task)
 
     async def _handle(self, request):
         from aiohttp import web
@@ -158,22 +212,34 @@ class LanRelay:
                 data=request.content if request.body_exists else None,
                 allow_redirects=False,
             ) as up:
-                resp = web.StreamResponse(status=up.status)
-                for k, v in self._response_headers(up.headers):
-                    if k.lower() not in HOP_HEADERS:
-                        resp.headers.add(k, v)  # add: several Set-Cookie
-                await resp.prepare(request)
-                async for chunk in up.content.iter_chunked(64 * 1024):
-                    await resp.write(chunk)
-                await resp.write_eof()
-                return resp
+                return await self._respond(request, up)
         except (ConnectionResetError, ConnectionAbortedError):
             raise
         except Exception:
             return web.Response(status=502, text="The app is not running.")
 
-    def _response_headers(self, headers):
-        return headers.items()
+    async def _respond(self, request, up):
+        """Pass the app's answer on as it arrives."""
+        import aiohttp
+        from aiohttp import web
+
+        resp = web.StreamResponse(status=up.status)
+        for k, v in self._response_headers(request, up.headers):
+            resp.headers.add(k, v)  # add: several Set-Cookie
+        await resp.prepare(request)
+        try:
+            async for chunk in up.content.iter_chunked(64 * 1024):
+                await resp.write(chunk)
+            await resp.write_eof()
+        except aiohttp.ClientError:
+            # The answer has begun, so an error page would land inside it.
+            # Cutting the connection tells the browser it is incomplete.
+            if request.transport is not None:
+                request.transport.abort()
+        return resp
+
+    def _response_headers(self, request, headers):
+        return ((k, v) for k, v in headers.items() if k.lower() not in HOP_HEADERS)
 
     async def _relay_ws(self, request):
         import aiohttp
@@ -200,12 +266,13 @@ class LanRelay:
                 self.upstream + str(request.rel_url),
                 headers=headers,
                 protocols=protocols,
+                max_msg_size=0,  # the app and its page set their own limits
             )
         except aiohttp.WSServerHandshakeError as e:
             return web.Response(status=e.status or 502)
         except Exception:
             return web.Response(status=502, text="The app is not running.")
-        server_ws = web.WebSocketResponse(protocols=protocols)
+        server_ws = web.WebSocketResponse(protocols=protocols, max_msg_size=0)
         await server_ws.prepare(request)
 
         async def pump(src, dst):
@@ -221,14 +288,17 @@ class LanRelay:
             asyncio.create_task(pump(server_ws, client_ws)),
             asyncio.create_task(pump(client_ws, server_ws)),
         ]
+        code = aiohttp.WSCloseCode.GOING_AWAY  # the relay itself is closing
         try:
             await asyncio.wait(pumps, return_when=asyncio.FIRST_COMPLETED)
+            # Why one side closed is part of what it says to the other.
+            code = _close_code(server_ws if pumps[0].done() else client_ws)
         finally:
             for task in pumps:
                 task.cancel()
             await asyncio.gather(*pumps, return_exceptions=True)
-            await client_ws.close()
-            await server_ws.close()
+            await client_ws.close(code=code)
+            await server_ws.close(code=code)
         return server_ws
 
 
