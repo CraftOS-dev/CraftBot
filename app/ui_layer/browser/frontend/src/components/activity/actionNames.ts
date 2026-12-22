@@ -1,5 +1,6 @@
 // Shared helpers for action display: the compact timeline rows
-// (ActivityBlocks.tsx), the chat view and the agent status line.
+// (ActivityBlocks.tsx), the chat view, the agent status line and the
+// terminal's todo list.
 
 /** Normalize an incoming action name (which may arrive snake_case, with
  *  spaces, or with dashes from skill metadata) into its canonical form. */
@@ -8,8 +9,7 @@ export function normalizeActionName(name: string): string {
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// update_todos payload extraction (the timeline row's "N/M done" preview
-// and the terminal's todo list)
+// update_todos payload extraction (the terminal's todo list)
 // ─────────────────────────────────────────────────────────────────────
 
 export interface TodoEntry { content: string; status: string }

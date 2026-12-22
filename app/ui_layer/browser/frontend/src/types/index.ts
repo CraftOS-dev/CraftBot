@@ -10,6 +10,9 @@ export interface Attachment {
   type: string
   size: number
   url: string
+  /** A picture's size in pixels, when the server could read it. */
+  width?: number
+  height?: number
 }
 
 export interface ChatMessageOption {
@@ -220,12 +223,13 @@ export interface ActionItem {
   status: ActionStatus
   itemType: ItemType
   sessionId: string
-  /** The input the action's row shows (its declared display param); null:
-   *  the action shows none. Absent: an action the backend did not know. */
-  displayParam?: string | null
-  /** Lucide icon name shown before the name (an action of no integration). */
+  /** What the model said this run does: the row's line. Absent or null:
+   *  it said nothing, and the row shows the action's name. */
+  description?: string | null
+  /** Lucide icon name shown at the start of the row (an action of no
+   *  integration). */
   icon?: string
-  /** Integration id whose logo is shown before the name. */
+  /** Integration id whose logo is shown at the start of the row. */
   integration?: string
   /** Set when this run went on as a background task. */
   background?: BackgroundTaskInfo

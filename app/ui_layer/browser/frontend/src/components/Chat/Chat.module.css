@@ -1,6 +1,8 @@
 /* Self-contained Chat Component Styles */
 
 .chat {
+  /* Anchors the draft hero's backdrop (DraftScene). */
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -38,6 +40,12 @@
   );
   pointer-events: none;
   z-index: 4;
+}
+
+/* Draft hero: nothing scrolls under the top edge, and the overlay would
+   wash out the sky painted there (DraftScene). */
+.messagesAreaHero::before {
+  display: none;
 }
 
 .messagesContainer {
@@ -79,15 +87,24 @@
 
 /* Draft-hero mascot dock: pinned to the bottom of the messages area so
    the mascot hops around directly above the centered input. Same width
-   cap as the input column so its wander range matches. The negative
-   bottom margin swallows the input area's top padding plus the SVG's
-   internal bottom whitespace so the feet sit ON the shell's border. */
+   cap as the input column so its wander range matches. It hangs 12px
+   below the area, over the input area's top padding and the SVG's
+   internal bottom whitespace, so the feet sit ON the shell's border.
+
+   Out of the flow: while the mascot plays its exit over a conversation
+   that has just opened, it takes no room from the timeline, so nothing
+   shifts when it unmounts. Only the mascot itself takes clicks (see
+   .draftBody); the rest of the strip lets them through to the rows under
+   it. */
 .draftMascotDock {
-  flex-shrink: 0;
-  width: 100%;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -12px;
   max-width: 780px;
-  margin: 0 auto -12px;
+  margin: 0 auto;
   padding: 0 var(--space-3);
+  pointer-events: none;
 }
 
 /* Animated draft spacer — sits AFTER the input area in the flex column.
@@ -174,6 +191,8 @@
    shell to match the conversation column. No border-top/background: the
    shell is the visual input, so it can float mid-screen in a draft. */
 .inputArea {
+  /* Positioned so it paints over the draft hero's backdrop. */
+  position: relative;
   width: 100%;
   max-width: calc(780px + 2 * var(--space-3));
   margin: 0 auto;
@@ -352,16 +371,25 @@
   animation: spin 1s linear infinite;
 }
 
-/* Playbook suggestion chips under the input shell — ONE row, never
-   wrapping. Chip labels truncate with an ellipsis when space runs out;
-   the "All playbooks" entry point never shrinks. */
+/* Playbook suggestion chips under the input shell — TWO rows, each never
+   wrapping, so most names fit in full. A chip label still truncates with
+   an ellipsis when its row runs out of space; the "All playbooks" entry
+   point never shrinks. */
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+}
+
 .suggestionsRow {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  padding-top: var(--space-4);
+  /* A chip's height: a row keeps its place while it has no chips yet. */
+  min-height: 28px;
   overflow: hidden;
 }
 

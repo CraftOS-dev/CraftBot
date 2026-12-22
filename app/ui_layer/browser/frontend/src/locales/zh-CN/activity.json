@@ -12,6 +12,7 @@
     "thinking": "思考中…"
   },
   "row": {
-    "background": "后台"
+    "background": "后台",
+    "with": "使用 {{action}}"
   }
 }

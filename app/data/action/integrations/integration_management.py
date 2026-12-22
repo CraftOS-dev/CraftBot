@@ -53,7 +53,6 @@ from agent_core import action
         "filter_connected": False,
         "simulated_mode": True,
     },
-    display_param=None,
     icon="Plug",
 )
 def list_available_integrations(input_data: dict) -> dict:
@@ -197,7 +196,6 @@ def list_available_integrations(input_data: dict) -> dict:
         "credentials": {"bot_token": "test_token"},
         "simulated_mode": True,
     },
-    display_param="integration_id",
     icon="PlugZap",
 )
 def connect_integration(input_data: dict) -> dict:
@@ -506,7 +504,6 @@ def connect_integration(input_data: dict) -> dict:
         "integration_id": "telegram_bot",
         "simulated_mode": True,
     },
-    display_param="integration_id",
     icon="Plug",
 )
 def check_integration_status(input_data: dict) -> dict:
@@ -671,7 +668,6 @@ def check_integration_status(input_data: dict) -> dict:
         "integration_id": "slack",
         "simulated_mode": True,
     },
-    display_param="integration_id",
     icon="Unplug",
 )
 def disconnect_integration(input_data: dict) -> dict:
@@ -768,7 +764,6 @@ def disconnect_integration(input_data: dict) -> dict:
         "operation": "set_primary",
         "simulated_mode": True,
     },
-    display_param="integration_id",
     icon="UserCog",
 )
 def manage_integration_account(input_data: dict) -> dict:

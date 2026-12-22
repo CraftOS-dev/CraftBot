@@ -3,6 +3,8 @@
     "clickToPreview": "Haz clic para previsualizar",
     "openFile": "Abrir archivo",
     "openFolder": "Abrir carpeta",
+    "playVideo": "Reproducir video",
+    "expandVideo": "Ampliar",
     "preview": "Previsualización",
     "source": "Origen",
     "decodeFailed": "Error al decodificar el archivo.",

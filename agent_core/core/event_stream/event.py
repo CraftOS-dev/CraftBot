@@ -171,6 +171,10 @@ class Event:
             internally) so multiple parallel calls of the same action
             can still be matched start↔end.
         action_input: Structured input payload at action_start.
+        action_description: At action_start, what the model said the call
+            does (its decision's "description"), shown as the action's line
+            in the chat. Never rendered into a prompt. None when the call
+            had none.
         action_output: Structured output payload at action_end.
         platform: Originating/destination platform for chat messages
             (e.g., ``"Telegram"``, ``"CraftBot Interface"``).
@@ -218,6 +222,7 @@ class Event:
     action_display_name: Optional[str] = None
     action_id: Optional[str] = None
     action_input: Optional[Dict[str, Any]] = None
+    action_description: Optional[str] = None
     action_output: Optional[Dict[str, Any]] = None
     platform: Optional[str] = None
     continue_work: Optional[bool] = None
@@ -258,6 +263,7 @@ class Event:
             "action_display_name": self.action_display_name,
             "action_id": self.action_id,
             "action_input": self.action_input,
+            "action_description": self.action_description,
             "action_output": self.action_output,
             "platform": self.platform,
             "continue_work": self.continue_work,
@@ -305,6 +311,7 @@ class Event:
             action_display_name=data.get("action_display_name"),
             action_id=data.get("action_id"),
             action_input=data.get("action_input"),
+            action_description=data.get("action_description"),
             action_output=data.get("action_output"),
             platform=data.get("platform"),
             continue_work=data.get("continue_work"),

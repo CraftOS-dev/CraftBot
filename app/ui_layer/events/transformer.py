@@ -196,6 +196,8 @@ class EventTransformer:
                 # name is what the action library lookup uses (the frontend
                 # normalizes either form).
                 "action_name": _display_name_for(canonical, event.action_display_name),
+                # What the model said the call does: the row's line.
+                "description": event.action_description,
                 "message": message,
                 "session_id": session_id,
                 # Frontend `ActionItem.input` is typed `string` and gets
