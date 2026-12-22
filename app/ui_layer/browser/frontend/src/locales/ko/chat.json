@@ -76,9 +76,19 @@
       "noExpiry": "고정 만료 없음"
     }
   },
-  "reply": {
-    "replyingTo": "답장 대상: <1>{{name}}</1>",
-    "cancel": "답장 취소"
+  "quote": {
+    "add": "채팅에 추가",
+    "label": "인용한 텍스트",
+    "remove": "인용 삭제",
+    "commentLabel": "선택한 텍스트에 댓글 달기",
+    "commentPlaceholder": "댓글 추가…",
+    "addComment": "댓글 추가",
+    "commentsLabel": "보낼 댓글",
+    "commentItem": "댓글",
+    "removeComment": "댓글 삭제",
+    "comments_one": "댓글 {{count}}개",
+    "comments_other": "댓글 {{count}}개",
+    "clearAll": "모두 지우기"
   },
   "scrollToLatest": "최신 메시지로 이동",
   "dismiss": "닫기",

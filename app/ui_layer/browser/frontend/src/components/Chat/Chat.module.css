@@ -371,44 +371,6 @@
   animation: spin 1s linear infinite;
 }
 
-/* Reply bar inside the input shell — shows which agent message the next
-   send will quote. */
-.replyBar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-  color: var(--text-primary);
-}
-
-.replyText {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.replyCancel {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  padding: 2px;
-  cursor: pointer;
-  color: var(--text-muted);
-  transition: color var(--transition-fast);
-  flex-shrink: 0;
-}
-
-.replyCancel:hover {
-  color: var(--color-error);
-}
-
 /* Playbook suggestion chips under the input shell — TWO rows, each never
    wrapping, so most names fit in full. A chip label still truncates with
    an ellipsis when its row runs out of space; the "All playbooks" entry

@@ -76,9 +76,19 @@
       "noExpiry": "有効期限なし"
     }
   },
-  "reply": {
-    "replyingTo": "返信先: <1>{{name}}</1>",
-    "cancel": "返信をキャンセル"
+  "quote": {
+    "add": "チャットに追加",
+    "label": "引用テキスト",
+    "remove": "引用を削除",
+    "commentLabel": "選択したテキストにコメント",
+    "commentPlaceholder": "コメントを追加…",
+    "addComment": "コメントを追加",
+    "commentsLabel": "送信するコメント",
+    "commentItem": "コメント",
+    "removeComment": "コメントを削除",
+    "comments_one": "コメント {{count}} 件",
+    "comments_other": "コメント {{count}} 件",
+    "clearAll": "すべて削除"
   },
   "scrollToLatest": "最新のメッセージにスクロール",
   "dismiss": "閉じる",

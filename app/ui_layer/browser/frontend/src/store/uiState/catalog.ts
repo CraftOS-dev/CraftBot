@@ -27,9 +27,17 @@ export type ThemePreference = 'dark' | 'light' | 'system'
  *  output when it has one, else nothing; 'closed' = conversation only. */
 export type ChatPanelMode = 'auto' | 'output' | 'browser' | 'apps' | 'closed'
 
+/** The agent message a chat's next message replies to (its hover Reply). */
 export interface ChatReplyTarget {
-  displayName: string
   originalContent: string
+}
+
+/** A comment on a passage of an agent message, waiting to go out with the
+ *  chat's next message. */
+export interface ChatComment {
+  /** The passage, as the user selected it. */
+  quote: string
+  comment: string
 }
 
 /** A question card's progress before its set is sent. */
@@ -97,9 +105,14 @@ export const UI_STATE = {
     scrollOffset: defineUiStateFamily<number | null>('chat.scrollOffset', null, 'session', {
       isValid: value => value === null || typeof value === 'number',
     }),
-    /** By session id: the armed "Replying to…" target. */
+    /** By session id: the replied-to message shown above the input, sent with the next message. */
     replyTarget: defineUiStateFamily<ChatReplyTarget | null>('chat.replyTarget', null, 'session', {
       isValid: value => value === null || typeof value === 'object',
+    }),
+    /** By session id: comments on selected agent text, in the order added,
+     *  shown above the input and sent with the next message. */
+    comments: defineUiStateFamily<ChatComment[]>('chat.comments', [], 'session', {
+      isValid: Array.isArray,
     }),
     /** By message id: "Show message" details disclosure. */
     messageDetailsExpanded: defineUiStateFamily('chat.messageDetailsExpanded', false, 'session'),

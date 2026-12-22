@@ -76,9 +76,19 @@
       "noExpiry": "無固定有效期"
     }
   },
-  "reply": {
-    "replyingTo": "正在回覆：<1>{{name}}</1>",
-    "cancel": "取消回覆"
+  "quote": {
+    "add": "加入聊天",
+    "label": "引用的文字",
+    "remove": "移除引用",
+    "commentLabel": "評論所選文字",
+    "commentPlaceholder": "新增留言…",
+    "addComment": "新增留言",
+    "commentsLabel": "待傳送的留言",
+    "commentItem": "留言",
+    "removeComment": "移除留言",
+    "comments_one": "{{count}} 則留言",
+    "comments_other": "{{count}} 則留言",
+    "clearAll": "全部清除"
   },
   "scrollToLatest": "捲動至最新訊息",
   "dismiss": "關閉",
