@@ -35,6 +35,10 @@ from agent_core.core.prompts import (
 )
 from agent_core.core.prompts.action import asks_for_reasoning, without_reasoning
 from agent_core.core.impl.llm.interface import LLMContextOverflowError, LLMReply
+from agent_core.core.impl.llm.response_schema import (
+    DECISION_SCHEMA,
+    response_schema,
+)
 from agent_core.core.impl.llm.streaming import streaming_to
 from agent_core.core.event_stream.event import EventType
 from agent_core import get_event_stream_manager
@@ -848,7 +852,10 @@ class ActionRouter:
                                 logger.info(
                                     f"[SESSION CACHE] Sending delta events for {call_type}"
                                 )
-                                with streaming_to(reply_sink):
+                                with (
+                                    streaming_to(reply_sink),
+                                    response_schema(DECISION_SCHEMA),
+                                ):
                                     raw_response = await self.llm_interface.generate_response_with_session_async(
                                         task_id=current_task_id,
                                         call_type=call_type,
@@ -892,7 +899,10 @@ class ActionRouter:
                                 # not hold: the prompt ends with the feedback.
                                 metadata["feedback"] = True
                             sent_prompt = full_request(point)
-                            with streaming_to(reply_sink):
+                            with (
+                                streaming_to(reply_sink),
+                                response_schema(DECISION_SCHEMA),
+                            ):
                                 raw_response = await self.llm_interface.generate_response_with_session_async(
                                     task_id=current_task_id,
                                     call_type=call_type,
@@ -911,7 +921,7 @@ class ActionRouter:
                     else:
                         # No session registered (simple task) - use prefix cache / regular response
                         sent_prompt = full_request(point)
-                        with streaming_to(reply_sink):
+                        with streaming_to(reply_sink), response_schema(DECISION_SCHEMA):
                             raw_response = (
                                 await self.llm_interface.generate_response_async(
                                     system_prompt,
@@ -928,7 +938,7 @@ class ActionRouter:
                 else:
                     # Not in task context - use regular response
                     sent_prompt = full_request(None)
-                    with streaming_to(reply_sink):
+                    with streaming_to(reply_sink), response_schema(DECISION_SCHEMA):
                         raw_response = await self.llm_interface.generate_response_async(
                             system_prompt, sent_prompt, prompt_name=prompt_name
                         )
@@ -1240,6 +1250,7 @@ class ActionRouter:
             f'  "actions": [\n'
             f"    {{\n"
             f'      "action_name": "<action from available actions>",\n'
+            f'      "description": "<what this action does, for the user>",\n'
             f'      "parameters": {{\n'
             f'        "<param_name>": <value>\n'
             f"      }}\n"
@@ -1285,10 +1296,11 @@ class ActionRouter:
         """
         Parse LLM response for parallel action format.
 
-        Expected format: {"reasoning": "...", "status": "...", "actions": [{"action_name": "...", "parameters": {...}}, ...]}
+        Expected format: {"reasoning": "...", "status": "...", "actions": [{"action_name": "...", "description": "...", "parameters": {...}}, ...]}
 
         Each action carries the reply's reasoning and its status line (what
-        the chat shows while the step runs; optional, never a format error).
+        the chat shows while the step runs; optional, never a format error),
+        and keeps its own "description" (its line in the chat; optional too).
 
         Returns:
             Tuple of (actions_list, format_error_message).

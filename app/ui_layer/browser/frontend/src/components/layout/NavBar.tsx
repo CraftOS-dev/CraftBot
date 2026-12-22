@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import {
   MessageSquare,
   MessageCircle,
-  LayoutDashboard,
   FolderOpen,
   Settings,
   Waypoints,
@@ -26,6 +25,7 @@ import {
 } from 'lucide-react'
 import { useWebSocket } from '../../contexts/WebSocketContext'
 import { useTheme } from '../../contexts/ThemeContext'
+import { prewarmChat } from '../Chat/ChatPrewarm'
 import { FrameworkAppList, type SidebarAppEntry } from '../../features/agentApps/FrameworkAppList'
 import { frameworkKey, frameworkSessionIdentity } from '../../features/agentApps/frameworkIdentity'
 import { CreateAgentAppModal } from '../ui/CreateAgentAppModal'
@@ -118,7 +118,6 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   const navigate = useNavigate()
 
   const utilityNavItems: NavItem[] = useMemo(() => [
-    { id: 'dashboard', label: t('nav:items.dashboard'), icon: <LayoutDashboard size={16} />, path: '/dashboard', tourAnchor: 'nav-dashboard' },
     { id: 'memory', label: t('nav:items.memory'), icon: <Waypoints size={16} />, path: '/memory', tourAnchor: 'nav-memory' },
     { id: 'workspace', label: t('nav:items.workspace'), icon: <FolderOpen size={16} />, path: '/workspace', tourAnchor: 'nav-workspace' },
   ], [t])
@@ -612,6 +611,8 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
         style={sortable?.rowStyle(session.id)}
         className={`${styles.sessionRow} ${active ? styles.sessionRowActive : ''} ${opts.isMain ? styles.sessionRowMain : ''} ${dragging ? styles.rowDragging : ''}`}
         title={opts.isMain ? t('nav:items.main') : session.title}
+        // The pointer on a chat's row: get that chat ready before the click.
+        onPointerEnter={opts.isApp ? undefined : () => prewarmChat(session.id)}
         {...(opts.isMain ? tourAnchorProps('nav-main-session') : {})}
       >
         {renaming ? (

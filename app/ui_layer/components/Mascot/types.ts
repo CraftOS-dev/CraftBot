@@ -1,7 +1,7 @@
 // Shared mascot vocabulary. Lives at the ui_layer level so a future CLI mascot
 // can reuse the same state names even if it can't reuse the React component.
 // Nothing in this module reads an app store: the host app hands the mascot
-// these shapes (see agentContext.ts and MascotDisplay's `bubble` prop).
+// these shapes (see agentContext.ts).
 
 export type MascotState =
   // Agent states, resolved by the host app from its own status signals
@@ -40,26 +40,3 @@ export interface MascotStateSnapshot {
    *  this to wake it. */
   resetIdleTimer: () => void
 }
-
-export type MascotActionStatus = 'running' | 'completed' | 'error' | 'cancelled'
-
-/** One action line in the speech bubble.
- *  - `status` drives the icon (spinner / check / X / ban).
- *  - `label` is the primary line, sans-serif, slightly heavier.
- *  - `body` is the optional secondary line, sans by default.
- *  - `bodyMono: true` switches the body to a monospace font; use for
- *    paths, commands, regex patterns, and other code-like content. */
-export interface MascotActionFormat {
-  status: MascotActionStatus
-  label: string
-  body?: string
-  bodyMono?: boolean
-}
-
-/** What the speech bubble should render. `null` (where a bubble is
- *  expected) means "no bubble at all". */
-export type NarrationContent =
-  | { kind: 'action'; format: MascotActionFormat }
-  | { kind: 'message'; text: string }
-  | { kind: 'thinking' }
-  | { kind: 'waiting' }

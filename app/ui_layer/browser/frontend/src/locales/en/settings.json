@@ -110,7 +110,8 @@
     "mcps": "MCPs",
     "skills": "Skills",
     "integrations": "Integrations",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "Data & Statistics"
   },
   "model": {
     "title": "Model Configuration",
@@ -438,18 +439,16 @@
     "enableLabel": "Enable Memory",
     "enableDesc": "When enabled, the agent remembers facts from conversations and uses them in context. When disabled, memory search is skipped and new events are not logged.",
     "processingTitle": "Memory Processing",
-    "processingDesc": "Once a day, CraftBot distills recent events into long-term memory. Choose when it runs and how many new events must be waiting; if fewer have accumulated by then, the run is skipped, so quiet days do nothing. You can also process everything waiting right now.",
+    "processingDesc": "Once a day, CraftBot distills recent messages into long-term memory. Choose when it runs and how many new messages must be waiting; if fewer have accumulated by then, the run is skipped, so quiet days do nothing. You can also process everything waiting right now.",
     "loadingSchedule": "Loading schedule…",
     "dailyTime": "Daily time",
-    "minEvents": "Minimum events to run",
-    "unprocessedEvents_one": "{{count}} unprocessed event",
-    "unprocessedEvents_other": "{{count}} unprocessed events",
-    "gateReady": "Enough events have accumulated: memory will be processed {{when}}.",
-    "gateNoEvents": "No events waiting. The next scheduled run will be skipped.",
-    "eventsNeeded_one": "{{count}} more event needed. Scheduled runs are skipped until then.",
-    "eventsNeeded_other": "{{count}} more events needed. Scheduled runs are skipped until then.",
-    "processNow": "Process Memory Now",
-    "processHint": "Processes all waiting events immediately, ignoring the schedule and minimum.",
+    "minEvents": "Minimum messages to run",
+    "unprocessedEvents_one": "{{count}} message waiting",
+    "unprocessedEvents_other": "{{count}} messages waiting",
+    "gateReady": "Enough messages have accumulated: memory will be processed {{when}}.",
+    "gateNoEvents": "No messages waiting. The next scheduled run will be skipped.",
+    "eventsNeeded_one": "{{count}} more message needed. Scheduled runs are skipped until then.",
+    "eventsNeeded_other": "{{count}} more messages needed. Scheduled runs are skipped until then.",
     "nextRunToday": "today at {{time}}",
     "nextRunTomorrow": "tomorrow at {{time}}",
     "resetTitle": "Reset Memory",
@@ -464,10 +463,11 @@
       "resetFailed": "Failed to reset memory",
       "processStarted": "Memory processing started",
       "processFailed": "Failed to start memory processing",
+      "stopFailed": "Failed to stop memory processing",
       "scheduleFailed": "Failed to update schedule"
     },
     "processConfirmTitle": "Process Memory",
-    "processConfirmMessage": "This will process all unprocessed events into long-term memory. Continue?",
+    "processConfirmMessage": "This will process all waiting messages into long-term memory. Continue?",
     "processConfirmButton": "Process",
     "resetConfirmTitle": "Reset Memory",
     "resetConfirmMessage": "Are you sure you want to reset all memory? This will clear all memory items and unprocessed events. This action cannot be undone.",
@@ -478,7 +478,89 @@
     "readoutNoMin": "{{events}} / no minimum",
     "readoutWithMin": "{{events}} / {{threshold}} minimum to run",
     "legendUnprocessed": "unprocessed events",
-    "legendMinimum": "minimum to run"
+    "legendMinimum": "minimum to run",
+    "run": {
+      "titleRunning": "Processing memory",
+      "stepOf": "Step {{step}} of {{count}}",
+      "startedAt": "Started at {{time}}",
+      "minutesLeft_one": "About {{count}} min left",
+      "minutesLeft_other": "About {{count}} min left",
+      "underMinute": "Less than a minute left",
+      "estimating": "Estimating time left",
+      "slow": "Taking longer than usual",
+      "progressLabel": "Memory processing progress",
+      "stop": "Stop",
+      "stopping": "Stopping",
+      "processNow": "Process now",
+      "tryAgain": "Try again",
+      "titleUpToDate": "Memory is up to date",
+      "titleWaiting_one": "{{count}} message waiting",
+      "titleWaiting_other": "{{count}} messages waiting",
+      "titleFailed": "The last run failed",
+      "titleInterrupted": "The last run was interrupted",
+      "titleOff": "Memory is off",
+      "nextRun": "Next run {{when}}",
+      "nextRunAfter_one": "Next run after {{count}} more message",
+      "nextRunAfter_other": "Next run after {{count}} more messages",
+      "checksDaily": "Checks daily at {{time}}",
+      "interrupted": "CraftBot closed during the run.",
+      "off": "Turn on memory to process messages.",
+      "steps": {
+        "review": "Review new messages",
+        "cleanup": "Remove outdated memories",
+        "link": "Link people and topics",
+        "cleanupTip": "Memory holds up to {{max}} items. When it is full, items replaced by newer ones are removed first, then the oldest."
+      },
+      "detail": {
+        "reviewPending_one": "{{count}} message",
+        "reviewPending_other": "{{count}} messages",
+        "reviewActive_one": "{{done}} of {{count}} message",
+        "reviewActive_other": "{{done}} of {{count}} messages",
+        "reviewDone_one": "{{count}} memory saved",
+        "reviewDone_other": "{{count}} memories saved",
+        "reviewSkipped": "No new messages",
+        "cleanupPending": "Memory is full",
+        "cleanupActive": "{{done}} of about {{count}} removed",
+        "cleanupDone": "{{count}} removed",
+        "skipped": "Not needed",
+        "linkPending": "Waiting",
+        "linkWorking": "Checking",
+        "linkActive": "{{done}} of {{count}} checked",
+        "linkDone_one": "{{count}} link checked",
+        "linkDone_other": "{{count}} links checked",
+        "linkNone": "Nothing to link"
+      }
+    },
+    "lastRun": {
+      "title": "Last run",
+      "none": "No runs yet",
+      "outcome": {
+        "completed": "Completed",
+        "failed": "Failed",
+        "stopped": "Stopped",
+        "interrupted": "Interrupted"
+      },
+      "origin": {
+        "schedule": "Daily schedule",
+        "startup": "At startup",
+        "manual": "Started by you"
+      },
+      "started": "Started",
+      "duration": "Duration",
+      "usage": "Usage",
+      "tokens": "{{tokens}} tokens",
+      "reviewed": "Messages reviewed",
+      "reviewedValue": "{{done}} of {{count}}",
+      "kept": "{{count}} kept for next run",
+      "added": "Memories added",
+      "updated": "{{count}} updated",
+      "noneUpdated": "None updated",
+      "removed": "Memories removed",
+      "removedFull": "Outdated, to make room",
+      "notFull": "Memory was not full",
+      "notRecorded": "Not recorded",
+      "noMessages": "None"
+    }
   },
   "skills": {
     "title": "Skills",
@@ -891,6 +973,41 @@
   "credentials": {
     "sections": {
       "vault": "Vault"
+    }
+  },
+  "statistics": {
+    "period": "Time range",
+    "periods": {
+      "1h": "Last hour",
+      "1d": "Last 24 hours",
+      "1w": "Last 7 days",
+      "1m": "Last 30 days",
+      "total": "All time"
+    },
+    "loading": "Loading statistics...",
+    "usage": {
+      "title": "Usage patterns",
+      "tip": "LLM requests by hour of the day, in your local time.",
+      "requests": "Requests",
+      "peakHour": "Peak hour",
+      "peakCount": "Requests in peak hour",
+      "none": "None",
+      "barTooltip_one": "{{time}}: {{count}} request",
+      "barTooltip_other": "{{time}}: {{count}} requests"
+    },
+    "tokens": {
+      "title": "Token usage",
+      "tip": "Input counts prompt tokens sent fresh. Cached counts prompt tokens read from the provider's cache.",
+      "input": "Input",
+      "output": "Output",
+      "cached": "Cached"
+    },
+    "uptime": {
+      "title": "Uptime",
+      "sinceStart": "Since last start",
+      "dhm": "{{days}}d {{hours}}h {{minutes}}m",
+      "hm": "{{hours}}h {{minutes}}m",
+      "m": "{{minutes}}m"
     }
   },
   "layout": {

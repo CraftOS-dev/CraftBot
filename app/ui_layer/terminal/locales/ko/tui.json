@@ -11,7 +11,8 @@
       "skills": "스킬",
       "integrations": "연동",
       "credentials": "자격 증명",
-      "agentApps": "Agent App"
+      "agentApps": "Agent App",
+      "statistics": "데이터 및 통계"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent App",
     "memory": "메모리",
     "workspace": "작업 공간",
-    "dashboard": "대시보드",
     "browser": "브라우저",
     "settings": "설정",
     "transcript": "대화 기록",
@@ -41,7 +41,7 @@
     "placeholder": "무엇이든 물어보세요 · / 명령 · ? 단축키",
     "moreAbove": "↑ {{count}}줄 더",
     "moreBelow": "↓ {{count}}줄 더",
-    "leaderHint": "s 세션 · a 앱 · m 메모리 · w 작업 공간 · d 대시보드 · b 브라우저 · , 설정 · n 새 채팅",
+    "leaderHint": "s 세션 · a 앱 · m 메모리 · w 작업 공간 · b 브라우저 · , 설정 · n 새 채팅",
     "invisibleRemoved_one": "메시지에서 보이지 않는 문자 {{count}}개를 제거했습니다",
     "invisibleRemoved_other": "메시지에서 보이지 않는 문자 {{count}}개를 제거했습니다",
     "sendFailed": "보내지 못했습니다: {{error}}",

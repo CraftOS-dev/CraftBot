@@ -27,8 +27,11 @@ class SessionType:
     MAIN = "main"
     CHAT = "chat"
     AGENT_APP = "agent_app"
+    # One memory-processing run: created when the run starts, deleted when
+    # it ends. Never listed in the sidebar; Settings > Memory shows the run.
+    MEMORY = "memory"
 
-    ALL = (MAIN, CHAT, AGENT_APP)
+    ALL = (MAIN, CHAT, AGENT_APP, MEMORY)
 
     # Action sets whose schemas every session of a type prints in <actions>,
     # on top of the always-present "core". This is the whole list: nothing a
@@ -39,6 +42,7 @@ class SessionType:
         MAIN: (),
         CHAT: (),
         AGENT_APP: ("file_operations", "code_execution", "a2app"),
+        MEMORY: (),
     }
 
 
@@ -61,7 +65,7 @@ class Session:
 
     Attributes:
         id: Unique identifier (``main`` for the main session).
-        type: One of SessionType.ALL — main | chat | agent_app.
+        type: One of SessionType.ALL — main | chat | agent_app | memory.
         title: Human-readable title shown in the sidebar (auto-generated
             for chat sessions after the first exchange, renamable).
         created_at: ISO timestamp when the session was created.

@@ -27,7 +27,6 @@ from agent_core.core.prompts import (
     SOUL_PROMPT,
     ROLE_PROMPT,
     ROLE_TRUNCATED_NOTE,
-    LANGUAGE_INSTRUCTION,
     decision_system_prompt,
 )
 from agent_core.core.state import get_state, get_session_or_none
@@ -376,10 +375,10 @@ class ContextEngine(EventStreamContext):
                         "user_profile",
                         "soul",
                         "role",
-                        "language_instruction",
                         "environment",
                         "file_system",
-                        "capability_catalog",
+                        "action_set_catalog",
+                        "skill_catalog",
                     )
                 }
                 if isolated
@@ -404,17 +403,15 @@ class ContextEngine(EventStreamContext):
         tail instead (see `current_datetime_block` / `get_event_stream`). Only
         stable environment facts belong in this cached block.
         """
+        import os
         import platform
-
-        try:
-            from app.config import AGENT_WORKSPACE_ROOT
-        except ImportError:
-            AGENT_WORKSPACE_ROOT = "."
 
         local_timezone = get_localzone()
         return ENVIRONMENTAL_CONTEXT_PROMPT.format(
             user_location=local_timezone,
-            working_directory=AGENT_WORKSPACE_ROOT,
+            # The real one: actions and shell commands resolve relative
+            # paths from it.
+            working_directory=os.getcwd(),
             operating_system=platform.system(),
             os_version=platform.release(),
             os_platform=platform.platform(),
@@ -515,49 +512,62 @@ class ContextEngine(EventStreamContext):
 
         return ""
 
-    def create_system_language_instruction(self) -> str:
-        """Create a system message block with language instruction.
+    def create_system_action_set_catalog(self) -> str:
+        """Create the Action Set Catalog system block.
 
-        Returns the language instruction that tells the agent to use
-        the user's preferred language as specified in USER.md.
+        Names every action set a session can load on demand with
+        add_action_sets (list_action_sets gives their descriptions): the
+        application's, each connected MCP server's and each connected
+        integration's (ActionSetManager.list_all_sets). Sorted, so it moves
+        only when a set appears or goes (an MCP server or an integration is
+        connected or disconnected); it lives in the cached system prefix.
         """
-        return LANGUAGE_INSTRUCTION
-
-    def create_system_capability_catalog(self) -> str:
-        """Create the Capability Catalog system block.
-
-        Names every available action set and every enabled skill, so any
-        session can load capabilities on demand (add_action_sets /
-        use_skill); list_action_sets / list_skills give their descriptions.
-        Sorted: the catalog is stable per boot, so it lives in the cached
-        system prefix.
-        """
-        lines = ["<capability_catalog>"]
-
         try:
             from app.action.action_set import action_set_manager
 
             sets = sorted(n for n in action_set_manager.list_all_sets() if n != "core")
-            lines.append(
-                "Action sets you can load with 'add_action_sets' "
-                "(your session always has 'core'):"
-            )
-            lines.append(", ".join(sets) if sets else "(no additional action sets)")
         except Exception as e:
-            logger.debug(f"[CONTEXT] Capability catalog: action sets failed: {e}")
+            logger.debug(f"[CONTEXT] Action set catalog failed: {e}")
+            return ""
+        return "\n".join(
+            [
+                "<action_set_catalog>",
+                "Action sets you can load with 'add_action_sets' "
+                "(your session always has 'core'):",
+                ", ".join(sets) if sets else "(no additional action sets)",
+                "",
+                "Integrations have action sets here only while connected. "
+                "'list_available_integrations' lists every integration, "
+                "connected or not. When one gets connected (with "
+                "'connect_integration' or by the user), its action sets "
+                "appear in this list from your next turn.",
+                "</action_set_catalog>",
+                "",
+            ]
+        )
 
+    def create_system_skill_catalog(self) -> str:
+        """Create the Skill Catalog system block.
+
+        Names every enabled skill, loaded on demand with use_skill
+        (list_skills gives their descriptions). Sorted, so it moves only
+        when a skill is enabled, disabled or installed.
+        """
         try:
             from app.skill import skill_manager
 
             skills = sorted(skill_manager.list_skills_for_selection())
-            lines.append("")
-            lines.append("Skills you can load with 'use_skill':")
-            lines.append(", ".join(skills) if skills else "(no skills available)")
         except Exception as e:
-            logger.debug(f"[CONTEXT] Capability catalog: skills failed: {e}")
-
-        lines.append("</capability_catalog>")
-        return "\n".join(lines)
+            logger.debug(f"[CONTEXT] Skill catalog failed: {e}")
+            return ""
+        return "\n".join(
+            [
+                "<skill_catalog>",
+                "Skills you can load with 'use_skill':",
+                ", ".join(skills) if skills else "(no skills available)",
+                "</skill_catalog>",
+            ]
+        )
 
     # ─────────────── USER PROMPT DYNAMIC COMPONENTS ───────────────
 
@@ -602,18 +612,22 @@ class ContextEngine(EventStreamContext):
             if workspace_dir:
                 lines.append(f"Session Workspace: {workspace_dir}")
                 lines.append(
-                    f"  - EVENT.md ({workspace_dir}/EVENT.md): this session's full "
-                    f"event log, never trimmed: its first line is the session's "
-                    f"first event, each fold is marked by a [summarization] entry "
-                    f"with the summary you were given, and large outputs are "
-                    f"referenced by file path. Use it for full traceability "
-                    f"(grep/read it to recover detail summarized out of context). "
-                    f"Read-only."
+                    f"Its files (full path = Session Workspace + the file name, "
+                    f"e.g. {workspace_dir}/EVENT.md):"
                 )
                 lines.append(
-                    f"  - NOTE.md ({workspace_dir}/NOTE.md): the notes you wrote; "
-                    f"read AND write it to keep working notes that must survive "
-                    f"event-stream summarization."
+                    "  - EVENT.md: this session's full "
+                    "event log, never trimmed: its first line is the session's "
+                    "first event, each fold is marked by a [summarization] entry "
+                    "with the summary you were given, and large outputs are "
+                    "referenced by file path. Use it for full traceability "
+                    "(grep/read it to recover detail summarized out of context). "
+                    "Read-only."
+                )
+                lines.append(
+                    "  - NOTE.md: the notes you wrote; "
+                    "read AND write it to keep working notes that must survive "
+                    "event-stream summarization."
                 )
             # Loaded skills are not listed here: this block sits ahead of the
             # event stream in the cached prefix, so a load would break it. A
@@ -715,11 +729,11 @@ class ContextEngine(EventStreamContext):
             "user_profile": True,
             "soul": True,
             "role": True,
-            "language_instruction": True,
             "policy": True,
             "environment": True,
             "file_system": True,
-            "capability_catalog": True,
+            "action_set_catalog": True,
+            "skill_catalog": True,
         }
         user_default_flags = {
             "query": True,
@@ -745,12 +759,12 @@ class ContextEngine(EventStreamContext):
             ("user_profile", self.create_system_user_profile),
             ("soul", self.create_system_soul),
             ("role", self.create_system_role),
-            ("language_instruction", self.create_system_language_instruction),
             ("policy", self.create_system_policy),
             ("role_info", self.create_system_role_info),
             ("environment", self.create_system_environmental_context),
             ("file_system", self.create_system_file_system_context),
-            ("capability_catalog", self.create_system_capability_catalog),
+            ("action_set_catalog", self.create_system_action_set_catalog),
+            ("skill_catalog", self.create_system_skill_catalog),
         ]
 
         system_content_list = []

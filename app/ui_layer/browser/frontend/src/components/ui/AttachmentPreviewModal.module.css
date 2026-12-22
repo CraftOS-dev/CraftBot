@@ -42,6 +42,33 @@
   font-weight: var(--font-semibold);
 }
 
+/* What can be done with the file itself, at the right of the bar. */
+.fileActions {
+  display: flex;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.fileAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.fileAction:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
 /* No fixed dimensions: the viewer hugs whichever content branch renders.
    Centering keeps a small image visually anchored when the modal's
    min-width forces the box wider than the image's intrinsic size. */
@@ -63,6 +90,16 @@
   width: auto;
   height: auto;
   object-fit: contain;
+}
+
+/* A video sizes like an image: its own dimensions, capped at the viewport. */
+.video {
+  display: block;
+  max-width: min(88vw, 1060px);
+  max-height: calc(92vh - 100px);
+  width: auto;
+  height: auto;
+  background: #000;
 }
 
 /* PDF/text have no intrinsic width, so we give them a sensible default

@@ -106,9 +106,12 @@ class SessionManager:
         return self.sessions.get(MAIN_SESSION_ID)
 
     def list_sessions(self, include_archived: bool = False) -> List[Session]:
-        """All sessions: main first, then agent_app, then chats newest-first."""
+        """The sidebar's sessions: main first, then agent_app, then chats
+        newest-first. Memory sessions are never listed."""
         sessions = [
-            s for s in self.sessions.values() if include_archived or not s.archived
+            s
+            for s in self.sessions.values()
+            if s.type != SessionType.MEMORY and (include_archived or not s.archived)
         ]
 
         type_rank = {SessionType.MAIN: 0, SessionType.AGENT_APP: 1, SessionType.CHAT: 2}

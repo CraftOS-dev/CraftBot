@@ -145,7 +145,7 @@ output; `convert_to_pdf` (docx source) renders a .docx back to PDF.
 > `convert_to_pdf` action (pass `source_path` pointing at the workspace file
 > you built, so large documents aren't limited by the per-step output budget;
 > format is auto-detected from the extension, or pass `source_format`; pass
-> `style` to override FORMAT.md). Use ReportLab below only when you need precise
+> `style` to override the house style). Use ReportLab below only when you need precise
 > custom layout control.
 > NEVER pad with placeholder, templated, repeated, or blank-line filler to hit a
 > page count, and NEVER write a generator script that fabricates body text — page

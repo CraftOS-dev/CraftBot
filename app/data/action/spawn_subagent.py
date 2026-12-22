@@ -148,7 +148,6 @@ from app.subagent import list_subagent_names, get_subagent_definition
         "simulated_mode": True,
     },
     background="always",
-    display_param="query",
     icon="Bot",
 )
 async def spawn_subagent(input_data: dict) -> dict:

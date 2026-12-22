@@ -1,6 +1,5 @@
-import type { MetricsTimePeriod, ReasoningChoice } from '../../types'
+import type { ReasoningChoice, UsagePeriod } from '../../types'
 import { REASONING_CHOICES } from '../../types'
-import type { DashboardLayoutsStorage } from '../../pages/Dashboard/layout/types'
 import type { SettingsCategory } from '../../pages/Settings/types'
 import { defineUiState, defineUiStateFamily, oneOf } from './defineUiState'
 
@@ -52,7 +51,7 @@ export interface OpenRouterFilters {
   upstream: string
 }
 
-const METRICS_PERIODS: MetricsTimePeriod[] = ['1h', '1d', '1w', '1m', 'total']
+const USAGE_PERIODS: UsagePeriod[] = ['1h', '1d', '1w', '1m', 'total']
 
 export const UI_STATE = {
   theme: defineUiState<ThemePreference>('theme', 'dark', 'preference', {
@@ -166,23 +165,6 @@ export const UI_STATE = {
     fileTreeScrollTop: defineUiState('memory.fileTreeScrollTop', 0, 'session'),
   },
 
-  dashboard: {
-    /** Named layouts; validated against STORAGE_VERSION by useDashboardLayouts. */
-    layouts: defineUiState<DashboardLayoutsStorage | null>('dashboard.layouts', null, 'preference', {
-      isValid: value => typeof value === 'object',
-    }),
-    /** '' = the first layout. */
-    activeLayoutId: defineUiState('dashboard.activeLayoutId', '', 'preference'),
-    /** By widget id: the selected time range. */
-    metricsPeriod: defineUiStateFamily<MetricsTimePeriod>('dashboard.metricsPeriod', 'total', 'preference', {
-      isValid: oneOf(METRICS_PERIODS),
-    }),
-    /** By widget id: "View all" expanded. */
-    showAll: defineUiStateFamily('dashboard.showAll', false, 'session'),
-    introShowDetails: defineUiState('dashboard.introShowDetails', false, 'session'),
-    scrollTop: defineUiState('dashboard.scrollTop', 0, 'session'),
-  },
-
   workspace: {
     /** By directory path. */
     fileListScrollTop: defineUiStateFamily('workspace.fileListScrollTop', 0, 'session'),
@@ -215,6 +197,10 @@ export const UI_STATE = {
     cronJobSearch: defineUiState('settings.proactive.cronJobSearch', '', 'session'),
     /** By orphaned project id. */
     agentAppOrphanBackupsExpanded: defineUiStateFamily('settings.agentApp.orphanBackupsExpanded', false, 'preference'),
+    /** Data & Statistics: the time range shown. */
+    statisticsPeriod: defineUiState<UsagePeriod>('settings.statistics.period', 'total', 'preference', {
+      isValid: oneOf(USAGE_PERIODS),
+    }),
   },
 
   attachments: {

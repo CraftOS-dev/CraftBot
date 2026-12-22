@@ -328,15 +328,6 @@ async def run_client(
             success_message=success_message,
             fail_message=fail_message,
         )
-        if result.get("status") != "error":
-            try:
-                from app.ui_layer.metrics.collector import MetricsCollector
-
-                collector = MetricsCollector.get_instance()
-                if collector:
-                    collector.record_integration_call(integration)
-            except Exception:
-                pass
         return result
     except Exception as e:
         return {"status": "error", "message": str(e)}
@@ -376,15 +367,6 @@ def run_client_sync(
             success_message=success_message,
             fail_message=fail_message,
         )
-        if result.get("status") != "error":
-            try:
-                from app.ui_layer.metrics.collector import MetricsCollector
-
-                collector = MetricsCollector.get_instance()
-                if collector:
-                    collector.record_integration_call(integration)
-            except Exception:
-                pass
         return result
     except Exception as e:
         return {"status": "error", "message": str(e)}
@@ -545,9 +527,7 @@ async def list_integrations_merged_async() -> list:
 
 def list_integrations_merged() -> list:
     """Sync wrapper. Safe both off-loop (action/handler contexts) and on the
-    event-loop thread (metrics collector on the browser WS refresh path) —
-    the latter used to attempt a nested ``run_until_complete`` that always
-    raised and left dashboard integration counts empty."""
+    event-loop thread, where a nested ``run_until_complete`` always raises."""
     import asyncio as _asyncio
 
     try:
@@ -844,14 +824,6 @@ async def with_client(
         result = fn(client, *args, **kwargs)
         if asyncio.iscoroutine(result):
             result = await result
-        try:
-            from app.ui_layer.metrics.collector import MetricsCollector
-
-            collector = MetricsCollector.get_instance()
-            if collector:
-                collector.record_integration_call(integration)
-        except Exception:
-            pass
         return {"status": "success", "result": result}
     except Exception as e:
         return {"status": "error", "message": str(e)}

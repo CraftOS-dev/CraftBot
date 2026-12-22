@@ -61,6 +61,7 @@ const act = (id: string, createdAt: number, extra: Partial<ActionItem> = {}): Ac
   completedAt: createdAt + 1200,
   duration: 1200,
   input: JSON.stringify({ query: 'ramen near me' }),
+  description: 'Searched for ramen nearby',
   ...extra,
 })
 
@@ -91,7 +92,7 @@ describe('transcript blocks', () => {
     expect(chunk.items.map(i => i.id)).toEqual(['a1', 'r1'])
   })
 
-  it('shows each action row with status, name, preview, duration and the whole error', () => {
+  it('shows each action row with status, line, action, duration and the whole error', () => {
     const items = [
       act('a1', 1000),
       act('a2', 3000, { name: 'run_shell', status: 'error', error: 'exit code 1\nmodule not found', input: '{"command":"npm test"}' }),
@@ -100,8 +101,9 @@ describe('transcript blocks', () => {
     const lines = plain(chunkLines(items, labels, 60))
     expect(lines[0]).toContain('2 actions')
     expect(lines[0]).toContain('1 failed')
-    expect(lines[1]).toMatch(/Web search\s+ramen near me\s+1\.2s/)
-    expect(lines[2]).toContain('Run shell')
+    expect(lines[1]).toMatch(/Searched for ramen nearby\s+with web search\s+1\.2s/)
+    expect(lines[1]).not.toContain('ramen near me')
+    expect(lines[2]).toContain('with run shell')
     expect(lines).toContain('      exit code 1')
     expect(lines).toContain('      module not found')
     expect(lines.some(l => l.includes('Reasoning'))).toBe(true)
@@ -186,8 +188,8 @@ describe('transcript Markdown', () => {
   it('writes a chunk as a list and the conversation as a document', () => {
     const items = [act('a1', 1000), act('a2', 2000, { status: 'error', error: 'boom' })]
     const list = chunkMarkdown(items, labels)
-    expect(list).toContain('- [x] Web search `ramen near me` (1.2s)')
-    expect(list).toContain('- [!] Web search (1.2s)\n  > boom')
+    expect(list).toContain('- [x] Searched for ramen nearby with web search (1.2s)')
+    expect(list).toContain('- [!] Searched for ramen nearby with web search (1.2s)\n  > boom')
     const blocks = buildBlocks([msg('m1', 1, { details: 'raw body' }), msg('m2', 5, { style: 'user', sender: 'You', content: 'thanks' })], items)
     const doc = conversationMarkdown(blocks, {
       title: 'Transcript · Main',

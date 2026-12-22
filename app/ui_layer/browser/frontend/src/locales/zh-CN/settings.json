@@ -110,7 +110,8 @@
     "mcps": "MCP",
     "skills": "技能",
     "integrations": "集成",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "数据与统计"
   },
   "model": {
     "title": "模型配置",
@@ -434,18 +435,16 @@
     "enableLabel": "启用记忆",
     "enableDesc": "启用后，智能体会记住对话中的事实并在上下文中加以使用。禁用时，将跳过记忆搜索且不再记录新事件。",
     "processingTitle": "记忆处理",
-    "processingDesc": "CraftBot 每天一次将近期事件提炼为长期记忆。选择运行时间以及需要等待的新事件数量下限；若届时累积的事件少于该下限，则跳过本次运行，因此清闲的日子不会有任何动作。你也可以立即处理当前所有等待中的事件。",
+    "processingDesc": "CraftBot 每天一次将近期消息提炼为长期记忆。选择运行时间以及需要等待的新消息数量下限；若届时累积的消息少于该下限，则跳过本次运行，因此清闲的日子不会有任何动作。你也可以立即处理当前所有等待中的消息。",
     "loadingSchedule": "正在加载计划…",
     "dailyTime": "每日时间",
-    "minEvents": "运行所需最少事件数",
-    "unprocessedEvents_one": "{{count}} 个未处理事件",
-    "unprocessedEvents_other": "{{count}} 个未处理事件",
-    "gateReady": "已累积足够事件：记忆将于{{when}}处理。",
-    "gateNoEvents": "没有等待中的事件。将跳过下一次计划运行。",
-    "eventsNeeded_one": "还需要 {{count}} 个事件。在此之前将跳过计划运行。",
-    "eventsNeeded_other": "还需要 {{count}} 个事件。在此之前将跳过计划运行。",
-    "processNow": "立即处理记忆",
-    "processHint": "立即处理所有等待中的事件，忽略计划和下限。",
+    "minEvents": "运行所需最少消息数",
+    "unprocessedEvents_one": "{{count}} 条消息等待处理",
+    "unprocessedEvents_other": "{{count}} 条消息等待处理",
+    "gateReady": "已累积足够消息：记忆将于{{when}}处理。",
+    "gateNoEvents": "没有等待中的消息。将跳过下一次计划运行。",
+    "eventsNeeded_one": "还需要 {{count}} 条消息。在此之前将跳过计划运行。",
+    "eventsNeeded_other": "还需要 {{count}} 条消息。在此之前将跳过计划运行。",
     "nextRunToday": "今天 {{time}}",
     "nextRunTomorrow": "明天 {{time}}",
     "resetTitle": "重置记忆",
@@ -460,10 +459,11 @@
       "resetFailed": "重置记忆失败",
       "processStarted": "记忆处理已开始",
       "processFailed": "启动记忆处理失败",
+      "stopFailed": "无法停止记忆处理",
       "scheduleFailed": "更新计划失败"
     },
     "processConfirmTitle": "处理记忆",
-    "processConfirmMessage": "这将把所有未处理事件处理为长期记忆。是否继续？",
+    "processConfirmMessage": "这将把所有等待中的消息处理为长期记忆。是否继续？",
     "processConfirmButton": "处理",
     "resetConfirmTitle": "重置记忆",
     "resetConfirmMessage": "确定要重置所有记忆吗？这将清除所有记忆条目和未处理事件。此操作无法撤销。",
@@ -474,7 +474,89 @@
     "readoutNoMin": "{{events}} / 无下限",
     "readoutWithMin": "{{events}} / 运行下限 {{threshold}}",
     "legendUnprocessed": "未处理事件",
-    "legendMinimum": "运行下限"
+    "legendMinimum": "运行下限",
+    "run": {
+      "titleRunning": "正在处理记忆",
+      "stepOf": "第 {{step}} 步，共 {{count}} 步",
+      "startedAt": "开始于 {{time}}",
+      "minutesLeft_one": "大约还需 {{count}} 分钟",
+      "minutesLeft_other": "大约还需 {{count}} 分钟",
+      "underMinute": "不到 1 分钟",
+      "estimating": "正在估算剩余时间",
+      "slow": "耗时比平时长",
+      "progressLabel": "记忆处理进度",
+      "stop": "停止",
+      "stopping": "正在停止",
+      "processNow": "立即处理",
+      "tryAgain": "重试",
+      "titleUpToDate": "记忆已是最新",
+      "titleWaiting_one": "{{count}} 条消息等待处理",
+      "titleWaiting_other": "{{count}} 条消息等待处理",
+      "titleFailed": "上次运行失败",
+      "titleInterrupted": "上次运行被中断",
+      "titleOff": "记忆已关闭",
+      "nextRun": "下次运行：{{when}}",
+      "nextRunAfter_one": "再有 {{count}} 条消息后运行",
+      "nextRunAfter_other": "再有 {{count}} 条消息后运行",
+      "checksDaily": "每天 {{time}} 检查",
+      "interrupted": "运行期间 CraftBot 已关闭。",
+      "off": "开启记忆后即可处理消息。",
+      "steps": {
+        "review": "查看新消息",
+        "cleanup": "删除过时记忆",
+        "link": "关联人物和话题",
+        "cleanupTip": "记忆最多保存 {{max}} 条。存满后，先删除已被新内容取代的条目，再删除最早的条目。"
+      },
+      "detail": {
+        "reviewPending_one": "{{count}} 条消息",
+        "reviewPending_other": "{{count}} 条消息",
+        "reviewActive_one": "{{done}}/{{count}} 条消息",
+        "reviewActive_other": "{{done}}/{{count}} 条消息",
+        "reviewDone_one": "已保存 {{count}} 条记忆",
+        "reviewDone_other": "已保存 {{count}} 条记忆",
+        "reviewSkipped": "没有新消息",
+        "cleanupPending": "记忆已满",
+        "cleanupActive": "已删除 {{done}}/约 {{count}} 条",
+        "cleanupDone": "已删除 {{count}} 条",
+        "skipped": "无需执行",
+        "linkPending": "等待中",
+        "linkWorking": "检查中",
+        "linkActive": "已检查 {{done}}/{{count}}",
+        "linkDone_one": "已检查 {{count}} 个关联",
+        "linkDone_other": "已检查 {{count}} 个关联",
+        "linkNone": "无需关联"
+      }
+    },
+    "lastRun": {
+      "title": "上次运行",
+      "none": "尚无运行记录",
+      "outcome": {
+        "completed": "已完成",
+        "failed": "失败",
+        "stopped": "已停止",
+        "interrupted": "已中断"
+      },
+      "origin": {
+        "schedule": "每日计划",
+        "startup": "启动时",
+        "manual": "由你启动"
+      },
+      "started": "开始时间",
+      "duration": "耗时",
+      "usage": "用量",
+      "tokens": "{{tokens}} 个 token",
+      "reviewed": "已查看消息",
+      "reviewedValue": "{{done}}/{{count}}",
+      "kept": "{{count}} 条留待下次处理",
+      "added": "新增记忆",
+      "updated": "更新 {{count}} 条",
+      "noneUpdated": "无更新",
+      "removed": "删除记忆",
+      "removedFull": "删除过时条目以腾出空间",
+      "notFull": "记忆未满",
+      "notRecorded": "未记录",
+      "noMessages": "无"
+    }
   },
   "skills": {
     "title": "技能",
@@ -828,6 +910,41 @@
   "credentials": {
     "sections": {
       "vault": "密码库"
+    }
+  },
+  "statistics": {
+    "period": "时间范围",
+    "periods": {
+      "1h": "最近一小时",
+      "1d": "最近 24 小时",
+      "1w": "最近 7 天",
+      "1m": "最近 30 天",
+      "total": "全部时间"
+    },
+    "loading": "正在加载统计数据...",
+    "usage": {
+      "title": "使用规律",
+      "tip": "按一天中的小时（本地时间）统计的 LLM 请求数。",
+      "requests": "请求数",
+      "peakHour": "高峰时段",
+      "peakCount": "高峰时段请求数",
+      "none": "无",
+      "barTooltip_one": "{{time}}：{{count}} 个请求",
+      "barTooltip_other": "{{time}}：{{count}} 个请求"
+    },
+    "tokens": {
+      "title": "Token 用量",
+      "tip": "输入为新发送的提示 token，缓存为从服务商缓存读取的提示 token。",
+      "input": "输入",
+      "output": "输出",
+      "cached": "缓存"
+    },
+    "uptime": {
+      "title": "运行时长",
+      "sinceStart": "自上次启动",
+      "dhm": "{{days}} 天 {{hours}} 小时 {{minutes}} 分",
+      "hm": "{{hours}} 小时 {{minutes}} 分",
+      "m": "{{minutes}} 分"
     }
   },
   "layout": {

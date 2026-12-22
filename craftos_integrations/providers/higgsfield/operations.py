@@ -169,7 +169,6 @@ def _generate() -> List[Operation]:
                 "quote_ref": _QUOTE,
                 "wait": _wait(True),
             },
-            display_param="prompt",
         ),
         client_op(
             "generate_higgsfield_video",
@@ -211,7 +210,6 @@ def _generate() -> List[Operation]:
                 "quote_ref": _QUOTE,
                 "wait": _wait(False),
             },
-            display_param="prompt",
         ),
         client_op(
             "generate_higgsfield_audio",
@@ -265,7 +263,6 @@ def _generate() -> List[Operation]:
                 "quote_ref": _QUOTE,
                 "wait": _wait(True),
             },
-            display_param="prompt",
         ),
         client_op(
             "generate_higgsfield_3d",
@@ -288,7 +285,6 @@ def _generate() -> List[Operation]:
                 "quote_ref": _QUOTE,
                 "wait": _wait(False),
             },
-            display_param="model",
         ),
         client_op(
             "generate_higgsfield_batch",
@@ -322,7 +318,6 @@ def _generate() -> List[Operation]:
                 },
                 "wait": _wait(False),
             },
-            display_param="kind",
         ),
         client_op(
             "estimate_higgsfield_cost",
@@ -351,7 +346,6 @@ def _generate() -> List[Operation]:
                     },
                 },
             },
-            display_param="kind",
         ),
         client_op(
             "upscale_higgsfield_image",
@@ -385,7 +379,6 @@ def _generate() -> List[Operation]:
                 "options": _OPTIONS,
                 "wait": _wait(True),
             },
-            display_param="image_id",
         ),
         client_op(
             "upscale_higgsfield_video",
@@ -435,7 +428,6 @@ def _generate() -> List[Operation]:
                 "options": _OPTIONS,
                 "wait": _wait(False),
             },
-            display_param="video_id",
         ),
         client_op(
             "cut_out_higgsfield_background",
@@ -453,7 +445,6 @@ def _generate() -> List[Operation]:
                 },
                 "wait": _wait(True),
             },
-            display_param="media_id",
         ),
         client_op(
             "outpaint_higgsfield_image",
@@ -482,7 +473,6 @@ def _generate() -> List[Operation]:
                 "options": _OPTIONS,
                 "wait": _wait(True),
             },
-            display_param="image_id",
         ),
         client_op(
             "reframe_higgsfield_video",
@@ -514,7 +504,6 @@ def _generate() -> List[Operation]:
                 "options": _OPTIONS,
                 "wait": _wait(False),
             },
-            display_param="video_id",
         ),
         client_op(
             "animate_higgsfield_character",
@@ -543,7 +532,6 @@ def _generate() -> List[Operation]:
                 },
                 "wait": _wait(False),
             },
-            display_param="image_id",
         ),
         client_op(
             "change_higgsfield_voice",
@@ -570,7 +558,6 @@ def _generate() -> List[Operation]:
                 },
                 "wait": _wait(False),
             },
-            display_param="video_id",
         ),
         client_op(
             "dub_higgsfield_video",
@@ -595,7 +582,6 @@ def _generate() -> List[Operation]:
                 },
                 "wait": _wait(False),
             },
-            display_param="target_language",
         ),
     ]
 
@@ -611,7 +597,6 @@ def _jobs() -> List[Operation]:
             description="A job's status and, once completed, its result URLs.",
             tags=(_J, _U),
             input_schema={"job_id": _JOB_ID},
-            display_param="job_id",
         ),
         client_op(
             "wait_for_higgsfield_jobs",
@@ -636,7 +621,6 @@ def _jobs() -> List[Operation]:
                     "example": 300,
                 },
             },
-            display_param="job_ids",
         ),
         client_op(
             "list_higgsfield_generations",
@@ -659,7 +643,6 @@ def _jobs() -> List[Operation]:
                     "example": True,
                 },
             },
-            display_param="type",
         ),
         client_op(
             "download_higgsfield_results",
@@ -681,7 +664,6 @@ def _jobs() -> List[Operation]:
                     "example": 0,
                 },
             },
-            display_param="job_id",
         ),
     ]
 
@@ -708,7 +690,6 @@ def _media() -> List[Operation]:
                     "example": "C:/Users/me/Pictures/product.png",
                 }
             },
-            display_param="file_path",
         ),
         client_op(
             "import_higgsfield_media_url",
@@ -730,7 +711,6 @@ def _media() -> List[Operation]:
                     "example": "auto",
                 },
             },
-            display_param="url",
         ),
         client_op(
             "list_higgsfield_media",
@@ -752,7 +732,6 @@ def _media() -> List[Operation]:
                 },
                 "size": {**_SIZE, "example": 24},
             },
-            display_param="type",
         ),
     ]
 
@@ -807,7 +786,6 @@ def _models() -> List[Operation]:
                     "description": "next_page_token from the previous result.",
                 },
             },
-            display_param="model_id",
         ),
         client_op(
             "list_higgsfield_voices",
@@ -815,7 +793,6 @@ def _models() -> List[Operation]:
             description="Built-in voices and your own voices, each with voice_id, voice_type and a preview.",
             tags=(_MO, _U),
             input_schema={"cursor": _CURSOR, "size": _SIZE},
-            display_param="cursor",
         ),
         client_op(
             "list_higgsfield_presets",
@@ -823,7 +800,6 @@ def _models() -> List[Operation]:
             description="Higgsfield's image-to-video presets (styles and camera moves) with ids and previews.",
             tags=(_MO,),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "search_higgsfield_animations",
@@ -858,7 +834,6 @@ def _models() -> List[Operation]:
                     "description": "next_page_token from the previous result.",
                 },
             },
-            display_param="query",
         ),
     ]
 
@@ -892,7 +867,6 @@ def _characters() -> List[Operation]:
                 },
                 "size": _SIZE,
             },
-            display_param="status",
         ),
         client_op(
             "train_higgsfield_character",
@@ -924,7 +898,6 @@ def _characters() -> List[Operation]:
                     "example": "soul_2",
                 },
             },
-            display_param="name",
         ),
         client_op(
             "get_higgsfield_character",
@@ -939,7 +912,6 @@ def _characters() -> List[Operation]:
                     "example": "",
                 }
             },
-            display_param="soul_id",
         ),
         client_op(
             "list_higgsfield_elements",
@@ -958,7 +930,6 @@ def _characters() -> List[Operation]:
                 },
                 "size": _SIZE,
             },
-            display_param="cursor",
         ),
         client_op(
             "get_higgsfield_element",
@@ -973,7 +944,6 @@ def _characters() -> List[Operation]:
                     "example": "",
                 }
             },
-            display_param="element_id",
         ),
         client_op(
             "create_higgsfield_element",
@@ -1012,7 +982,6 @@ def _characters() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="name",
         ),
         client_op(
             "delete_higgsfield_element",
@@ -1029,7 +998,6 @@ def _characters() -> List[Operation]:
                     "example": "",
                 }
             },
-            display_param="element_id",
         ),
         client_op(
             "clone_higgsfield_voice",
@@ -1067,7 +1035,6 @@ def _characters() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="name",
         ),
     ]
 
@@ -1083,7 +1050,6 @@ def _account() -> List[Operation]:
             description="Credits available and the current plan.",
             tags=(_A, _U),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "list_higgsfield_transactions",
@@ -1099,7 +1065,6 @@ def _account() -> List[Operation]:
                 },
                 "size": _SIZE,
             },
-            display_param="cursor",
         ),
         client_op(
             "list_higgsfield_workspaces",
@@ -1107,7 +1072,6 @@ def _account() -> List[Operation]:
             description="Workspaces you can use (private and team), their credits, and which one is selected.",
             tags=(_A,),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "select_higgsfield_workspace",
@@ -1132,7 +1096,6 @@ def _account() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="workspace_id",
         ),
         client_op(
             "get_higgsfield_plans",
@@ -1150,7 +1113,6 @@ def _account() -> List[Operation]:
                     "example": "topup",
                 }
             },
-            display_param="intent",
         ),
     ]
 
@@ -1182,7 +1144,6 @@ def _analysis() -> List[Operation]:
                     "example": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                 },
             },
-            display_param="youtube_url",
         ),
         client_op(
             "get_higgsfield_video_analysis",
@@ -1197,7 +1158,6 @@ def _analysis() -> List[Operation]:
                     "example": "",
                 }
             },
-            display_param="analysis_id",
         ),
         client_op(
             "list_higgsfield_video_analyses",
@@ -1213,7 +1173,6 @@ def _analysis() -> List[Operation]:
                 },
                 "size": _SIZE,
             },
-            display_param="cursor",
         ),
         client_op(
             "predict_higgsfield_virality",
@@ -1230,7 +1189,6 @@ def _analysis() -> List[Operation]:
                     "description": "Uploaded video media_id or finished video job_id.",
                 }
             },
-            display_param="video_id",
         ),
         client_op(
             "create_higgsfield_clips",
@@ -1269,7 +1227,6 @@ def _analysis() -> List[Operation]:
                     "example": "Noto Sans",
                 },
             },
-            display_param="youtube_urls",
         ),
         client_op(
             "get_higgsfield_clips",
@@ -1282,7 +1239,6 @@ def _analysis() -> List[Operation]:
                     "description": "Clip job id from create_higgsfield_clips or the clip jobs list.",
                 }
             },
-            display_param="job_id",
         ),
         client_op(
             "list_higgsfield_clip_jobs",
@@ -1293,7 +1249,6 @@ def _analysis() -> List[Operation]:
                 "cursor": _CURSOR,
                 "limit": {**_SIZE, "description": "Most jobs."},
             },
-            display_param="cursor",
         ),
     ]
 
@@ -1309,7 +1264,6 @@ def _tiktok() -> List[Operation]:
             description="TikTok accounts connected to Higgsfield, with connector_id and status.",
             tags=(_T,),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "connect_higgsfield_tiktok",
@@ -1325,7 +1279,6 @@ def _tiktok() -> List[Operation]:
                     "example": "",
                 }
             },
-            display_param="name",
         ),
         client_op(
             "prepare_higgsfield_tiktok_post",
@@ -1398,7 +1351,6 @@ def _tiktok() -> List[Operation]:
                     "description": "More fields (allow_comment, allow_duet, allow_stitch...).",
                 },
             },
-            display_param="media_type",
         ),
         client_op(
             "publish_higgsfield_tiktok_post",
@@ -1470,7 +1422,6 @@ def _tiktok() -> List[Operation]:
                     "description": "The confirmations step 1 required, music and other fields.",
                 },
             },
-            display_param="publish_session_id",
         ),
         client_op(
             "get_higgsfield_tiktok_post_status",
@@ -1491,7 +1442,6 @@ def _tiktok() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="publish_id",
         ),
     ]
 
@@ -1517,7 +1467,6 @@ def _tools() -> List[Operation]:
                     "example": "website",
                 }
             },
-            display_param="query",
         ),
         client_op(
             "describe_higgsfield_tool",
@@ -1532,7 +1481,6 @@ def _tools() -> List[Operation]:
                     "example": "create_website",
                 }
             },
-            display_param="name",
         ),
         client_op(
             "call_higgsfield_tool",
@@ -1559,7 +1507,6 @@ def _tools() -> List[Operation]:
                     "example": {},
                 },
             },
-            display_param="name",
         ),
     ]
 

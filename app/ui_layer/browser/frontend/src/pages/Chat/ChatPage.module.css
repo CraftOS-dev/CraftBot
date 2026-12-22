@@ -796,25 +796,30 @@
   opacity: 1;
 }
 
-/* Reply context callout - the quoted agent message shown above the
-   user's text inside a replying user bubble. */
-.replyContextCallout {
+/* What a message refers to, inside its bubble above its text: the message
+   it replied to, and any chat or Agent App it points at. */
+.messageReferences {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   margin-bottom: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  background: rgba(0, 0, 0, 0.05);
-  border-left: 3px solid rgba(0, 0, 0, 0.15);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-  color: inherit;
-  opacity: 0.85;
 }
 
-.replyContextCallout p {
-  margin: 0;
+/* With no text under them, nothing is left to keep a gap from. */
+.messageReferencesOnly {
+  margin-bottom: 0;
 }
 
-.replyContextCallout ul,
-.replyContextCallout ol {
-  margin: var(--space-1) 0;
+/* The message a reply's reference has just scrolled to: its border and
+   surface light up, then settle back. */
+.message.agent.pointedAt {
+  animation: messagePointedAt 1.6s ease-out;
+}
+
+@keyframes messagePointedAt {
+  0%, 55% {
+    border-color: var(--text-muted);
+    background-color: color-mix(in srgb, var(--text-primary) 9%, var(--bg-tertiary));
+  }
 }
 

@@ -1,5 +1,5 @@
 /**
- * Settings: the browser's nine tabs as a list on the left and the selected
+ * Settings: the browser's ten tabs as a list on the left and the selected
  * tab's form on the right. `[` and `]` (or Tab from the list) change tabs;
  * Enter or Right moves into the tab. Opened with the argument 'effort', it
  * shows the reasoning-effort picker of the open chat instead.
@@ -11,12 +11,13 @@ import { useTranslation } from 'react-i18next'
 import { Frame } from '../../ui/Frame'
 import { useScreen, useScreenKeys } from '../context'
 import { glyphs, ink } from '../../theme/theme'
-import { padEnd } from '../../text/width'
+import { padEnd, width as cells } from '../../text/width'
 import { SETTINGS_TABS, type SettingsTabId } from './tabs'
 import { EffortPicker } from './EffortPicker'
 import { TabContext, type TabKeyHandler } from './tabContext'
 
-const LIST_WIDTH = 18
+/** The tab list is at least this wide, and wider when a label needs it. */
+const MIN_LIST_WIDTH = 18
 
 export function SettingsScreen({ arg }: { arg?: string }) {
   return arg === 'effort' ? <EffortPicker /> : <SettingsTabs arg={arg} />
@@ -69,7 +70,9 @@ function SettingsTabs({ arg }: { arg?: string }) {
   })
 
   const g = glyphs()
-  const bodyWidth = Math.max(20, columns - LIST_WIDTH - 2)
+  // Pointer (2) and one cell of air (1) around the longest label.
+  const listWidth = Math.max(MIN_LIST_WIDTH, ...SETTINGS_TABS.map(entry => cells(t(entry.label)) + 3))
+  const bodyWidth = Math.max(20, columns - listWidth - 2)
   const tabContext = useMemo(
     () => ({ active: inTab, width: bodyWidth, height: rows - 4, setHandler, setHints }),
     [inTab, bodyWidth, rows, setHandler],
@@ -87,13 +90,13 @@ function SettingsTabs({ arg }: { arg?: string }) {
       rows={rows}
     >
       <Box flexDirection="row">
-        <Box flexDirection="column" width={LIST_WIDTH}>
+        <Box flexDirection="column" width={listWidth}>
           {SETTINGS_TABS.map((entry, i) => {
             const selected = i === index
             return (
               <Text key={entry.id}>
                 <Pointer selected={selected} focused={!inTab} />
-                <Text {...rowStyle(selected, !inTab, ink.muted)}>{padEnd(t(entry.label), LIST_WIDTH - 3)}</Text>
+                <Text {...rowStyle(selected, !inTab, ink.muted)}>{padEnd(t(entry.label), listWidth - 3)}</Text>
               </Text>
             )
           })}

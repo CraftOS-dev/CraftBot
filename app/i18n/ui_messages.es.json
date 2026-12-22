@@ -15,8 +15,9 @@
   "agentapp_installing_marketplace": "Instalando desde el marketplace...",
 
   "memory_disabled": "La memoria está desactivada. Activa primero el modo de memoria.",
-  "memory_no_unprocessed_events": "No hay eventos sin procesar que procesar.",
-  "memory_processing_queued": "Ejecución de procesamiento de memoria en cola",
+  "memory_no_unprocessed_events": "No hay mensajes pendientes de procesar.",
+  "memory_processing_started": "Procesamiento de memoria iniciado",
+  "memory_processing_running": "El procesamiento de memoria ya está en curso.",
 
   "schedule_not_found": "Programación no encontrada",
 

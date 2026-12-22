@@ -15,7 +15,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
 from aiohttp.client_exceptions import ClientConnectionResetError
 
@@ -26,6 +26,7 @@ from agent_core.core.impl.memory.tuning import (
     SCHEDULE_MINUTE_DEFAULT,
 )
 from agent_core.core.models.reasoning import ReasoningChoice
+from agent_core.core.session import SessionType
 from agent_core.utils.logger import logger
 from app.config import AGENT_WORKSPACE_ROOT, APP_DATA_PATH
 from app.i18n import tui
@@ -134,8 +135,8 @@ from app.ui_layer.components.types import (
 )
 from app.ui_layer.events import UIEvent, UIEventType
 from app.ui_layer.commands.executor import CommandExecutor
+from app.utils.picture_size import picture_size
 from app.ui_layer.onboarding import OnboardingFlowController
-from app.ui_layer.metrics import MetricsCollector
 from app.ui_layer.diagnostics import LoopStallMonitor
 from app.ui_layer.adapters.ws_channel import CLIENT_PROTOCOL, ClientChannel
 from app.ui_layer.adapters.ws_lanes import message_lane
@@ -235,6 +236,13 @@ def _make_static_or_spa(dist: Path, backend_port: Optional[int] = None):
         return _index_response(index_path, backend_port)
 
     return _static_or_spa
+
+
+def _picture_fields(relative_path: str, mime_type: str) -> Dict[str, int]:
+    """``width`` and ``height`` for an attachment in the workspace: its pixel
+    size when it is a picture, zeros otherwise."""
+    width, height = picture_size(Path(AGENT_WORKSPACE_ROOT) / relative_path, mime_type)
+    return {"width": width, "height": height}
 
 
 class BrowserThemeAdapter(ThemeAdapter):
@@ -345,6 +353,7 @@ class BrowserChatComponent(ChatComponentProtocol):
                     type=att.get("type", ""),
                     size=att.get("size", 0),
                     url=att.get("url", ""),
+                    **_picture_fields(att.get("path", ""), att.get("type", "")),
                 )
                 for att in stored.attachments
             ]
@@ -602,6 +611,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
                         input_data=stored.input_data,
                         output_data=stored.output_data,
                         error_message=stored.error_message,
+                        description=stored.description,
                     )
                 )
         except Exception:
@@ -628,6 +638,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
                     input_data=item.input_data,
                     output_data=item.output_data,
                     error_message=item.error_message,
+                    description=item.description,
                 )
             )
         except Exception as e:
@@ -637,9 +648,10 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
     def _item_payload(item: ActionItem) -> Dict[str, Any]:
         """Wire payload for an activity item (always carries sessionId).
 
-        An action item also carries how its row shows it: the action's
-        display_param, icon and integration (ActionMetadata), looked up by
-        name when it is sent, so a stored item shows the same way."""
+        An action item also carries its row's line (what the model said the
+        call does) and icon (the action's icon or integration, ActionMetadata,
+        looked up by name when it is sent, so a stored item shows the same
+        way)."""
         payload = {
             "id": item.id,
             "name": item.name,
@@ -656,6 +668,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
             "error": item.error_message,
         }
         if item.item_type == "action":
+            payload["description"] = item.description
             payload.update(action_row_display(item.name))
         if item.background:
             payload["background"] = item.background
@@ -995,7 +1008,6 @@ class BrowserAdapter(InterfaceAdapter):
         self._framework_app_list_task: Optional[asyncio.Task] = None
         self._framework_app_list_version = 0
         self._framework_lifecycle_pending: Dict[str, dict] = {}
-        self._metrics_subscribers: Set = set()
         # Chat browser panels (every session's Mini Browser): their viewers,
         # live views and requests. Constructing it starts nothing (no browser
         # thread, no Chromium).
@@ -1009,10 +1021,6 @@ class BrowserAdapter(InterfaceAdapter):
         self._runner: Optional["web.AppRunner"] = None
         self._started_at: float = 0.0
         self._ws_prepare_failures: int = 0
-
-        # Dashboard metrics collector
-        self._metrics_collector = MetricsCollector(controller.agent)
-        self._metrics_task: Optional[asyncio.Task] = None
 
         # Logs event-loop stalls with the blocking stack (observation only)
         self._loop_monitor = LoopStallMonitor()
@@ -1080,11 +1088,6 @@ class BrowserAdapter(InterfaceAdapter):
     @property
     def footage_component(self) -> FootageComponentProtocol:
         return self._footage
-
-    @property
-    def metrics_collector(self) -> MetricsCollector:
-        """Get the metrics collector for dashboard data."""
-        return self._metrics_collector
 
     @property
     def ui_hosts(self) -> frozenset:
@@ -1357,9 +1360,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
         )
 
-        # Start metrics broadcasting task
-        self._metrics_task = asyncio.create_task(self._broadcast_metrics_loop())
-
         # Keep running
         while self._running and self._controller.agent.is_running:
             await asyncio.sleep(1)
@@ -1386,14 +1386,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # lock on its profile until it exits).
         if getattr(self, "_mini_browser_ws", None) is not None:
             await self._mini_browser_ws.shutdown()
-
-        # Cancel metrics broadcasting task
-        if self._metrics_task:
-            self._metrics_task.cancel()
-            try:
-                await self._metrics_task
-            except asyncio.CancelledError:
-                pass
 
         self._loop_monitor.stop()
         if getattr(self, "_change_detection", None) is not None:
@@ -1471,11 +1463,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
             return ws
 
-        # The connect snapshot's blocking reads run in worker threads BEFORE
+        # The connect snapshot's blocking read runs in a worker thread BEFORE
         # this client joins the broadcast set: from joining until init is
         # queued nothing awaits, so init still precedes every broadcast.
         try:
-            snapshot_reads = await self._initial_state_reads()
+            last_seen_message_ids = await self._initial_state_reads()
         except Exception:
             await ws.close()
             return ws
@@ -1500,7 +1492,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # Send initial state (through the channel, so it stays ordered with
         # broadcasts queued for this client)
         try:
-            initial_state = self._get_initial_state(*snapshot_reads)
+            initial_state = self._get_initial_state(last_seen_message_ids)
             channel.send_json(
                 {
                     "type": "init",
@@ -1571,7 +1563,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
         finally:
             self._ws_clients.discard(ws)
-            self._metrics_subscribers.discard(ws)
             mini_browser = getattr(self, "_mini_browser_ws", None)
             if mini_browser is not None:
                 mini_browser.forget(ws)
@@ -2011,6 +2002,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "memory_process_trigger":
             await self._handle_memory_process_trigger()
 
+        elif msg_type == "memory_process_stop":
+            await self._handle_memory_process_stop()
+
         elif msg_type == "memory_schedule_get":
             await self._handle_memory_schedule_get(ws)
 
@@ -2306,17 +2300,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 data.get("id", ""), data.get("session_id", ""), ws
             )
 
-        elif msg_type == "subscribe_dashboard_metrics":
-            if ws is not None:
-                self._metrics_subscribers.add(ws)
-
-        elif msg_type == "unsubscribe_dashboard_metrics":
-            if ws is not None:
-                self._metrics_subscribers.discard(ws)
-
-        elif msg_type == "dashboard_metrics_filter":
-            period = data.get("period", "total")
-            await self._handle_dashboard_metrics_filter(period)
+        elif msg_type == "usage_stats_get":
+            await self._handle_usage_stats_get(ws)
 
         # Onboarding handlers
         elif msg_type == "onboarding_step_get":
@@ -2421,37 +2406,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
-    async def _handle_dashboard_metrics_filter(self, period: str) -> None:
-        """Handle filtered metrics request for specific time period."""
+    async def _handle_usage_stats_get(self, ws) -> None:
+        """Settings > Data & Statistics: uptime and LLM usage per period,
+        to the asking tab only (it polls while the tab is open)."""
+        from app.ui_layer.settings.usage_stats import get_usage_stats
+
+        uptime = time.monotonic() - self._started_at if self._started_at else 0.0
         try:
-            from app.ui_layer.metrics.collector import TimePeriod
-
-            # Parse period string to enum
-            try:
-                period_enum = TimePeriod(period)
-            except ValueError:
-                period_enum = TimePeriod.TOTAL
-
-            filtered_metrics = await asyncio.to_thread(
-                self._metrics_collector.get_filtered_metrics, period_enum
-            )
-
-            await self._broadcast(
-                {
-                    "type": "dashboard_filtered_metrics",
-                    "data": filtered_metrics.to_dict(),
-                }
-            )
+            data = await asyncio.to_thread(get_usage_stats, uptime)
         except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "dashboard_filtered_metrics",
-                    "data": {
-                        "error": str(e),
-                        "period": period,
-                    },
-                }
-            )
+            logger.warning(f"[BROWSER ADAPTER] Usage statistics unavailable: {e}")
+            return
+        await self._send_to(ws, {"type": "usage_stats_get", "data": data})
 
     # -------------------------------------------------------------------------
     # Onboarding Handlers
@@ -4028,9 +3994,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         """Broadcast a session's refreshed metadata (title, last-active, ...).
 
         Called by ui_controller.notify_session_updated and the rename handler.
+        A memory session is not in the sidebar, so it is never sent.
         """
         session = self._controller.agent.session_manager.get(session_id)
-        if session is None:
+        if session is None or session.type == SessionType.MEMORY:
             return
         await self._broadcast(
             {
@@ -5295,62 +5262,19 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         )
 
     async def _handle_memory_process_trigger(self) -> None:
-        """Manually trigger memory processing."""
+        """Process now: start a memory run in a memory session of its own."""
         try:
-            agent = self._controller.agent
-
-            # Check if memory is enabled
-            mode_result = get_memory_mode()
-            if not mode_result.get("enabled", True):
-                await self._broadcast(
-                    {
-                        "type": "memory_process_trigger",
-                        "data": {
-                            "success": False,
-                            "error": tui("memory_disabled"),
-                        },
-                    }
-                )
-                return
-
-            # Same emptiness condition as the MEMORY run pre-check
-            # (_prepare_memory_run): with nothing to process the trigger
-            # would be silently dropped there — surface that here instead.
-            from app.ui_layer.settings.memory_settings import memory_needs_pruning
-
-            if get_unprocessed_event_count() == 0 and not memory_needs_pruning():
-                await self._broadcast(
-                    {
-                        "type": "memory_process_trigger",
-                        "data": {
-                            "success": False,
-                            "error": tui("memory_no_unprocessed_events"),
-                        },
-                    }
-                )
-                return
-
-            # Queue a memory-processing run in the main session. The agent's
-            # MEMORY pre-check decides whether there is actually work to do.
-            from app.triggers import TriggerSource, TriggerSpec
-
-            await agent.trigger_service.emit(
-                TriggerSpec(
-                    source=TriggerSource.MEMORY,
-                    description="Process unprocessed events into long-term memory",
-                    priority=60,
-                )
-            )
-
-            await self._broadcast(
-                {
-                    "type": "memory_process_trigger",
-                    "data": {
-                        "success": True,
-                        "message": tui("memory_processing_queued"),
-                    },
-                }
-            )
+            outcome = await self._controller.agent.start_memory_run("manual")
+            errors = {
+                "disabled": "memory_disabled",
+                "running": "memory_processing_running",
+                "empty": "memory_no_unprocessed_events",
+            }
+            if outcome in errors:
+                data = {"success": False, "error": tui(errors[outcome])}
+            else:
+                data = {"success": True, "message": tui("memory_processing_started")}
+            await self._broadcast({"type": "memory_process_trigger", "data": data})
         except Exception as e:
             await self._broadcast(
                 {
@@ -5362,10 +5286,20 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
+    async def _handle_memory_process_stop(self) -> None:
+        """Stop the memory run in flight (Settings > Memory's Stop)."""
+        try:
+            stopped = await self._controller.agent.stop_memory_run()
+            data = {"success": True, "stopped": stopped}
+        except Exception as e:
+            data = {"success": False, "error": str(e)}
+        await self._broadcast({"type": "memory_process_stop", "data": data})
+
     async def _handle_memory_schedule_get(self, ws=None) -> None:
         """Send the auto-processing schedule + threshold to the panel that
-        asked. The panel polls this for the live "events waiting" count, so
-        it goes only to the requesting tab, not every connection."""
+        asked. The panel polls this for the live "events waiting" count and
+        the memory run's status (the run in flight, the last run's record),
+        so it goes only to the requesting tab, not every connection."""
         try:
             agent = self._controller.agent
             task = agent.scheduler.get_schedule("memory-processing")
@@ -5382,6 +5316,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             sched = task.schedule
             # Counts the events in every session's queue file: off the loop.
             unprocessed = await asyncio.to_thread(get_unprocessed_event_count)
+            from app.ui_layer.settings.memory_settings import read_memory_run
+
+            run = agent.memory_run_status()
+            last_run = read_memory_run()
             await self._send_to(
                 ws,
                 {
@@ -5399,6 +5337,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                         "threshold": get_memory_processing_threshold(),
                         "threshold_max": get_memory_processing_threshold_max(),
                         "unprocessed": unprocessed,
+                        "run": run,
+                        "last_run": last_run,
                     },
                 },
             )
@@ -8174,29 +8114,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # If broadcast fails, at least print to console
             print(f"[BROWSER ADAPTER] Failed to broadcast error: {error_message}")
 
-    async def _broadcast_metrics_loop(self) -> None:
-        """Periodically broadcast dashboard metrics to subscribed clients only."""
-        while self._running:
-            try:
-                if self._metrics_subscribers:
-                    # Reads every integration's account file: a worker thread.
-                    metrics = await asyncio.to_thread(
-                        self._metrics_collector.get_metrics
-                    )
-                    payload = {"type": "dashboard_metrics", "data": metrics.to_dict()}
-                    text = json.dumps(payload)
-                    for ws in self._metrics_subscribers.copy():
-                        channel = self._channels.get(ws)
-                        if channel is None or channel.closed:
-                            self._metrics_subscribers.discard(ws)
-                        else:
-                            channel.send_text(text)
-                await asyncio.sleep(2)  # Update every 2 seconds
-            except asyncio.CancelledError:
-                break
-            except Exception:
-                await asyncio.sleep(5)  # Back off on error
-
     # ─────────────────────────────────────────────────────────────────────
     # File Operation Handlers
     # ─────────────────────────────────────────────────────────────────────
@@ -8915,6 +8832,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                         type=file_type,
                         size=size,
                         url=f"/api/workspace/{relative_path}",
+                        **await asyncio.to_thread(
+                            _picture_fields, relative_path, file_type
+                        ),
                     )
                     processed_attachments.append(attachment)
                     parts.append(
@@ -9317,152 +9237,22 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             type=mime_type,
             size=file_size,
             url=f"/api/workspace/{relative_path}",
+            **_picture_fields(relative_path, mime_type),
         )
 
-    async def send_message_with_attachment(
-        self,
-        message: str,
-        file_path: str,
-        sender: Optional[str] = None,
-        style: str = "agent",
-    ) -> Dict[str, Any]:
-        """
-        Send a chat message with a single attachment from the agent.
-
-        Deprecated: Use send_message_with_attachments for new code.
-
-        Args:
-            message: The message content
-            file_path: Absolute path or path relative to workspace
-            sender: Message sender (default: uses agent name from onboarding)
-            style: Message style (default: "agent")
-
-        Returns:
-            Dict with 'success', 'files_sent', and optionally 'errors'
-        """
-        return await self.send_message_with_attachments(
-            message, [file_path], sender, style
-        )
-
-    async def send_message_with_attachments(
-        self,
-        message: str,
-        file_paths: list,
-        sender: Optional[str] = None,
-        style: str = "agent",
-        session_id: Optional[str] = None,
-        continue_work: bool = False,
-    ) -> Dict[str, Any]:
-        """
-        Send a chat message with one or more attachments from the agent.
-
-        This method is called by the agent to send files to the user.
-        Supports both absolute paths and workspace-relative paths.
-
-        Args:
-            message: The message content
-            file_paths: List of absolute paths or paths relative to workspace
-            sender: Message sender (default: uses agent name from onboarding)
-            style: Message style (default: "agent")
-            session_id: The chat session the message belongs to (main default).
-
-        Returns:
-            Dict with 'success' (bool), 'files_sent' (int), and optionally 'errors' (list of str)
-        """
-        try:
-            # Get agent name from onboarding state if sender not provided
-            # (same as _handle_agent_message in base adapter)
-            if sender is None:
-                from app.onboarding import onboarding_manager
-
-                sender = onboarding_manager.state.agent_name or "Agent"
-
-            attachments = []
-            errors = []
-
-            for file_path in file_paths:
-                try:
-                    attachment = self._prepare_attachment(file_path)
-                    attachments.append(attachment)
-                except Exception as e:
-                    errors.append(f"{file_path}: {str(e)}")
-
-            # If we have at least one successful attachment, send the message
-            if attachments:
-                chat_message = ChatMessage(
-                    sender=sender,
-                    content=message,
-                    style=style,
-                    attachments=attachments,
-                    session_id=session_id or "main",
-                    continue_work=continue_work,
-                )
-                await self._chat.append_message(chat_message)
-
-            # If there were errors, send an error message listing them
-            if errors:
-                error_content = "Failed to attach some files:\n" + "\n".join(
-                    f"- {e}" for e in errors
-                )
-                error_message = ChatMessage(
-                    sender="system",
-                    content=error_content,
-                    style="error",
-                    session_id=session_id or "main",
-                )
-                await self._chat.append_message(error_message)
-
-            # If no attachments succeeded at all, send a general error
-            if not attachments and not errors:
-                error_message = ChatMessage(
-                    sender="system",
-                    content="No files provided to attach.",
-                    style="error",
-                    session_id=session_id or "main",
-                )
-                await self._chat.append_message(error_message)
-                return {
-                    "success": False,
-                    "files_sent": 0,
-                    "errors": ["No files provided to attach."],
-                }
-
-            # Return status
-            return {
-                "success": len(attachments) > 0 and len(errors) == 0,
-                "files_sent": len(attachments),
-                "errors": errors if errors else None,
-            }
-
-        except Exception as e:
-            # Send error message if attachment fails
-            error_message = ChatMessage(
-                sender="system",
-                content=f"Failed to send attachments: {str(e)}",
-                style="error",
-                session_id=session_id or "main",
-            )
-            await self._chat.append_message(error_message)
-            return {"success": False, "files_sent": 0, "errors": [str(e)]}
-
-    async def _initial_state_reads(self) -> Tuple[Any, Dict[str, Any]]:
-        """The blocking parts of the connect snapshot, read in worker threads:
-        (dashboard metrics, last-seen message ids). Metrics read every
-        integration's account file; the ids are a chat-storage query, run on
-        the ordered chat worker so they see every earlier insert."""
-        metrics = await asyncio.to_thread(self._metrics_collector.get_metrics)
+    async def _initial_state_reads(self) -> Dict[str, Any]:
+        """The blocking part of the connect snapshot: the last-seen message
+        ids, a chat-storage query run on the ordered chat worker so it sees
+        every earlier insert."""
         storage = self._chat._storage
-        last_seen = (
-            await self._chat.run_storage(storage.get_last_seen_message_ids)
-            if storage is not None
-            else {}
-        )
-        return metrics, last_seen
+        if storage is None:
+            return {}
+        return await self._chat.run_storage(storage.get_last_seen_message_ids)
 
     def _get_initial_state(
-        self, metrics: Any, last_seen_message_ids: Dict[str, Any]
+        self, last_seen_message_ids: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """Get initial state for new connections, from the blocking reads
+        """Get initial state for new connections, from the blocking read
         _initial_state_reads made."""
         from app.onboarding import onboarding_manager
         from app.ui_layer.settings.general_settings import (
@@ -9506,7 +9296,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 for a in self._action_panel.get_recent_items()
             ],
             "status": self._status_bar.get_status(),
-            "dashboardMetrics": metrics.to_dict(),
         }
 
     async def _spa_handler(self, request: "web.Request") -> "web.Response":
@@ -9599,7 +9388,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         from aiohttp import web
 
         return web.json_response(
-            self._get_initial_state(*await self._initial_state_reads())
+            self._get_initial_state(await self._initial_state_reads())
         )
 
     async def _debug_loop_handler(self, request: "web.Request") -> "web.Response":

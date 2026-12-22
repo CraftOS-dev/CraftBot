@@ -28,7 +28,6 @@ from agent_core import action
     test_payload={
         "simulated_mode": True,
     },
-    display_param=None,
     icon="Library",
 )
 def list_skills(input_data: dict) -> dict:
@@ -58,8 +57,8 @@ def list_skills(input_data: dict) -> dict:
         "Load a skill into this session: its instructions are injected into "
         "your context and its recommended action sets are loaded. Skills are "
         "additive — loading one keeps the others. Unload skills you no longer "
-        "need with 'unload_skill' to keep your context small. The capability "
-        "catalog in your system prompt lists every available skill. If you "
+        "need with 'unload_skill' to keep your context small. The Skill "
+        "Catalog in your system prompt lists every available skill. If you "
         "only need to read a skill's instructions once, use 'read_file' on "
         "its SKILL.md instead."
     ),
@@ -100,7 +99,6 @@ def list_skills(input_data: dict) -> dict:
         "skill_name": "pdf",
         "simulated_mode": True,
     },
-    display_param="skill_name",
     icon="BookOpenCheck",
 )
 def use_skill(input_data: dict) -> dict:
@@ -166,7 +164,6 @@ def use_skill(input_data: dict) -> dict:
         "skill_name": "pdf",
         "simulated_mode": True,
     },
-    display_param="skill_name",
     icon="BookX",
 )
 def unload_skill(input_data: dict) -> dict:

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { bars, compactNumber, meter, sparkline } from '../../src/ui/charts'
+import { bars, compactNumber, meter } from '../../src/ui/charts'
 import { width } from '../../src/text/width'
-import { fitRow, joinColumns, rowText, seg, stackSections } from '../../src/screens/dataRows'
-import { hourAxis, percent, recordTokens, splitTokens, startSeries, stepPeriod, uptimeParts } from '../../src/screens/dataDashboard'
+import { fitRow, rowText, seg } from '../../src/screens/dataRows'
 import {
   adjacency,
   buildFileTree,
@@ -18,33 +17,6 @@ import { formatSize, joinPath, parentPath, previewLines, renameCaret, resolveLoc
 import type { MemoryGraph, MemoryGraphNode, MemoryItem } from '../../../browser/frontend/src/store/slices/memorySettingsSlice'
 import { UI_STATE } from '../../../browser/frontend/src/store/uiState/catalog'
 import { resolveUiState } from '../../../browser/frontend/src/store/uiState/defineUiState'
-
-describe('charts.sparkline', () => {
-  it('draws one cell per value on a scale from zero', () => {
-    expect(sparkline([0, 4, 8], 10)).toBe('▁▅█')
-    expect(sparkline([5, 5, 5], 10)).toBe('███')
-  })
-
-  it('keeps zero distinct from a small value', () => {
-    const line = sparkline([0, 1, 1000], 10)
-    expect(line[0]).toBe('▁')
-    expect(line[1]).toBe('▂')
-  })
-
-  it('shows the newest values when there are more than the width', () => {
-    expect(sparkline([9, 9, 9, 0, 0], 2)).toBe('▁▁')
-  })
-
-  it('treats bad values as zero and honours a shared max', () => {
-    expect(sparkline([Number.NaN, -3, 2], 5, { max: 8 })).toBe('▁▁▃')
-    expect(sparkline([], 5)).toBe('')
-    expect(sparkline([1], 0)).toBe('')
-  })
-
-  it('falls back to ASCII marks', () => {
-    expect(sparkline([0, 8], 2, { ascii: true })).toBe('_#')
-  })
-})
 
 describe('charts.bars', () => {
   it('returns height rows of exactly width cells', () => {
@@ -125,64 +97,6 @@ describe('dataRows', () => {
   it('measures wide characters in cells', () => {
     const row = fitRow([seg('日本語テキスト')], 7)
     expect(width(rowText(row))).toBe(7)
-  })
-
-  it('lays two columns side by side', () => {
-    const rows = joinColumns([[seg('a')], [seg('b')]], [[seg('x')]], 3, 2, 3)
-    expect(rows.map(rowText)).toEqual(['a    x  ', 'b       '])
-  })
-
-  it('stacks sections with a blank row between them', () => {
-    const rows = stackSections([[[seg('one')]], [[seg('two')]]])
-    expect(rows.map(rowText)).toEqual(['one', '', 'two'])
-  })
-})
-
-describe('dataDashboard', () => {
-  it('cycles through the periods', () => {
-    expect(stepPeriod('total', 1)).toBe('1h')
-    expect(stepPeriod('1h', -1)).toBe('total')
-    expect(stepPeriod('1d', 1)).toBe('1w')
-  })
-
-  it('splits tokens like the browser widget', () => {
-    const split = splitTokens({ input: 100, output: 20, cached: 60, total: 120 })
-    expect(split).toEqual({ input: 40, output: 20, cached: 60, base: 120, total: 60 })
-    expect(percent(split.cached, split.base)).toBe(50)
-    expect(percent(1, 0)).toBe(0)
-  })
-
-  it('breaks uptime into parts', () => {
-    expect(uptimeParts(90061)).toEqual({ days: 1, hours: 1, minutes: 1 })
-    expect(uptimeParts(-5)).toEqual({ days: 0, hours: 0, minutes: 0 })
-  })
-
-  it('buckets the growth of cumulative token totals', () => {
-    let s = startSeries(10_000, 100_000)
-    s = recordTokens(s, 500, 101_000, 10)
-    expect(s.buckets).toEqual([0])
-    s = recordTokens(s, 800, 103_000, 10)
-    expect(s.buckets).toEqual([300])
-    s = recordTokens(s, 900, 125_000, 10)
-    expect(s.buckets).toEqual([300, 0, 100])
-    // A restarted backend starts a new baseline.
-    s = recordTokens(s, 50, 126_000, 10)
-    expect(s.buckets).toEqual([300, 0, 100])
-    expect(s.lastTotal).toBe(50)
-  })
-
-  it('keeps at most maxBuckets', () => {
-    let s = startSeries(1000, 0)
-    s = recordTokens(s, 0, 0, 3)
-    s = recordTokens(s, 10, 5500, 3)
-    expect(s.buckets).toEqual([0, 0, 10])
-    expect(s.start).toBe(3000)
-  })
-
-  it('labels the hours under the bars', () => {
-    expect(hourAxis(24)).toBe('0     6     12    18    ')
-    expect(hourAxis(48).startsWith('0           6')).toBe(true)
-    expect(width(hourAxis(30))).toBe(30)
   })
 })
 

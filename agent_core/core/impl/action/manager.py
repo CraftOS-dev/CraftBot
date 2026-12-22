@@ -343,6 +343,7 @@ class ActionManager:
         *,
         input_data: Optional[Dict] = None,
         run_id: Optional[str] = None,
+        description: Optional[str] = None,
     ) -> Dict:
         """
         Execute an action and persist the full run lifecycle.
@@ -358,6 +359,9 @@ class ActionManager:
             input_data: Pre-resolved action inputs.
             run_id: The run's id; generated when None. A streamed reply's
                 action passes the id its row already shows.
+            description: What the model said this call does (its decision's
+                "description"), the run's line in the chat. None: it gave
+                none.
 
         Returns:
             dict: Final output payload of the action execution.
@@ -485,6 +489,7 @@ class ActionManager:
             action_display_name=action.display_name,
             action_id=run_id,
             action_input=input_data,
+            action_description=description,
             # Always pass session_id when present so the event_stream_manager can route
             # to the correct task stream OR fall back to main_stream for transient
             # sessions (e.g. third-party email notification). Previously this gated on
@@ -969,6 +974,7 @@ class ActionManager:
         is_running_task: bool = False,
         is_gui_task: bool = False,
         run_ids: Optional[List[Optional[str]]] = None,
+        descriptions: Optional[List[Optional[str]]] = None,
     ) -> List[Dict]:
         """
         Execute multiple actions in parallel using asyncio.gather.
@@ -985,6 +991,8 @@ class ActionManager:
             is_gui_task: Whether this is a GUI task.
             run_ids: Each action's run id (execute_action); None entries,
                 or no list, generate them.
+            descriptions: Each action's description (execute_action); None
+                entries, or no list: none.
 
         Returns:
             List[Dict]: List of output payloads from each action execution.
@@ -993,6 +1001,8 @@ class ActionManager:
             return []
         ids = list(run_ids or [])
         ids += [None] * (len(actions) - len(ids))
+        lines = list(descriptions or [])
+        lines += [None] * (len(actions) - len(lines))
 
         if len(actions) > 1 and _is_chain(actions):
             return await self.execute_action_chain(
@@ -1004,6 +1014,7 @@ class ActionManager:
                 is_running_task=is_running_task,
                 is_gui_task=is_gui_task,
                 run_ids=ids,
+                descriptions=lines,
             )
 
         if len(actions) == 1:
@@ -1019,6 +1030,7 @@ class ActionManager:
                 is_gui_task=is_gui_task,
                 input_data=input_data,
                 run_id=ids[0],
+                description=lines[0],
             )
             return [result]
 
@@ -1034,6 +1046,7 @@ class ActionManager:
             input_data: Dict,
             action_session_id: str,
             run_id: Optional[str],
+            description: Optional[str],
         ) -> Dict:
             return await self.execute_action(
                 action=action,
@@ -1045,15 +1058,16 @@ class ActionManager:
                 is_gui_task=is_gui_task,
                 input_data=input_data,
                 run_id=run_id,
+                description=description,
             )
 
         # All parallel actions run under the parent session_id. Real tasks
         # (not bare coroutines) so a cancelled batch can be awaited below.
         parallel_tasks = [
             asyncio.ensure_future(
-                execute_single(action, input_data, session_id, run_id)
+                execute_single(action, input_data, session_id, run_id, description)
             )
-            for (action, input_data), run_id in zip(actions, ids)
+            for (action, input_data), run_id, description in zip(actions, ids, lines)
         ]
 
         # Execute all actions in parallel
@@ -1106,6 +1120,7 @@ class ActionManager:
         is_running_task: bool = False,
         is_gui_task: bool = False,
         run_ids: Optional[List[Optional[str]]] = None,
+        descriptions: Optional[List[Optional[str]]] = None,
     ) -> List[Dict]:
         """Run a chain (see agent_core.core.impl.action.chain): its steps one
         after another, in order, then its tail action if every step ran
@@ -1121,6 +1136,8 @@ class ActionManager:
         """
         ids = list(run_ids or [])
         ids += [None] * (len(actions) - len(ids))
+        lines = list(descriptions or [])
+        lines += [None] * (len(actions) - len(lines))
         steps = sum(1 for action, _ in actions if getattr(action, "chain_group", None))
         results: List[Dict] = []
         stop: Optional[str] = None
@@ -1148,6 +1165,7 @@ class ActionManager:
                         is_gui_task=is_gui_task,
                         input_data=input_data,
                         run_id=run_id,
+                        description=lines[index],
                     )
                 finally:
                     current_chain_position.reset(token)
@@ -1235,6 +1253,7 @@ class ActionManager:
         action_display_name: Optional[str] = None,
         action_id: Optional[str] = None,
         action_input: Optional[Dict] = None,
+        action_description: Optional[str] = None,
         action_output: Optional[Dict] = None,
         action_status: Optional[str] = None,
         observation: Optional[Dict] = None,
@@ -1257,6 +1276,8 @@ class ActionManager:
                 ``run_id`` locally) so the UI can pair start↔end across
                 parallel calls of the same action.
             action_input: Structured input dict for action_start events.
+            action_description: What the model said the call does, for
+                action_start events (the action's line in the chat).
             action_output: Structured output dict for action_end events.
             action_status: How the run ended, for action_end events.
             observation: The observation block's metadata (see
@@ -1286,6 +1307,7 @@ class ActionManager:
             action_display_name=action_display_name,
             action_id=action_id,
             action_input=action_input,
+            action_description=action_description,
             action_output=action_output,
             action_status=action_status,
             task_id=session_id,

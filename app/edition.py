@@ -56,6 +56,22 @@ def excluded_actions() -> FrozenSet[str]:
     return _TERMINAL_EXCLUDED_ACTIONS if is_terminal() else frozenset()
 
 
+def reply_format() -> str:
+    """How this edition renders the agent's replies, as send_message's
+    ``message`` parameter tells the agent."""
+    if is_terminal():
+        return (
+            "The terminal renders it as Markdown: bold, lists, tables, links and "
+            "code blocks show formatted, and a single line break is kept. Keep "
+            "tables under 100 characters wide and never send HTML. Interactive "
+            "pages and the output panel do not exist here: answer in text."
+        )
+    return (
+        "The chat renders it as Markdown: bold, lists, tables, links and code "
+        "blocks show formatted, and a single line break is kept."
+    )
+
+
 def terminal_client_dir() -> Path:
     """Source package of the terminal client (Node, React + Ink)."""
     from app.paths import CODE_ROOT

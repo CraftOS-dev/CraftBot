@@ -80,6 +80,46 @@ export interface MemorySchedule {
   threshold: number
 }
 
+/** One of a memory run's three steps, as app/memory/run_progress.py reports it. */
+export interface MemoryRunStep {
+  id: 'review' | 'cleanup' | 'link'
+  state: 'pending' | 'active' | 'done' | 'skipped'
+  done: number
+  // null until the step knows its size (the link step, before it starts).
+  total: number | null
+  // Review: memories saved by the time the step ended.
+  result: number | null
+}
+
+/** The memory-processing run in flight (it works in a memory session of its own). */
+export interface MemoryRunStatus {
+  startedAt: string // ISO
+  maxItems: number
+  progress: number // 0..1
+  // null while there is nothing to estimate from yet.
+  remainingSeconds: number | null
+  slow: boolean
+  step: number // 1-based
+  stepCount: number
+  steps: MemoryRunStep[]
+}
+
+/** The last memory-processing run that ended. */
+export interface MemoryRunRecord {
+  origin: 'schedule' | 'startup' | 'manual'
+  state: 'completed' | 'failed' | 'stopped' | 'interrupted'
+  startedAt: string // ISO
+  endedAt: string | null // ISO; null when the process died mid-run
+  eventsStaged: number
+  eventsProcessed: number | null
+  itemsAdded: number | null
+  itemsUpdated: number | null
+  itemsRemoved: number | null
+  pruning: boolean
+  tokens: number | null
+  error: string | null
+}
+
 interface MemorySettingsState {
   enabled: boolean
   items: MemoryItem[]
@@ -93,6 +133,8 @@ interface MemorySettingsState {
   schedule: MemorySchedule | null
   thresholdMax: number
   unprocessedEvents: number
+  run: MemoryRunStatus | null
+  lastRun: MemoryRunRecord | null
 }
 
 const initialState: MemorySettingsState = {
@@ -108,6 +150,8 @@ const initialState: MemorySettingsState = {
   schedule: null,
   thresholdMax: 100,
   unprocessedEvents: 0,
+  run: null,
+  lastRun: null,
 }
 
 // Backend items arrive snake_cased; normalise the optional graph fields.
@@ -162,6 +206,13 @@ const memorySettingsSlice = createSlice({
       if (action.payload.thresholdMax !== undefined) state.thresholdMax = action.payload.thresholdMax
       if (action.payload.unprocessedEvents !== undefined) state.unprocessedEvents = action.payload.unprocessedEvents
     },
+    setMemoryRun(
+      state,
+      action: PayloadAction<{ run: MemoryRunStatus | null; lastRun: MemoryRunRecord | null }>,
+    ) {
+      state.run = action.payload.run
+      state.lastRun = action.payload.lastRun
+    },
     // A reset rewrites MEMORY.md and rebuilds the index: the cached items and
     // graph are gone. The views using them refetch via `resource_changed`.
     clearMemoryContent(state) {
@@ -179,6 +230,7 @@ export const {
   setIndexedFiles,
   setIndexCandidates,
   setSchedule,
+  setMemoryRun,
   clearMemoryContent,
 } = memorySettingsSlice.actions
 export default memorySettingsSlice.reducer
@@ -259,6 +311,8 @@ register('memory_schedule_get', (data, dispatch) => {
     threshold?: number
     threshold_max?: number
     unprocessed?: number
+    run?: MemoryRunStatus | null
+    last_run?: MemoryRunRecord | null
   }
   if (!d.success || !d.schedule) return
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -267,6 +321,7 @@ register('memory_schedule_get', (data, dispatch) => {
     thresholdMax: d.threshold_max,
     unprocessedEvents: d.unprocessed,
   }))
+  dispatch(setMemoryRun({ run: d.run ?? null, lastRun: d.last_run ?? null }))
 })
 
 register('memory_reset', (data, dispatch) => {

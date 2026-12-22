@@ -21,7 +21,7 @@
  */
 import type { ActionItem, ChatMessage } from '../../../browser/frontend/src/types'
 import i18n from '../platform/i18n'
-import { actionPreview, displayActionName, formatDuration, inBackground } from '../chat/activity'
+import { actionError, actionText, actionVia, displayActionName, formatDuration, inBackground } from '../chat/activity'
 import type { Unit } from '../chat/timeline'
 import { glyphs, tone } from '../theme/theme'
 import { renderMarkdown } from './markdown'
@@ -160,9 +160,9 @@ function actionNames(actions: ActionItem[]): string {
 /**
  * A finished group of actions as one line, led by its outcome:
  *
- *   ✓ Web search · flights KUL to NRT on 12 Nov · 1.1s
+ *   ✓ Searched for flights to Tokyo · with web search · 1.1s
  *   ✓ 9 actions · Label email (7), Archive email (2) · 51s
- *   ✗ 9 actions · 1 failed · Archive email: rate limited · 51s
+ *   ✗ 9 actions · 1 failed · Archived the receipts: rate limited · 51s
  *   ■ 4 actions · stopped · 6.2s
  */
 export function renderChunk(unit: Extract<Unit, { kind: 'chunk' }>, columns: number): string[] {
@@ -186,19 +186,17 @@ export function renderChunk(unit: Extract<Unit, { kind: 'chunk' }>, columns: num
   const parts: string[] = []
   if (actions.length === 1) {
     const only = actions[0]
-    parts.push(displayActionName(only.name))
-    if (failedItem) parts.push(tone.error(oneLine(actionPreview(only))))
+    parts.push(actionText(only))
+    const via = actionVia(only)
+    if (via) parts.push(tone.muted(via))
+    if (failedItem) parts.push(tone.error(oneLine(actionError(only))))
     else if (stopped) parts.push(tone.warn(i18n.t('tui:transcript.stopped')))
-    else {
-      const preview = oneLine(actionPreview(only))
-      if (preview) parts.push(tone.muted(preview))
-    }
   } else {
     parts.push(i18n.t('tui:transcript.actions', { count: unit.actionCount }))
     if (failedItem) {
       parts.push(tone.error(i18n.t('tui:transcript.failed', { count: unit.failed })))
-      const reason = oneLine(actionPreview(failedItem))
-      parts.push(tone.error(`${displayActionName(failedItem.name)}${reason ? `: ${reason}` : ''}`))
+      const reason = oneLine(actionError(failedItem))
+      parts.push(tone.error(`${actionText(failedItem)}${reason ? `: ${reason}` : ''}`))
     } else if (stopped) {
       parts.push(tone.warn(i18n.t('tui:transcript.stopped')))
     } else {
@@ -215,7 +213,7 @@ export function renderChunk(unit: Extract<Unit, { kind: 'chunk' }>, columns: num
  * The end of a background task whose chunk was printed while it ran, as a
  * line of its own:
  *
- *   ✓ Run shell · npm test · finished in the background · 4m 12s
+ *   ✓ Ran the tests · with run shell · finished in the background · 4m 12s
  */
 export function renderBackgroundEnd(item: ActionItem, columns: number): string {
   const g = glyphs()
@@ -228,9 +226,11 @@ export function renderBackgroundEnd(item: ActionItem, columns: number): string {
     : stopped
       ? tone.warn(i18n.t('tui:transcript.backgroundStopped'))
       : tone.muted(i18n.t('tui:transcript.backgroundDone'))
-  const parts = [displayActionName(item.name)]
-  const preview = oneLine(actionPreview(item))
-  if (preview) parts.push(failed ? tone.error(preview) : tone.muted(preview))
+  const parts = [actionText(item)]
+  const via = actionVia(item)
+  if (via) parts.push(tone.muted(via))
+  const error = oneLine(actionError(item))
+  if (error) parts.push(tone.error(error))
   parts.push(how)
   const end = item.completedAt ?? Date.now()
   const duration = item.createdAt ? formatDuration(end - item.createdAt) : ''

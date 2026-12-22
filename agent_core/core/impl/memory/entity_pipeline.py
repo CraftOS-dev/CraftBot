@@ -19,7 +19,7 @@ following pass, up to ``ENTITY_JUDGE_MAX_PASSES``.
 
 import json
 import re
-from typing import Any, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from agent_core.utils.logger import logger
 
@@ -189,13 +189,20 @@ async def _judge_batch(
     )
 
 
-async def run_entity_judge(memory_manager: Any, llm: Any) -> Dict[str, Any]:
+async def run_entity_judge(
+    memory_manager: Any,
+    llm: Any,
+    on_progress: Optional[Callable[[int, int], None]] = None,
+) -> Dict[str, Any]:
     """Judge all pending connection records; create entities; converge.
 
     Each pass: collect pending records from the graph, judge them batch by
     batch (each batch's verdicts are applied to ENTITIES.md before the next
     call, so progress persists across failures), then rebuild — entities
     minted this pass surface as fresh ``?`` candidates for the next pass.
+
+    ``on_progress(judged, total)`` is called as records are judged (total
+    grows when a later pass finds new candidates).
 
     Raises on unrecoverable LLM failure; whatever was applied stays applied
     and the next invocation picks up the remainder.
@@ -218,6 +225,9 @@ async def run_entity_judge(memory_manager: Any, llm: Any) -> Dict[str, Any]:
         if not records:
             break
         stats["passes"] += 1
+        total = stats["judged_records"] + len(records)
+        if on_progress is not None:
+            on_progress(stats["judged_records"], total)
         entity_names = memory_manager.registry_entity_names()
         logger.info(
             f"[ENTITY-JUDGE] Pass {stats['passes']}: {len(records)} pending "
@@ -228,6 +238,8 @@ async def run_entity_judge(memory_manager: Any, llm: Any) -> Dict[str, Any]:
             verdicts, new_entities = await _judge_batch(llm, entity_names, batch)
             applied = memory_manager.apply_entity_judgments(verdicts, new_entities)
             stats["judged_records"] += len(verdicts)
+            if on_progress is not None:
+                on_progress(min(stats["judged_records"], total), total)
             stats["flipped"] += applied["flipped"]
             stats["entities_added"] += applied["entities_added"]
             # Later batches of THIS pass judge their pre-rebuild candidates;
