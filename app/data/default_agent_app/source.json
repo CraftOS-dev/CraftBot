@@ -4,5 +4,9 @@
   "sourceRef": "main",
   "revision": "ed2b37ebe91c4f2fc3c50c16766202fde09ab098",
   "appId": "kanban-board",
+  "toolkit": {
+    "id": "blueprint-pocketbase-kit",
+    "revision": "ed2b37ebe91c4f2fc3c50c16766202fde09ab098"
+  },
   "sha256": "86d4d935f3b1809258d0a8a7de002c73eaacec66100fa4bae5edb26941fc4af0"
 }
