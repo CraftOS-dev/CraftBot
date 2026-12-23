@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { ChevronRight, Copy, Eye, Loader2, Lock, PenLine, Search, UserCheck, type LucideIcon } from 'lucide-react'
+import { ChevronRight, Copy, Eye, Lock, PenLine, Search, UserCheck, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { IconButton } from '../../../components/ui/IconButton'
 import { Button } from '../../../components/ui/Button'
@@ -7,7 +7,7 @@ import { useToast } from '../../../contexts/ToastContext'
 import { useAppDispatch, useAppSelector } from '../../../store/hooks'
 import { setPendingPrefill } from '../../../store/slices/chatInputSlice'
 import type { FrameworkRegistryApp } from '../../../types'
-import { moduleIcon, moduleTitle, SHARED_COMMANDS, type AppTool } from './appCommands'
+import { commandReference, moduleIcon, moduleTitle, SHARED_COMMANDS, type AppTool } from './appCommands'
 import type { AppCommandGroup, CommandKind } from './useAppInfo'
 import navStyles from '../../../components/layout/NavBar.module.css'
 import styles from './AppPanel.module.css'
@@ -59,8 +59,7 @@ export function AppCapabilities({ app, groups, codeLocked, view, onView, childre
   children: ReactNode
 }) {
   const { t } = useTranslation(['agentapp', 'common', 'nav'])
-  // An app is named by its name; one of two with the same name by its id.
-  const reference = useAppSelector(state => (state.agentApp.framework.apps.filter(item => item.name === app.name).length > 1 ? app.id : app.name))
+  const reference = useAppSelector(state => commandReference(app, state.agentApp.framework.apps))
   const remote = !!app.connection
   const { query, kind, all } = view
   const term = query.trim().toLowerCase()
@@ -148,7 +147,7 @@ export function AppCapabilities({ app, groups, codeLocked, view, onView, childre
               onClick={() => onView({ ...view, kind: id, command: '' })}>
               {Icon && <Icon size={13} />}
               {t(`agentapp:capabilities.filter.${id}`)}
-              <span className={styles.kindCount}>{every.filter(command => passes(command.kind, id)).length}</span>
+              {groups && <span className={styles.kindCount}>{every.filter(command => passes(command.kind, id)).length}</span>}
             </button>
           ))}
         </div>
@@ -158,7 +157,12 @@ export function AppCapabilities({ app, groups, codeLocked, view, onView, childre
         <div>{found.slice(0, FOUND).map(row)}</div>
         {found.length > FOUND && <p className={styles.note}>{t('agentapp:capabilities.firstFound', { count: FOUND })}</p>}
       </> : <>
-        {!groups && <p className={styles.reading} role="status"><Loader2 size={14} className={styles.spinner} />{t('agentapp:capabilities.reading')}</p>}
+        {!groups && <div role="status" aria-label={t('agentapp:capabilities.reading')}>
+          {[0, 1, 2].map(row => <div key={row} className={styles.areaPending}>
+            <span className={styles.areaIcon} />
+            <span className={styles.areaText}><span className={styles.pending} /><span className={`${styles.pending} ${styles.pendingWide}`} /></span>
+          </div>)}
+        </div>}
         {few.map(area)}
         {all && sharedShown.length > 0 && <h4 className={`${styles.subheading} ${styles.sharedHeading}`}>{t('agentapp:capabilities.shared')}</h4>}
         {all && sharedShown.map(area)}
@@ -191,7 +195,7 @@ function CommandRow({ command, reference, open, onToggle }: { command: Command; 
   }
   return <div className={`${styles.command} ${open ? styles.commandOpen : ''}`}>
     <button type="button" className={styles.commandButton} aria-expanded={open} onClick={onToggle}>
-      <span className={`${styles.commandKind} ${command.kind === 'propose' || command.kind === 'ask' ? styles.commandApprove : ''}`} title={note}><Icon size={14} /></span>
+      <span className={styles.commandKind} title={note}><Icon size={14} /></span>
       <span className={styles.commandText}>
         <span className={styles.commandName}>{command.name}</span>
         <span className={styles.commandDescription}>{command.description || t('capabilities.noDescription')}</span>

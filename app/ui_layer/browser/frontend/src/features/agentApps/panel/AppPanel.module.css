@@ -55,6 +55,13 @@
 .about { margin: 0; color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.5; }
 .value, .mono { min-width: 0; overflow: hidden; color: var(--text-secondary); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .mono { font-family: var(--font-mono); font-size: var(--text-xs); }
+/* Where something still on its way will show. */
+.pending { display: inline-block; width: 72px; max-width: 100%; height: 10px; border-radius: 5px; background: var(--bg-tertiary); animation: panelPending 1.4s ease-in-out infinite; }
+.pendingWide { width: 65%; }
+.about .pending { display: block; width: 100%; margin: 5px 0 10px; }
+.about .pending + .pending { width: 60%; margin-bottom: 5px; }
+@keyframes panelPending { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .pending { animation: none; } }
 .chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 6px 0; }
 .chip { padding: 2px 8px; border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text-secondary); font-size: var(--text-xs); white-space: nowrap; }
 .good { color: var(--color-success); }
@@ -81,12 +88,13 @@
 .subheading { margin: 0 0 4px; color: var(--text-secondary); font-size: var(--text-sm); font-weight: var(--font-medium); }
 .sharedHeading { padding-top: 12px; }
 .note { margin: 0; padding: 8px 0; color: var(--text-secondary); font-size: var(--text-xs); }
-.reading { display: flex; align-items: center; gap: 8px; margin: 0; min-height: 48px; color: var(--text-secondary); font-size: var(--text-sm); }
 
 .area { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 8px; border: none; border-radius: var(--radius-lg); background: transparent; text-align: left; cursor: pointer; }
 .area:hover { background: var(--bg-tertiary); }
 .areaIcon { display: grid; flex-shrink: 0; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-lg); background: var(--bg-tertiary); color: var(--text-secondary); }
 .area:hover .areaIcon { background: var(--bg-primary); }
+.areaPending { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 8px; }
+.areaPending .areaText { gap: 7px; }
 .areaText { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.4; }
 .areaName { color: var(--text-primary); font-size: var(--text-sm); font-weight: var(--font-medium); }
 .areaSummary { overflow: hidden; color: var(--text-secondary); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
@@ -101,7 +109,6 @@
 .commandButton { display: flex; gap: 10px; width: 100%; padding: 7px 8px; border: none; border-radius: var(--radius-lg); background: transparent; text-align: left; cursor: pointer; }
 .commandButton:hover { background: var(--bg-tertiary); }
 .commandKind { display: flex; flex-shrink: 0; align-items: center; height: 18px; color: var(--text-tertiary); }
-.commandApprove { color: var(--color-primary); }
 .commandText { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .commandName { overflow: hidden; color: var(--text-primary); font: 500 12.5px/18px var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
 .commandDescription { overflow: hidden; color: var(--text-secondary); font-size: var(--text-xs); line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }

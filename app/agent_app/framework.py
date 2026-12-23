@@ -42,11 +42,34 @@ def configured_cli() -> AgentAppCLI:
     package_dir = (
         Path(package).expanduser() if package else agent_app_package.ensure_package()
     )
+    return AgentAppCLI(package_dir, home=home())
+
+
+def home() -> Path:
+    """The framework profile this CraftBot works in, as the CLI names it."""
     override = os.environ.get("A2APP_HOME", "")
     # Match the CLI: a nonblank override is resolved as supplied. Do not trim
     # meaningful spaces or expand a literal '~' in the framework's home path.
-    home = Path(override) if override.strip() else Path.home() / ".a2app"
-    return AgentAppCLI(package_dir, home=home)
+    return (Path(override) if override.strip() else Path.home() / ".a2app").resolve()
+
+
+# The apps as the framework last listed them, by profile. A fresh list asks
+# every installed app whether it runs, which takes seconds.
+_last_listed: dict[Path, list[dict]] = {}
+
+
+def last_listed(path: str, app_id: str) -> dict | None:
+    """An app as the last list had it; None when that list did not have it."""
+    return next(
+        (
+            row
+            for row in _last_listed.get(home(), [])
+            if row.get("path") == path
+            and row.get("id") == app_id
+            and row.get("status") != "missing"
+        ),
+        None,
+    )
 
 
 async def list_apps() -> dict:
@@ -78,6 +101,7 @@ async def _list_apps(cli: AgentAppCLI) -> dict:
         from app.agent_app.framework_connections import connection_rows
 
         data["apps"].extend(connection_rows(data["connected"]))
+        _last_listed[cli.home] = data["apps"]
         return {"status": "success", "data": data, **response}
     return {
         "status": "error",

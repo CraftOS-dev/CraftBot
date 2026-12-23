@@ -24,11 +24,12 @@ const appAnswers: Record<string, unknown> = {
   details: { jobs: [{ name: 'summarize', description: 'Summarize a note' }, { name: 'tag', description: 'Suggest tags for a note' }], codeLocked: false },
   maintenance: { port: 3101, backups: [{ filename: 'b1.zip', ts: 1798000000000, size: 2048, trigger: 'scheduled' }], backupStatus: { lastAt: 1798000000, count: 1, totalSize: 2048, lastError: null }, links: {}, backupSupport: { mode: 'cli' } },
   info: {
-    framework: '0.2.5', protocol: '0.1', adapter: '0.2.0', adapterUpdate: '0.2.1', address: 'http://127.0.0.1:3101', transports: ['cli', 'http'], about: 'Write notes and find them again.',
-    version: '1.4.0', builtFor: '0.2.0', startedAt: '2026-12-23T01:00:00Z', dataBytes: 3 * 1024 * 1024, check: { ok: true, at: '2026-12-20T01:00:00Z', steps: [] }, signIn: 'none',
+    adapter: '0.2.0', address: 'http://127.0.0.1:3101', transports: ['cli', 'http'], about: 'Write notes and find them again.',
+    version: '1.4.0', builtFor: '0.2.0', startedAt: '2026-12-23T01:00:00Z', signIn: 'none',
     integrations: [{ id: 'github', name: 'GitHub' }], interface: 'React 19', blueprint: 'blueprint-pocketbase-kit', pocketbase: '0.30.0', source: { kind: 'marketplace', url: 'https://github.com/CraftOS-dev/notes' },
     installedAt: '2026-12-01T01:00:00Z', codeLocked: false, path: 'C:/test/notes', manual: 'AGENT_APP.md',
   },
+  live_info: { framework: '0.2.5', protocol: '0.1', adapterUpdate: '0.2.1', transports: ['cli', 'http'], dataBytes: 3 * 1024 * 1024, check: { ok: true, at: '2026-12-20T01:00:00Z', steps: [] } },
   commands: ['notes', 'tags', 'search', 'reports', 'settings', 'inbox', 'imports', 'calendar'].map((name, i) => ({ name, summary: `everything about ${name}`, commands: [
     { name: `${name}.list`, description: `List ${name}: newest first.`, kind: 'read', params: [{ name: 'limit', required: false, description: 'How many' }] },
     { name: `${name}.update`, description: `Change one of the ${name}.`, kind: i ? 'change' : 'propose', params: [{ name: 'id', required: true, description: 'Which one' }, { name: 'text', required: false, description: '' }] },
@@ -53,6 +54,10 @@ client.sendNow = (type, data = {}) => {
   }
   if (type === 'agent_app_framework_request' && typeof data.operation === 'string' && data.operation in appAnswers) {
     setTimeout(() => receive({ type: 'agent_app_framework_response', data: { requestId: data.requestId, status: 'success', result: appAnswers[data.operation as string] } }), 0)
+  }
+  if (type === 'agent_app_framework_request' && data.operation === 'preference' && appAnswers.failPreference) {
+    setTimeout(() => receive({ type: 'agent_app_framework_response', data: { requestId: data.requestId, status: 'error', message: appAnswers.failPreference } }), 0)
+    return true
   }
   if (type === 'agent_app_framework_request' && (data.operation === 'preference' || data.operation === 'consent')) {
     const { uiTheme, tasksAllowed, ...rest } = { tasksAllowed: data.allow, ...data } as Record<string, unknown>

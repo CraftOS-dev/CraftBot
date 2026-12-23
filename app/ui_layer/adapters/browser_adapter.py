@@ -3846,7 +3846,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         return self._controller.agent.create_chat_session(
             reasoning_effort=self._draft_reasoning(data),
             agent_app_framework_key=(
-                await self._framework_host.app_key(app.get("path"), app.get("appId"))
+                self._framework_host.app_key(app.get("path"), app.get("appId"))
                 if isinstance(app, dict)
                 else None
             ),
@@ -3918,7 +3918,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         session_id = (data.get("sessionId") or "").strip()
         app = data.get("app")
         key = (
-            await self._framework_host.app_key(app.get("path"), app.get("appId"))
+            self._framework_host.app_key(app.get("path"), app.get("appId"))
             if isinstance(app, dict)
             else None
         )

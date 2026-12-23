@@ -3,11 +3,23 @@ import {
   Handshake, Inbox, Landmark, Layers, Megaphone, MessageCircle, MessageSquareText, Package, Play, RefreshCw, Search, Settings, Share2,
   ShieldCheck, Soup, Sparkles, Star, Store, Target, Trash2, Truck, Upload, Users, Wallet, Wrench, type LucideIcon,
 } from 'lucide-react'
+import type { FrameworkRegistryApp } from '../../../types'
 import type { CommandKind } from './useAppInfo'
 
 /** The two command line tools an agent has: `a2app` uses an app, `agent-app`
  *  runs and changes it on this computer. */
 export type AppTool = 'a2app' | 'agent-app'
+
+/** What a command names an app by, as the framework itself writes it: its
+ *  address when it was connected by one, else the first of its name, its id
+ *  and its folder that is this app's alone. */
+export function commandReference(app: FrameworkRegistryApp, apps: FrameworkRegistryApp[]): string {
+  if (app.connection) return app.path
+  const alone = (name: string) => !apps.some(other => (other.path !== app.path || other.id !== app.id) && (other.id === name || other.name === name))
+  // These characters mean something to a shell, even in quotes.
+  if (alone(app.name) && !/["%!$`]/.test(app.name)) return app.name
+  return alone(app.id) ? app.id : app.path
+}
 
 /** What both tools do in every Agent App, whatever the app declares. The
  *  words for each are in agentapp:commands. */

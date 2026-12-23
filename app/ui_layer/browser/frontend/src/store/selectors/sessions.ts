@@ -21,6 +21,12 @@ export const isAppBuild = (session: SessionInfo): boolean =>
 export const sessionApp = (session?: SessionInfo) =>
   frameworkSessionIdentity(session?.agentAppFrameworkKey ?? (session?.agentAppJob ? session.shownAppKey : null))
 
+/** A conversation of its own: Main, a chat, or a session of an app. The build
+ *  of an app is part of that app's view, and a session from before apps had
+ *  sessions names no app to open it with. */
+export const isConversation = (session: SessionInfo): boolean =>
+  session.type !== 'agent_app' || (!isAppBuild(session) && !!sessionApp(session))
+
 const byLatest = (a: SessionInfo, b: SessionInfo) => {
   const aUpdated = a.lastActiveAt || a.createdAt
   const bUpdated = b.lastActiveAt || b.createdAt
@@ -34,7 +40,7 @@ export const selectChatSessions = createSelector(
   selectSessions,
   (sessions): SessionInfo[] =>
     sessions
-      .filter(s => s.type === 'chat' || (s.type === 'agent_app' && !isAppBuild(s)))
+      .filter(s => s.type !== 'main' && isConversation(s))
       .sort(byLatest),
 )
 

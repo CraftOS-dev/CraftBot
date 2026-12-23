@@ -38,6 +38,10 @@ _PARAMETERS = re.compile(r" Params: .*$")
 _PROPOSAL = re.compile(r"\s*\[Proposal[^\]]*\]\.?")
 # One parameter in a describe signature: `--name <type>`, in brackets when optional.
 _SIGNATURE_PARAMETER = re.compile(r"(\[)?--([\w-]+) <([^>]*)>")
+# A heading in an app's requirements. The template names a section in a comment
+# where the app words the heading its own way.
+_HEADING = re.compile(r"#{1,3}\s+(.*)")
+_HEADING_NAME = re.compile(r"<!--\s*a2app:\s*(.*?)\s*-->")
 _POCKETBASE = re.compile(r"POCKETBASE_VERSION\s*=\s*[\"']([\d.]+)[\"']")
 
 
@@ -183,7 +187,7 @@ def described_commands(modules: list[dict]) -> list[dict]:
 
 
 async def commands(host, path: str, app_id: str) -> list[dict]:
-    row = await host.selected(path, app_id)
+    row = await host.known(path, app_id)
     if not row.get("connection"):
         return await asyncio.to_thread(local_commands, row["path"])
     cli = await asyncio.to_thread(framework.configured_cli)
@@ -195,12 +199,25 @@ def _version(value) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"\d+", value or ""))
 
 
-def _purpose(summary: str) -> str:
-    """The first sentence of the purpose in the app's requirements, which are
+def _purpose(requirements: str) -> str:
+    """The first sentence under Purpose in an app's requirements, which are
     written for the person."""
-    first = summary.split("\n\n")[0].replace("**Purpose:**", "").strip()
-    sentence = re.match(r".+?[.!?](?=\s|$)", " ".join(first.split()))
-    return sentence.group(0) if sentence else ""
+    words = []
+    inside = False
+    for line in requirements.splitlines():
+        heading = _HEADING.match(line)
+        if heading:
+            if inside:
+                break
+            name = _HEADING_NAME.search(heading[1])
+            inside = (name[1] if name else heading[1]).lower().startswith("purpose")
+        elif inside and line.strip():
+            words.extend(line.split())
+        elif words:
+            break
+    text = " ".join(words)
+    sentence = re.match(r".+?(?:[.!?](?=\s|$)|[。！？])", text)
+    return sentence.group(0) if sentence else text
 
 
 def _integrations(manifest: dict) -> list[dict]:
@@ -247,59 +264,76 @@ def _transports(manifest: dict, identity: dict) -> list[str]:
 
 
 async def info(host, path: str, app_id: str) -> dict:
-    """The app's facts. Only what is known is given a value."""
-    row = await host.selected(path, app_id)
-    cli = await asyncio.to_thread(framework.configured_cli)
-    package = await asyncio.to_thread(_document, cli.package_dir / "package.json")
-    identity = await _identity(row)
-    facts = {
-        "framework": package.get("version"),
-        "protocol": identity.get("protocol"),
-        "adapter": identity.get("adapterVersion"),
-        "address": row["path"] if row.get("connection") else row.get("url"),
-        "transports": _transports({}, identity),
-    }
+    """What the app's own files say about it, at once. Only what is known is
+    given a value."""
+    row = await host.known(path, app_id)
     if row.get("connection"):
         connection = row["connection"]
         return {
-            **facts,
+            "address": row["path"],
             "account": connection.get("principalName") or connection.get("principal"),
             "accessUntil": connection.get("expiresAt"),
         }
+    return await asyncio.to_thread(_file_info, row)
+
+
+def _file_info(row: dict) -> dict:
     root = Path(row["path"])
-    manifest = await asyncio.to_thread(_document, root / "manifest.json")
-    about = await housekeeping(cli, row["path"], app_id, "about")
-    adapter = manifest.get("adapterVersion")
-    shipped = about.get("adapterShipped")
+    manifest = _document(root / "manifest.json")
     source = manifest.get("source") if isinstance(manifest.get("source"), dict) else {}
-    served = await asyncio.to_thread(_document, root / ".a2app" / "serve.json")
-    pocketbase = _POCKETBASE.search(
-        await asyncio.to_thread(_text, root / "pb-fetch.mjs")
-    )
+    pocketbase = _POCKETBASE.search(_text(root / "pb-fetch.mjs"))
+    running = row["status"] == "running"
     return {
-        **facts,
-        "about": _purpose(about.get("summary") or ""),
+        "about": _purpose(_text(root / "reference" / "requirements.md")),
         "version": manifest.get("appVersion"),
         "builtFor": manifest.get("agentAppVersion"),
-        "adapter": adapter,
-        "adapterUpdate": shipped if _version(shipped) > _version(adapter) else None,
-        "startedAt": served.get("startedAt") if row["status"] == "running" else None,
-        "dataBytes": about.get("dataBytes"),
-        "check": await check_state(host, row, about.get("check")),
+        "adapter": manifest.get("adapterVersion"),
+        "address": row.get("url"),
+        "startedAt": _document(root / ".a2app" / "serve.json").get("startedAt")
+        if running
+        else None,
         "signIn": manifest.get("authMode"),
-        "transports": _transports(manifest, identity),
-        "integrations": await asyncio.to_thread(_integrations, manifest),
-        "interface": await asyncio.to_thread(_interface, root),
-        "blueprint": about.get("toolkit") or row.get("blueprint"),
+        "transports": _transports(manifest, {}),
+        "integrations": _integrations(manifest),
+        "interface": _interface(root),
+        "blueprint": _document(root / ".a2app" / "toolkit.json").get("id")
+        or row.get("blueprint"),
         "pocketbase": pocketbase.group(1) if pocketbase else None,
-        "source": {
-            "kind": source.get("kind"),
-            "url": _repository(source),
-        },
+        "source": {"kind": source.get("kind"), "url": _repository(source)},
         "installedAt": source.get("installedAt") or row.get("createdAt"),
         "codeLocked": manifest.get("modificationLock") is True,
         "path": row["path"],
         "manual": "AGENT_APP.md" if (root / "AGENT_APP.md").is_file() else None,
+    }
+
+
+async def live_info(host, path: str, app_id: str) -> dict:
+    """What only the framework and the running app can tell. It takes a moment,
+    so the panel asks for it apart from the rest (info)."""
+    row = await host.known(path, app_id)
+    if row.get("connection"):
+        identity = await _identity(row)
+        return {
+            "protocol": identity.get("protocol"),
+            "adapter": identity.get("adapterVersion"),
+            "transports": _transports({}, identity),
+        }
+    cli = await asyncio.to_thread(framework.configured_cli)
+    identity, about, package, manifest = await asyncio.gather(
+        _identity(row),
+        housekeeping(cli, row["path"], app_id, "about"),
+        asyncio.to_thread(_document, cli.package_dir / "package.json"),
+        asyncio.to_thread(_document, Path(row["path"]) / "manifest.json"),
+    )
+    shipped = about.get("adapterShipped")
+    newer = _version(shipped) > _version(manifest.get("adapterVersion"))
+    return {
+        "framework": package.get("version"),
+        "protocol": identity.get("protocol"),
+        "adapterUpdate": shipped if newer else None,
+        "transports": _transports(manifest, identity),
+        "dataBytes": about.get("dataBytes"),
+        "check": await check_state(host, row, about.get("check")),
     }
 
 
@@ -350,7 +384,7 @@ def check_steps(result: dict) -> list[dict]:
 
 async def check_state(host, row: dict, gate: dict | None) -> dict | None:
     """The last safety check: when it ran, and its steps when CraftBot ran it."""
-    saved = host.store.get("check", await host.app_key(row["path"], row["id"]))
+    saved = host.store.get("check", host.app_key(row["path"], row["id"]))
     if saved and saved.get("ok") is False:
         return saved
     if not gate:
@@ -373,7 +407,7 @@ async def check(host, path: str, app_id: str) -> dict:
     ok = result["status"] == "success"
     host.store.put(
         "check",
-        await host.app_key(path, app_id),
+        host.app_key(path, app_id),
         {
             "ok": ok,
             "at": gate["at"]
@@ -394,7 +428,7 @@ async def _keeping_consent(host, path: str, app_id: str, change):
     carries over when nothing else changed."""
     from app.agent_app.framework_bridge import capability_fingerprint
 
-    key = await host.app_key(path, app_id)
+    key = host.app_key(path, app_id)
     before = await asyncio.to_thread(capability_fingerprint, path)
     try:
         return await change()
@@ -479,6 +513,7 @@ __all__ = [
     "info",
     "job_title",
     "jobs",
+    "live_info",
     "lock_code",
     "update_adapter",
 ]

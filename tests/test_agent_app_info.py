@@ -188,6 +188,67 @@ def test_facts_are_read_as_the_app_states_them(tmp_path):
     assert info._transports({}, {"transports": ["mcp"], "mcpUrl": "x"}) == ["mcp"]
 
 
+def test_an_apps_purpose_is_the_first_sentence_under_its_heading():
+    purpose = info._purpose(
+        "# Requirements\n\n### Purpose\n\nNotes keeps notes\nfor one person. It does more.\n\n### Scope\nEverything."
+    )
+    assert purpose == "Notes keeps notes for one person."
+    # The template names the section where the app words its heading.
+    named = "## Why it exists <!-- a2app: Purpose -->\nTo find notes.\n## Purpose\nNo."
+    assert info._purpose(named) == "To find notes."
+    assert info._purpose("### Scope\nEverything.") == ""
+    # Written without a full stop, or with another language's.
+    assert info._purpose("## Purpose\nKeep notes\n\nMore") == "Keep notes"
+    assert info._purpose("## Purpose\nメモを残す。探す。") == "メモを残す。"
+
+
+def test_reading_about_an_app_does_not_ask_every_app_again(app, tmp_path, monkeypatch):
+    from app.agent_app.framework_host import FrameworkHost
+
+    row = {"path": str(app), "id": "a", "status": "running", "url": "http://x"}
+    asked = []
+
+    async def list_apps():
+        asked.append("list")
+        return {"status": "success", "data": {"apps": [row]}}
+
+    monkeypatch.setattr(framework, "list_apps", list_apps)
+    monkeypatch.setenv("A2APP_HOME", str(tmp_path / "home"))
+    host = SimpleNamespace()
+    host.selected = lambda *a: FrameworkHost.selected(host, *a)
+    host.known = lambda *a: FrameworkHost.known(host, *a)
+
+    # Before the first list there is nothing to go by.
+    facts = asyncio.run(info.info(host, str(app), "a"))
+    assert asked == ["list"]
+    assert (facts["address"], facts["codeLocked"]) == ("http://x", True)
+
+    monkeypatch.setitem(framework._last_listed, framework.home(), [row])
+    assert asyncio.run(info.info(host, str(app), "a")) == facts
+    assert asyncio.run(info.commands(host, str(app), "a"))[0]["name"] == "notes"
+    assert asked == ["list"]
+    # An app that is gone, or another at the same place, is asked for afresh.
+    assert framework.last_listed(str(app), "b") is None
+    row["status"] = "missing"
+    assert framework.last_listed(str(app), "a") is None
+
+
+@pytest.mark.parametrize("override", ["", "profile", "a/../profile"])
+def test_the_app_list_is_found_again_however_the_profile_is_written(
+    tmp_path, monkeypatch, override
+):
+    """The list is kept under the folder the CLI resolves its profile to."""
+    from app.agent_app.framework_cli import AgentAppCLI
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("A2APP_HOME", override)
+    cli = AgentAppCLI(tmp_path, home=framework.home())
+    assert framework.home() == cli.home
+    row = {"path": "p", "id": "a", "status": "running"}
+    monkeypatch.setitem(framework._last_listed, cli.home, [row])
+    assert framework.last_listed("p", "a") is row
+
+
 # ── Bringing the adapter up to date ──────────────────────────────────────────
 
 
@@ -230,15 +291,12 @@ def update(tmp_path, monkeypatch):
     async def selected(path, app_id):
         return row
 
-    async def key(path, app_id):
-        return "k"
-
     async def changed():
         calls.append("changed")
 
     host = SimpleNamespace(
         selected=selected,
-        app_key=key,
+        app_key=lambda path, app_id: "k",
         changed=changed,
         store=HostStore(tmp_path / "host.sqlite3"),
         bridge=SimpleNamespace(runs={}),

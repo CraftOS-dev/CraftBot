@@ -26,7 +26,7 @@ export function AppSessions({ app }: { app: FrameworkRegistryApp }) {
   const connected = useAppSelector(state => state.connection.connected)
   const sessions = useAppSelector(state => selectAppSessions(state, frameworkKey(app.path, app.id)))
   // The newest message of each session, which is not here until it is opened.
-  const ids = sessions.map(session => session.id).join(' ')
+  const ids = sessions.map(session => session.id).sort().join(' ')
   useEffect(() => {
     if (connected && ids) getSocketClient().send('session_previews', { sessionIds: ids.split(' ') })
   }, [connected, ids])

@@ -170,13 +170,11 @@ async function liveBackup(data, dest) {
 // takes no lock and never waits for a backup or an update.
 async function about(project) {
   const { readGatePass, dataDir } = await lib('lifecycle');
-  const { partASummary } = await lib('frameworkFiles');
   const { availableToolkits } = await lib('toolkit');
   const pass = readGatePass(root);
   const used = projectToolkit(root);
   // The newest toolkit of the same kind that ships with CraftBot.
   const shipped = used && availableToolkits().find(tk => tk.manifest.id === used.manifest.id);
-  const requirements = join(root, 'reference', 'requirements.md');
   const data = dataDir(root);
   const size = path => {
     const stat = lstatSync(path);
@@ -188,10 +186,8 @@ async function about(project) {
   };
   return {
     ok: true,
-    toolkit: used?.manifest.id ?? null,
     adapterShipped: shipped ? adapterVersionOf(shipped) : null,
     check: pass && { at: pass.at },
-    summary: existsSync(requirements) ? partASummary(readFileSync(requirements, 'utf8')) : '',
     dataBytes: data && existsSync(data) ? size(data) : null,
   };
 }

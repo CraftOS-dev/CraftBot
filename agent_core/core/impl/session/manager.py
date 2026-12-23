@@ -378,10 +378,9 @@ class SessionManager:
         self._persist(session)
         return True
 
-    def unlink_app(self, key: str) -> List[Session]:
+    def unlink_app(self, key: str) -> None:
         """Take an Agent App off every session (its account changed). Sessions
-        that worked in it are archived. Returns the sessions changed."""
-        changed = []
+        that worked in it are archived."""
         for session in self.sessions.values():
             if key not in (session.agent_app_framework_key, *session.linked_app_keys):
                 continue
@@ -392,8 +391,6 @@ class SessionManager:
                 session.agent_app_framework_key = None
                 session.archived = True
             self._persist(session)
-            changed.append(session)
-        return changed
 
     def set_reasoning_effort(self, session_id: str, choice: ReasoningChoice) -> bool:
         """Set a session's reasoning choice (the chat input's picker).

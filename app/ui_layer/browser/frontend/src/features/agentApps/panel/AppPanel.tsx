@@ -43,9 +43,9 @@ export function AppPanel({ app, visible, themeRequest }: {
   const [tab, setTab] = usePersistedState(UI_STATE.agentApp.panelTab)
   const [theme, setTheme] = useState<string>()
   const [capabilities, setCapabilities] = useState<CapabilitiesView>(CAPABILITIES_START)
-  // The pointer on its way to Info: read the app's facts before the click.
+  // The pointer on its way to Info: read what takes a moment before the click.
   const [infoSoon, setInfoSoon] = useState(false)
-  const info = useAppInfo(app, visible && (tab === 'info' || infoSoon))
+  const info = useAppInfo(app, visible, tab === 'info' || infoSoon)
   const job = useAppSelector(state => state.agentApp.frameworkLifecycle[frameworkAppKey(app.path, app.id)])
   const stale = useAppSelector(state => !state.connection.connected || state.agentApp.framework.status !== 'success')
   const state = useAppState(app, job, stale)

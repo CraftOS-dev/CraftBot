@@ -18,8 +18,9 @@ import styles from './AppPanel.module.css'
 const TRANSPORTS: Record<string, string> = { http: 'HTTP', mcp: 'MCP' }
 
 /** What there is to know about an app: what it is for, every command CraftBot
- *  can run on it, and its facts. A fact nobody knows has no row. */
-export function AppInfoTab({ app, info: { info, commands, error, receive, reload }, capabilities, onCapabilities }: {
+ *  can run on it, and its facts. Each shows as soon as it is known, with a
+ *  placeholder for one still on its way. A fact nobody knows has no row. */
+export function AppInfoTab({ app, info: { info, loading, loadingLive, commands, error, setLive, reload }, capabilities, onCapabilities }: {
   app: FrameworkRegistryApp
   info: ReturnType<typeof useAppInfo>
   capabilities: CapabilitiesView
@@ -31,43 +32,48 @@ export function AppInfoTab({ app, info: { info, commands, error, receive, reload
   const failure = error && <div className={styles.failure} role="alert">
     <span>{error}</span><Button variant="secondary" size="sm" onClick={reload}>{t('common:actions.retry')}</Button>
   </div>
-  if (!info) return <div className={styles.empty} role="status">
-    {failure || (app.status === 'missing' ? <p>{t('agentapp:registry.view.missing')}</p> : <Loader2 size={20} className={styles.spinner} />)}
-  </div>
+  if (app.status === 'missing') return <div className={styles.empty}><p>{t('agentapp:registry.view.missing')}</p></div>
   const { source, signIn, integrations } = info
+  const remote = !!app.connection
+  const running = app.status === 'running'
+  const address = info.address ?? app.url
+  const path = info.path ?? (remote ? undefined : app.path)
   return <div className={`${layout.inModal} ${styles.sections}`}>
     {failure}
-    {info.about && <SettingsSection title={t('agentapp:info.about')}><p className={styles.about}>{info.about}</p></SettingsSection>}
+    {(info.about || (loading && !remote)) && <SettingsSection title={t('agentapp:info.about')}>
+      <p className={styles.about}>{info.about || <><Pending wide /><Pending wide /></>}</p>
+    </SettingsSection>}
     <AppCapabilities app={app} groups={commands} codeLocked={info.codeLocked === true} view={capabilities} onView={onCapabilities}>
       <SettingsSection title={t('agentapp:info.versions')}>
-        <Fact label={t('agentapp:info.app')} value={info.version} />
-        {!app.connection && <Fact label={t('agentapp:info.framework')} tip={t('agentapp:info.frameworkTip')} value={info.framework} />}
-        {info.adapter && <SettingsRow label={t('agentapp:info.adapter')} tip={t('agentapp:info.adapterTip')}>
-          <span className={styles.value}>{info.adapter}</span>
-          {info.adapterUpdate && <AdapterUpdate app={app} version={info.adapterUpdate} onUpdated={reload} />}
-        </SettingsRow>}
-        <Fact label={t('agentapp:info.protocol')} value={info.protocol} />
-        <Fact label={t('agentapp:info.builtFor')} tip={t('agentapp:info.builtForTip')} value={info.builtFor} />
+        <Fact label={t('agentapp:info.app')} value={info.version} loading={loading && !remote} />
+        <Fact label={t('agentapp:info.framework')} tip={t('agentapp:info.frameworkTip')} value={info.framework} loading={loadingLive && !remote} />
+        <Fact label={t('agentapp:info.adapter')} tip={t('agentapp:info.adapterTip')} value={info.adapter} loading={remote ? loadingLive : loading}>
+          {info.adapterUpdate && <AdapterUpdate app={app} version={info.adapterUpdate} onUpdated={() => { setLive({ adapterUpdate: null }); reload() }} />}
+        </Fact>
+        <Fact label={t('agentapp:info.protocol')} value={info.protocol} loading={loadingLive && running} />
+        <Fact label={t('agentapp:info.builtFor')} tip={t('agentapp:info.builtForTip')} value={info.builtFor} loading={loading && !remote} />
       </SettingsSection>
       <SettingsSection title={t('agentapp:info.running')}>
-        <Fact label={t('agentapp:info.address')} mono value={info.address?.replace(/^http:\/\//, '')}>
-          {info.address && <>
-            <IconButton size="sm" icon={<Copy size={16} />} tooltip={t('agentapp:info.copyAddress')} aria-label={t('agentapp:info.copyAddress')} onClick={() => copy(info.address!)} />
+        <Fact label={t('agentapp:info.address')} mono value={address?.replace(/^http:\/\//, '')}>
+          {address && <>
+            <IconButton size="sm" icon={<Copy size={16} />} tooltip={t('agentapp:info.copyAddress')} aria-label={t('agentapp:info.copyAddress')} onClick={() => copy(address)} />
             <IconButton size="sm" icon={<ExternalLink size={16} />} tooltip={t('agentapp:info.openOutside')} aria-label={t('agentapp:info.openOutside')}
-              onClick={() => window.open(info.address!, '_blank', 'noopener')} />
+              onClick={() => window.open(address, '_blank', 'noopener')} />
           </>}
         </Fact>
-        {!app.connection && <Fact label={t('agentapp:info.since')} value={info.startedAt ? formatDateTime(new Date(info.startedAt)) : app.status === 'stopped' ? t('agentapp:info.notRunning') : null} />}
-        <Fact label={t('agentapp:info.data')} tip={t('agentapp:info.dataTip')} value={info.dataBytes == null ? null : fmtSize(info.dataBytes)} />
+        {!remote && <Fact label={t('agentapp:info.since')} loading={loading}
+          value={app.status === 'stopped' ? t('agentapp:info.notRunning') : info.startedAt && formatDateTime(new Date(info.startedAt))} />}
+        <Fact label={t('agentapp:info.data')} tip={t('agentapp:info.dataTip')} value={info.dataBytes == null ? null : fmtSize(info.dataBytes)} loading={loadingLive && !remote} />
       </SettingsSection>
-      {!app.connection && <SafetyCheck app={app} check={info.check ?? null} onCheck={check => receive({ info: { ...info, check } })} />}
+      {!remote && <SafetyCheck app={app} check={info.check ?? null} loading={loadingLive} onCheck={check => setLive({ check })} />}
       <SettingsSection title={t('agentapp:info.access')}>
-        {!app.connection && (signIn === 'multi-user'
-          ? <Fact label={t('agentapp:info.signIn')} value={t('agentapp:info.signInEach')} />
+        {!remote && (signIn === 'multi-user' || loading
+          ? <Fact label={t('agentapp:info.signIn')} value={loading ? null : t('agentapp:info.signInEach')} loading={loading} />
           : <Fact label={t('agentapp:info.signIn')} tip={t('agentapp:info.signInOpenTip')} value={t('agentapp:info.signInOpen')} />)}
         <Fact label={t('agentapp:info.account')} value={info.account} />
         <Fact label={t('agentapp:info.accessUntil')} value={info.accessUntil && formatDateTime(new Date(info.accessUntil))} />
-        <Fact label={t('agentapp:info.transports')} value={info.transports.map(kind => TRANSPORTS[kind] ?? t('agentapp:info.commandLine')).join(', ')} />
+        <Fact label={t('agentapp:info.transports')} loading={remote ? loadingLive : loading}
+          value={info.transports?.map(kind => TRANSPORTS[kind] ?? t('agentapp:info.commandLine')).join(', ')} />
         {integrations && <SettingsRow label={t('agentapp:info.accounts')} tip={t('agentapp:info.accountsTip')}>
           {integrations.length ? <span className={styles.chips}>{integrations.map(item => <span key={item.id} className={styles.chip}>{item.name}</span>)}</span>
             : <span className={styles.value}>{t('common:status.none')}</span>}
@@ -78,15 +84,15 @@ export function AppInfoTab({ app, info: { info, commands, error, receive, reload
         <Fact label={t('agentapp:info.database')} value={info.pocketbase && `PocketBase ${info.pocketbase}`} />
         <Fact label={t('agentapp:info.blueprint')} mono value={info.blueprint} />
       </SettingsSection>}
-      {info.path && <SettingsSection title={t('agentapp:info.source')}>
-        <Fact label={t('agentapp:info.installedFrom')} value={sourceLabel(t, source?.kind)} />
+      {path && <SettingsSection title={t('agentapp:info.source')}>
+        <Fact label={t('agentapp:info.installedFrom')} value={source && sourceLabel(t, source.kind)} loading={loading} />
         <Fact label={t('agentapp:info.repository')} mono value={source?.url?.replace('https://github.com/', '')}>
           <IconButton size="sm" icon={<ExternalLink size={16} />} tooltip={t('agentapp:info.openRepository')} aria-label={t('agentapp:info.openRepository')}
             onClick={() => window.open(source!.url!, '_blank', 'noopener')} />
         </Fact>
-        <Fact label={t('agentapp:info.installed')} value={info.installedAt && formatDate(new Date(info.installedAt), { year: 'numeric', month: 'short', day: 'numeric' })} />
-        <Fact label={t('agentapp:info.folder')} mono value={info.path}>
-          <IconButton size="sm" icon={<Copy size={16} />} tooltip={t('settings:agentApp.copyPath')} aria-label={t('settings:agentApp.copyPath')} onClick={() => copy(info.path!)} />
+        <Fact label={t('agentapp:info.installed')} loading={loading} value={info.installedAt && formatDate(new Date(info.installedAt), { year: 'numeric', month: 'short', day: 'numeric' })} />
+        <Fact label={t('agentapp:info.folder')} mono value={path}>
+          <IconButton size="sm" icon={<Copy size={16} />} tooltip={t('settings:agentApp.copyPath')} aria-label={t('settings:agentApp.copyPath')} onClick={() => copy(path)} />
         </Fact>
         <Fact label={t('agentapp:info.manual')} tip={t('agentapp:info.manualTip')} mono value={info.manual} />
         <Fact label={t('settings:agentApp.projectId')} mono value={app.id}>
@@ -110,12 +116,17 @@ function sourceLabel(t: Translate, kind?: string | null): string {
   }
 }
 
+/** Where something still on its way will show. */
+function Pending({ wide }: { wide?: boolean }) {
+  const { t } = useTranslation('common')
+  return <span className={`${styles.pending} ${wide ? styles.pendingWide : ''}`} role="status" aria-label={t('status.loading')} />
+}
+
 /** One fact; nothing when it is unknown. */
-function Fact({ label, value, tip, mono, children }: { label: string; value?: string | null; tip?: string; mono?: boolean; children?: ReactNode }) {
-  if (!value) return null
+function Fact({ label, value, tip, mono, loading, children }: { label: string; value?: string | null; tip?: string; mono?: boolean; loading?: boolean; children?: ReactNode }) {
+  if (!value && !loading) return null
   return <SettingsRow label={label} tip={tip}>
-    <span className={mono ? styles.mono : styles.value} title={value}>{value}</span>
-    {children}
+    {value ? <><span className={mono ? styles.mono : styles.value} title={value}>{value}</span>{children}</> : <Pending />}
   </SettingsRow>
 }
 
@@ -164,7 +175,7 @@ function useStepLabel() {
 }
 
 /** The framework's own check of the app's files, build and commands. */
-function SafetyCheck({ app, check, onCheck }: { app: FrameworkRegistryApp; check: AppCheck | null; onCheck: (check: AppCheck) => void }) {
+function SafetyCheck({ app, check, loading, onCheck }: { app: FrameworkRegistryApp; check: AppCheck | null; loading: boolean; onCheck: (check: AppCheck) => void }) {
   const { t } = useTranslation('agentapp')
   const { showToast } = useToast()
   const connected = useAppSelector(state => state.connection.connected)
@@ -185,8 +196,8 @@ function SafetyCheck({ app, check, onCheck }: { app: FrameworkRegistryApp; check
   const icon = busy ? <Loader2 size={15} className={styles.spinner} />
     : !check ? <Circle size={15} /> : check.ok ? <CheckCircle size={15} className={styles.good} /> : <XCircle size={15} className={styles.bad} />
   return <SettingsSection title={t('check.title')}>
-    <SettingsRow label={label} icon={icon} tip={t('check.tip')}>
-      <Button variant="secondary" disabled={!connected || busy} onClick={() => void run()}>
+    <SettingsRow label={loading && !busy ? <Pending /> : label} icon={icon} tip={t('check.tip')}>
+      <Button variant="secondary" disabled={!connected || busy || loading} onClick={() => void run()}>
         {busy ? t('check.checking') : t(check ? 'check.again' : 'check.run')}
       </Button>
     </SettingsRow>

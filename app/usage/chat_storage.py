@@ -680,7 +680,7 @@ class ChatStorage:
                     SELECT style, substr(content, 1, 300), timestamp
                     FROM chat_messages
                     WHERE session_id = ?
-                    ORDER BY timestamp DESC
+                    ORDER BY timestamp DESC, id DESC
                     LIMIT 1
                 """,
                     (session_id,),

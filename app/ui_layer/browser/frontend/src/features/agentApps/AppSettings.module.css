@@ -25,5 +25,5 @@
 .fold:hover { color: var(--text-primary); }
 .foldList { margin: 0; padding: 0; list-style: none; }
 .foldItem { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.4; }
-.foldItem > svg, .foldIcon { flex-shrink: 0; margin-top: 2px; }
+.foldItem > svg { flex-shrink: 0; margin-top: 2px; }
 .foldItem > span { min-width: 0; overflow-wrap: anywhere; }

@@ -51,6 +51,7 @@ def host(tmp_path, monkeypatch):
     monkeypatch.setattr(
         framework, "configured_cli", lambda: SimpleNamespace(home=tmp_path / "home")
     )
+    monkeypatch.setenv("A2APP_HOME", str(tmp_path / "home"))
     sessions = SessionManager(
         event_stream_manager=Mock(), workspace_root=tmp_path / "workspace"
     )
@@ -59,7 +60,7 @@ def host(tmp_path, monkeypatch):
         store=HostStore(tmp_path / "host.sqlite3"),
     )
     made.row, made.sessions = row, sessions
-    made.key = app_key(tmp_path / "home", str(root), APP_ID)
+    made.key = app_key(framework.home(), str(root), APP_ID)
     return made
 
 
@@ -95,6 +96,17 @@ def test_each_kind_of_job_the_app_asks_for_has_one_session_named_after_it(host):
     assert not first.titled_by_request
 
 
+def test_the_same_job_twice_at_once_shares_one_session(host):
+    async def go():
+        return await asyncio.gather(
+            *(host.job_session(host.row, "summarize_note") for _ in range(3))
+        )
+
+    first, *rest = asyncio.run(go())
+    assert all(session is first for session in rest)
+    assert host.app_sessions(host.key) == [first]
+
+
 def test_sessions_the_person_starts_are_new_every_time_and_listed_latest_first(host):
     async def go():
         one = await host.new_session(host.row["path"], APP_ID)
@@ -121,6 +133,17 @@ def test_a_client_with_one_chat_beside_the_app_gets_the_latest_session(host):
 
     made, newer, latest = asyncio.run(go())
     assert made != newer and latest == newer
+
+
+def test_two_clients_opening_an_app_without_sessions_get_the_same_one(host):
+    where = {"operation": "conversation", "path": host.row["path"], "appId": APP_ID}
+
+    async def go():
+        return await asyncio.gather(host.request(where), host.request(where))
+
+    one, two = asyncio.run(go())
+    assert one == two
+    assert len(host.app_sessions(host.key)) == 1
 
 
 def test_an_app_opened_in_a_chat_keeps_the_chat_in_its_list_after_it_closes(host):
@@ -282,7 +305,7 @@ def test_the_panel_lists_each_session_with_its_newest_message(tmp_path):
     def add(session_id, style, content, timestamp):
         storage.insert_message(
             StoredChatMessage(
-                message_id=f"{session_id}-{timestamp}",
+                message_id=f"{session_id}-{content[:9]}",
                 sender="You",
                 content=content,
                 style=style,
@@ -294,6 +317,8 @@ def test_the_panel_lists_each_session_with_its_newest_message(tmp_path):
     add("a", "user", "First", 1)
     add("a", "agent", "x" * 500, 2)
     add("b", "user", "Hello", 1)
+    add("b", "user", "Go on", 3)
+    # Written in the same instant: the later one is the newest.
     add("b", "system", "The app asked for a review", 3)
     assert storage.get_latest_messages(["a", "b", "none"]) == {
         "a": {"style": "agent", "content": "x" * 300, "timestamp": 2},

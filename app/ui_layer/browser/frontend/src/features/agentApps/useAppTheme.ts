@@ -20,6 +20,8 @@ export function useAppTheme(app: FrameworkRegistryApp) {
   const saving = useRef(false)
   const settle = useRef(0)
   const { path, id } = app
+  // What a choice that cannot be saved goes back to.
+  if (!next.current && !saving.current) saved.current = app.uiTheme
 
   const save = async () => {
     window.clearTimeout(settle.current)

@@ -28,8 +28,6 @@
     "view": {
       "title": "App view",
       "verifying": "Independently testing the app…",
-      "chatLoading": "Opening the app conversation…",
-      "chatFailed": "Could not open the app conversation.",
       "loading": "Loading the app view…",
       "retry": "Retry",
       "stopped": "This app is stopped. Use Start to run it here.",

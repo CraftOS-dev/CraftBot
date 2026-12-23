@@ -8,7 +8,7 @@ import { frameworkKey } from '../frameworkIdentity'
  *  the app holds it until the person approves, or the agent asks first. */
 export type CommandKind = 'read' | 'change' | 'propose' | 'ask'
 
-export interface AppCommand {
+interface AppCommand {
   name: string
   description: string
   kind: CommandKind
@@ -24,13 +24,15 @@ export interface AppCheck {
   steps: { name: string; state: 'passed' | 'failed' | 'unchecked'; detail: string }[]
 }
 
-/** The app's facts (app/agent_app/framework_app_info.py). An absent one is unknown. */
-export interface AppInfo {
+/** The app's facts (app/agent_app/framework_app_info.py). An absent one is
+ *  unknown. Most come at once; what only the framework and the running app can
+ *  tell (its versions, data size and safety check) follows. */
+interface AppInfo {
   framework?: string | null
   protocol?: string | null
   adapter?: string | null
   address?: string | null
-  transports: string[]
+  transports?: string[]
   about?: string
   version?: string | null
   builtFor?: string | null
@@ -54,15 +56,20 @@ export interface AppInfo {
   accessUntil?: string | null
 }
 
-interface Known { info?: AppInfo; commands?: AppCommandGroup[] }
+interface Known { info?: AppInfo; live?: AppInfo; commands?: AppCommandGroup[] }
 
 // What was read last of each app shows at once when its Info opens again,
 // while it is read anew.
 const known = new Map<string, Known>()
 
-/** What there is to know about an app, read while `wanted`. */
-export function useAppInfo(app: FrameworkRegistryApp, wanted: boolean) {
+/**
+ * What there is to know about an app. Its files are read as soon as the panel
+ * shows, so its Info is there when it opens; what takes a moment is read once
+ * it is `wanted`.
+ */
+export function useAppInfo(app: FrameworkRegistryApp, visible: boolean, wanted: boolean) {
   const { path, id, status } = app
+  const remote = !!app.connection
   const key = frameworkKey(path, id)
   const connected = useAppSelector(state => state.connection.connected)
   const [value, setValue] = useState<Known>(() => known.get(key) ?? {})
@@ -73,14 +80,38 @@ export function useAppInfo(app: FrameworkRegistryApp, wanted: boolean) {
     known.set(key, next)
     setValue(next)
   }, [key])
-  useEffect(() => {
-    if (!wanted || !connected || status === 'missing') return
+  const read = useCallback(<T,>(operation: string, part: (value: T) => Known) => {
     let active = true
-    setError('')
-    const failed = (reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : String(reason)) }
-    void frameworkRequest<AppInfo>({ operation: 'info', path, appId: id }).then(info => { if (active) receive({ info }) }).catch(failed)
-    void frameworkRequest<AppCommandGroup[]>({ operation: 'commands', path, appId: id }).then(commands => { if (active) receive({ commands }) }).catch(failed)
+    frameworkRequest<T>({ operation, path, appId: id })
+      .then(result => { if (active) receive(part(result)) })
+      .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : String(reason)) })
     return () => { active = false }
-  }, [wanted, connected, status, path, id, attempt, receive])
-  return { ...value, error, receive, reload: () => setAttempt(count => count + 1) }
+  }, [path, id, receive])
+  const ready = visible && connected && status !== 'missing'
+  useEffect(() => {
+    if (!ready) return
+    setError('')
+    return read<AppInfo>('info', info => ({ info }))
+  }, [ready, status, attempt, read])
+  // An app connected by URL is asked for its commands over the network.
+  const wantsCommands = ready && (wanted || !remote)
+  useEffect(() => {
+    if (wantsCommands) return read<AppCommandGroup[]>('commands', commands => ({ commands }))
+  }, [wantsCommands, status, attempt, read])
+  const wantsLive = ready && wanted
+  useEffect(() => {
+    if (wantsLive) return read<AppInfo>('live_info', live => ({ live }))
+  }, [wantsLive, status, attempt, read])
+  return {
+    info: { ...value.info, ...value.live } as AppInfo,
+    /** Still on their way: the app's own facts, and what takes a moment. */
+    loading: !value.info && !error,
+    loadingLive: !value.live && !error,
+    /** Undefined until they are read. */
+    commands: value.commands ?? (error ? [] : undefined),
+    error,
+    /** What an action on the app changed, before it is read anew. */
+    setLive: (part: AppInfo) => receive({ live: { ...known.get(key)?.live, ...part } }),
+    reload: () => setAttempt(count => count + 1),
+  }
 }

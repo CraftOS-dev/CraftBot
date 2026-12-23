@@ -93,6 +93,11 @@ class FrameworkHost:
             )
         return row
 
+    async def known(self, path, app_id):
+        """An app as CraftBot's app list last had it, to read about it at once.
+        Whatever changes an app asks the framework afresh (selected)."""
+        return framework.last_listed(path, app_id) or await self.selected(path, app_id)
+
     async def reset_apps(self):
         """Apply the selected Agent Apps reset through the existing CLI flow."""
         if self.resetting:
@@ -360,12 +365,11 @@ class FrameworkHost:
             await self.changed()
         return value
 
-    async def app_key(self, path, app_id):
+    def app_key(self, path, app_id):
         """An app's identity in this CraftBot profile, as sessions carry it."""
         if any(not isinstance(v, str) or not v for v in (path, app_id)):
             raise ValueError("Select an Agent App.")
-        cli = await asyncio.to_thread(framework.configured_cli)
-        return app_key(cli.home, path, app_id)
+        return app_key(framework.home(), path, app_id)
 
     def app_sessions(self, key):
         """The sessions that work in an app, latest first."""
@@ -381,7 +385,7 @@ class FrameworkHost:
         session = self.agent.session_manager.create_session(
             session_type=SessionType.AGENT_APP,
             title=title,
-            agent_app_framework_key=await self.app_key(path, app_id),
+            agent_app_framework_key=self.app_key(path, app_id),
         )
         await self.changed()
         return session
@@ -389,15 +393,17 @@ class FrameworkHost:
     async def job_session(self, row, job):
         """The session an app's own job is worked in: one for each kind of job,
         so the same job later goes on where it was, under the job's name."""
-        key = await self.app_key(row["path"], row["id"])
+        from app.agent_app.framework_app_info import job_title
+
+        key = self.app_key(row["path"], row["id"])
+        title = await asyncio.to_thread(job_title, row, job)
+        # Nothing waits from here on: two jobs at once share one session.
         for session in self.app_sessions(key):
             if session.agent_app_job == job:
                 return session
-        from app.agent_app.framework_app_info import job_title
-
         return self.agent.session_manager.create_session(
             session_type=SessionType.AGENT_APP,
-            title=await asyncio.to_thread(job_title, row, job),
+            title=title,
             agent_app_framework_key=key,
             agent_app_job=job,
         )
@@ -747,7 +753,7 @@ class FrameworkHost:
             session = (
                 parent
                 if parent is not None
-                and parent.agent_app_framework_key == await self.app_key(path, app_id)
+                and parent.agent_app_framework_key == self.app_key(path, app_id)
                 else await self.new_session(path, app_id, session_title(request))
             )
         else:
@@ -1100,9 +1106,10 @@ class FrameworkHost:
         if operation == "sharing":
             path, app_id = data["path"], data["appId"]
             async with framework.lifecycle_lock(path):
-                await self.selected(path, app_id)
                 if data.get("action") == "info":
+                    await self.known(path, app_id)
                     return self.sharing.links(path, app_id)
+                await self.selected(path, app_id)
                 if data.get("action") == "open":
                     result = await self.sharing.open(path, app_id, data["channel"])
                     await self.changed()
@@ -1115,7 +1122,7 @@ class FrameworkHost:
                 data["path"], data["appId"], "delete", data.get("backupId")
             )
         if operation == "details":
-            row = await self.selected(data["path"], data["appId"])
+            row = await self.known(data["path"], data["appId"])
             if row.get("connection"):
                 return {"jobs": []}
             return {
@@ -1126,6 +1133,8 @@ class FrameworkHost:
             }
         if operation == "info":
             return await app_info.info(self, data["path"], data["appId"])
+        if operation == "live_info":
+            return await app_info.live_info(self, data["path"], data["appId"])
         if operation == "commands":
             return await app_info.commands(self, data["path"], data["appId"])
         if operation == "check":
@@ -1139,8 +1148,7 @@ class FrameworkHost:
         if operation == "conversation":
             # For a client that shows one chat beside an app: its latest
             # session, made when the app has none.
-            key = await self.app_key(data["path"], data["appId"])
-            sessions = self.app_sessions(key)
+            sessions = self.app_sessions(self.app_key(data["path"], data["appId"]))
             session = (
                 sessions[0]
                 if sessions

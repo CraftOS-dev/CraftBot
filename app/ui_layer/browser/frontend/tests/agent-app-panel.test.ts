@@ -223,6 +223,23 @@ test("the row menu's Theme opens the themes in the panel; a choice shows at once
   await expect(panel(page).locator('input[type=color]')).toHaveCount(4)
 })
 
+test('a theme that could not be saved goes back to the one the app has now', async ({ page }) => {
+  await open(page)
+  await tab(page, 'Settings').click()
+  const theme = (name: string) => panel(page).getByTitle(name, { exact: true })
+  // Changed in another window while this panel is open.
+  await page.evaluate(() => {
+    const w = window as any
+    w.panelReceive({ type: 'agent_app_framework_list', data: { status: 'success', data: { apps: w.panelProjects.map((p: any) => (p.id === 'notes' ? { ...p, uiTheme: { themeId: 'ocean' } } : p)), connected: [] } } })
+    w.appAnswers.failPreference = 'The theme could not be saved'
+  })
+  await panel(page).getByRole('button', { name: 'Ocean', exact: true }).click()
+  await expect(theme('Deep sea')).toHaveAttribute('aria-pressed', 'true')
+  await panel(page).locator('button[aria-pressed=false][title]').first().click()
+  await expect(page.getByText('The theme could not be saved', { exact: true })).toBeVisible()
+  await expect(theme('Deep sea')).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('settings: the requests the app can make, the code lock and the next backup', async ({ page }) => {
   await open(page)
   await tab(page, 'Settings').click()
@@ -265,7 +282,38 @@ test('info: every command can be found, copied and asked for', async ({ page, co
   await panel(page).getByRole('button', { name: /^Needs OK/ }).click()
   await panel(page).getByRole('button', { name: /^Notes Everything about notes/ }).click()
   await expect(panel(page).getByText('notes.update', { exact: true })).toBeVisible()
+  // One color for every kind of command.
+  const color = (name: RegExp) => panel(page).getByRole('button', { name }).locator('[class*="_commandKind_"]').evaluate(icon => getComputedStyle(icon).color)
+  const approve = await color(/^notes\.update/)
+  await panel(page).getByRole('button', { name: /^All/ }).click()
+  expect(await color(/^notes\.list/)).toBe(approve)
+  await panel(page).getByRole('button', { name: /^Needs OK/ }).click()
   await expect(panel(page).getByText('notes.list', { exact: true })).toHaveCount(0)
+})
+
+test('info: everything known at once shows at once; what takes a moment fills in after', async ({ page }) => {
+  await open(page)
+  // The slow part never answers by itself here.
+  const slow = await page.evaluate(() => { const w = window as any; const value = w.appAnswers.live_info; delete w.appAnswers.live_info; return value })
+  await tab(page, 'Info').click()
+  const body = panel(page).getByRole('tabpanel')
+  await expect(body.getByText('Write notes and find them again.', { exact: true })).toBeVisible()
+  await expect(body.getByRole('button', { name: /^Notes Everything about notes/ })).toBeVisible()
+  await expect(body.getByText('1.4.0', { exact: true })).toBeVisible()
+  await expect(body.getByText('127.0.0.1:3101', { exact: true })).toBeVisible()
+  // Only the framework, the protocol, the data size and the check wait.
+  await expect(body.getByRole('status', { name: 'Loading...' })).toHaveCount(4)
+  await expect(body.getByText('Agent App framework', { exact: true })).toBeVisible()
+  await expect(body.getByRole('button', { name: 'Check now', exact: true })).toBeDisabled()
+  const before = (await body.getByRole('heading', { name: 'Source', exact: true }).boundingBox())!.y
+
+  const { requestId } = (await requests(page, { operation: 'live_info' }))[0]
+  await receive(page, 'agent_app_framework_response', { requestId, status: 'success', result: slow })
+  await expect(body.getByText('0.2.5', { exact: true })).toBeVisible()
+  await expect(body.getByText('Passed Dec 20, 2026', { exact: true })).toBeVisible()
+  await expect(body.getByRole('status', { name: 'Loading...' })).toHaveCount(0)
+  // Nothing moved when it did.
+  expect((await body.getByRole('heading', { name: 'Source', exact: true }).boundingBox())!.y).toBe(before)
 })
 
 test('info: the safety check names what failed, and the adapter can be updated', async ({ page }) => {
@@ -277,9 +325,50 @@ test('info: the safety check names what failed, and the adapter can be updated',
   await expect(panel(page).getByText('The app files are complete', { exact: true })).toBeVisible()
   await expect(panel(page).getByText('src/main.ts: missing file', { exact: true })).toBeVisible()
   await expect(panel(page).getByText('Every screen is short enough for an agent (not checked)', { exact: true })).toBeVisible()
+  // Reading the versions again takes a moment; the update is not offered twice.
+  await page.evaluate(() => { delete (window as any).appAnswers.live_info })
   await panel(page).getByRole('button', { name: 'Update to 0.2.1', exact: true }).click()
   await expect(page.getByText('The adapter is up to date', { exact: true })).toBeVisible()
+  await expect(panel(page).getByRole('button', { name: 'Update to 0.2.1', exact: true })).toHaveCount(0)
   expect(await requests(page, { operation: 'update_adapter' })).toHaveLength(1)
+})
+
+test('info: commands that cannot be read say why, with nothing left loading', async ({ page }) => {
+  await open(page)
+  await page.evaluate(() => { delete (window as any).appAnswers.commands })
+  await sidebar(page).getByRole('button', { name: 'Open Calendar', exact: true }).click()
+  const calendar = page.getByRole('region', { name: 'Calendar panel', exact: true })
+  await calendar.getByRole('tab', { name: 'Info', exact: true }).click()
+  await expect(calendar.getByRole('status', { name: 'Reading the app\'s commands' })).toBeVisible()
+  const { requestId } = (await requests(page, { operation: 'commands', appId: 'calendar' })).at(-1) as any
+  await receive(page, 'agent_app_framework_response', { requestId, status: 'error', message: 'operations.json is not valid' })
+  await expect(calendar.getByRole('alert')).toContainText('operations.json is not valid')
+  await expect(calendar.getByRole('status')).toHaveCount(0)
+  // What works in every app is still there.
+  await calendar.getByRole('button', { name: /^Show more/ }).click()
+  await expect(calendar.getByRole('button', { name: /^Keep data safe/ })).toBeVisible()
+})
+
+test('a command names the app the way the command line finds it', async ({ page }) => {
+  await open(page)
+  const names = await page.evaluate(async () => {
+    const { commandReference } = await import('/src/features/agentApps/panel/appCommands.ts' as string)
+    const app = (id: string, name: string, extra = {}) => ({ id, name, path: `C:/apps/${id}`, status: 'running', ...extra })
+    const apps = [app('a', 'Notes'), app('b', 'Tasks'), app('c', 'Tasks'), app('d', 'The "big" one'), app('e', 'f'), app('f', '100%'),
+      app('g', 'Shared', { path: 'https://notes.example.com', connection: { origin: 'https://notes.example.com' } })]
+    return apps.map(item => commandReference(item, apps))
+  })
+  expect(names).toEqual(['Notes', 'b', 'c', 'd', 'e', 'C:/apps/f', 'https://notes.example.com'])
+})
+
+test('a session from before apps had sessions is listed nowhere', async ({ page }) => {
+  await open(page)
+  await receive(page, 'session_created', { session: { id: 'old', type: 'agent_app', title: 'Old conversation', createdAt: '2026-10-26', lastActiveAt: '2026-10-27', shownAppKey: null, linkedAppKeys: [] } })
+  await receive(page, 'session_created', { session: { id: 'fresh', type: 'chat', title: 'Fresh chat', createdAt: '2026-10-26', lastActiveAt: '2026-10-27', shownAppKey: null, linkedAppKeys: [] } })
+  await expect(sessionRow(page, 'Fresh chat')).toBeVisible()
+  await expect(page.getByText('Old conversation', { exact: true })).toHaveCount(0)
+  await input(page).fill('@conversation')
+  await expect(page.getByRole('option')).toHaveCount(0)
 })
 
 test('the handle hides the panel for every app and brings it back', async ({ page }) => {
