@@ -630,17 +630,22 @@ class AgentBase:
         self,
         title: str = "New chat",
         reasoning_effort: Optional[ReasoningChoice] = None,
+        agent_app_framework_key: Optional[str] = None,
     ) -> Session:
-        """Create a fresh chat session (the "+ New Chat" button).
+        """Create a fresh chat session (the "+ New Chat" button), or a session
+        in an Agent App (its panel's input).
 
         ``reasoning_effort`` carries the draft chat's picker value into the
         session the draft becomes; None (picker untouched) leaves the session
         on the default level of whichever model runs it.
         """
         return self.session_manager.create_session(
-            session_type=SessionType.CHAT,
+            session_type=(
+                SessionType.AGENT_APP if agent_app_framework_key else SessionType.CHAT
+            ),
             title=title,
             reasoning_effort=reasoning_effort,
+            agent_app_framework_key=agent_app_framework_key,
         )
 
     async def delete_session(self, session_id: str) -> bool:
@@ -2252,7 +2257,7 @@ class AgentBase:
         self.session_manager.persist(session.id)
 
         # Auto-title fresh chat sessions from their first exchange.
-        if session.type == SessionType.CHAT and session.title in ("", "New chat"):
+        if session.titled_by_request and session.title in ("", "New chat"):
             asyncio.create_task(self._auto_title_session(session.id))
 
         # Tell the UI this session went idle.
@@ -3262,7 +3267,7 @@ class AgentBase:
             # is still working (run-end keeps a snapshot-based fallback).
             if (
                 session is not None
-                and session.type == SessionType.CHAT
+                and session.titled_by_request
                 and session.title in ("", "New chat")
             ):
                 asyncio.create_task(
@@ -3708,7 +3713,7 @@ class AgentBase:
         self.state_manager.reset()
         self.event_stream_manager.clear_all()
         # clear_all() drops every stream but main's, while the sessions that
-        # outlive a reset (Agent App sessions) stay registered. Give them
+        # outlive a reset (Agent App builds) stay registered. Give them
         # their own stream back FIRST: an id without one falls back to MAIN's
         # stream, so their runs would read and write main's history (and
         # clearing them would empty main's stream).
@@ -3783,10 +3788,18 @@ class AgentBase:
             logger.warning(f"[RESET] Failed to clear session {session.id}: {e}")
 
     async def _delete_all_chat_sessions(self) -> int:
-        """Delete every non-main, non-agent-app session. Returns count."""
+        """Delete every chat, in an Agent App or not. Main stays, and so does
+        an app's unfinished build, which owns its conversation. Returns count."""
+        from app.agent_app.framework_host import get_host
+
+        host = get_host()
         deleted = 0
         for session in list(self.session_manager.sessions.values()):
-            if session.type == SessionType.CHAT:
+            building = session.agent_app_framework_pending or (
+                host is not None and host.build_info(session)
+            )
+            chat = session.type in (SessionType.CHAT, SessionType.AGENT_APP)
+            if chat and not building:
                 try:
                     if await self.delete_session(session.id):
                         deleted += 1

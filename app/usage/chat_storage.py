@@ -669,6 +669,30 @@ class ChatStorage:
             messages.reverse()
             return messages
 
+    def get_latest_messages(self, session_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+        """The newest message of each session, by session id: {style, content,
+        timestamp}, its text cut to a line's worth."""
+        latest = {}
+        with sqlite3.connect(self._db_path) as conn:
+            for session_id in session_ids:
+                row = conn.execute(
+                    """
+                    SELECT style, substr(content, 1, 300), timestamp
+                    FROM chat_messages
+                    WHERE session_id = ?
+                    ORDER BY timestamp DESC
+                    LIMIT 1
+                """,
+                    (session_id,),
+                ).fetchone()
+                if row:
+                    latest[session_id] = {
+                        "style": row[0],
+                        "content": row[1],
+                        "timestamp": row[2],
+                    }
+        return latest
+
     def clear_messages(self, session_id: Optional[str] = None) -> int:
         """
         Clear messages — one session's, or all when session_id is None.

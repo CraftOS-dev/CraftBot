@@ -668,16 +668,18 @@ class FrameworkBridge:
         if own_request or who["principal"] == (row.get("connection") or {}).get(
             "principal"
         ):
-            # The local app's requests belong to its existing side chat, just
-            # like messages typed there. Authority belongs to a task/turn, not
-            # to the conversation: normal chat must retain its usual tools.
+            # The owner's own request is worked in a session of the app, like
+            # one the owner started there. Authority belongs to a task/turn,
+            # not to the conversation: normal chat must retain its usual tools.
             grant = await self.host.attach(row["path"], row["id"])
-            session = self.host.agent.session_manager.get(grant["sessionId"])
+            session = await self.host.job_session(row, task["request"]["capability"])
         else:
             # A different app user's credential must not expose the owner's
             # conversation, profile or memory to that user.
             session = self.host.agent.session_manager.create_session(
                 title=f"{row['name']}: {task['request']['capability']}",
+                agent_app_job=task["request"]["capability"],
+                shown_app_key=key,
                 isolated_app_task=True,
                 app_task_actions=sorted(read_actions),
             )

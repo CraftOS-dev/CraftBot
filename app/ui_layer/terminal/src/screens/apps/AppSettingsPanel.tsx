@@ -112,7 +112,8 @@ export interface MaintenanceInfo {
 }
 
 export interface AppDetails {
-  capabilities?: { declared?: Record<string, { description?: string } | null> }
+  /** What the app can ask your AI agent for. */
+  jobs?: { name: string; description: string }[]
 }
 
 interface CommandResult {
@@ -427,18 +428,16 @@ export function buildRows(t: Tr, input: RowsInput): Item[] {
   const allowed = state.attachment?.tasksAllowed === true
   const noDetails = state.details ? undefined : t('common.notReady')
   toggle('allow', t('requests.allow'), t('requests.allowDesc'), allowed, unloaded ?? noDetails)
-  const declared = Object.entries(state.details?.capabilities?.declared ?? {})
-  if (declared.length > 0) {
+  const jobs = state.details?.jobs ?? []
+  if (jobs.length > 0) {
     items.push({
       kind: 'action',
       id: 'requests',
-      label: state.requestsOpen ? t('requests.hide') : t('requests.view', { count: declared.length }),
+      label: state.requestsOpen ? t('requests.hide') : t('requests.view', { count: jobs.length }),
       desc: t('requests.listDesc'),
     })
     if (state.requestsOpen) {
-      for (const [name, capability] of declared) {
-        items.push({ kind: 'note', id: `req-${name}`, text: capability?.description || name, bullet: true })
-      }
+      for (const job of jobs) items.push({ kind: 'note', id: `req-${job.name}`, text: job.description, bullet: true })
     }
   }
   if (!remote) {

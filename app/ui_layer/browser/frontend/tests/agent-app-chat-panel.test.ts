@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// The Agent App workspace's chat panel, on the real app page with a fake
-// socket (panel-agent-apps harness): no backend processes or user data.
+// What sits beside an Agent App (its panel, or its builder's chat), on the
+// real app page with a fake socket (panel-agent-apps harness): no backend
+// processes or user data.
 const route = '/framework-app?path=C%3A%2Ftest%2Fnotes&id=notes'
 const receive = (page: Page, type: string, data: unknown) => page.evaluate(({ type, data }) => (window as any).panelReceive({ type, data }), { type, data })
-const handle = (page: Page) => page.getByRole('button', { name: 'Hide Chat', exact: true })
-// The seam is named for what a press does, so find it under either name.
-const seam = (page: Page) => page.getByRole('button', { name: /^(Hide|Show) Chat$/ })
+const handle = (page: Page) => page.getByRole('button', { name: 'Drag to resize, click to hide the panel', exact: true })
+// The seam is named for what a press does, so find it under any of its names.
+const seam = (page: Page) => page.getByRole('button', { name: /^(Drag to resize, click to hide the panel|Show the panel|Hide Chat|Show Chat)$/ })
 const appPane = (page: Page) => seam(page).locator('xpath=preceding-sibling::div[1]')
 const chatPanel = (page: Page) => seam(page).locator('xpath=following-sibling::div[1]')
 const width = async (page: Page, pane: ReturnType<typeof appPane>) => (await pane.boundingBox())!.width
@@ -28,10 +29,15 @@ async function dragHandleTo(page: Page, x: number) {
   await page.mouse.up()
 }
 
-test('an empty app chat says what it is for, centered, until the first message', async ({ page }) => {
+test("an app being built shows its builder's chat, which says what it is for until the first message", async ({ page }) => {
   await open(page)
+  await receive(page, 'session_updated', { session: {
+    id: 'notes-chat', type: 'agent_app', title: 'Notes', agentAppFrameworkKey: JSON.stringify(['test-home', 'C:/test/notes', 'notes']),
+    agentAppBuild: { building: true, todos: [] },
+  } })
   const title = page.getByText('Assign a task to this Agent App', { exact: true })
   await expect(title).toBeVisible()
+  await expect(page.getByRole('tablist')).toHaveCount(0)
   await expect(page.getByText('Ask CraftBot to use this agent app, run its operations, or change how the app works.', { exact: true })).toBeVisible()
 
   // Centered horizontally in the panel, and in its upper-middle vertically
@@ -49,7 +55,7 @@ test('an empty app chat says what it is for, centered, until the first message',
   await expect(title).toHaveCount(0)
 })
 
-test('past 600px the chat panel widens only while the app keeps 768px', async ({ page }) => {
+test('past 600px the panel widens only while the app keeps 768px', async ({ page }) => {
   test.setTimeout(60_000)
   await page.setViewportSize({ width: 1600, height: 900 })
   await open(page)
@@ -83,6 +89,6 @@ test('past 600px the chat panel widens only while the app keeps 768px', async ({
   expect(send.x + send.width).toBeLessThanOrEqual(panel.x + panel.width - 8)
   await dragHandleTo(page, 1600 - 230)
   // The collapsed handle parks as a 0px-wide edge tab, so check its state.
-  await expect(page.getByRole('button', { name: 'Show Chat', exact: true })).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('button', { name: 'Show the panel', exact: true })).toHaveAttribute('aria-expanded', 'false')
   await expect.poll(() => width(page, chatPanel(page))).toBe(0)
 })

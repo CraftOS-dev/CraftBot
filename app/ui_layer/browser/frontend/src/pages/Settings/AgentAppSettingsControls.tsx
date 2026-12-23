@@ -54,7 +54,10 @@ export function fmtWhen(msEpoch: number): string {
 }
 
 interface BackupControlsProps {
-  project: Pick<AgentAppSettingsProject, 'name' | 'backupsEnabled' | 'backupInterval' | 'backupKeep'>
+  project: Pick<AgentAppSettingsProject, 'name' | 'backupsEnabled' | 'backupInterval' | 'backupKeep'> & {
+    /** Epoch seconds of the next scheduled backup. */
+    nextBackupAt?: number
+  }
   backups?: AgentAppBackupEntry[]
   busy: boolean
   disabled?: boolean
@@ -72,7 +75,7 @@ export function BackupControls({ project, backups, busy, disabled, restoring, st
   const summary = status.lastError
     ? t('settings:agentApp.lastBackupFailed', { error: status.lastError })
     : status.lastAt
-      ? t('settings:agentApp.lastBackupSummary', { when: fmtWhen(status.lastAt * 1000), value: formatNumber(status.count || 0), size: fmtSize(status.totalSize || 0) })
+      ? t('settings:agentApp.backupsKept', { value: formatNumber(status.count || 0), size: fmtSize(status.totalSize || 0) })
       : t('settings:agentApp.noBackupsYet')
 
   return (
@@ -101,7 +104,7 @@ export function BackupControls({ project, backups, busy, disabled, restoring, st
             </SettingsSelect>
           </SettingsRow>
 
-          <SettingsRow label={t('settings:agentApp.backupsToKeep')}>
+          <SettingsRow label={t('settings:agentApp.backupsToKeep')} tip={t('settings:agentApp.backupsToKeepDesc')}>
             <SettingsInput
               type="number"
               className={tabStyles.number}
@@ -117,10 +120,16 @@ export function BackupControls({ project, backups, busy, disabled, restoring, st
               }}
             />
           </SettingsRow>
+
+          {project.nextBackupAt && (
+            <SettingsRow label={t('settings:agentApp.nextBackup')}>
+              <span className={layout.meta}>{fmtWhen(project.nextBackupAt * 1000)}</span>
+            </SettingsRow>
+          )}
         </>
       )}
 
-      {/* Last backup + Back up now */}
+      {/* What is kept (or the last failure) + Back up now */}
       <SettingsRow label={summary} warning={status.lastError ? summary : undefined}>
         <Button
           variant="secondary"

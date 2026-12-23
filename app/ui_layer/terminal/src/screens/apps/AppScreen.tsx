@@ -75,7 +75,8 @@ export function AppScreen({ arg }: { arg?: string }) {
     const identity = frameworkSessionIdentity(s.sessions.sessions.find(x => x.id === pendingSession)?.agentAppFrameworkKey)
     return identity ? (s.agentApp.framework.apps.find(a => a.path === identity.path && a.id === identity.appId) as RegistryApp | undefined) : undefined
   })
-  const attached = useAppSession(pendingSession ? undefined : app)
+  const [chatOpen, setChatOpen] = useState(false)
+  const attached = useAppSession(pendingSession ? undefined : app, chatOpen)
   const sessionId = pendingSession ?? attached.sessionId
   const session = useAppSelector(s => (sessionId ? s.sessions.sessions.find(x => x.id === sessionId) : undefined))
   const job = useAppSelector(s => (app ? s.agentApp.frameworkLifecycle[frameworkAppKey(app.path, app.id)] : undefined))
@@ -104,11 +105,16 @@ export function AppScreen({ arg }: { arg?: string }) {
   const [palette, setPalette] = useState<{ query: TB.Buffer; index: number } | null>(null)
   const [recordEntity, setRecordEntity] = useState<{ name: string; items: Record<string, unknown>[]; total: number } | null>(null)
   const [tasks, setTasks] = useState<{ items: Record<string, unknown>[]; error?: string } | null>(null)
-  const [chatOpen, setChatOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const chatKeys = useRef<ChatPaneKeys | null>(null)
   const checkpointKeys = useRef<CheckpointKeys | null>(null)
   const [checkpointTyping, setCheckpointTyping] = useState(false)
+
+  // Opening the chat asks the host for it; without an answer it closes again.
+  const canChat = !!sessionId || (!!app && connected)
+  useEffect(() => {
+    if (attached.error) setChatOpen(false)
+  }, [attached.error])
 
   // Once per question: closing the chat again afterwards is respected.
   useEffect(() => {
@@ -397,7 +403,7 @@ export function AppScreen({ arg }: { arg?: string }) {
       setRowIndex(0)
       return true
     }
-    if (input === 'c' && sessionId) {
+    if (input === 'c' && canChat) {
       setChatOpen(true)
       return true
     }
@@ -536,7 +542,7 @@ export function AppScreen({ arg }: { arg?: string }) {
     return [
       ...actionHints,
       ...(loadedApp ? [{ keys: ':', label: t('hint.allOps') }] : []),
-      ...(sessionId ? [{ keys: 'c', label: t('hint.chat') }] : []),
+      ...(canChat ? [{ keys: 'c', label: t('hint.chat') }] : []),
       { keys: 'Tab', label: t('hint.screens') },
       ...(changeable ? [running ? { keys: 's', label: t('hint.stop') } : { keys: 'l', label: t('hint.launch') }] : []),
     ]

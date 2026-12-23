@@ -1,0 +1,29 @@
+/* What an app's settings add to the shared Settings layout: the themes and
+   the fold with the app's requests. Used in the app's panel and in Settings. */
+
+.chevron { flex-shrink: 0; transition: transform var(--transition-fast); }
+.chevronUp { transform: rotate(180deg); }
+.chevronOpen { transform: rotate(90deg); }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-2); }
+.tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: var(--space-2) var(--space-1) 6px; border: 2px solid transparent; border-radius: calc(10px * var(--corner-scale)); corner-shape: var(--corner-continuous); background: var(--bg-tertiary); cursor: pointer; }
+.tile:hover:not(:disabled) { border-color: var(--border-hover); }
+.tile:disabled { opacity: .5; cursor: not-allowed; }
+.tileOn, .tileOn:hover:not(:disabled) { border-color: var(--text-primary); }
+.tileName { max-width: 100%; overflow: hidden; color: var(--text-secondary); font-size: var(--text-xs); line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.tileOn .tileName { color: var(--text-primary); font-weight: var(--font-semibold); }
+.customPreview { display: grid; place-items: center; width: 68px; height: 42px; border: 1px solid var(--border-primary); border-radius: var(--radius-md); background: var(--bg-secondary); color: var(--text-secondary); }
+.colors { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-4); font-size: var(--text-sm); }
+.color { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; }
+.swatch { flex-shrink: 0; width: 32px; height: 28px; padding: 2px; border: 1px solid var(--border-primary); border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.swatch::-webkit-color-swatch-wrapper { padding: 0; }
+.swatch::-webkit-color-swatch { border: none; border-radius: 2px; }
+
+/* A line that opens the list under it. */
+.foldGroup { display: flex; flex-direction: column; }
+.fold { display: inline-flex; align-items: center; align-self: flex-start; gap: 6px; min-height: 32px; padding: 0; border: none; background: transparent; color: var(--text-secondary); font-size: var(--text-sm); cursor: pointer; }
+.fold:hover { color: var(--text-primary); }
+.foldList { margin: 0; padding: 0; list-style: none; }
+.foldItem { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.4; }
+.foldItem > svg, .foldIcon { flex-shrink: 0; margin-top: 2px; }
+.foldItem > span { min-width: 0; overflow-wrap: anywhere; }

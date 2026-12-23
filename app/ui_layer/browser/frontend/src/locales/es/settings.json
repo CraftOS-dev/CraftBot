@@ -884,9 +884,8 @@
     "scheduledBackupsDesc": "Haz copia de seguridad de los datos y archivos de esta app automáticamente",
     "frequency": "Frecuencia",
     "backupsToKeep": "Copias de seguridad que conservar",
-    "backupsToKeepDesc": "Las copias de seguridad programadas más antiguas se eliminan por encima de este número",
+    "backupsToKeepDesc": "Solo se eliminan las copias programadas. Las que haces tú se conservan",
     "lastBackupFailed": "La última copia de seguridad falló: {{error}}",
-    "lastBackupSummary": "Última copia de seguridad {{when}} · {{value}} conservadas · {{size}}",
     "noBackupsYet": "Aún no hay copias de seguridad",
     "backupNow": "Hacer copia de seguridad ahora",
     "restoreThisBackup": "Restaurar esta copia de seguridad",
@@ -902,10 +901,28 @@
     "createTunnel": "Crear túnel",
     "sections": {
       "details": "Detalles",
-      "data": "Datos"
+      "data": "Datos",
+      "code": "Código"
     },
     "export": "Exportar",
-    "openSettings": "Configuración de {{name}}"
+    "openSettings": "Configuración de {{name}}",
+    "ownerToolsLabel": "Acceso del propietario a herramientas locales",
+    "ownerToolsDesc": "Tus propias solicitudes desde esta app pueden leer y escribir archivos locales y ejecutar comandos con los permisos de CraftBot",
+    "lockCodeLabel": "Bloquear el código de la app",
+    "lockCodeDesc": "CraftBot puede seguir usando la app, pero no cambiar cómo funciona",
+    "exportHint": "La app en un zip, sin tus registros, cuentas ni credenciales",
+    "deleteHint": "Sus datos y copias de seguridad se conservan en este equipo",
+    "disconnectApp": "Desconectar app",
+    "disconnectHint": "La app y sus datos permanecen en su servidor",
+    "nextBackup": "Próxima copia de seguridad",
+    "backupsKept": "{{value}} conservadas, {{size}}",
+    "requestsDesc": "Si está activado, la app puede iniciar sesiones para las tareas de esta lista",
+    "actionFailed": "La app no pudo completar esta acción.",
+    "done": {
+      "backup": "Copia de seguridad creada",
+      "export": "Paquete exportado",
+      "restore": "Copia de seguridad restaurada"
+    }
   },
   "credentials": {
     "sections": {

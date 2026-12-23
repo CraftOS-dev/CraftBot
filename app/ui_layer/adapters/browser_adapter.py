@@ -1138,9 +1138,9 @@ class BrowserAdapter(InterfaceAdapter):
         try:
             enhanced: str = await self._controller.handle_prompt_enhance(
                 user_message=data["content"],
-                session_id=None if session_id == "new" else session_id,
+                session_id=None if self._is_draft(session_id) else session_id,
                 reasoning_choice=(
-                    self._draft_reasoning(data) if session_id == "new" else None
+                    self._draft_reasoning(data) if self._is_draft(session_id) else None
                 ),
             )
             await self._send_to(
@@ -1678,10 +1678,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # the session is created lazily here, on the FIRST message.
             # session_created is broadcast (with the sender's clientId) before
             # the message so the draft view can navigate to the real session.
-            if session_id == "new":
-                session = self._controller.agent.create_chat_session(
-                    reasoning_effort=self._draft_reasoning(data)
-                )
+            if self._is_draft(session_id):
+                session = await self._create_drafted_session(data)
                 session_id = session.id
                 await self._broadcast(
                     {
@@ -1748,18 +1746,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # main session and session-scoped output orphans in the never-
             # committed draft. Global informational commands (/help, /mcp, …)
             # run in place — their output stays in the draft as immediate
-            # feedback without spawning an empty session in the sidebar.
+            # feedback without spawning an empty session in the sidebar. An
+            # Agent App's panel shows no conversation, so there every command
+            # makes its session.
             command = data.get("command", "")
             session_id = data.get("sessionId") or "main"
             client_id = data.get("clientId")
             if command:
-                if session_id == "new":
+                if self._is_draft(session_id):
                     name = command.strip().split()[0].lower() if command.strip() else ""
                     cmd = self._controller.command_registry.get(name) if name else None
-                    if cmd is not None and cmd.requires_session:
-                        session = self._controller.agent.create_chat_session(
-                            reasoning_effort=self._draft_reasoning(data)
-                        )
+                    if data.get("agentApp") or (cmd and cmd.requires_session):
+                        session = await self._create_drafted_session(data)
                         session_id = session.id
                         await self._broadcast(
                             {
@@ -1771,7 +1769,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                                     # like /clear commits a session but starts no
                                     # run, so the draft handoff must not show a
                                     # phantom typing indicator on it.
-                                    "startsRun": cmd.starts_run,
+                                    "startsRun": bool(cmd and cmd.starts_run),
                                 },
                             }
                         )
@@ -1809,6 +1807,12 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "session_reasoning_set":
             await self._handle_session_reasoning_set(data)
+
+        elif msg_type == "session_app_set":
+            await self._handle_session_app_set(data)
+
+        elif msg_type == "session_previews":
+            await self._handle_session_previews(data, ws)
 
         elif msg_type == "reasoning_options_get":
             await self._handle_reasoning_options_get(ws)
@@ -3799,6 +3803,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             "agentAppBuild": self._framework_host.build_info(session)
             if getattr(self, "_framework_host", None)
             else None,
+            # The app's own job this session was started for, the app that
+            # opens beside it, and every app it has shown.
+            "agentAppJob": session.agent_app_job,
+            "shownAppKey": session.shown_app_key,
+            "linkedAppKeys": session.linked_app_keys,
             "reasoningEffort": session.reasoning_effort,
             # The last decision request, for the context menu's context and
             # cache readout; null until the session's first request.
@@ -3823,6 +3832,25 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # A fold the user asked for (/fold) is summarizing the stream.
             "folding": session.id in agent.folding_sessions,
         }
+
+    @staticmethod
+    def _is_draft(session_id: str) -> bool:
+        """A conversation nobody has written in yet, which has no session:
+        "new", or "new:<app>" for the one in an Agent App's panel."""
+        return session_id == "new" or session_id.startswith("new:")
+
+    async def _create_drafted_session(self, data: Dict[str, Any]):
+        """The session a draft becomes with its first message: a chat, or a
+        session in the Agent App whose panel it was written in."""
+        app = data.get("agentApp")
+        return self._controller.agent.create_chat_session(
+            reasoning_effort=self._draft_reasoning(data),
+            agent_app_framework_key=(
+                await self._framework_host.app_key(app.get("path"), app.get("appId"))
+                if isinstance(app, dict)
+                else None
+            ),
+        )
 
     @staticmethod
     def _draft_reasoning(data: Dict[str, Any]) -> Optional[ReasoningChoice]:
@@ -3884,6 +3912,36 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             return
         if self._controller.agent.set_session_reasoning_effort(session_id, choice):
             await self.broadcast_session_updated(session_id)
+
+    async def _handle_session_app_set(self, data: Dict[str, Any]) -> None:
+        """Set the Agent App that opens beside a session (none: ``app`` null)."""
+        session_id = (data.get("sessionId") or "").strip()
+        app = data.get("app")
+        key = (
+            await self._framework_host.app_key(app.get("path"), app.get("appId"))
+            if isinstance(app, dict)
+            else None
+        )
+        if session_id and self._controller.agent.session_manager.show_app(
+            session_id, key
+        ):
+            await self.broadcast_session_updated(session_id)
+
+    async def _handle_session_previews(self, data: Dict[str, Any], ws) -> None:
+        """Send the newest message of each session asked for: what an Agent
+        App's panel lists its sessions with."""
+        wanted = data.get("sessionIds")
+        ids = (
+            [x for x in wanted if isinstance(x, str)]
+            if isinstance(wanted, list)
+            else []
+        )
+        from app.usage import get_chat_storage
+
+        previews = await asyncio.to_thread(get_chat_storage().get_latest_messages, ids)
+        await self._send_to(
+            ws, {"type": "session_previews", "data": {"previews": previews}}
+        )
 
     async def _handle_reasoning_options_get(self, ws) -> None:
         """Send what the reasoning picker offers for the model in use.

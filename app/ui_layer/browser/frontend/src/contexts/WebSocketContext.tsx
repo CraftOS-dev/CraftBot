@@ -1,6 +1,6 @@
 import type { PendingChatSubmission, ReferenceInput, ReferenceSnapshot } from "../types"
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback, ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useStore } from 'react-redux'
 import type {
   ChatMessage, QuestionAnswer, SessionInfo, WSMessage,
@@ -10,6 +10,7 @@ import i18n from '../i18n/config'
 import { useToast } from './ToastContext'
 import type { AppDispatch, RootState } from '../store'
 import type { MessageAppView } from '../features/agentApps/appView'
+import { draftSessionApp, frameworkKey, isDraftSession, sessionAppKey } from '../features/agentApps/frameworkIdentity'
 import { getSocketClient } from '../store/socket/socketInstance'
 import { onInboundMessage } from '../store/socket/socketMiddleware'
 import type { OutboundEnvelope } from '../store/socket/types'
@@ -40,7 +41,7 @@ import { setStatus, setSessionRunState } from '../store/slices/agentSlice'
 import { upsertSession } from '../store/slices/sessionsSlice'
 import { selectSessionRunState } from '../store/selectors/agent'
 import { selectSessionById } from '../store/selectors/sessions'
-import { setUiState } from '../store/slices/uiSlice'
+import { resetUiState, setUiState } from '../store/slices/uiSlice'
 import { selectUiState } from '../store/selectors/ui'
 import { UI_STATE } from '../store/uiState'
 
@@ -126,7 +127,7 @@ interface WebSocketContextType extends WebSocketState {
   /** Stop one background task of a session (the chat input's task list). */
   stopBackgroundTask: (sessionId: string, taskId: string) => void
   // Session management (sessions are created lazily by the backend on the
-  // first message sent with sessionId "new" — there is no create sender)
+  // first message sent from a draft — there is no create sender)
   deleteSession: (sessionId: string) => void
   renameSession: (sessionId: string, title: string) => void
   clearSession: (sessionId: string) => void
@@ -135,6 +136,8 @@ interface WebSocketContextType extends WebSocketState {
   // Reasoning picker: a session's choice (the draft view keeps it locally
   // until its first message creates the session)
   setSessionReasoning: (sessionId: string, choice: ReasoningChoice) => void
+  /** The Agent App that opens beside a session; null for none. */
+  setSessionApp: (sessionId: string, app: { path: string; appId: string } | null) => void
   /** Summarize a session's event stream now (/fold; the context button). */
   foldSession: (sessionId: string) => void
   requestChatHistory: (sessionId: string, beforeTimestamp?: number, limit?: number) => void
@@ -180,16 +183,19 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const navigateRef = useRef(navigate)
   navigateRef.current = navigate
+  const pathnameRef = useRef('')
+  pathnameRef.current = useLocation().pathname
 
   const dispatch = useAppDispatch()
   const store = useStore<RootState>()
   const { showToast } = useToast()
 
-  // clientIds of messages sent from the draft view (sessionId "new") that
-  // are still waiting for the backend to create their session. When a
-  // session_created arrives carrying one of these clientIds, this client is
-  // the sender and navigates from /session/new to the real session route.
-  const pendingDraftClientIdsRef = useRef<Set<string>>(new Set())
+  // clientId -> draft id of messages sent from a draft (the New Task page's
+  // "new", or an Agent App panel's own) that are still waiting for the
+  // backend to create their session. When a session_created arrives carrying
+  // one of these clientIds, this client is the sender and opens the real
+  // session's route.
+  const pendingDraftClientIdsRef = useRef<Map<string, string>>(new Map())
 
   // Send-or-queue: delegate to the shared SocketClient which owns the
   // outbox and reconnect lifecycle. User actions (send, delete, launch,
@@ -220,15 +226,16 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
       case 'session_created': {
         // sessionsSlice already upserted the session via the registry; here
         // we only handle the draft-view handoff. If this session was created
-        // by a message THIS client sent from /session/new, drop the draft
-        // bucket (the server echoes the user message into the real session)
-        // and replace the route with the real session's.
+        // by a message THIS client sent from a draft, drop the draft bucket
+        // (the server echoes the user message into the real session) and open
+        // the real session's route.
         const { session, clientId, startsRun } = (msg.data || {}) as {
           session?: SessionInfo
           clientId?: string | null
           startsRun?: boolean
         }
-        if (session && clientId && pendingDraftClientIdsRef.current.has(clientId)) {
+        const draftId = clientId ? pendingDraftClientIdsRef.current.get(clientId) : undefined
+        if (session && clientId && draftId) {
           pendingDraftClientIdsRef.current.delete(clientId)
           const queued = retryPayloads.current.get(clientId)
           if (queued) retryPayloads.current.set(clientId, { sessionId: session.id, payload: JSON.stringify({ ...JSON.parse(queued.payload), sessionId: session.id }) })
@@ -239,24 +246,26 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
           // after navigation — the server echo reconciles it by clientId
           // later. Dropping it here instead caused the "Working…" row to
           // appear before/without the user's message.
-          dispatch(messagesTransferSession({ from: 'new', to: session.id }))
+          dispatch(messagesTransferSession({ from: draftId, to: session.id }))
           // Carry over any composer text typed after the send but before
           // this reply arrived, so it isn't lost when the route switches.
-          dispatch(chatInputTransferDraft({ from: 'new', to: session.id }))
+          dispatch(chatInputTransferDraft({ from: draftId, to: session.id }))
           // Transfer the optimistic busy flag from the draft to the real
           // session so the typing indicator survives the handoff. A message
           // or skill send omits/sets startsRun and shows the indicator; a
           // state command like /clear sets startsRun=false and must NOT —
           // it starts no turn, so nothing would ever clear a phantom one.
-          dispatch(setSessionRunState({ sessionId: 'new', state: 'idle' }))
+          dispatch(setSessionRunState({ sessionId: draftId, state: 'idle' }))
           dispatch(setSessionRunState({
             sessionId: session.id,
             state: startsRun === false ? 'idle' : 'running',
           }))
           // The session now holds the draft's reasoning choice; the next
           // draft starts untouched (the model's default level) again.
-          dispatch(setUiState(UI_STATE.chat.draftReasoningEffort, null))
-          navigateRef.current(`/session/${session.id}`, { replace: true })
+          dispatch(resetUiState(UI_STATE.chat.draftReasoningEffort(draftId)))
+          // A new, empty session's page gives way to the session. From an
+          // app's panel the app's page stays behind it: Back returns there.
+          navigateRef.current(`/session/${session.id}`, { replace: pathnameRef.current === '/session/new', state: { focusComposer: true } })
         }
         break
       }
@@ -304,12 +313,14 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
   // A draft chat's reasoning choice rides along with whatever turns the
   // draft into a session (first message, session command) or calls the LLM
   // for it (prompt enhance); a real session's choice is read server-side.
-  // An untouched draft sends none: the model's default level applies.
-  const draftReasoning = useCallback(
-    (sessionId: string): { reasoningEffort?: ReasoningChoice } => {
-      if (sessionId !== 'new') return {}
-      const choice = selectUiState(store.getState(), UI_STATE.chat.draftReasoningEffort)
-      return choice === null ? {} : { reasoningEffort: choice }
+  // An untouched draft sends none: the model's default level applies. A
+  // draft in an Agent App's panel names its app.
+  const draftFields = useCallback(
+    (sessionId: string): { reasoningEffort?: ReasoningChoice; agentApp?: { path: string; appId: string } } => {
+      if (!isDraftSession(sessionId)) return {}
+      const choice = selectUiState(store.getState(), UI_STATE.chat.draftReasoningEffort(sessionId))
+      const agentApp = draftSessionApp(sessionId)
+      return { ...(choice === null ? {} : { reasoningEffort: choice }), ...(agentApp ? { agentApp } : {}) }
     },
     [store],
   )
@@ -383,11 +394,11 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     const clientId = newClientId()
     pruneSubmissions()
 
-    // Draft view send: remember the clientId so the session_created
-    // broadcast (which precedes the chat_message echo) can be recognized as
-    // ours and trigger the /session/new -> /session/{id} navigation.
-    if (sessionId === 'new') {
-      pendingDraftClientIdsRef.current.add(clientId)
+    // Draft send: remember the clientId so the session_created broadcast
+    // (which precedes the chat_message echo) can be recognized as ours and
+    // open /session/{id}.
+    if (isDraftSession(sessionId)) {
+      pendingDraftClientIdsRef.current.set(clientId, sessionId)
     }
 
     // Slash commands are handled by the controller's command executor and
@@ -441,12 +452,12 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
       replyContext: replyContext || null,
       clientId,
       ...(appView ? { appView } : {}),
-      ...draftReasoning(sessionId),
+      ...draftFields(sessionId),
     })
     // A slash command has no bubble to retry from and gets no echo.
     if (!isSlashCommand) retryPayloads.current.set(clientId, { sessionId, payload })
     sendOrQueue(payload)
-  }, [sendOrQueue, dispatch, draftReasoning, store, pruneSubmissions])
+  }, [sendOrQueue, dispatch, draftFields, store, pruneSubmissions])
 
   const sendCommand = useCallback((command: string, sessionId: string) => {
     const clientId = newClientId()
@@ -457,14 +468,14 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     // session as ours and navigates /session/new -> /session/{id}, exactly
     // like a message send. Global commands produce no session_created and this
     // entry simply never matches — harmless.
-    if (sessionId === 'new') {
-      pendingDraftClientIdsRef.current.add(clientId)
+    if (isDraftSession(sessionId)) {
+      pendingDraftClientIdsRef.current.set(clientId, sessionId)
     }
 
     sendOrQueue(JSON.stringify({
-      type: 'command', command, sessionId, clientId, ...draftReasoning(sessionId),
+      type: 'command', command, sessionId, clientId, ...draftFields(sessionId),
     }))
-  }, [sendOrQueue, draftReasoning])
+  }, [sendOrQueue, draftFields])
 
   // Force-stop a session's in-flight run (chat input's stop button).
   // Optimistically enters 'stopping' so the button spins instantly; the
@@ -499,8 +510,8 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
   }, [sendOrQueue])
 
   const setSessionReasoning = useCallback((sessionId: string, choice: ReasoningChoice) => {
-    if (sessionId === 'new') {
-      dispatch(setUiState(UI_STATE.chat.draftReasoningEffort, choice))
+    if (isDraftSession(sessionId)) {
+      dispatch(setUiState(UI_STATE.chat.draftReasoningEffort(sessionId), choice))
       return
     }
     // Optimistic: the picker reflects the choice at once; the server's
@@ -508,6 +519,19 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     const session = selectSessionById(store.getState(), sessionId)
     if (session) dispatch(upsertSession({ ...session, reasoningEffort: choice }))
     sendOrQueue(JSON.stringify({ type: 'session_reasoning_set', sessionId, reasoningEffort: choice }))
+  }, [sendOrQueue, dispatch, store])
+
+  const setSessionApp = useCallback((sessionId: string, app: { path: string; appId: string } | null) => {
+    // Optimistic: the app opens at once; the server's session_updated
+    // broadcast is authoritative (it saves the profile before path and id).
+    const session = selectSessionById(store.getState(), sessionId)
+    if (session) {
+      const shownAppKey = app && JSON.stringify(['', app.path, app.appId])
+      const linked = session.linkedAppKeys ?? []
+      const known = !!app && linked.some(key => sessionAppKey(key) === frameworkKey(app.path, app.appId))
+      dispatch(upsertSession({ ...session, shownAppKey, linkedAppKeys: shownAppKey && !known ? [shownAppKey, ...linked] : linked }))
+    }
+    sendOrQueue(JSON.stringify({ type: 'session_app_set', sessionId, app }))
   }, [sendOrQueue, dispatch, store])
 
   // The same /fold a typed command sends. Optimistic: the context button
@@ -554,9 +578,9 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
 
   const enhancePrompt = useCallback((content: string, sessionId: string) => {
     sendOrQueue(JSON.stringify({
-      type: 'enhance_prompt', content, sessionId, ...draftReasoning(sessionId),
+      type: 'enhance_prompt', content, sessionId, ...draftFields(sessionId),
     }))
-  }, [sendOrQueue, draftReasoning])
+  }, [sendOrQueue, draftFields])
 
   const clearEnhancedPrompt = useCallback(() => {
     setEnhancedPrompt(null)
@@ -687,6 +711,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     clearSession,
     closeGenerativeUI,
     setSessionReasoning,
+    setSessionApp,
     foldSession,
     requestChatHistory,
     markSessionSeen,
@@ -711,7 +736,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     requestAgentAppList,
   }), [
     initReceived, enhancedPrompt, sendMessage, retryMessage, editMessage, sendCommand, stopSession, stopBackgroundTask, deleteSession, renameSession, clearSession, closeGenerativeUI,
-    setSessionReasoning, foldSession, requestChatHistory, markSessionSeen, openFile, openFolder,
+    setSessionReasoning, setSessionApp, foldSession, requestChatHistory, markSessionSeen, openFile, openFolder,
     requestOnboardingStep,
     submitOnboardingStep, skipOnboardingStep, goBackOnboardingStep, checkLocalLLM,
     testLocalLLMConnection, installLocalLLM, startLocalLLM, requestSuggestedModels, pullOllamaModel,

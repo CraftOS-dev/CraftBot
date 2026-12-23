@@ -79,8 +79,14 @@ class Session:
         todos: Current todo list for the active run.
         workspace_dir: Persistent scratch directory for this session.
         agent_app_project_id: Historical identity retained for older saved conversations.
-        agent_app_framework_key: Registry identity for a framework app's dedicated
-            session, separate from the legacy project id.
+        agent_app_framework_key: Registry identity of the Agent App this session
+            works in, separate from the legacy project id. An app can have any
+            number of sessions.
+        agent_app_job: The app's own job (a capability it asked for) this
+            session was started for; None for a session the user started.
+        shown_app_key: The Agent App that opens beside this session, or None.
+        linked_app_keys: Every Agent App this session has shown, latest first.
+            It lists the session in those apps' panels.
         gui_mode: Whether this session drives the GUI action space.
         reasoning_effort: The session's reasoning choice (a ReasoningChoice
             value, picked in the chat input). None while the user has never
@@ -109,6 +115,9 @@ class Session:
     agent_app_project_id: Optional[str] = None
     agent_app_framework_key: Optional[str] = None
     agent_app_framework_pending: bool = False
+    agent_app_job: Optional[str] = None
+    shown_app_key: Optional[str] = None
+    linked_app_keys: List[str] = field(default_factory=list)
     isolated_app_task: bool = False
     app_task_actions: List[str] = field(default_factory=list)
     gui_mode: bool = False
@@ -136,10 +145,28 @@ class Session:
             return None
         return location, app_id
 
+    def show_app(self, key: Optional[str]) -> None:
+        """Open an Agent App beside this session (None: no app). An app it has
+        shown keeps the session in its list."""
+        self.shown_app_key = key
+        if key:
+            self.linked_app_keys = [
+                key,
+                *(linked for linked in self.linked_app_keys if linked != key),
+            ]
+
     @property
     def base_action_sets(self) -> List[str]:
         """The action sets this session prints in <actions> (besides core)."""
         return list(SessionType.BASE_ACTION_SETS[self.type])
+
+    @property
+    def titled_by_request(self) -> bool:
+        """Whether the user's first request names this session. Main, an app's
+        build and an app's own job have a name from the start."""
+        if self.agent_app_job or self.agent_app_framework_pending:
+            return False
+        return self.type in (SessionType.CHAT, SessionType.AGENT_APP)
 
     def touch(self) -> None:
         """Update last_active_at to now."""
@@ -187,6 +214,9 @@ class Session:
             "agent_app_project_id": self.agent_app_project_id,
             "agent_app_framework_key": self.agent_app_framework_key,
             "agent_app_framework_pending": self.agent_app_framework_pending,
+            "agent_app_job": self.agent_app_job,
+            "shown_app_key": self.shown_app_key,
+            "linked_app_keys": self.linked_app_keys,
             "isolated_app_task": self.isolated_app_task,
             "app_task_actions": self.app_task_actions,
             "gui_mode": self.gui_mode,
@@ -203,6 +233,7 @@ class Session:
     def from_dict(cls, data: Dict[str, Any]) -> "Session":
         """Create a Session from a dictionary."""
         todos = [TodoItem.from_dict(t) for t in data.get("todos", [])]
+        app_key = data.get("agent_app_framework_key")
         return cls(
             id=data["id"],
             type=data.get("type", SessionType.CHAT),
@@ -214,8 +245,13 @@ class Session:
             todos=todos,
             workspace_dir=data.get("workspace_dir"),
             agent_app_project_id=data.get("agent_app_project_id"),
-            agent_app_framework_key=data.get("agent_app_framework_key"),
+            agent_app_framework_key=app_key,
             agent_app_framework_pending=data.get("agent_app_framework_pending", False),
+            agent_app_job=data.get("agent_app_job"),
+            shown_app_key=data.get("shown_app_key", app_key),
+            linked_app_keys=list(
+                data.get("linked_app_keys", [app_key] if app_key else [])
+            ),
             isolated_app_task=data.get("isolated_app_task") is True,
             app_task_actions=[
                 name

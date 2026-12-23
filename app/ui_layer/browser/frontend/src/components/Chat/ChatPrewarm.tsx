@@ -68,6 +68,8 @@ const TIMELINE_PADDING = 16
 
 /** The width the chat timeline has, or would have, right now. */
 function timelineWidth(): number {
+  // A chat's own timeline, or the panel of an Agent App, whose place the
+  // session opened from it takes.
   const scrollArea = document.querySelector<HTMLElement>('[data-chat-timeline]')
   const room = scrollArea ? scrollArea.clientWidth - 2 * TIMELINE_PADDING : TIMELINE_MAX_WIDTH
   return Math.max(240, Math.min(TIMELINE_MAX_WIDTH, room))

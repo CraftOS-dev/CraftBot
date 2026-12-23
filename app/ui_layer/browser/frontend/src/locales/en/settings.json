@@ -947,9 +947,8 @@
     "scheduledBackupsDesc": "Back up this app's data and files automatically",
     "frequency": "Frequency",
     "backupsToKeep": "Backups to keep",
-    "backupsToKeepDesc": "Oldest scheduled backups are removed beyond this count",
+    "backupsToKeepDesc": "Only scheduled backups are removed. The ones you make yourself stay",
     "lastBackupFailed": "Last backup failed: {{error}}",
-    "lastBackupSummary": "Last backup {{when}} · {{value}} kept · {{size}}",
     "noBackupsYet": "No backups yet",
     "backupNow": "Back up now",
     "restoreThisBackup": "Restore this backup",
@@ -965,10 +964,28 @@
     "createTunnel": "Create Tunnel",
     "sections": {
       "details": "Details",
-      "data": "Data"
+      "data": "Data",
+      "code": "Code"
     },
     "export": "Export",
-    "openSettings": "{{name}} settings"
+    "openSettings": "{{name}} settings",
+    "ownerToolsLabel": "Owner access to local tools",
+    "ownerToolsDesc": "Your own requests from this app can read and write local files and run commands with CraftBot's permissions",
+    "lockCodeLabel": "Lock the app's code",
+    "lockCodeDesc": "CraftBot can still use the app, but cannot change how it works",
+    "exportHint": "The app itself as a zip, without your records, accounts or credentials",
+    "deleteHint": "Its data and backups are kept on this computer",
+    "disconnectApp": "Disconnect app",
+    "disconnectHint": "The app and its data stay on its host",
+    "nextBackup": "Next backup",
+    "backupsKept": "{{value}} kept, {{size}}",
+    "requestsDesc": "When on, the app can start sessions for the jobs listed here",
+    "actionFailed": "The app could not complete this action.",
+    "done": {
+      "backup": "Backup created",
+      "export": "Package exported",
+      "restore": "Backup restored"
+    }
   },
   "credentials": {
     "sections": {

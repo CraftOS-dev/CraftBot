@@ -20,20 +20,26 @@ async function send(page: Page, text: string) {
   await expect(input).toHaveValue('')
 }
 
-test("a message in an app's chat carries the view its app reported last", async ({ page }) => {
+test("messages from an app's panel and its sessions carry the view the app reported last", async ({ page }) => {
   await page.goto(`/tests/panel-agent-apps.html?route=${encodeURIComponent(appRoute)}`)
   await expect(note(page)).toBeVisible({ timeout: 15_000 })
 
-  // Before the app reports anything, messages go out as they always did.
+  // Before the app reports anything, messages go out without a view. The
+  // first one makes a session in the app, which opens with the app beside it.
   await send(page, 'Hello')
-  expect((await messages(page))[0]).not.toHaveProperty('appView')
+  const first = (await messages(page))[0]
+  expect(first).toMatchObject({ content: 'Hello', agentApp: { path: 'C:/test/notes', appId: 'notes' } })
+  expect(first).not.toHaveProperty('appView')
+  await expect(page.getByRole('button', { name: 'Hide Chat', exact: true })).toBeVisible()
+  await expect(note(page)).toBeVisible()
 
   await report(appFrame(page), { route: '#/notes', heading: 'All notes' })
   await report(appFrame(page), { route: '#/notes?id=n7', heading: 'Groceries', title: 'Notes', html: '<script>alert(1)</script>', selected: [{ entity: 'notes', id: 'n7' }] })
   await send(page, 'Shorten this')
 
   const sent = (await messages(page))[1]
-  expect(sent).toMatchObject({ content: 'Shorten this', sessionId: 'notes-chat' })
+  expect(sent).toMatchObject({ content: 'Shorten this', sessionId: 'made-3' })
+  expect(sent).not.toHaveProperty('agentApp')
   // The app, and the three things the report holds; nothing else a page adds.
   expect(sent.appView).toEqual({ path: 'C:/test/notes', appId: 'notes', name: 'Notes', route: '#/notes?id=n7', heading: 'Groceries', title: 'Notes' })
 })

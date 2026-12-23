@@ -9,6 +9,19 @@
   min-width: 0;
 }
 
+/* Only the input, at the foot of its host (an Agent App's panel). Its
+   placeholder names the app: a long name is cut, never wrapped. */
+.composerOnly {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.composerOnly textarea::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Wraps the scrolling list so the scroll-to-bottom button can sit absolutely
    over the chat without scrolling along with the messages. */
 .messagesArea {

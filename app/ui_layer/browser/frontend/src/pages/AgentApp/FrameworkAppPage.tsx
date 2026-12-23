@@ -1,25 +1,29 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Loader2, RefreshCw } from 'lucide-react'
+import { AlertCircle, Box, Loader2, RefreshCw } from 'lucide-react'
 import { CraftBotMascot } from '@mascot'
+import { Chat } from '../../components/Chat'
 import { Button } from '../../components/ui/Button'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { RESOURCES, resourceSync } from '../../store/resources'
-import { frameworkAppKey, receiveBuildFeed, receiveFrameworkAttachment } from '../../store/slices/agentAppSlice'
+import { frameworkAppKey, receiveBuildFeed } from '../../store/slices/agentAppSlice'
+import { AppPanel } from '../../features/agentApps/panel/AppPanel'
 import { FrameworkAppControls } from '../../features/agentApps/FrameworkAppControls'
 import { FrameworkRequestFeedback, useFrameworkRequests } from '../../features/agentApps/FrameworkRequestFeedback'
 import { frameUrl, frameworkFrameId, keepsFrame, removeIframe } from '../../features/agentApps/frameHost'
 import { useRelayReach } from '../../features/agentApps/useRelayReach'
 import { usePersistentAppFrame } from '../../features/agentApps/useAgentAppFrame'
-import { frameworkRequest, type FrameworkAttachment } from '../../features/agentApps/frameworkApi'
+import { frameworkRequest } from '../../features/agentApps/frameworkApi'
 import { BuildCheckpoints, waitingForPerson } from '../../features/agentApps/BuildCheckpoints'
 import { AgentAppWorkspace } from './AgentAppWorkspace'
 import { ConstructionDock } from './ConstructionDock'
-import { frameworkSessionIdentity } from '../../features/agentApps/frameworkIdentity'
+import { frameworkKey, frameworkSessionIdentity } from '../../features/agentApps/frameworkIdentity'
 import { selectOpenQuestionSets } from '../../store/selectors/messages'
+import { selectAppBuild, selectSessionById } from '../../store/selectors/sessions'
 import type { AgentAppBuildEvent, BuildSnapshot, FrameworkRegistryApp } from '../../types'
 import surface from '../../features/agentApps/AgentAppSurface.module.css'
+import workspaceStyles from './AgentAppPage.module.css'
 import styles from './FrameworkAppPage.module.css'
 
 const errors = {
@@ -68,7 +72,7 @@ function FrameworkFrame({ id, url, name, blocked, moving, retry }: { id: string;
   </div>
 }
 
-export function FrameworkView({ path, appId, blocked = false, moving = false }: { path: string; appId: string; panel?: boolean; blocked?: boolean; moving?: boolean }) {
+export function FrameworkView({ path, appId, blocked = false, moving = false }: { path: string; appId: string; blocked?: boolean; moving?: boolean }) {
   const { t } = useTranslation('agentapp')
   const connected = useAppSelector(state => state.connection.connected)
   const listed = useAppSelector(state => state.agentApp.framework.hasSnapshot)
@@ -118,81 +122,94 @@ export function FrameworkView({ path, appId, blocked = false, moving = false }: 
   </section>
 }
 
+/** How the sidebar opens an app with something of its panel on show. */
+export interface AppPageState { openTheme?: boolean }
+
+/** An app, for the person: the app itself with its panel beside it. Opening
+ *  it starts no session. While it is being built, the build shows instead. */
 export function FrameworkAppPage() {
   const [params] = useSearchParams()
   const path = params.get('path') || '', appId = params.get('id') || ''
-  return <FrameworkWorkspace key={JSON.stringify([path, appId])} path={path} appId={appId} />
+  const build = useAppSelector(state => selectAppBuild(state, frameworkKey(path, appId)))
+  return build ? <FrameworkSessionPage sessionId={build.id} /> : <AppWorkspace key={frameworkKey(path, appId)} path={path} appId={appId} />
 }
 
-/** Creation already owns its conversation, before the registry knows the app. */
+function AppWorkspace({ path, appId }: { path: string; appId: string }) {
+  const { t } = useTranslation('agentapp')
+  const location = useLocation()
+  const app = useAppSelector(state => state.agentApp.framework.apps.find(item => item.path === path && item.id === appId))
+  const themeRequest = (location.state as AppPageState | null)?.openTheme ? location.key : undefined
+  return <AgentAppWorkspace labels={{ hide: t('panel.hide'), show: t('panel.show') }} reveal={themeRequest}
+    panel={visible => app && <AppPanel app={app} visible={visible} themeRequest={themeRequest} />}>
+    {moving => <FrameworkView path={path} appId={appId} moving={moving} />}
+  </AgentAppWorkspace>
+}
+
+/** The chat of a session that belongs to one app: outputs and the session's
+ *  browser open above it, and there is no other app to pick. */
+function AppChat({ sessionId, visible, app }: { sessionId: string; visible: boolean; app: { path: string; appId: string } | null }) {
+  const { t } = useTranslation('agentapp')
+  return <Chat
+    sessionId={sessionId}
+    placeholder={t('page.chatPlaceholder')}
+    panelLayout="stacked"
+    panelVisible={visible}
+    showAgentApps={false}
+    appFrameId={app ? frameworkFrameId(app.path, app.appId) : undefined}
+    emptyState={
+      <div className={workspaceStyles.chatEmpty}>
+        <Box size={20} className={workspaceStyles.chatEmptyIcon} aria-hidden="true" />
+        <p className={workspaceStyles.chatEmptyTitle}>{t('page.chatEmptyTitle')}</p>
+        <p className={workspaceStyles.chatEmptyBody}>{t('page.chatEmptyBody')}</p>
+      </div>
+    }
+  />
+}
+
+/** A session of an app, under Chat & Task: the app, in the place it has on its
+ *  own page, and the session's chat where the panel is there. */
+export function AppSessionPage({ sessionId, app }: { sessionId: string; app: { path: string; appId: string } }) {
+  const { t } = useTranslation('agentapp')
+  return <AgentAppWorkspace labels={{ hide: t('page.hideChat'), show: t('page.showChat') }} rememberHidden={false} reveal={sessionId}
+    panel={visible => <AppChat sessionId={sessionId} visible={visible} app={app} />}>
+    {moving => <FrameworkView path={app.path} appId={app.appId} moving={moving} />}
+  </AgentAppWorkspace>
+}
+
+/** An app being built: the build, and the chat its builder works in. It owns
+ *  that conversation before the registry knows the app. */
 export function FrameworkSessionPage({ sessionId }: { sessionId: string }) {
-  const session = useAppSelector(state => state.sessions.sessions.find(item => item.id === sessionId))
-  const identity = frameworkSessionIdentity(session?.agentAppFrameworkKey)
-  return <FrameworkWorkspace key={sessionId} path={identity?.path || ''} appId={identity?.appId || ''} knownSessionId={sessionId} />
-}
-
-function FrameworkWorkspace({ path, appId, knownSessionId }: { path: string; appId: string; knownSessionId?: string }) {
   const { t } = useTranslation('agentapp')
   const dispatch = useAppDispatch()
   const connected = useAppSelector(state => state.connection.connected)
-  const attachedSessionId = useAppSelector(state => state.agentApp.frameworkSessions[frameworkAppKey(path, appId)])
-  const requestedSessionId = knownSessionId || attachedSessionId
-  const session = useAppSelector(state => state.sessions.sessions.find(item => {
-    if (requestedSessionId) return item.id === requestedSessionId
-    const identity = frameworkSessionIdentity(item.agentAppFrameworkKey)
-    return identity?.path === path && identity?.appId === appId
-  }))
-  const sessionId = requestedSessionId || session?.id
-  const app = useAppSelector(state => state.agentApp.framework.apps.find(item => item.path === path && item.id === appId))
+  const session = useAppSelector(state => selectSessionById(state, sessionId))
+  const identity = frameworkSessionIdentity(session?.agentAppFrameworkKey)
+  const app = useAppSelector(state => state.agentApp.framework.apps.find(item => item.path === identity?.path && item.id === identity.appId))
   const todos = useAppSelector(state => state.agentApp.todos[`framework-build:${sessionId}`]) ?? session?.agentAppBuild?.todos
-  const building = session?.agentAppFrameworkPending || session?.agentAppBuild?.building
   const feed = useAppSelector(state => state.agentApp.buildFeeds[`framework-build:${sessionId}`])
   // A build also stops for the person with a question in its chat (the
   // importer asks there which route to take). That question is what the build
   // waits on, so the build view says so and opens the chat on it.
-  const question = useAppSelector(state => (sessionId ? selectOpenQuestionSets(state, sessionId)[0] : undefined))
-  const asking = building ? question?.messageId : undefined
-  const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
+  const asking = useAppSelector(state => selectOpenQuestionSets(state, sessionId)[0])?.messageId
 
   // The build so far, on opening it and after a reconnect (rows sent while
   // disconnected are not replayed by the socket); new rows arrive live.
   useEffect(() => {
-    if (!building || !sessionId || !connected) return
+    if (!connected) return
     let active = true
     void frameworkRequest<{ events: AgentAppBuildEvent[]; snapshot: BuildSnapshot | null }>({ operation: 'build_feed', sessionId })
       .then(value => { if (active) dispatch(receiveBuildFeed({ projectId: `framework-build:${sessionId}`, ...value })) })
       .catch(() => { /* the live rows still arrive; the replay is best effort */ })
     return () => { active = false }
-  }, [building, sessionId, connected, dispatch])
+  }, [sessionId, connected, dispatch])
 
-  useEffect(() => {
-    if (knownSessionId || attachedSessionId || !connected || !path || !appId) return
-    let active = true
-    // Reuse the host's app conversation. Attaching does not start an agent turn
-    // or grant permission for app-initiated tasks. Defer for StrictMode cleanup.
-    const timer = window.setTimeout(() => {
-      setError('')
-      void frameworkRequest<FrameworkAttachment>({ operation: 'attach', path, appId }).then(value => {
-        if (!active) return
-        if (value.path !== path || value.appId !== appId || !value.sessionId) throw new Error(t('registry.view.chatFailed'))
-        dispatch(receiveFrameworkAttachment(value))
-      }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : String(reason)) })
-    }, 0)
-    return () => { active = false; window.clearTimeout(timer) }
-  }, [path, appId, knownSessionId, attachedSessionId, connected, attempt, t, dispatch])
-
-  const fallback = path && appId ? <div className={surface.state} role={error ? 'alert' : 'status'}>
-    <p>{error ? t('registry.view.chatFailed') : t(connected ? 'registry.view.chatLoading' : 'registry.disconnected')}</p>
-    {error && <><p>{error}</p><Button variant="secondary" disabled={!connected} onClick={() => setAttempt(value => value + 1)}>{t('registry.view.retry')}</Button></>}
-  </div> : undefined
-  return <AgentAppWorkspace sessionId={sessionId} appFrameId={path && appId ? frameworkFrameId(path, appId) : undefined} chatFallback={fallback} revealChat={asking}>
-    {moving => building && sessionId && waitingForPerson(session?.agentAppBuild?.checkpoint)
+  return <AgentAppWorkspace labels={{ hide: t('page.hideChat'), show: t('page.showChat') }} reveal={asking}
+    panel={visible => <AppChat sessionId={sessionId} visible={visible} app={identity} />}>
+    {() => waitingForPerson(session?.agentAppBuild?.checkpoint)
       // The build stopped for the person: its questions or the requirements, here.
       ? <BuildCheckpoints sessionId={sessionId} />
-      : building ? <ConstructionDock project={{ name: app?.name || session?.title || t('registry.view.title'), status: 'creating' }}
-      todos={todos} events={feed?.events ?? NO_BUILD_EVENTS} snapshot={feed?.snapshot ?? null}
-      activity={session?.agentAppBuild?.verifying ? t('registry.view.verifying') : asking ? t('construction.stage.questions') : undefined} />
-      : <FrameworkView path={path} appId={appId} moving={moving} />}
+      : <ConstructionDock project={{ name: app?.name || session?.title || t('registry.view.title'), status: 'creating' }}
+        todos={todos} events={feed?.events ?? NO_BUILD_EVENTS} snapshot={feed?.snapshot ?? null}
+        activity={session?.agentAppBuild?.verifying ? t('registry.view.verifying') : asking ? t('construction.stage.questions') : undefined} />}
   </AgentAppWorkspace>
 }

@@ -1,5 +1,6 @@
 import type { ReferenceInput, SessionInfo, FrameworkRegistryApp } from '../../types'
 import { frameworkKey } from '../../features/agentApps/frameworkIdentity'
+import { isAppBuild } from '../../store/selectors/sessions'
 
 export interface ReferenceCandidate extends ReferenceInput {
   label: string
@@ -11,9 +12,9 @@ export const referenceKey = (r: ReferenceInput) => `${r.kind}:${r.targetId}`
 
 export function referenceCatalog(sessions: SessionInfo[], registry: FrameworkRegistryApp[], destination: string): ReferenceCandidate[] {
   return [
-    ...sessions.filter(s => s.id !== destination && (s.type === 'main' || s.type === 'chat')).map(s => ({
+    ...sessions.filter(s => s.id !== destination && !isAppBuild(s)).map(s => ({
       kind: 'session' as const, targetId: s.id, label: s.title || 'Main chat',
-      description: s.type, updatedAt: s.lastActiveAt || s.createdAt,
+      description: s.type === 'main' ? 'main' : 'chat', updatedAt: s.lastActiveAt || s.createdAt,
     })),
     ...registry.map(a => ({ kind: 'agent_app' as const, targetId: frameworkKey(a.path, a.id), label: a.name, description: `Agent-App · ${a.status}`, updatedAt: '' })),
   ]

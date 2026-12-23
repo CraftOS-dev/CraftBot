@@ -1361,8 +1361,9 @@ def test_config_watcher_registers_the_mini_browser_reload(bare_agent, monkeypatc
 def test_full_reset_keeps_surviving_sessions_in_their_own_streams(
     tmp_path, monkeypatch, fake_lifecycle
 ):
-    """After /reset the Agent App sessions keep their own (emptied) streams
-    instead of falling back to main's, and stay persisted."""
+    """After /reset an Agent App's unfinished build keeps its own (emptied)
+    stream instead of falling back to main's, and stays persisted. The app
+    sessions that are chats like any other go with them."""
     import app.usage.session_storage as storage_module
     from agent_core.core.impl.event_stream.manager import EventStreamManager
     from agent_core.core.impl.session.manager import SessionManager
@@ -1399,6 +1400,9 @@ def test_full_reset_keeps_surviving_sessions_in_their_own_streams(
             title="App",
             session_id="agentapp_p1",
             agent_app_project_id="p1",
+        ).agent_app_framework_pending = True
+        in_app = manager.create_session(
+            session_type=SessionType.AGENT_APP, title="a1", agent_app_framework_key="k"
         )
         chat = manager.create_session(session_type=SessionType.CHAT, title="c1")
         streams.log(kind="user message", message="APP-BEFORE", task_id=surviving)
@@ -1424,6 +1428,7 @@ def test_full_reset_keeps_surviving_sessions_in_their_own_streams(
         asyncio.run(agent.reset_agent_state(None))
 
         assert manager.get(chat.id) is None
+        assert manager.get(in_app.id) is None
         assert manager.get(surviving) is not None
         assert streams.has_stream(surviving)
         assert "APP-BEFORE" not in streams.snapshot_by_id(surviving)  # cleared

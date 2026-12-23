@@ -1,12 +1,13 @@
 import { usePanelApps } from '../../features/agentApps/usePanelApps'
 import { messageAppView } from '../../features/agentApps/appView'
+import { isDraftSession } from '../../features/agentApps/frameworkIdentity'
 import { ReferencePicker } from '../References/ReferencePicker'
 import { ReferenceChip } from '../References/ReferenceChip'
 import { ReferenceAutocomplete, type ReferenceAutocompleteHandle } from '../References/ReferenceAutocomplete'
 import { referenceCatalog, referenceKey, referenceQuery, searchReferences, type ReferenceCandidate } from '../References/references'
 import React, { useState, useRef, useEffect, useLayoutEffect, KeyboardEvent, useCallback, ChangeEvent, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import i18n from '../../i18n/config'
 import { formatDate } from '../../i18n/format'
 import { Send, Square, Paperclip, Plus, X, Loader2, File, AlertCircle, Mic, MicOff, ChevronDown, ChevronRight, Sparkles, BookOpen } from 'lucide-react'
@@ -93,14 +94,17 @@ interface ChatProps {
   panelLayout?: PanelLayout
   /** False while the host hides the chat (an Agent App's collapsed chat). */
   panelVisible?: boolean
-  /** The panel offers installed Agent Apps. Off in an Agent App's own chat:
-   *  its panel holds only outputs and the browser. */
+  /** The panel offers installed Agent Apps. Off in an Agent App's session,
+   *  which has its one app: its panel holds only outputs and the browser. */
   showAgentApps?: boolean
+  /** Only the input: a draft written beside something else (an Agent App's
+   *  panel). Its first message makes the session and opens it. */
+  composerOnly?: boolean
   /** Shown centered in the timeline while the session has no messages, once
    *  its history has loaded (so it never flashes before them). */
   emptyState?: React.ReactNode
-  /** The frame of the Agent App this chat sits beside (an app's own chat).
-   *  A message carries what that app shows as it is sent. */
+  /** The frame of the Agent App this chat sits beside (the app's panel, or a
+   *  session of it). A message carries what that app shows as it is sent. */
   appFrameId?: string
 }
 
@@ -196,11 +200,13 @@ const formatDateDivider = (tsMs: number): string => {
   return formatDate(date, { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
-export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisible = true, showAgentApps = true, emptyState, appFrameId }: ChatProps) {
+export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisible = true, showAgentApps = true, composerOnly = false, emptyState, appFrameId }: ChatProps) {
   const { t } = useTranslation(['chat', 'common'])
   const navigate = useNavigate()
+  const { state: routeState } = useLocation()
   const {
     sendMessage,
+    editMessage,
     sendCommand,
     stopSession,
     stopBackgroundTask,
@@ -218,11 +224,11 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const connected = useAppSelector(selectConnected)
   const [lastSeenBySession] = usePersistedState(UI_STATE.chat.lastSeenMessageIds)
 
-  // Draft view (/session/new): renders an empty timeline with the normal
-  // input. No history requests and no seen/unread bookkeeping — the real
+  // A draft (/session/new, for an Agent App too, or an app's panel): an empty
+  // timeline with the normal input. No history requests and no seen/unread bookkeeping — the real
   // session only exists after the backend answers the first send with
   // session_created (the context then navigates to /session/{id}).
-  const isDraft = sessionId === 'new'
+  const isDraft = isDraftSession(sessionId)
   // The chat's own browser, in its panel (none for a draft: no session yet).
   const browser = useChatBrowser(sessionId, !isDraft && panelVisible)
   const panelApps = usePanelApps(sessionId, !isDraft && showAgentApps, panelVisible)
@@ -704,7 +710,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   // (hero layout). The first send adds the optimistic message row, which
   // flips this off and the animated bottom spacer eases the input down to
   // its docked position.
-  const centered = isDraft && rowCount === 0
+  const centered = sessionId === 'new' && rowCount === 0
 
   // Draft mascot lifecycle: shown while centered; on the first send it
   // plays its exit dive (into the input box) and unmounts after the
@@ -784,7 +790,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const prevSessionIdRef = useRef(sessionId)
   const sessionResetPendingRef = useRef(false)
   if (prevSessionIdRef.current !== sessionId) {
-    const isDraftHandoff = prevSessionIdRef.current === 'new' && sessionId !== 'new'
+    const isDraftHandoff = isDraftSession(prevSessionIdRef.current) && !isDraftSession(sessionId)
     prevSessionIdRef.current = sessionId
     if (!isDraftHandoff) {
       firstUnreadMessageIdRef.current = undefined
@@ -1258,6 +1264,20 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     if (replyTarget) inputRef.current?.focus()
   }, [replyTarget])
 
+  // A session that opened from its draft: the person goes on typing here.
+  useEffect(() => {
+    if ((routeState as { focusComposer?: boolean } | null)?.focusComposer) inputRef.current?.focus()
+  }, [routeState])
+
+  // With no timeline to show a message that could not be sent, it goes back
+  // into the input.
+  useEffect(() => {
+    if (!composerOnly) return
+    for (const message of messages) {
+      if (message.submissionError && message.clientId) editMessage(message.clientId)
+    }
+  }, [composerOnly, messages, editMessage])
+
   const toggleListening = useCallback(() => {
     if (isListening) {
       recognitionRef.current?.stop()
@@ -1601,14 +1621,13 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     })
   }
 
-  return (
-    <ChatWorkspace sessionId={sessionId} messages={messages} browser={browser} apps={panelApps} layout={panelLayout} onCloseOutput={closeOutput}>
-    <div className={styles.chat}>
+  const chat = (
+    <div className={composerOnly ? styles.composerOnly : styles.chat}>
       {/* Draft hero backdrop: sky along the top of the panel, grass along
           the bottom. First in the DOM so the timeline and the composer
           paint over it. */}
       {mascotPhase !== 'hidden' && <DraftScene leaving={mascotPhase === 'leaving'} />}
-      <div className={`${styles.messagesArea}${mascotPhase !== 'hidden' ? ` ${styles.messagesAreaHero}` : ''}`}>
+      {!composerOnly && <div className={`${styles.messagesArea}${mascotPhase !== 'hidden' ? ` ${styles.messagesAreaHero}` : ''}`}>
         <div className={styles.messagesContainer} ref={parentRef} data-chat-timeline="">
           {/* Pagination indicator. Must live OUTSIDE timelineColumn: the
               column's virtual rows are absolutely positioned from its top
@@ -1797,7 +1816,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
             <ChevronDown size={18} />
           </button>
         )}
-      </div>
+      </div>}
 
       {/* Input area: one self-contained shell — textarea on top, controls
           row inside it ("+" menu on the left, mic/lang + send on the
@@ -2073,6 +2092,11 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
       />
       <PlaybookModal isOpen={playbookOpen} onClose={() => setPlaybookOpen(false)} />
     </div>
+  )
+  if (composerOnly) return chat
+  return (
+    <ChatWorkspace sessionId={sessionId} messages={messages} browser={browser} apps={panelApps} layout={panelLayout} onCloseOutput={closeOutput}>
+      {chat}
     </ChatWorkspace>
   )
 }
