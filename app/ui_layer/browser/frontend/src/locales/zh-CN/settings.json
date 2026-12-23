@@ -884,9 +884,8 @@
     "scheduledBackupsDesc": "自动备份此应用的数据和文件",
     "frequency": "频率",
     "backupsToKeep": "保留的备份数",
-    "backupsToKeepDesc": "超出此数量的最旧计划备份将被移除",
+    "backupsToKeepDesc": "只会移除计划备份，你自己创建的备份会保留",
     "lastBackupFailed": "上次备份失败：{{error}}",
-    "lastBackupSummary": "上次备份 {{when}} · 保留 {{value}} 份 · {{size}}",
     "noBackupsYet": "尚无备份",
     "backupNow": "立即备份",
     "restoreThisBackup": "恢复此备份",
@@ -902,10 +901,28 @@
     "createTunnel": "创建隧道",
     "sections": {
       "details": "详细信息",
-      "data": "数据"
+      "data": "数据",
+      "code": "代码"
     },
     "export": "导出",
-    "openSettings": "{{name}} 设置"
+    "openSettings": "{{name}} 设置",
+    "ownerToolsLabel": "所有者使用本地工具",
+    "ownerToolsDesc": "你从此应用发出的请求可以用 CraftBot 的权限读写本地文件并运行命令",
+    "lockCodeLabel": "锁定应用代码",
+    "lockCodeDesc": "CraftBot 仍可使用应用，但不能更改其运作方式",
+    "exportHint": "仅应用本身的 ZIP，不含你的数据、账号或凭据",
+    "deleteHint": "其数据和备份会保留在此电脑上",
+    "disconnectApp": "断开应用",
+    "disconnectHint": "应用及其数据仍保留在其主机上",
+    "nextBackup": "下次备份",
+    "backupsKept": "已保留 {{value}} 份，{{size}}",
+    "requestsDesc": "开启后，应用可以为此处列出的工作发起会话",
+    "actionFailed": "应用无法完成此操作。",
+    "done": {
+      "backup": "备份已创建",
+      "export": "软件包已导出",
+      "restore": "备份已恢复"
+    }
   },
   "credentials": {
     "sections": {

@@ -884,9 +884,8 @@
     "scheduledBackupsDesc": "Cadangkan data dan berkas aplikasi ini secara otomatis",
     "frequency": "Frekuensi",
     "backupsToKeep": "Cadangan yang disimpan",
-    "backupsToKeepDesc": "Cadangan terjadwal terlama dihapus melebihi jumlah ini",
+    "backupsToKeepDesc": "Hanya cadangan terjadwal yang dihapus. Cadangan yang Anda buat sendiri tetap ada",
     "lastBackupFailed": "Cadangan terakhir gagal: {{error}}",
-    "lastBackupSummary": "Cadangan terakhir {{when}} · {{value}} disimpan · {{size}}",
     "noBackupsYet": "Belum ada cadangan",
     "backupNow": "Cadangkan sekarang",
     "restoreThisBackup": "Pulihkan cadangan ini",
@@ -902,10 +901,28 @@
     "createTunnel": "Buat Tunnel",
     "sections": {
       "details": "Detail",
-      "data": "Data"
+      "data": "Data",
+      "code": "Kode"
     },
     "export": "Ekspor",
-    "openSettings": "Pengaturan {{name}}"
+    "openSettings": "Pengaturan {{name}}",
+    "ownerToolsLabel": "Akses pemilik ke alat lokal",
+    "ownerToolsDesc": "Permintaan Anda sendiri dari aplikasi ini dapat membaca dan menulis berkas lokal serta menjalankan perintah dengan izin CraftBot",
+    "lockCodeLabel": "Kunci kode aplikasi",
+    "lockCodeDesc": "CraftBot tetap dapat memakai aplikasi, tetapi tidak dapat mengubah cara kerjanya",
+    "exportHint": "Aplikasinya saja dalam zip, tanpa data, akun, atau kredensial Anda",
+    "deleteHint": "Data dan cadangannya disimpan di komputer ini",
+    "disconnectApp": "Putuskan aplikasi",
+    "disconnectHint": "Aplikasi dan datanya tetap di hostnya",
+    "nextBackup": "Cadangan berikutnya",
+    "backupsKept": "{{value}} disimpan, {{size}}",
+    "requestsDesc": "Jika aktif, aplikasi dapat memulai sesi untuk pekerjaan dalam daftar ini",
+    "actionFailed": "Aplikasi tidak dapat menyelesaikan tindakan ini.",
+    "done": {
+      "backup": "Cadangan dibuat",
+      "export": "Paket diekspor",
+      "restore": "Cadangan dipulihkan"
+    }
   },
   "credentials": {
     "sections": {

@@ -239,8 +239,8 @@ async def command(
                 f"[AGENT_APP] {' '.join(args[1:])} (agent command) -> "
                 f"{'success' if result.ok else 'error'}: {args[0]}"
             )
-        # Newly scaffolded/imported apps acquire the same conversation link as
-        # marketplace installs once the upstream registry knows their identity.
+        # A newly scaffolded/imported app gets CraftBot's record of it, and its
+        # builder's conversation, once the upstream registry knows its identity.
         if (
             surface == "agent-app"
             and result.ok
@@ -259,11 +259,11 @@ async def command(
                         if Path(row["path"]).resolve() == Path(app_path).resolve():
                             state = StateSession.bound()
                             sid = state.session_id if state else None
-                            # A verifier is a separate context, never the app's main chat.
+                            # A verifier is a separate context: it changes no record.
                             if not (
                                 sid and host.store.get("verification_session", sid)
                             ):
-                                await host.attach(row["path"], row["id"], sid)
+                                await host.attach(row["path"], row["id"])
                             if args[1] in {"serve", "stop"} and not (
                                 args[1] == "stop" and "--dev" in args[2:]
                             ):
@@ -362,7 +362,7 @@ _OPERATING = (
 def context_note(path: str, app_id: str) -> str:
     return (
         f"Agent-App framework app {app_id}; directory: {path}\n"
-        "This is the app's dedicated conversation. For questions about current "
+        "This conversation works on this app. For questions about current "
         "app data or state, inspect its a2app surface before answering; the app "
         "directory contains its implementation, not necessarily the user's "
         "currently open project or document. If a2app <directory> context is empty "

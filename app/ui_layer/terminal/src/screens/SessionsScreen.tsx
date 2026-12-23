@@ -122,7 +122,7 @@ export function SessionsScreen() {
       dispatch(closeAllScreens())
       return true
     }
-    if (input === 'r' && selected.type === 'chat') {
+    if (input === 'r' && selected.type !== 'main') {
       setRenaming({ id: selected.id, buf: TB.fromText(selected.title) })
       setFieldFocus(true)
       return true
@@ -134,7 +134,7 @@ export function SessionsScreen() {
       })
       return true
     }
-    if (input === 'd' && selected.type === 'chat') {
+    if (input === 'd' && selected.type !== 'main') {
       setConfirm({
         message: t('sessions.confirmDelete', { title: selected.title }),
         onConfirm: () => {

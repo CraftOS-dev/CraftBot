@@ -884,9 +884,8 @@
     "scheduledBackupsDesc": "このアプリのデータとファイルを自動的にバックアップします",
     "frequency": "頻度",
     "backupsToKeep": "保持するバックアップ数",
-    "backupsToKeepDesc": "この数を超えると、最も古いスケジュールバックアップが削除されます",
+    "backupsToKeepDesc": "消えるのは自動バックアップだけです。自分で取ったものは残ります",
     "lastBackupFailed": "前回のバックアップに失敗しました: {{error}}",
-    "lastBackupSummary": "前回のバックアップ {{when}} · {{value}} 件保持 · {{size}}",
     "noBackupsYet": "バックアップはまだありません",
     "backupNow": "今すぐバックアップ",
     "restoreThisBackup": "このバックアップを復元",
@@ -902,10 +901,28 @@
     "createTunnel": "トンネルを作成",
     "sections": {
       "details": "詳細",
-      "data": "データ"
+      "data": "データ",
+      "code": "コード"
     },
     "export": "エクスポート",
-    "openSettings": "{{name}} の設定"
+    "openSettings": "{{name}} の設定",
+    "ownerToolsLabel": "オーナーによるローカルツールの利用",
+    "ownerToolsDesc": "このアプリからのあなた自身のリクエストは、CraftBot の権限でローカルファイルの読み書きとコマンドの実行ができます",
+    "lockCodeLabel": "アプリのコードをロック",
+    "lockCodeDesc": "CraftBot は引き続きアプリを使えますが、仕組みは変えられません",
+    "exportHint": "アプリ本体の ZIP です。データ、アカウント、認証情報は含みません",
+    "deleteHint": "データとバックアップはこのパソコンに残ります",
+    "disconnectApp": "アプリの接続を解除",
+    "disconnectHint": "アプリとデータは接続先に残ります",
+    "nextBackup": "次回のバックアップ",
+    "backupsKept": "{{value}} 件保存、{{size}}",
+    "requestsDesc": "オンにすると、ここにある仕事のためにアプリがセッションを始められます",
+    "actionFailed": "この操作を完了できませんでした。",
+    "done": {
+      "backup": "バックアップを作成しました",
+      "export": "パッケージを書き出しました",
+      "restore": "バックアップから復元しました"
+    }
   },
   "credentials": {
     "sections": {

@@ -36,7 +36,6 @@ export interface FrameworkInstall {
 const FEED_KEPT = 200
 
 interface AgentAppState {
-  frameworkSessions: Record<string, string>
   frameworkLifecycle: Record<string, FrameworkLifecycleResult>
   framework: {
     hasSnapshot: boolean
@@ -53,7 +52,6 @@ interface AgentAppState {
 }
 
 const initialState: AgentAppState = {
-  frameworkSessions: {},
   frameworkLifecycle: {},
   framework: { apps: [], aliases: {}, connected: [], status: 'idle', error: null, warning: null, hasSnapshot: false },
   frameworkInstalls: {},
@@ -68,10 +66,6 @@ const agentAppSlice = createSlice({
     receiveFrameworkTheme(state, action: PayloadAction<Pick<FrameworkRegistryApp, 'path' | 'id' | 'uiTheme'>>) {
       const app = state.framework.apps.find(app => app.path === action.payload.path && app.id === action.payload.id)
       if (app) app.uiTheme = action.payload.uiTheme
-    },
-    receiveFrameworkAttachment(state, action: PayloadAction<{ path: string; appId: string; sessionId: string }>) {
-      const { path, appId, sessionId } = action.payload
-      state.frameworkSessions[frameworkAppKey(path, appId)] = sessionId
     },
     receiveFrameworkLifecycle(state, action: PayloadAction<FrameworkLifecycleResult>) {
       const result = action.payload
@@ -88,10 +82,6 @@ const agentAppSlice = createSlice({
       state.framework.status = result.status
       if (result.status === 'success') {
         state.framework.hasSnapshot = true
-        const registered = new Set(result.data.apps.map(app => frameworkAppKey(app.path, app.id)))
-        for (const key of Object.keys(state.frameworkSessions)) {
-          if (!registered.has(key)) delete state.frameworkSessions[key]
-        }
         reconcileFrameworkIframes(result.data.apps)
         state.framework.apps = result.data.apps
         state.framework.aliases = result.data.aliases || {}
@@ -150,7 +140,6 @@ const agentAppSlice = createSlice({
     // so they survive the disconnect and nothing re-probes a healthy app.
     builder.addCase(setConnected, (state, action) => {
       if (!action.payload) {
-        state.frameworkSessions = {}
         for (const operation of Object.values(state.frameworkLifecycle)) {
           if (operation.status === 'running') operation.status = 'unknown'
         }
@@ -159,7 +148,7 @@ const agentAppSlice = createSlice({
     })
   },
 })
-export const { receiveFrameworkTheme, receiveFrameworkAttachment, receiveFrameworkLifecycle, receiveFrameworkList, frameworkInstallStarted, frameworkInstallFinished, setTodos, receiveBuildEvent, receiveBuildFeed } = agentAppSlice.actions
+export const { receiveFrameworkTheme, receiveFrameworkLifecycle, receiveFrameworkList, frameworkInstallStarted, frameworkInstallFinished, setTodos, receiveBuildEvent, receiveBuildFeed } = agentAppSlice.actions
 
 export default agentAppSlice.reducer
 

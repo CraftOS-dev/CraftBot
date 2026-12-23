@@ -1,7 +1,7 @@
 import { createSelector } from '@reduxjs/toolkit'
 import type { RootState } from '../index'
 import type { SessionInfo } from '../../types'
-import { frameworkKey } from '../../features/agentApps/frameworkIdentity'
+import { frameworkKey, frameworkSessionIdentity, sessionAppKey } from '../../features/agentApps/frameworkIdentity'
 
 export const selectSessions = (state: RootState): SessionInfo[] =>
   state.sessions.sessions
@@ -11,19 +11,51 @@ export const selectMainSession = createSelector(
   (sessions): SessionInfo | undefined => sessions.find(s => s.type === 'main'),
 )
 
-// Plain chats follow their latest activity, including after reconnecting.
-// Older session records can fall back to their creation timestamp.
+/** The conversation an Agent App is being built in. It belongs to the app's
+ *  build view until the build ends; from then on it is a session like any. */
+export const isAppBuild = (session: SessionInfo): boolean =>
+  session.type === 'agent_app' && !!(session.agentAppFrameworkPending || session.agentAppBuild?.building)
+
+/** The Agent App a session belongs to, for good: it was started in the app, or
+ *  by one of the app's own jobs. Null for a chat, which can show any app. */
+export const sessionApp = (session?: SessionInfo) =>
+  frameworkSessionIdentity(session?.agentAppFrameworkKey ?? (session?.agentAppJob ? session.shownAppKey : null))
+
+/** A conversation of its own: Main, a chat, or a session of an app. The build
+ *  of an app is part of that app's view, and a session from before apps had
+ *  sessions names no app to open it with. */
+export const isConversation = (session: SessionInfo): boolean =>
+  session.type !== 'agent_app' || (!isAppBuild(session) && !!sessionApp(session))
+
+const byLatest = (a: SessionInfo, b: SessionInfo) => {
+  const aUpdated = a.lastActiveAt || a.createdAt
+  const bUpdated = b.lastActiveAt || b.createdAt
+  return aUpdated < bUpdated ? 1 : aUpdated > bUpdated ? -1 : 0
+}
+
+// Chat & Task: every session but Main, those of Agent Apps too, by latest
+// activity (also after reconnecting). Older session records
+// can fall back to their creation timestamp.
 export const selectChatSessions = createSelector(
   selectSessions,
   (sessions): SessionInfo[] =>
     sessions
-      .filter(s => s.type === 'chat')
-      .slice()
-      .sort((a, b) => {
-        const aUpdated = a.lastActiveAt || a.createdAt
-        const bUpdated = b.lastActiveAt || b.createdAt
-        return aUpdated < bUpdated ? 1 : aUpdated > bUpdated ? -1 : 0
-      }),
+      .filter(s => s.type !== 'main' && isConversation(s))
+      .sort(byLatest),
+)
+
+/** The sessions of an app (its frameworkKey), latest first: its own, and every
+ *  chat it was opened in. */
+export const selectAppSessions = createSelector(
+  [selectSessions, (_state: RootState, appKey: string) => appKey],
+  (sessions, appKey): SessionInfo[] =>
+    sessions
+      .filter(s => {
+        if (isAppBuild(s)) return false
+        const own = sessionApp(s)
+        return own ? frameworkKey(own.path, own.appId) === appKey : s.linkedAppKeys?.some(key => sessionAppKey(key) === appKey)
+      })
+      .sort(byLatest),
 )
 
 export const selectSessionById = (state: RootState, sessionId: string): SessionInfo | undefined =>
@@ -33,14 +65,6 @@ export const selectPendingFrameworkApps = createSelector(selectSessions, session
   sessions.filter(session => session.type === 'agent_app' && session.agentAppFrameworkPending && !session.agentAppFrameworkKey),
 )
 
-export const selectFrameworkAppSessionIds = createSelector(selectSessions, sessions => {
-  const result: Record<string, string> = {}
-  for (const session of sessions) {
-    if (session.type !== 'agent_app' || !session.agentAppFrameworkKey) continue
-    try {
-      const [, path, id] = JSON.parse(session.agentAppFrameworkKey)
-      if (typeof path === 'string' && typeof id === 'string') result[frameworkKey(path, id)] = session.id
-    } catch { /* A malformed saved identity cannot choose another session. */ }
-  }
-  return result
-})
+/** The build under way of an app the registry already lists (its frameworkKey). */
+export const selectAppBuild = (state: RootState, appKey: string): SessionInfo | undefined =>
+  selectSessions(state).find(session => isAppBuild(session) && sessionAppKey(session.agentAppFrameworkKey) === appKey)

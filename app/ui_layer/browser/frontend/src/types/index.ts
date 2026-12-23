@@ -159,6 +159,12 @@ export interface SessionInfo {
   agentAppProjectId?: string | null
   agentAppFrameworkKey?: string | null
   agentAppFrameworkPending?: boolean
+  /** The Agent App's own job this session was started for; null for a session the user started. */
+  agentAppJob?: string | null
+  /** The Agent App that opens beside this session. */
+  shownAppKey?: string | null
+  /** Every Agent App it has shown, latest first: their panels list it. */
+  linkedAppKeys?: string[]
   agentAppBuild?: { building: boolean; verifying?: boolean; todos: { id: string; content?: string; active_form?: string; status: 'pending' | 'in_progress' | 'completed' }[]; checkpoint?: BuildCheckpoint | null } | null
   /** Always set by the backend; null only on the client-side placeholder for
    *  the main session before the backend has sent it. */
@@ -272,7 +278,7 @@ export type WSMessageType =
   | 'action_add'
   | 'action_update'
   | 'action_remove'
-  // Sessions (creation is lazy: a "message" with sessionId "new" makes the
+  // Sessions (creation is lazy: a "message" from a draft makes the
   // backend create the session and broadcast session_created)
   | 'session_delete'
   | 'session_rename'

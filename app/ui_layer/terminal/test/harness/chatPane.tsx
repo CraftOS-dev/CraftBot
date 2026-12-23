@@ -1,7 +1,7 @@
 // Render the chat pane of an Agent App screen with a seeded conversation and
 // print the frames: node test/harness/run-chat-pane.mjs [width] [height] [glyphs] [app]
 // With "app" the whole Agent App screen renders (a stand-in app with no
-// folder, attached to the seeded conversation) and the pane opens with c. The client store points at a closed
+// folder, whose chat is the seeded conversation) and the pane opens with c. The client store points at a closed
 // port, so nothing reaches any backend; no key sends anything.
 import '../../src/boot'
 import { useRef } from 'react'
@@ -13,7 +13,10 @@ import { prependMany } from '../../../browser/frontend/src/store/slices/messages
 import { addOrUpdate } from '../../../browser/frontend/src/store/slices/activitySlice'
 import { setSessionRunState } from '../../../browser/frontend/src/store/slices/agentSlice'
 import { received as streamReceived } from '../../../browser/frontend/src/store/slices/streamSlice'
-import { frameworkAppKey, receiveFrameworkAttachment, receiveFrameworkList } from '../../../browser/frontend/src/store/slices/agentAppSlice'
+import { frameworkAppKey, receiveFrameworkList } from '../../../browser/frontend/src/store/slices/agentAppSlice'
+import { setConnected } from '../../../browser/frontend/src/store/slices/connectionSlice'
+import { getSocketClient } from '../../../browser/frontend/src/store/socket/socketInstance'
+import { dispatchInbound } from '../../../browser/frontend/src/store/socket/messageRegistry'
 import { ChatPane, type ChatPaneKeys } from '../../src/chat/ChatPane'
 import { ScreenContext } from '../../src/screens/context'
 import { FRAME_SIDES } from '../../src/ui/Frame'
@@ -81,7 +84,14 @@ function Host() {
 const APP = { id: 'harness', name: 'Advance Life OS', path: '/nowhere/advance-life-os', status: 'running' as const, port: 3115 }
 if (mode === 'app') {
   store.dispatch(receiveFrameworkList({ status: 'success', data: { apps: [APP], connected: [] } }))
-  store.dispatch(receiveFrameworkAttachment({ path: APP.path, appId: APP.id, sessionId: session }))
+  // The app's chat is asked for when it opens; answered here with the seeded one.
+  store.dispatch(setConnected(true))
+  getSocketClient().sendNow = (type, data = {}) => {
+    if (type === 'agent_app_framework_request' && data.operation === 'conversation') {
+      setTimeout(() => dispatchInbound({ type: 'agent_app_framework_response', data: { requestId: data.requestId, status: 'success', result: { path: APP.path, appId: APP.id, sessionId: session } } }, store.dispatch, store.getState), 0)
+    }
+    return true
+  }
 }
 const app = render(
   <Provider store={store}>

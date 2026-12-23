@@ -23,9 +23,12 @@ import { defineUiState, defineUiStateFamily, oneOf } from './defineUiState'
 
 export type ThemePreference = 'dark' | 'light' | 'system'
 
-/** What a chat's panel shows: 'auto' = its newest Generative UI
- *  output when it has one, else nothing; 'closed' = conversation only. */
+/** What a chat's panel shows: 'auto' = the Agent App it opens with, else its
+ *  newest Generative UI output, else nothing; 'closed' = conversation only. */
 export type ChatPanelMode = 'auto' | 'output' | 'browser' | 'apps' | 'closed'
+
+/** What the panel beside an Agent App shows. */
+export type AppPanelTab = 'sessions' | 'settings' | 'info'
 
 /** The agent message a chat's next message replies to (its hover Reply). */
 export interface ChatReplyTarget {
@@ -91,10 +94,10 @@ export const UI_STATE = {
   chat: {
     /** Speech-recognition language code; '' follows the browser language. */
     micLanguage: defineUiState('chat.micLanguage', '', 'preference'),
-    /** The draft chat's reasoning choice, carried into the session its first
-     *  message creates; null (untouched: the model's default level) again once
-     *  that session exists. */
-    draftReasoningEffort: defineUiState<ReasoningChoice | null>('chat.draftReasoningEffort', null, 'session', {
+    /** By unsent session id: its reasoning choice, carried into the session
+     *  its first message creates; null (untouched: the model's default level)
+     *  again once that session exists. */
+    draftReasoningEffort: defineUiStateFamily<ReasoningChoice | null>('chat.draftReasoningEffort', null, 'session', {
       isValid: oneOf([null, ...REASONING_CHOICES]),
     }),
     /** Sent inputs for ↑/↓ recall, oldest first, shared by all sessions. */
@@ -126,9 +129,6 @@ export const UI_STATE = {
     panelMode: defineUiStateFamily<ChatPanelMode>('chat.panelMode', 'auto', 'session', {
       isValid: oneOf(['auto', 'output', 'browser', 'apps', 'closed']),
     }),
-    /** By session id: the installed app's project id the panel shows ('' =
-     *  none picked). Never app data or runtime URLs. */
-    panelApp: defineUiStateFamily('chat.panelApp', '', 'session'),
     /** By session id: the output revision on show ('' = the newest). */
     outputSelection: defineUiStateFamily('chat.outputSelection', '', 'session'),
     /** The chat's width in px beside its panel. */
@@ -153,11 +153,17 @@ export const UI_STATE = {
   },
 
   agentApp: {
+    /** The panel beside an app shows, for every app. */
     chatPanelOpen: defineUiState('agentApp.chatPanelOpen', true, 'preference'),
-    /** Desktop chat panel width in px. */
-    chatPanelWidth: defineUiState('agentApp.chatPanelWidth', 350, 'preference'),
-    /** Mobile chat panel height as a share of the page. */
+    /** Width in px of what sits beside an app (its panel, or a session that
+     *  opens with it), so the app keeps its place between them. */
+    chatPanelWidth: defineUiState('agentApp.chatPanelWidth', 420, 'preference'),
+    /** The same on a narrow screen: its share of the height, below the app. */
     chatPanelMobileRatio: defineUiState('agentApp.chatPanelMobileRatio', 0.4, 'preference'),
+    /** The tab of the app panel, for every app. */
+    panelTab: defineUiState<AppPanelTab>('agentApp.panelTab', 'sessions', 'session', {
+      isValid: oneOf(['sessions', 'settings', 'info']),
+    }),
   },
 
   memory: {

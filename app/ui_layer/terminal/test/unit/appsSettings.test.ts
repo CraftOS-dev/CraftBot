@@ -34,7 +34,6 @@ const attachment: FrameworkAttachment = {
   path: local.path,
   appId: local.id,
   name: local.name,
-  sessionId: 's1',
   tasksAllowed: true,
   ownerToolsAllowed: false,
   autoStart: true,
@@ -47,7 +46,7 @@ const loaded: PanelState = {
   ...FRESH_STATE,
   loaded: true,
   attachment,
-  details: { capabilities: { declared: { summarize: { description: 'Summarize a note' }, tag: {} } } },
+  details: { jobs: [{ name: 'summarize', description: 'Summarize a note' }, { name: 'tag', description: 'tag' }] },
   maintenance: {
     port: 3101,
     backups: [

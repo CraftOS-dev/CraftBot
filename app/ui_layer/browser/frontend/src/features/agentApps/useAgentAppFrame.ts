@@ -52,7 +52,9 @@ export function usePersistentAppFrame(project: { id: string; name: string; statu
       if (view.current.moving || transitioning > 0) raf = requestAnimationFrame(update)
     }
     const schedule = () => { if (!raf && !disposed) raf = requestAnimationFrame(update) }
-    refresh.current = schedule
+    // Before the next paint, so an app already loaded never blinks when it
+    // passes from one view to another.
+    refresh.current = () => { cancelAnimationFrame(raf); update() }
     const onTransition = (event: Event) => { if (ancestors.includes(event.target as HTMLElement)) { transitioning++; schedule() } }
     const onTransitionEnd = (event: Event) => { if (ancestors.includes(event.target as HTMLElement)) { transitioning = Math.max(0, transitioning - 1); schedule() } }
     const resize = new ResizeObserver(schedule)

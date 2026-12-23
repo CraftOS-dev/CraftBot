@@ -275,7 +275,6 @@ async def install_bundled_app(code_root: Path, state_root: Path) -> None:
             "path": str(destination),
             "appId": registered["id"],
             "name": registered["name"],
-            "sessionId": None,
             "autoStart": True,
             "tasksAllowed": False,
         },
