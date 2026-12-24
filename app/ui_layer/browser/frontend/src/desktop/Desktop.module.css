@@ -1,0 +1,505 @@
+/* The mascot on the desktop: everything but these parts is see-through. */
+
+.page {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+}
+
+.bot {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  transform: translateX(-50%);
+}
+
+.held {
+  cursor: grabbing;
+}
+
+/* Put down, it lands on its feet. */
+.body {
+  width: 100%;
+  transform-origin: 50% 93%;
+}
+
+/* Dragged, it hangs and swings (swing.ts), around the point between its feet. */
+.swings {
+  width: 100%;
+  transform-origin: 50% 93.5%;
+}
+
+/* Its hops and walks, and its face, which turns to the cursor. */
+.walker {
+  --mascot-turn-time: 200ms;
+
+  display: flex;
+  justify-content: center;
+  will-change: transform;
+  transform-origin: 50% 95%;
+}
+
+.badge {
+  position: absolute;
+  z-index: 1;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--color-primary);
+  color: var(--color-white);
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+  line-height: 20px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.chip {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 300px;
+  padding: 4px 11px;
+  border: 1px solid var(--border-primary);
+  border-radius: 14px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.chip i {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
+.chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── The menu around it ── */
+
+/* It opens out of the mascot like a wheel: every choice turns and grows
+   around the middle of the mascot (its transform-origin), one after the
+   other, and a little too far. It closes the same way back. */
+.spoke {
+  position: absolute;
+  z-index: 2;
+  opacity: 0;
+  transform: rotate(-70deg) scale(0.12);
+  transition: transform 190ms cubic-bezier(0.5, 0, 0.9, 0.5), opacity 110ms linear 70ms;
+  transition-delay: calc(var(--back) * 14ms), calc(var(--back) * 14ms + 70ms);
+}
+
+.wheelOpen .spoke {
+  opacity: 1;
+  transform: none;
+  transition: transform 460ms cubic-bezier(0.22, 1.35, 0.4, 1), opacity 120ms linear;
+  transition-delay: calc(var(--turn) * 30ms);
+}
+
+/* What was chosen stays a moment longer and goes where it is. */
+.wheel .spoke[data-chosen] {
+  transform: none;
+  transition: opacity 160ms ease-in 60ms;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  height: 100%;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-secondary);
+  border-radius: 18px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(0.3, 1.6, 0.5, 1), background-color 110ms linear, color 110ms linear;
+}
+
+.pill:hover,
+.pill:focus-visible,
+.spoke[data-chosen] .pill {
+  outline: none;
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  transform: scale(1.07);
+}
+
+.pill:active {
+  transform: scale(0.97);
+}
+
+/* ── What it says ── */
+
+.bubble {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-secondary);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  animation: bubbleIn 160ms ease-out;
+}
+
+@keyframes bubbleIn {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+.bubble::after {
+  position: absolute;
+  bottom: -6px;
+  left: var(--tail);
+  width: 11px;
+  height: 11px;
+  border: solid var(--border-secondary);
+  border-width: 0 1px 1px 0;
+  background: var(--bg-secondary);
+  transform: rotate(45deg);
+  content: '';
+}
+
+.under::after {
+  top: -6px;
+  bottom: auto;
+  transform: rotate(225deg);
+}
+
+.top {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 8px 0 14px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 4px 14px 14px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  line-height: var(--leading-relaxed);
+  user-select: text;
+}
+
+/* The message box opens its menus beyond the bubble. */
+.open .content {
+  padding: 4px 0 0;
+  overflow: visible;
+}
+
+/* So does the choice of the chat above it. */
+.open .title {
+  overflow: visible;
+}
+
+.composer {
+  margin: 0 -4px;
+}
+
+.heading {
+  font-size: var(--text-sm);
+}
+
+.list {
+  padding-left: 18px;
+  color: var(--text-secondary);
+}
+
+.error {
+  color: var(--color-error);
+}
+
+.quiet {
+  color: var(--text-secondary);
+}
+
+/* The question card is the bubble's own content here. */
+.questions > * {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Which chat it writes to, and the list to choose another. */
+.to {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.picked {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.picked:hover,
+.picked[aria-expanded='true'] {
+  background: var(--bg-tertiary);
+}
+
+.picked svg {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.picked span,
+.pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picks {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -6px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 290px;
+  padding: var(--space-1);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+}
+
+/* Clear of the bubble's own edge. */
+.picksUp {
+  top: auto;
+  bottom: calc(100% + 15px);
+}
+
+.pickList {
+  min-height: 0;
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  overflow-y: auto;
+  border-top: 1px solid var(--border-primary);
+}
+
+.pick {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pick span {
+  flex: 1;
+}
+
+.pick svg {
+  flex-shrink: 0;
+}
+
+.pick:hover,
+.pick:focus-visible {
+  outline: none;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.pick[aria-checked='true'] {
+  color: var(--text-primary);
+  font-weight: var(--font-medium);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -8px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding-right: 8px;
+  border-radius: var(--radius-md);
+}
+
+.item:hover,
+.choice:hover {
+  background: var(--bg-tertiary);
+}
+
+.item small {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
+
+.itemName,
+.choice {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.itemName span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-secondary);
+}
+
+.dotBusy {
+  background: var(--color-primary);
+}
+
+.dotNew {
+  background: var(--color-success);
+}
+
+/* The sizes: three mascots on one ground. */
+.sizes > [role='radiogroup'] {
+  display: flex;
+  height: 72px;
+}
+
+.sizes [role='radio'] {
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 0 5px;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+
+.setting > svg {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.setting > span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.setting small {
+  display: block;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
+
+.setting [role='radio'] {
+  padding: 0 9px;
+}
+
+.ends {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.ends > * {
+  flex: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    animation: none;
+  }
+
+  .spoke,
+  .pill,
+  .pill:hover,
+  .spoke[data-chosen] .pill {
+    transform: none;
+  }
+}

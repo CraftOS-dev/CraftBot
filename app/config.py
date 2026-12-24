@@ -84,6 +84,8 @@ def _get_default_settings() -> Dict[str, Any]:
     compatibility with any downstream code that reads settings["version"]
     directly. Don't rely on it for anything that matters.
     """
+    from app.desktop_mascot import DEFAULTS as DESKTOP_MASCOT_DEFAULTS
+
     return {
         "version": "0.0.0",
         "general": {"agent_name": "CraftBot"},
@@ -168,6 +170,8 @@ def _get_default_settings() -> Dict[str, Any]:
             # Only the newest page view stays in full in an agent's context.
             "latest_page_view_only": True,
         },
+        # Read through get_desktop_mascot_settings().
+        "desktop_mascot": dict(DESKTOP_MASCOT_DEFAULTS),
         # Read through get_generative_ui_settings(). Generative UI outputs get
         # their map tiles through CraftBot (app.map_tiles), which fetches them
         # from this server: the sandboxed page cannot identify itself.
@@ -583,6 +587,38 @@ def get_mini_browser_settings() -> Dict[str, Any]:
         ok, value = _clean_mini_browser_value(key, stored.get(key, default))
         result[key] = value if ok else default
     return result
+
+
+def get_desktop_mascot_settings() -> Dict[str, Any]:
+    """The mascot on the desktop (app/desktop_mascot.py). Never raises."""
+    from app.desktop_mascot import read_settings
+
+    try:
+        saved = get_settings().get("desktop_mascot")
+    except Exception:
+        saved = None
+    return read_settings(saved)
+
+
+@settings_transaction
+def set_desktop_mascot_settings(changes: Dict[str, Any]) -> None:
+    """Save some of its settings; raises ValueError for an unusable value.
+
+    A settings.json that cannot be read is left as it is.
+    """
+    from app.desktop_mascot import clean_setting
+
+    cleaned = {key: clean_setting(key, value) for key, value in changes.items()}
+    if SETTINGS_CONFIG_PATH.exists():
+        settings = json.loads(SETTINGS_CONFIG_PATH.read_text(encoding="utf-8"))
+    else:
+        settings = _get_default_settings()
+    section = settings.get("desktop_mascot")
+    settings["desktop_mascot"] = {
+        **(section if isinstance(section, dict) else {}),
+        **cleaned,
+    }
+    save_settings(settings)
 
 
 def get_generative_ui_settings() -> Dict[str, Any]:

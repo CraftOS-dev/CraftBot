@@ -40,6 +40,7 @@ import {
   SettingsInput,
   settingsLayoutStyles as layout,
 } from './SettingsLayout'
+import { DesktopMascotRows } from './DesktopMascotRows'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { RemoteChangeHint } from './RemoteChangeHint'
 import type { RootState } from '../../store'
@@ -429,6 +430,7 @@ export function GeneralSettings() {
             placeholder={t('settings:general.agentName.placeholder')}
           />
         </SettingsRow>
+        <DesktopMascotRows />
       </SettingsSection>
 
       <SettingsSection title={t('settings:general.sections.interface')}>

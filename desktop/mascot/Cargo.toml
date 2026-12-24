@@ -1,0 +1,43 @@
+[package]
+name = "craftbot-mascot"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+description = "The CraftBot mascot on the desktop: one see-through window, started and stopped by CraftBot"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "craftbot-mascot"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
+[dependencies]
+# macos-private-api: macOS draws a see-through webview with it only.
+tauri = { version = "2.12", features = ["macos-private-api"] }
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+# CraftBot's pid file and the shared log.
+craftbot-launcher-core = { path = "../../launcher/core" }
+
+# The part of the screen the user marked comes over the clipboard.
+[target.'cfg(windows)'.dependencies]
+arboard = { version = "3.4", default-features = false, features = ["image-data"] }
+png = "0.17"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_DataExchange",
+    "Win32_System_SystemInformation",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile = "3"

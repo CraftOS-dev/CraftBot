@@ -4,6 +4,7 @@ import {
   JUMP_IN_PLACE_DURATION_MS,
   buildJumpInPlaceKeyframes,
   pickJumpRest,
+  prefersReducedMotion,
 } from './mascotEngine'
 import styles from './Mascot.module.css'
 
@@ -34,12 +35,7 @@ export function LoadingMascot({ size = 88 }: Props) {
     const el = bodyRef.current
     if (!el) return
     // Reduced motion: hold the mascot still rather than looping the jump.
-    if (
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return
-    }
+    if (prefersReducedMotion()) return
 
     let cancelled = false
     let restTimer: number | undefined

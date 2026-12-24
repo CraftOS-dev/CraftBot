@@ -100,17 +100,37 @@
   transition: transform 220ms ease-out;
 }
 
+/* The head turns around the middle of the body, from 1 (to the right) over 0
+   (to the front) to -1 (to the left): to the cursor (--mascot-turn, set by
+   useCursorEyeTracking), else the way it faces. A host that wants to see it
+   turn sets --mascot-turn-time. */
+.eyeTurn {
+  transform: translateX(calc((var(--mascot-turn, var(--mascot-facing)) - 1) * 18.5px));
+  transition: transform var(--mascot-turn-time, 0ms) ease-out;
+}
+
+.antennaTurn {
+  transform: translateX(calc((1 - var(--mascot-turn, var(--mascot-facing))) * 34.7px));
+  transition: transform var(--mascot-turn-time, 0ms) ease-out;
+}
+
 /* Antenna parts (stem, and tip with its beacon wave). While the eyes follow
    the cursor, useCursorEyeTracking sets --mascot-antenna-x on the <svg>,
    and the antenna slides sideways by it, horizontally only and opposite
-   the eyes, so the head reads as turning. Same 220ms ease as the eyes. */
+   the eyes, so the head reads as turning. Same 220ms ease as the eyes. A host
+   that swings the mascot tilts it around its foot, frame by frame, with
+   --mascot-antenna-tilt. */
 .antennaPart {
   transform: translateX(var(--mascot-antenna-x, 0px));
   transition: transform 220ms ease-out;
+  transform-origin: 48.3px 68px;
+  rotate: var(--mascot-antenna-tilt, 0deg);
 }
 
-.eyeLeft  { animation-delay: 0ms; }
-.eyeRight { animation-delay: 120ms; }
+/* The first blink waits for the eyes to open: an animation would cut that
+   transition short. */
+.eyeLeft  { animation-delay: 250ms; }
+.eyeRight { animation-delay: 370ms; }
 
 .eyeClosed {
   transform-origin: center;
@@ -214,6 +234,26 @@
 .standing {
   display: inline-flex;
   cursor: pointer;
+}
+
+/* At rest nothing moves on its own; .blinks shuts the eyes for a moment, with
+   the transition of .eye. */
+.rests .breathe,
+.rests .sleepBreathe {
+  animation-play-state: paused;
+}
+
+.rests .eye {
+  animation: none;
+}
+
+.rests .sleepZ {
+  animation: none;
+  opacity: 1;
+}
+
+.blinks .eye {
+  transform: scaleY(0.05);
 }
 
 .draftBody {

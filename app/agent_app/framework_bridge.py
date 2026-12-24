@@ -597,6 +597,18 @@ class FrameworkBridge:
                 }
             self.store.put("attachment", key, grant)
             await self.host.changed()
+            if grant.get("blockedTask") and self.host.broadcast:
+                # Not on the app's page: the mascot on the desktop asks there.
+                await self.host.broadcast(
+                    {
+                        "type": "agent_app_consent",
+                        "data": {
+                            "path": row["path"],
+                            "appId": row["id"],
+                            "name": row.get("name") or row["id"],
+                        },
+                    }
+                )
         except Exception:
             pass
 

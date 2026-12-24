@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { CraftBotMascot } from './CraftBotMascot'
 import { useMascot } from './useMascot'
 import { useStageMeasure } from './useStageMeasure'
-import { LEAVE_DURATION_MS, computeMaxAmplitude } from './mascotEngine'
+import { LEAVE_DURATION_MS, computeMaxAmplitude, prefersReducedMotion } from './mascotEngine'
 import styles from './Mascot.module.css'
 
 // Lightweight mascot for the New Chat hero and the Agent App build view: no
@@ -20,11 +20,6 @@ interface Props {
 /** Exit dive length. The parent should keep the component mounted this
  *  long after setting `leaving`. */
 export const DRAFT_MASCOT_EXIT_MS = LEAVE_DURATION_MS
-
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
 
 export function DraftMascot({ size = 88, leaving = false }: Props) {
   const stageRef = useRef<HTMLDivElement>(null)

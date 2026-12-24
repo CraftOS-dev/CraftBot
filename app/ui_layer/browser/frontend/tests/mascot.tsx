@@ -35,7 +35,8 @@ const receive = (type: string, data: unknown) => handlers.forEach(handler => han
 
 store.dispatch(setConnected(true))
 const session = (id: string, title: string) => ({ id, type: id === 'main' ? 'main' : 'chat', title, createdAt: '2026-12-20', lastActiveAt: '2026-12-20', shownAppKey: null, linkedAppKeys: [] })
-receive('init', { agentName: query.get('name') || 'Pixel', mascotColors: null, status: '', agentState: 'idle', sessions: [session('main', 'Main'), session('kyoto', 'Trip to Kyoto'), session('report', 'Weekly report')], messages: [], actions: [], busySessions: [] })
+const desktopMascot = { on: false, size: 'medium', speaks: 'news', walks: false, hideInFullScreen: true, private: false, shortcut: 'Ctrl+Shift+Space', status: 'off', reason: null, shortcutFree: true }
+receive('init', { agentName: query.get('name') || 'Pixel', mascotColors: null, desktopMascot, status: '', agentState: 'idle', sessions: [session('main', 'Main'), session('kyoto', 'Trip to Kyoto'), session('report', 'Weekly report')], messages: [], actions: [], busySessions: [] })
 let at = 1797000000
 const message = (sessionId: string, style: string, content: string, more = {}) => ({ messageId: `m${++at}`, sessionId, sender: style === 'user' ? 'You' : 'Pixel', style, content, timestamp: at, ...more })
 receive('chat_history', { sessionId: 'kyoto', hasMore: false, messages: [
@@ -46,7 +47,7 @@ receive('chat_history', { sessionId: 'kyoto', hasMore: false, messages: [
 receive('chat_history', { sessionId: 'report', hasMore: false, messages: [message('report', 'agent', 'Your report is ready.')] })
 receive('settings_get', { success: true, settings: { agentName: query.get('name') || 'Pixel', language: 'en', mascotColors: null } })
 Object.assign(window, {
-  mascotRequests: requests, mascotReceive: receive, mascotRules: await import('@mascot/mascotColors'),
+  mascotRequests: requests, mascotReceive: receive, mascotRules: await import('@mascot/mascotColors'), desktopMascot,
   mascotSay: (sessionId: string, style: string, content: string, more?: object) => receive('chat_message', message(sessionId, style, content, more)),
 })
 

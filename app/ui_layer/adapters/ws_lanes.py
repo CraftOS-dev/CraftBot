@@ -50,6 +50,8 @@ _TYPE_LANES = {
     "open_file": "os",
     "open_folder": "os",
     "command_list": "skills",
+    "desktop_open": "os",
+    "desktop_shortcut": "settings",
     "create_skill_from_session": "skills",
     "reset": "reset",
     "usage_stats_get": "usage_stats",

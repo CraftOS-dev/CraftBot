@@ -18,7 +18,7 @@ export { useStageMeasure } from './useStageMeasure'
 export { useMascotBehavior } from './useMascotBehavior'
 export { useCursorEyeTracking } from './useCursorEyeTracking'
 export { POSES, getPose } from './poses'
-export { transition as mascotTransition, INITIAL_STATE as MASCOT_INITIAL_STATE } from './mascotEngine'
+export { transition as mascotTransition, INITIAL_STATE as MASCOT_INITIAL_STATE, prefersReducedMotion } from './mascotEngine'
 export type {
   MascotState,
   MascotPose,

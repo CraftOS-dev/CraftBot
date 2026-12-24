@@ -30,6 +30,30 @@
         "pink": "ピンク"
       }
     },
+    "desktop": {
+      "show": "デスクトップに表示",
+      "size": "大きさ",
+      "speaks": "話しかけるとき",
+      "speaksNeed": "返事が必要なとき",
+      "speaksDone": "終わったときも",
+      "speaksNews": "お知らせも",
+      "walks": "歩き回る",
+      "fullScreen": "全画面のときは隠れる",
+      "private": "画面共有では見せない",
+      "shortcut": "質問のショートカット",
+      "noShortcut": "なし",
+      "pressKeys": "キーを押してください",
+      "shortcutTaken": "ほかのアプリが使っているショートカットです",
+      "starting": "起動中...",
+      "failed": {
+        "no_screen": "このコンピューターには画面がありません。",
+        "wayland": "このデスクトップ（Wayland）では、アプリをほかのウィンドウの上に表示し続けられません。",
+        "no_program": "このバージョンには、このコンピューター向けのデスクトップマスコットがまだありません。",
+        "download": "ダウンロードできませんでした。もう一度オンにすると再試行します。",
+        "start": "起動できませんでした。ログは launcher.log にあります。",
+        "ended": "閉じられました。もう一度オンにすると戻ってきます。"
+      }
+    },
     "agentName": {
       "label": "名前",
       "placeholder": "エージェント名を入力",

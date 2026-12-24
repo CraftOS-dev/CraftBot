@@ -209,7 +209,7 @@ def update_general_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
         Dict with 'success' and optional 'error' fields
     """
     from app.onboarding import onboarding_manager
-    from app.config import set_ui_language
+    from app.config import set_desktop_mascot_settings, set_ui_language
 
     try:
         if "agent_name" in settings:
@@ -220,6 +220,9 @@ def update_general_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
             colors = _mascot_colors(settings["mascot_colors"])
             onboarding_manager.state.mascot_colors = colors
             onboarding_manager.save()
+
+        if "desktop_mascot" in settings:
+            set_desktop_mascot_settings(settings["desktop_mascot"])
 
         if "language" in settings:
             set_ui_language(settings["language"])

@@ -28,7 +28,9 @@ from agent_core.core.impl.memory.tuning import (
 from agent_core.core.models.reasoning import ReasoningChoice
 from agent_core.core.session import SessionType
 from agent_core.utils.logger import logger
+from app import edition
 from app.config import AGENT_WORKSPACE_ROOT, APP_DATA_PATH
+from app.desktop_mascot import DesktopMascot
 from app.i18n import tui
 from app.ui_layer.adapters.base import InterfaceAdapter
 from app.ui_layer.settings import (
@@ -184,8 +186,36 @@ def _with_request_id(message: Dict[str, Any]) -> Dict[str, Any]:
     return {**message, "data": {**data, "requestId": request_id}}
 
 
+# The page's names for the mascot-on-the-desktop settings that differ.
+_DESKTOP_MASCOT_KEYS = {"hideInFullScreen": "hide_in_full_screen"}
+
+
+def _show_craftbot(path: Optional[str]) -> None:
+    """Bring the desktop app's window forward (``path`` None: it is already
+    going to the page), or open the page in the browser."""
+    import subprocess
+    import webbrowser
+
+    from app import paths
+    from app.instance import read_ui
+
+    if path is None:
+        subprocess.Popen(
+            [sys.executable, str(paths.CODE_ROOT / "craftbot.py"), "open"],
+            cwd=str(paths.CODE_ROOT),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return
+    ui = read_ui()
+    if ui:
+        webbrowser.open(ui["url"].rstrip("/") + path)
+
+
 def _index_response(index_path: Path, backend_port: Optional[int]):
-    """index.html, told which backend port this run uses (app/instance.py)."""
+    """A page, told which backend port this run uses (app/instance.py)."""
     from aiohttp import web
 
     if backend_port is None:
@@ -209,12 +239,14 @@ def _make_static_or_spa(dist: Path, backend_port: Optional[int] = None):
 
     Every request path is resolved and must land inside the resolved dist/
     (symlinks included); anything else is a 404, never a file from elsewhere.
-    With ``backend_port``, index.html carries that port for the UI to use.
+    With ``backend_port``, the pages (index.html, and desktop.html for the
+    mascot on the desktop) carry that port for the UI to use.
     """
     from aiohttp import web
 
     dist_root = dist.resolve()
     index_path = dist_root / "index.html"
+    pages = (index_path, dist_root / "desktop.html")
 
     async def _static_or_spa(request: web.Request) -> web.StreamResponse:
         req_path = request.match_info.get("path", "")
@@ -231,7 +263,9 @@ def _make_static_or_spa(dist: Path, backend_port: Optional[int] = None):
             raise web.HTTPNotFound()
         if not file_path.is_relative_to(dist_root):
             raise web.HTTPNotFound()
-        if file_path.is_file() and file_path != index_path:
+        if file_path in pages and file_path.is_file():
+            return _index_response(file_path, backend_port)
+        if file_path.is_file():
             return web.FileResponse(file_path)
         return _index_response(index_path, backend_port)
 
@@ -1024,6 +1058,10 @@ class BrowserAdapter(InterfaceAdapter):
 
         # Logs event-loop stalls with the blocking stack (observation only)
         self._loop_monitor = LoopStallMonitor()
+        # The mascot on the desktop; settings.json edits reach it through the
+        # controller (AgentBase._reload_desktop_mascot).
+        self._desktop_mascot = DesktopMascot(self._ui_url, self._desktop_mascot_changed)
+        self._controller.desktop_mascot = self._desktop_mascot
 
         # Track active OAuth tasks for cancellation support
         self._oauth_tasks: Dict[str, asyncio.Task] = {}
@@ -1331,6 +1369,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         await site.start()
         self._started_at = time.monotonic()
         self._loop_monitor.start()
+        if not edition.is_terminal():  # which serves no page for it
+            self._desktop_mascot.start()
         get_resource_notifier().bind(asyncio.get_running_loop(), self._broadcast)
         if self._mini_browser_ws is not None:
             self._mini_browser_ws.on_start()
@@ -1367,6 +1407,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
     async def _on_stop(self) -> None:
         """Stop the browser interface."""
+        await self._desktop_mascot.close()
         if getattr(self, "_framework_host", None):
             if self._framework_host is getattr(
                 self._controller.agent, "framework_host", None
@@ -1569,6 +1610,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 mini_browser.forget(ws)
             closing = self._channels.pop(ws, None)
             if closing is not None:
+                if closing.client == "mascot":
+                    self._desktop_mascot.page_went()
                 await closing.close()
             for key in [k for k in self._lane_locks if k[0] == id(ws)]:
                 del self._lane_locks[key]
@@ -1580,10 +1623,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
     ) -> None:
         """A client introduces itself and declares the extra frames it reads.
 
-        Only the terminal client says hello; the browser never does, so it
-        never receives a capability-gated frame (``_broadcast_capable``).
+        The terminal client, the desktop app's window ("desktop-app") and the
+        mascot on the desktop ("mascot") say hello; the browser never does,
+        so it never receives a capability-gated frame
+        (``_broadcast_capable``).
         """
-        from app import edition
         from app.config import get_app_version
 
         client = data.get("client")
@@ -1592,6 +1636,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             client if isinstance(client, str) else "",
             capabilities if isinstance(capabilities, list) else [],
         )
+        if client == "mascot":
+            self._desktop_mascot.page_came()
         channel.send_json(
             {
                 "type": "client_hello",
@@ -1603,6 +1649,33 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 },
             }
         )
+
+    def _ui_url(self, waited: bool) -> Optional[str]:
+        """Where run.py serves the UI, once it does; else, after waiting for
+        it, this backend itself."""
+        from app.instance import read_ui
+
+        ui = read_ui()
+        if ui:
+            return ui["url"]
+        return f"http://localhost:{self._port}" if waited else None
+
+    async def _desktop_mascot_changed(self, state: Dict[str, Any]) -> None:
+        await self._broadcast({"type": "desktop_mascot", "data": state})
+
+    async def _handle_desktop_open(self, path: Any) -> None:
+        """Show a page of CraftBot, asked for from the mascot on the desktop:
+        in the desktop app's window when that runs, else in the browser."""
+        if (
+            not isinstance(path, str)
+            or not path.startswith("/")
+            or path.startswith(("//", "/\\"))
+        ):
+            return
+        windows = [c for c in self._channels.values() if c.client == "desktop-app"]
+        for channel in windows:
+            channel.send_json({"type": "navigate", "data": {"path": path}})
+        await asyncio.to_thread(_show_craftbot, None if windows else path)
 
     def _broadcast_capable(self, capability: str, message: Dict[str, Any]) -> None:
         """Queue a message for every client that declared ``capability``."""
@@ -1900,6 +1973,12 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # Settings operations
         elif msg_type == "settings_get":
             await self._handle_settings_get()
+
+        elif msg_type == "desktop_open":
+            await self._handle_desktop_open(data.get("path"))
+
+        elif msg_type == "desktop_shortcut":
+            self._desktop_mascot.shortcut_result(data.get("free") is True)
 
         elif msg_type == "settings_update":
             settings = data.get("settings", {})
@@ -4151,10 +4230,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 update_data["language"] = settings["language"]
             if "mascotColors" in settings:
                 update_data["mascot_colors"] = settings["mascotColors"]
+            desktop = settings.get("desktopMascot")
+            if isinstance(desktop, dict):
+                update_data["desktop_mascot"] = {
+                    _DESKTOP_MASCOT_KEYS.get(key, key): value
+                    for key, value in desktop.items()
+                }
 
             result = update_general_settings(update_data)
 
             if result.get("success"):
+                if "desktop_mascot" in update_data:
+                    self._desktop_mascot.apply()
                 await self._broadcast(
                     {
                         "type": "settings_update",
@@ -9278,6 +9365,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             "needsHardOnboarding": onboarding_manager.needs_hard_onboarding,
             "agentName": onboarding_manager.state.agent_name or "Agent",
             "mascotColors": onboarding_manager.state.mascot_colors,
+            "desktopMascot": self._desktop_mascot.state(),
             "sessions": [
                 self._session_info(s)
                 for s in self._controller.agent.session_manager.list_sessions()

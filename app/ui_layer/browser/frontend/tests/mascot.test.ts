@@ -122,6 +122,44 @@ test('no mascot moves or changes its face on the settings page, whatever the age
   expect(await mascots.evaluateAll(all => all.map(svg => svg.outerHTML))).toEqual(before)
 })
 
+test('the desktop mascot is one switch; its options show while it is on, and why it could not come', async ({ page }) => {
+  await open(page, '?route=/settings%3Ftab%3Dgeneral')
+  const changes = () => page.evaluate(() => (window as any).mascotRequests.filter((r: any) => r.type === 'settings_update' && r.settings.desktopMascot).map((r: any) => r.settings.desktopMascot))
+  const answer = (state: object) => page.evaluate(state => (window as any).mascotReceive('desktop_mascot', { ...(window as any).desktopMascot, ...state }), state)
+  const show = page.getByRole('switch', { name: 'Show on the desktop' })
+  await expect(show).not.toBeChecked()
+  await expect(page.getByText('Speaks up')).toHaveCount(0)
+  await show.click()
+  expect(await changes()).toEqual([{ on: true }])
+  await answer({ on: true, status: 'starting' })
+  await expect(page.getByText('Starting...')).toBeVisible()
+  await answer({ on: true, status: 'on' })
+  await expect(page.getByText('Starting...')).toHaveCount(0)
+  await page.getByLabel('Speaks up').selectOption('need')
+  await page.getByLabel('Size').selectOption('large')
+  await page.getByRole('switch', { name: 'Walks around' }).click()
+  // Shift alone would take a letter from every text box; Escape changes nothing.
+  const keys = page.getByRole('button', { name: 'Ctrl + Shift + Space' })
+  await keys.click()
+  await page.keyboard.press('Shift+K')
+  await expect(page.getByRole('button', { name: 'Press the keys' })).toBeVisible()
+  await page.keyboard.press('Control+Alt+KeyK')
+  await expect(page.getByRole('button', { name: 'Ctrl + Alt + K' })).toBeVisible()
+  // Taking it away is left of the keys, which stay where they are without it.
+  const none = page.getByRole('button', { name: 'None' })
+  expect((await none.boundingBox())!.x).toBeLessThan((await page.getByRole('button', { name: 'Ctrl + Alt + K' }).boundingBox())!.x)
+  await none.click()
+  expect((await changes()).slice(1)).toEqual([{ speaks: 'need' }, { size: 'large' }, { walks: true }, { shortcut: 'Ctrl+Alt+K' }, { shortcut: '' }])
+
+  await answer({ on: true, status: 'failed', reason: 'download' })
+  await expect(show).not.toBeChecked()
+  await expect(page.getByText('Speaks up')).toHaveCount(0)
+  await page.getByLabel('Show on the desktop needs attention').hover()
+  await expect(page.getByText('The download did not work. Turn it on again to retry.')).toBeVisible()
+  await show.click()
+  expect((await changes()).at(-1)).toEqual({ on: true })
+})
+
 test('the face and the edge can always be seen, in both themes', async ({ page }) => {
   await open(page)
   const looks = await page.evaluate(() => {

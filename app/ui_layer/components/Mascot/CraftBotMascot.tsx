@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { LEFT_EYE_D, RIGHT_EYE_D, CHEST_D, FOREHEAD_D, ANTENNA_D } from './mascotPaths'
 import { getPose } from './poses'
 import type { MascotState } from './types'
@@ -12,9 +12,8 @@ interface Props {
    *  per WIGGLE_COOLDOWN_MS). */
   completedCount?: number
   /** Visual orientation. 'right' is the default (matches the original art);
-   *  'left' mirrors the head bump (with its antenna) over to the right side
-   *  of the chest. The chest itself is symmetric around the mirror axis so
-   *  the "white square" looks identical in both directions. */
+   *  'left' has the eyes on the left and the antenna on the right side of the
+   *  chest. The chest itself is the same in both directions. */
   facing?: 'left' | 'right'
   /** When non-null, renders one of the reaction visuals (body still stays
    *  pinned by the FSM). 'happy' = > < eyes + yellow ray burst; 'frustrated'
@@ -34,19 +33,20 @@ interface Props {
   /** false: a still picture of the mascot (older messages, the sidebar, the
    *  settings). Default true. */
   animated?: boolean
+  /** It stands still and only blinks now and then. For a mascot that is on
+   *  the screen all day: its endless animations keep the graphics chip
+   *  drawing 60 times a second. */
+  rests?: boolean
 }
 
 // ─────────────────────────────────────────────────────────────────────
 // Geometry & visual constants
 // ─────────────────────────────────────────────────────────────────────
 
-// Single mirror pivot used for the entire SVG content. The white square's
-// world X-range is 9 to 157 (it spans -43 to +105 in local coords plus the
-// translate(52,…)), midpoint x=83. The square is symmetric around that
-// axis, so mirroring it here leaves it visually unchanged while the antenna
-// stem flips to the right side. Eyes and antenna ride along on the same
-// pivot.
-const MIRROR = 'translate(166 0) scale(-1 1)'
+// The white square spans x = 9 to 157, its middle is 83. The head turns
+// around that middle: the eyes (their middle is 101.5) slide to one side of
+// it and the antenna (48.3), which stands behind it, to the other. See
+// .eyeTurn and .antennaTurn.
 
 // Happy-reaction "> <" bracket eyes. Positioned slightly below the default
 // eye Y so the brackets sit at "smiling-cheek" height, not "eyebrow" height.
@@ -168,11 +168,11 @@ function FaceEyes({
   if (reaction === 'happy') inner = <HappyEyes />
   else if (reaction === 'frustrated') inner = <FrustratedEyes />
   else inner = <RestingEyes closed={sleeping} />
-  return <g ref={eyeGroupRef} className={styles.eyeTrackingGroup}>{inner}</g>
+  return <g className={styles.eyeTurn}><g ref={eyeGroupRef} className={styles.eyeTrackingGroup}>{inner}</g></g>
 }
 
-/** Happy-reaction starburst. Lives outside the mirror group so it radiates
- *  symmetrically regardless of facing direction. The .breathe class sets
+/** Happy-reaction starburst. Radiates symmetrically regardless of facing
+ *  direction. The .breathe class sets
  *  overflow:visible so rays that fall outside the 160×200 viewBox still
  *  render. Each ray is a 16-unit dash positioned 82–98 units above local
  *  origin; the outer translate moves the origin to body center (80, 109),
@@ -197,9 +197,8 @@ function HappyRays() {
   )
 }
 
-/** Sleep Z's. Live OUTSIDE the mirror group so the 'z' letters don't
- *  render backwards when the mascot faces left — they're a stylistic
- *  cue, not anatomy. */
+/** Sleep Z's: a stylistic cue, not anatomy. They stay where they are when
+ *  the mascot faces left. */
 function SleepZs() {
   return (
     <g
@@ -259,6 +258,28 @@ function useWiggleOnIncrease(counter: number): boolean {
 }
 
 // ─────────────────────────────────────────────────────────────────────
+// The blink of a mascot at rest
+// ─────────────────────────────────────────────────────────────────────
+
+const BLINK_MS = 180
+const BLINK_EVERY_MS = 5000
+
+/** True for the moment its eyes are shut. */
+function useBlinks(on: boolean): boolean {
+  const [shut, setShut] = useState(false)
+  useEffect(() => {
+    if (!on) return
+    let open = 0
+    const timer = window.setInterval(() => {
+      setShut(true)
+      open = window.setTimeout(() => setShut(false), BLINK_MS)
+    }, BLINK_EVERY_MS)
+    return () => { window.clearInterval(timer); window.clearTimeout(open); setShut(false) }
+  }, [on])
+  return shut
+}
+
+// ─────────────────────────────────────────────────────────────────────
 // Top-level component
 // ─────────────────────────────────────────────────────────────────────
 
@@ -271,15 +292,17 @@ export function CraftBotMascot({
   eyeGroupRef,
   beacon = false,
   animated = true,
+  rests = false,
 }: Props) {
   const wiggling = useWiggleOnIncrease(completedCount)
+  const blinks = useBlinks(rests)
   const pose = getPose(state)
   const breatheClass = pose.sleeping ? styles.sleepBreathe : styles.breathe
 
   return (
     <div
-      className={`${styles.wrapper} ${animated ? '' : styles.still}`}
-      style={{ width: size, height: size }}
+      className={`${styles.wrapper} ${animated ? '' : styles.still} ${rests ? styles.rests : ''} ${blinks ? styles.blinks : ''}`}
+      style={{ width: size, height: size, '--mascot-facing': facing === 'left' ? -1 : 1 } as CSSProperties}
       aria-hidden="true"
     >
       <div className={`${styles.float} ${wiggling ? styles.wiggle : ''}`}>
@@ -290,53 +313,44 @@ export function CraftBotMascot({
           xmlns="http://www.w3.org/2000/svg"
           className={breatheClass}
         >
-          {/* Mirror group: body silhouette + face features flip as one.
-             Chest is symmetric around x=83 so the "white square" reads
-             identically in both directions; only head bump + forehead +
-             antenna + eyes flip sides. */}
-          <g transform={facing === 'left' ? MIRROR : undefined}>
+          <path
+            d={CHEST_D}
+            className={styles.body}
+            transform="translate(52,31) scale(1,0.94)"
+          />
+          {/* Antenna stem. The antenna's two parts (stem, and tip with its
+              beacon wave) turn with the head, slide sideways while the eyes
+              follow the cursor (useCursorEyeTracking), and tilt together. */}
+          <g className={styles.antennaTurn}><g className={styles.antennaPart}>
             <path
-              d={CHEST_D}
-              className={styles.body}
+              d={FOREHEAD_D}
+              className={styles.antenna}
               transform="translate(52,31) scale(1,0.94)"
             />
-            {/* Antenna stem. The .antennaPart groups (stem, and tip with
-                its beacon wave) slide sideways together while the eyes
-                follow the cursor; see useCursorEyeTracking. */}
-            <g className={styles.antennaPart}>
-              <path
-                d={FOREHEAD_D}
-                className={styles.antenna}
-                transform="translate(52,31) scale(1,0.94)"
-              />
-            </g>
-            {/* The body's edge, for a body that has nearly the page's color:
-                around the square only (CHEST_D), painted after the antenna
-                stem, so the line runs in front of the stem's base. It repaints
-                the square over the inner half of its own stroke. */}
-            <path
-              className={styles.bodyOutline}
-              d={CHEST_D}
-              transform="translate(52,31) scale(1,0.94)"
+          </g></g>
+          {/* The body's edge, for a body that has nearly the page's color:
+              around the square only (CHEST_D), painted after the antenna
+              stem, so the line runs in front of the stem's base. It repaints
+              the square over the inner half of its own stroke. */}
+          <path
+            className={styles.bodyOutline}
+            d={CHEST_D}
+            transform="translate(52,31) scale(1,0.94)"
+          />
+          <FaceEyes reaction={reaction} sleeping={pose.sleeping} eyeGroupRef={eyeGroupRef} />
+          {/* Antenna beacon: a yellow light wave that expands from the
+              antenna tip, pulsing while `beacon` is active (invisible
+              otherwise). */}
+          <g className={styles.antennaTurn}><g className={styles.antennaPart}>
+            <circle
+              className={`${styles.antennaBeacon} ${beacon ? styles.beaconPulsing : ''}`}
+              cx="48"
+              cy="12"
+              r="4"
             />
-            <FaceEyes reaction={reaction} sleeping={pose.sleeping} eyeGroupRef={eyeGroupRef} />
-            {/* Antenna beacon: a yellow light wave that expands from the
-                antenna tip, pulsing while `beacon` is active (invisible
-                otherwise). Rides inside the mirror group so it stays on the
-                antenna when the mascot flips. */}
-            <g className={styles.antennaPart}>
-              <circle
-                className={`${styles.antennaBeacon} ${beacon ? styles.beaconPulsing : ''}`}
-                cx="48"
-                cy="12"
-                r="4"
-              />
-              <path d={ANTENNA_D} className={styles.antenna} transform="translate(52,2)" />
-            </g>
-          </g>
+            <path d={ANTENNA_D} className={styles.antenna} transform="translate(52,2)" />
+          </g></g>
 
-          {/* Overlays outside the mirror group — see each sub-component
-             for why their position must stay screen-stable. */}
           {reaction === 'happy' && <HappyRays />}
           {pose.sleeping && state !== 'error' && <SleepZs />}
         </svg>

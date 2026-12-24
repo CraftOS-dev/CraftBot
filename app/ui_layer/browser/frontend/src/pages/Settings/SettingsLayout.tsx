@@ -274,7 +274,7 @@ export function SettingsSegmented<T extends string>({
   label,
 }: {
   value: T
-  options: { value: T; label: string; dot?: 'on' | 'warn'; dotLabel?: string }[]
+  options: { value: T; label: string; /** Shown in place of the label. */ icon?: ReactNode; dot?: 'on' | 'warn'; dotLabel?: string }[]
   onChange: (value: T) => void
   /** Accessible name of the group. */
   label: string
@@ -293,6 +293,8 @@ export function SettingsSegmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={selected}
+            aria-label={option.icon ? option.label : undefined}
+            title={option.icon ? option.label : undefined}
             tabIndex={selected ? 0 : -1}
             className={`${styles.segment} ${selected ? styles.segmentOn : ''}`}
             onClick={() => onChange(option.value)}
@@ -309,7 +311,7 @@ export function SettingsSegmented<T extends string>({
                 role="img"
               />
             )}
-            {option.label}
+            {option.icon ?? option.label}
           </button>
         )
       })}

@@ -1,0 +1,7 @@
+/* The window is see-through: only what the mascot page draws is seen. */
+html,
+body,
+#root {
+  background: transparent !important;
+  overflow: hidden;
+}

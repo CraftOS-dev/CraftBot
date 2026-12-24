@@ -1,0 +1,55 @@
+{
+  "close": "Close",
+  "reply": "Reply",
+  "openChat": "Open the chat",
+  "modelSettings": "Model settings",
+  "works": "Working",
+  "severalWork": "{{number}} chats at work",
+  "waiting": "{{number}} waiting",
+  "hint": "{{name}}. Click to ask, hover for the menu",
+  "bye": "Bye. You can turn me on again in Settings.",
+  "menu": {
+    "ask": "Ask",
+    "chats": "Chats",
+    "apps": "Apps",
+    "hide": "Hide",
+    "settings": "Settings",
+    "quiet": "Quiet"
+  },
+  "ask": {
+    "to": "To",
+    "main": "Main",
+    "newChat": "New chat",
+    "placeholder": "What can I do for you?",
+    "part": "Show a part of the screen",
+    "partName": "Part of the screen"
+  },
+  "chats": {
+    "working": "working",
+    "needsYou": "needs you",
+    "stop": "Stop",
+    "empty": "No messages yet"
+  },
+  "apps": {
+    "running": "running",
+    "stopped": "stopped",
+    "empty": "No Agent Apps yet"
+  },
+  "quiet": {
+    "hour": "For 1 hour",
+    "tomorrow": "Until tomorrow",
+    "end": "Until I end it",
+    "off": "End quiet now"
+  },
+  "settings": {
+    "size": "Size",
+    "small": "Small",
+    "medium": "Medium",
+    "large": "Large",
+    "walks": "Walks around",
+    "all": "All settings"
+  },
+  "allow": {
+    "title": "{{app}} wants to give me a task"
+  }
+}

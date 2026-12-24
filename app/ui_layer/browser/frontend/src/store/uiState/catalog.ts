@@ -69,6 +69,11 @@ export const UI_STATE = {
     isValid: oneOf(['dark', 'light', 'system']),
   }),
 
+  desktop: {
+    /** The mascot on the desktop says nothing by itself until then (epoch ms). */
+    quietUntil: defineUiState('desktop.quietUntil', 0, 'preference'),
+  },
+
   sidebar: {
     collapsed: defineUiState('sidebar.collapsed', false, 'preference'),
   },

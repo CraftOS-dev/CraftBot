@@ -30,6 +30,30 @@
         "pink": "Merah muda"
       }
     },
+    "desktop": {
+      "show": "Tampilkan di desktop",
+      "size": "Ukuran",
+      "speaks": "Berbicara",
+      "speaksNeed": "Saat perlu saya",
+      "speaksDone": "Juga saat selesai",
+      "speaksNews": "Juga saat ada kabar",
+      "walks": "Berjalan-jalan",
+      "fullScreen": "Pergi saat layar penuh",
+      "private": "Tersembunyi saat saya berbagi layar",
+      "shortcut": "Pintasan untuk bertanya",
+      "noShortcut": "Tidak ada",
+      "pressKeys": "Tekan tombolnya",
+      "shortcutTaken": "Program lain memakai pintasan ini",
+      "starting": "Memulai...",
+      "failed": {
+        "no_screen": "Komputer ini tidak punya layar.",
+        "wayland": "Desktop ini (Wayland) tidak mengizinkan aplikasi tetap di atas jendela lain.",
+        "no_program": "Versi ini belum punya maskot desktop untuk komputer ini.",
+        "download": "Unduhan gagal. Nyalakan lagi untuk mencoba ulang.",
+        "start": "Tidak bisa dimulai. Lognya ada di launcher.log.",
+        "ended": "Maskot ditutup. Nyalakan lagi untuk memunculkannya."
+      }
+    },
     "agentName": {
       "label": "Nama",
       "placeholder": "Masukkan nama agen",

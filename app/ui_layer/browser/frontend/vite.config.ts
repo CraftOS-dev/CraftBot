@@ -20,6 +20,13 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        // The mascot on the desktop (src/desktop).
+        desktop: path.resolve(__dirname, 'desktop.html'),
+      },
+    },
   },
   server: {
     port: parseInt(process.env.VITE_PORT || '7925'),

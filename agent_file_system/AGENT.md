@@ -1783,6 +1783,14 @@ mini_browser:                    (hot-reloaded: applies at once, except headless
   locale: string                 ("" = the OS locale)
   channel: string                (default "chromium"; "" = Playwright's headless shell)
 
+desktop_mascot:                  (the CraftBot mascot on the user's desktop; the switch is Settings >
+                                  General > Show on the desktop. Hot-reloaded: applies at once)
+  on: bool                       (default false; turn it on or off only when the user asks)
+  size: "small" | "medium" | "large"        speaks: "need" | "done" | "news"
+  walks / hide_in_full_screen / private: bool   (defaults false / true / false; private =
+                                  not in shared screens)
+  shortcut: string               (default "Ctrl+Shift+Space"; "" = none)
+
 background_tasks:                (see ## Runs, Background tasks)
   max_per_session: int           (default 6: running tasks per session)
   max_running: int               (default 16: running tasks in total)

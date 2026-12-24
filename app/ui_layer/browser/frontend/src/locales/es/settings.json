@@ -30,6 +30,30 @@
         "pink": "Rosa"
       }
     },
+    "desktop": {
+      "show": "Mostrar en el escritorio",
+      "size": "Tamaño",
+      "speaks": "Habla",
+      "speaksNeed": "Cuando me necesita",
+      "speaksDone": "También cuando termina",
+      "speaksNews": "También con novedades",
+      "walks": "Pasea",
+      "fullScreen": "Se va en pantalla completa",
+      "private": "Oculta cuando comparto la pantalla",
+      "shortcut": "Atajo para preguntar",
+      "noShortcut": "Ninguno",
+      "pressKeys": "Pulsa las teclas",
+      "shortcutTaken": "Otro programa usa este atajo",
+      "starting": "Iniciando...",
+      "failed": {
+        "no_screen": "Este equipo no tiene pantalla.",
+        "wayland": "Este escritorio (Wayland) no permite que una app quede sobre las demás ventanas.",
+        "no_program": "Esta versión aún no tiene mascota de escritorio para este equipo.",
+        "download": "La descarga falló. Vuelve a activarla para reintentar.",
+        "start": "No pudo iniciarse. El registro está en launcher.log.",
+        "ended": "Se cerró. Vuelve a activarla para recuperarla."
+      }
+    },
     "agentName": {
       "label": "Nombre",
       "placeholder": "Introduce el nombre del agente",
