@@ -347,3 +347,19 @@ def test_nothing_runs_while_memory_is_disabled(agent, monkeypatch):
     asyncio.run(agent._run_entity_judge_pipeline())
 
     assert agent.calls == []
+
+
+def test_the_graph_says_which_files_are_default_ones(make_manager, afs):
+    """The panel hides those, with their memories, from the graph alone."""
+    _write_memory(afs, _item(0, "Tham likes tea."))
+    for name in ("AGENT.md", "USER.md", "notes.md"):
+        (afs / name).write_text(f"# {name}\n\n## Part\n\nWhat it says.\n", "utf-8")
+    mm = make_manager()
+    mm._extra_files_provider = lambda: ["notes.md"]
+    mm.update()
+    nodes = mm.graph_snapshot()["nodes"]
+    files = {n["label"]: n["core"] for n in nodes if n["kind"] == "file"}
+    assert files["AGENT.md"] and files["USER.md"] and not files["notes.md"]
+    memories = [n for n in nodes if n["kind"] == "item"]
+    assert {n["file"] for n in memories if n.get("core")} == {"AGENT.md", "USER.md"}
+    assert any(n["source"] == "memory" and "core" not in n for n in memories)
