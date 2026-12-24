@@ -86,19 +86,20 @@ export function changeAppState(dispatch: ReturnType<typeof useAppDispatch>, app:
 }
 
 /**
- * The conversation the app screen shows: the build under way, or, once the
- * person opens the chat (`wanted`), the app's latest session. The host
- * answers with it, or makes the app's first; that starts no turn and grants
- * nothing. Undefined until then. It stays the same while the screen is open.
+ * The conversation the app screen shows: the build under way, the session
+ * the person picked in the app's Sessions, or, once they open the chat
+ * (`wanted`), the app's main session. The host answers with that one, or
+ * makes it; that starts no turn and grants nothing. Undefined until then. It
+ * stays the same while the screen is open.
  */
-export function useAppSession(app: { path: string; id: string } | undefined, wanted: boolean): { sessionId?: string; error?: string } {
+export function useAppSession(app: { path: string; id: string } | undefined, wanted: boolean, picked?: string): { sessionId?: string; error?: string } {
   const connected = useAppSelector(s => s.connection.connected)
   const build = useAppSelector(s => (app ? selectAppBuild(s, frameworkKey(app.path, app.id))?.id : undefined))
   const [opened, setOpened] = useState<string>()
   const [error, setError] = useState<string>()
   const path = app?.path
   const id = app?.id
-  const sessionId = build ?? opened
+  const sessionId = build ?? picked ?? opened
   useEffect(() => {
     if (!wanted || sessionId || !connected || !path || !id) return
     let active = true

@@ -56,7 +56,9 @@
     "attachTooLarge": "Total lampiran dibatasi 200 MB",
     "refChat": "obrolan",
     "refApp": "Agent App",
-    "references": "Bersama: {{list}}  (Backspace menghapus yang terakhir)"
+    "references": "Bersama: {{list}}  (Backspace menghapus yang terakhir)",
+    "comments_one": "{{count}} komentar: {{newest}} · Backspace menariknya",
+    "comments_other": "{{count}} komentar, terbaru: {{newest}} · Backspace menariknya"
   },
   "connect": {
     "connecting": "Memulai CraftBot...",
@@ -177,7 +179,11 @@
     "lineEnds": "Awal dan akhir baris",
     "wordMove": "Pindah per kata",
     "deleteWord": "Hapus kata sebelumnya",
-    "killLine": "Hapus sampai awal atau akhir baris"
+    "killLine": "Hapus sampai awal atau akhir baris",
+    "comment": "Mengomentari bagian dari balasan",
+    "stopTask": "Menghentikan tugas latar belakang (Tab, lalu x)",
+    "appNewSession": "Tab Sesi: memulai sesi baru",
+    "appCheck": "Tab Info: menjalankan pemeriksaan keamanan"
   },
   "hint": {
     "back": "kembali",
@@ -191,7 +197,9 @@
     "delete": "hapus",
     "makeSkill": "buat keahlian",
     "confirm": "y konfirmasi · tombol lain membatalkan",
-    "help": "bantuan"
+    "help": "bantuan",
+    "pin": "sematkan",
+    "unpin": "lepas sematan"
   },
   "sessions": {
     "count_one": "{{count}} percakapan",
@@ -199,7 +207,8 @@
     "mainNote": "Utama menerima semua yang terjadi dengan sendirinya: jadwal, integrasi, pemberitahuan.",
     "confirmClear": "Bersihkan semua pesan di {{title}}?",
     "confirmDelete": "Hapus {{title}} secara permanen?",
-    "skillRequested": "Mengubah percakapan ini menjadi keahlian..."
+    "skillRequested": "Mengubah percakapan ini menjadi keahlian...",
+    "pinned": "disematkan"
   },
   "palette": {
     "placeholder": "Ketik untuk mencari layar, obrolan, aplikasi, perintah",
@@ -246,6 +255,8 @@
   },
   "background": {
     "title_one": "{{count}} tugas latar belakang",
-    "title_other": "{{count}} tugas latar belakang"
+    "title_other": "{{count}} tugas latar belakang",
+    "hint": "Tab untuk menghentikan",
+    "pickedHint": "x menghentikan · panah memilih · Esc kembali mengetik"
   }
 }

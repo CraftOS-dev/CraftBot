@@ -92,6 +92,7 @@ node test/pty/narrow.mjs  <port> <stateDir>   # small terminal and resize
 node test/pty/chat.mjs    <port> <stateDir>   # a live chat turn (calls the model)
 node test/pty/switch.mjs  <port> <stateDir>   # new chat, switch, /clear leave no old conversation
 node test/pty/look.mjs    <port> <stateDir> [modern|console|ascii]   # print the main surfaces
+node test/pty/parity.mjs  <port> <stateDir>   # memory run, app sessions and info, comments (bundled Kanban, no model)
 CRAFTBOT_HOME=<home> node test/pty/owner.mjs <python> <repo> <port>   # run.py --tui end to end
 node test/harness/run-app-screen.mjs <appDir> [width] [height]       # a running Agent App's screen, read-only
 node test/harness/run-chat-pane.mjs [width] [height] [glyphs] [app]  # the Agent App chat pane, seeded, offline
@@ -103,6 +104,10 @@ messages as the browser (`src/apps/framework.ts`). An app's own screen talks
 to the live app over the A2App protocol with the pinned framework package's
 client and credential lookup (`src/apps/engine.ts`); its screens are generated
 from the app's `operations.json` by the view engine in `src/apps/view`.
+An app's sessions, info and settings are the browser panel's, over the same
+requests: `AppSessionsTab`, `AppInfoTab` (its facts come from the browser's
+`useAppInfo`) and `AppSettingsPanel`. A message written beside an app says
+which of its screens is open (`appView`), as the browser's does.
 
 Run end-to-end checks against an isolated backend, never your own CraftBot:
 seed a scratch `CRAFTBOT_HOME` from git-tracked files only, then

@@ -1,19 +1,21 @@
 /**
  * Every conversation: Main pinned first (things that happen on their own
- * arrive there), then all chats by latest activity, with no "show more".
- * Busy and unread glyphs, a filter, and rename, clear, delete and
+ * arrive there), then the chats the person pinned, then all others by latest
+ * activity, with no "show more". A session of an Agent App names its app.
+ * Busy and unread glyphs, a filter, and pin, rename, clear, delete and
  * create-skill actions.
  */
 import { Pointer, rowMetaStyle, rowStyle } from '../ui/selection'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Box, Text } from 'ink'
 import { useTranslation } from 'react-i18next'
 import { useAppDispatch, useAppSelector, send } from '../state/hooks'
 import { closeAllScreens, pushToast, setActiveSession } from '../state/tuiSlice'
-import { selectChatSessions, selectMainSession } from '../../../browser/frontend/src/store/selectors/sessions'
+import { selectChatSessions, selectMainSession, sessionApp } from '../../../browser/frontend/src/store/selectors/sessions'
 import { selectLastMessageIdBySession } from '../../../browser/frontend/src/store/selectors/messages'
 import { selectUiState } from '../../../browser/frontend/src/store/selectors/ui'
 import { UI_STATE } from '../../../browser/frontend/src/store/uiState'
+import { setUiState } from '../../../browser/frontend/src/store/slices/uiSlice'
 import { RESOURCES, useResource } from '../../../browser/frontend/src/store/resources'
 import { Frame, bodyRows } from '../ui/Frame'
 import { useScreen, useScreenKeys } from './context'
@@ -22,20 +24,9 @@ import { TextField, fieldKey } from '../ui/TextField'
 import { ConfirmLine, confirmKey, type PendingConfirm } from '../ui/Confirm'
 import * as TB from '../input/TextBuffer'
 import { glyphs, ink } from '../theme/theme'
-import { padEnd, truncate } from '../text/width'
+import { padEnd, truncate, width as cells } from '../text/width'
+import { relativeTime, sessionDate } from '../text/time'
 import { startNewChat } from '../runtime/actions'
-
-function relativeTime(iso: string, locale: string): string {
-  const then = Date.parse(iso)
-  if (!Number.isFinite(then)) return ''
-  const seconds = Math.round((then - Date.now()) / 1000)
-  const fmt = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' })
-  const abs = Math.abs(seconds)
-  if (abs < 60) return fmt.format(seconds, 'second')
-  if (abs < 3600) return fmt.format(Math.round(seconds / 60), 'minute')
-  if (abs < 86400) return fmt.format(Math.round(seconds / 3600), 'hour')
-  return fmt.format(Math.round(seconds / 86400), 'day')
-}
 
 export function SessionsScreen() {
   const { t, i18n } = useTranslation('tui')
@@ -43,7 +34,14 @@ export function SessionsScreen() {
   const { columns, rows, setTextFocus } = useScreen()
   useResource(RESOURCES.sessions)
   const main = useAppSelector(selectMainSession)
-  const chats = useAppSelector(selectChatSessions)
+  const sessions = useAppSelector(selectChatSessions)
+  const apps = useAppSelector(s => s.agentApp.framework.apps)
+  const pinned = useAppSelector(s => selectUiState(s, UI_STATE.nav.pinnedChats)) as string[]
+  // Pinned chats keep the order they were pinned in.
+  const chats = useMemo(
+    () => [...pinned.flatMap(id => sessions.find(s => s.id === id) ?? []), ...sessions.filter(s => !pinned.includes(s.id))],
+    [pinned, sessions],
+  )
   const active = useAppSelector(s => s.tui.activeSessionId)
   const runState = useAppSelector(s => s.agent.runStateBySession)
   const lastIds = useAppSelector(selectLastMessageIdBySession)
@@ -144,7 +142,12 @@ export function SessionsScreen() {
       })
       return true
     }
-    if (input === 'k') {
+    if (input === 'p' && selected.type !== 'main') {
+      const isPinned = pinned.includes(selected.id)
+      dispatch(setUiState(UI_STATE.nav.pinnedChats, isPinned ? pinned.filter(id => id !== selected.id) : [...pinned, selected.id]))
+      return true
+    }
+    if (input === 'm') {
       send('create_skill_from_session', { sessionId: selected.id })
       dispatch(pushToast(t('sessions.skillRequested'), 'info'))
       return true
@@ -160,10 +163,11 @@ export function SessionsScreen() {
       hints={[
         { keys: 'Enter', label: t('hint.open') },
         { keys: 'n', label: t('actions.newChat') },
+        ...(selected && selected.type !== 'main' ? [{ keys: 'p', label: t(pinned.includes(selected.id) ? 'hint.unpin' : 'hint.pin') }] : []),
         { keys: 'r', label: t('hint.rename') },
         { keys: 'c', label: t('hint.clear') },
         { keys: 'd', label: t('hint.delete') },
-        { keys: 'k', label: t('hint.makeSkill') },
+        { keys: 'm', label: t('hint.makeSkill') },
         { keys: '/', label: t('hint.filter') },
         { keys: 'Esc', label: t('hint.back') },
       ]}
@@ -184,7 +188,12 @@ export function SessionsScreen() {
           const unread = !!lastIds[session.id] && lastIds[session.id] !== seen[session.id] && session.id !== active
           const mark = busy ? g.busy : unread ? g.unread : ' '
           const title = session.id === 'main' ? t('session.main') : session.title || t('session.untitled')
-          const when = relativeTime(session.lastActiveAt || session.createdAt, i18n.language)
+          const when = relativeTime(sessionDate(session.lastActiveAt || session.createdAt), i18n.language)
+          const own = sessionApp(session)
+          const app = own ? apps.find(a => a.path === own.path && a.id === own.appId)?.name : undefined
+          // The app's name when the title does not say it, and the pin.
+          const tag = [app && app !== title ? app : '', pinned.includes(session.id) ? t('sessions.pinned') : ''].filter(Boolean).map(text => `  ${text}`).join('')
+          const titleCols = Math.max(10, columns - 22)
           const isRenaming = renaming?.id === session.id
           return (
             <Box key={session.id}>
@@ -195,7 +204,10 @@ export function SessionsScreen() {
               ) : (
                 <>
                   <Text {...rowStyle(isSelected, true, session.id === active ? ink.brand : undefined)}>
-                    {padEnd(title, Math.max(10, columns - 22))}
+                    {truncate(title, Math.max(8, titleCols - cells(tag)))}
+                  </Text>
+                  <Text {...rowMetaStyle(isSelected, true, ink.dim)}>
+                    {padEnd(tag, Math.max(0, titleCols - cells(truncate(title, Math.max(8, titleCols - cells(tag))))))}
                   </Text>
                   <Text {...rowMetaStyle(isSelected, true, ink.muted)}>{padEnd(truncate(when, 16), 18)}</Text>
                 </>

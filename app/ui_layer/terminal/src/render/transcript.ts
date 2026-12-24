@@ -69,9 +69,12 @@ export function senderLine(message: ChatMessage): string {
   }
 }
 
+/** The width a message's text wraps to, inside the gutter. */
+export const messageTextColumns = (columns: number): number => Math.max(10, columns - INDENT - 1)
+
 /** Lines hung under a gutter mark: the mark on the first, the indent on the rest. */
 function hang(mark: string, lines: string[], columns: number): string[] {
-  const inner = Math.max(10, columns - INDENT - 1)
+  const inner = messageTextColumns(columns)
   const wrapped = wrapLines(lines.length ? lines : [''], inner)
   return wrapped.map((line, i) => (i === 0 ? mark + ' ' : ' '.repeat(INDENT)) + line)
 }
@@ -92,7 +95,7 @@ function markOf(message: ChatMessage): string {
 
 export function renderMessage(message: ChatMessage, columns: number): string[] {
   const g = glyphs()
-  const inner = Math.max(10, columns - INDENT - 1)
+  const inner = messageTextColumns(columns)
   let body = renderMarkdown(message.content ?? '', inner)
   if (message.style === 'error') body = body.map(l => tone.error(l))
   else if (message.style === 'system' || message.style === 'info') body = body.map(l => tone.muted(l))

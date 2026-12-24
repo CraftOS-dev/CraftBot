@@ -6,7 +6,8 @@
  * session marked running at once, and the session's open questions closed
  * by a normal message. A new chat is the lazy "new" session: the backend creates
  * it on the first message and announces it with session_created carrying
- * our clientId, and the chat switches to it.
+ * our clientId, and the chat switches to it. An Agent App has a draft of its
+ * own ("new:<app>"): its first message makes a session in that app.
  *
  * A message the backend could not accept (`message_rejected`) keeps its
  * payload here: retrying sends the identical payload again (the backend
@@ -30,6 +31,12 @@ import { setSessionRunState } from '../../../browser/frontend/src/store/slices/a
 import { selectSessionRunState } from '../../../browser/frontend/src/store/selectors/agent'
 import { transferDraft } from '../../../browser/frontend/src/store/slices/chatInputSlice'
 import { selectOpenQuestionSets } from '../../../browser/frontend/src/store/selectors/messages'
+import { UI_STATE, type ChatComment } from '../../../browser/frontend/src/store/uiState'
+import { selectUiState } from '../../../browser/frontend/src/store/selectors/ui'
+import { resetUiState, setUiState } from '../../../browser/frontend/src/store/slices/uiSlice'
+import { draftSessionApp, isDraftSession } from '../../../browser/frontend/src/features/agentApps/frameworkIdentity'
+import { withComments } from '../../../browser/frontend/src/features/quote/comments'
+import type { MessageAppView } from '../../../browser/frontend/src/features/agentApps/appView'
 import { onInboundMessage } from '../../../browser/frontend/src/store/socket/socketMiddleware'
 import { getApiBaseUrl } from '../platform/connection'
 import { send } from '../state/hooks'
@@ -37,22 +44,57 @@ import { store } from '../state/store'
 import { setActiveSession } from '../state/tuiSlice'
 import { adoptSession } from './transcriptWriter'
 
-/** Draft sends waiting for their session_created. */
-const pendingDraftClientIds = new Set<string>()
+/** Draft sends waiting for their session_created, with the draft each came from. */
+const pendingDrafts = new Map<string, string>()
+
+/** Told when a draft became a real session. */
+const draftListeners = new Set<(draftId: string, sessionId: string) => void>()
+
+export function onDraftSession(listener: (draftId: string, sessionId: string) => void): () => void {
+  draftListeners.add(listener)
+  return () => {
+    draftListeners.delete(listener)
+  }
+}
+
+/** What a draft's first message adds: the effort chosen for it (none when
+ *  untouched: the model's default applies) and the Agent App it is for. */
+function draftFields(sessionId: string): Record<string, unknown> {
+  if (!isDraftSession(sessionId)) return {}
+  const effort = selectUiState(store.getState(), UI_STATE.chat.draftReasoningEffort(sessionId))
+  const agentApp = draftSessionApp(sessionId)
+  return { ...(effort === null ? {} : { reasoningEffort: effort }), ...(agentApp ? { agentApp } : {}) }
+}
+
+/** The comments on passages that go with a session's next message. */
+export const commentsOf = (sessionId: string): ChatComment[] => selectUiState(store.getState(), UI_STATE.chat.comments(sessionId))
+
+export function setComments(sessionId: string, comments: ChatComment[]): void {
+  store.dispatch(setUiState(UI_STATE.chat.comments(sessionId), comments))
+}
 
 onInboundMessage(msg => {
   if (msg.type !== 'session_created') return
   const d = (msg.data ?? {}) as { session?: { id: string }; clientId?: string | null; startsRun?: boolean }
-  if (!d.session || !d.clientId || !pendingDraftClientIds.has(d.clientId)) return
-  pendingDraftClientIds.delete(d.clientId)
-  store.dispatch(transferSession({ from: 'new', to: d.session.id }))
-  store.dispatch(transferDraft({ from: 'new', to: d.session.id }))
-  store.dispatch(setSessionRunState({ sessionId: 'new', state: 'idle' }))
+  const draft = d.clientId ? pendingDrafts.get(d.clientId) : undefined
+  if (!d.session || !d.clientId || !draft) return
+  pendingDrafts.delete(d.clientId)
+  const submission = submissions.get(d.clientId)
+  if (submission) {
+    submission.sessionId = d.session.id
+    submission.payload = { ...submission.payload, sessionId: d.session.id }
+  }
+  store.dispatch(transferSession({ from: draft, to: d.session.id }))
+  store.dispatch(transferDraft({ from: draft, to: d.session.id }))
+  store.dispatch(setSessionRunState({ sessionId: draft, state: 'idle' }))
   store.dispatch(setSessionRunState({ sessionId: d.session.id, state: d.startsRun === false ? 'idle' : 'running' }))
-  if (store.getState().tui.activeSessionId === 'new') {
-    adoptSession('new', d.session.id)
+  // The session holds the draft's effort now; the next draft starts untouched.
+  store.dispatch(resetUiState(UI_STATE.chat.draftReasoningEffort(draft)))
+  if (store.getState().tui.activeSessionId === draft) {
+    adoptSession(draft, d.session.id)
     store.dispatch(setActiveSession(d.session.id))
   }
+  for (const listener of [...draftListeners]) listener(draft, d.session.id)
 })
 
 /** Sends that may still be rejected: their payload, and the run state before them. */
@@ -155,21 +197,28 @@ async function encodeAttachments(files: FileAttachment[]): Promise<Record<string
   return out
 }
 
-/** Send a chat message (or a slash command) into `sessionId`. */
+/**
+ * Send a chat message (or a slash command) into `sessionId`. The session's
+ * comments go under the text, each below its passage, as in the browser.
+ * `appView` is the screen of the Agent App beside the chat.
+ */
 export async function sendChat(
-  content: string,
+  text: string,
   sessionId: string,
   files: FileAttachment[] = [],
   replyTo?: string,
   references: Reference[] = [],
+  appView?: MessageAppView,
 ): Promise<void> {
   const clientId = randomUUID()
-  if (sessionId === 'new') pendingDraftClientIds.add(clientId)
+  if (isDraftSession(sessionId)) pendingDrafts.set(clientId, sessionId)
 
-  if (content.trimStart().startsWith('/') && files.length === 0 && references.length === 0) {
-    send('command', { command: content.trim(), sessionId, clientId })
+  const comments = commentsOf(sessionId)
+  if (text.trimStart().startsWith('/') && files.length === 0 && references.length === 0 && comments.length === 0) {
+    send('command', { command: text.trim(), sessionId, clientId, ...draftFields(sessionId) })
     return
   }
+  const content = comments.length ? withComments(text, comments) : text
 
   const runState = selectSessionRunState(store.getState(), sessionId)
 
@@ -206,7 +255,10 @@ export async function sendChat(
     references: references.map(({ kind, targetId }) => ({ kind, targetId })),
     replyContext: replyTo ? { originalMessage: replyTo } : null,
     clientId,
+    ...(appView ? { appView } : {}),
+    ...draftFields(sessionId),
   }
+  if (comments.length) setComments(sessionId, [])
   submissions.set(clientId, { sessionId, payload, runState })
   send('message', payload)
 }
@@ -214,6 +266,11 @@ export async function sendChat(
 export function stopSession(sessionId: string): void {
   store.dispatch(setSessionRunState({ sessionId, state: 'stopping' }))
   send('session_stop', { sessionId })
+}
+
+/** Stop one background task. Its row settles when the backend ends it. */
+export function stopBackgroundTask(sessionId: string, taskId: string): void {
+  send('background_task_stop', { sessionId, taskId })
 }
 
 /** Answer an agent's set of questions: one answer per question (null = skipped). */

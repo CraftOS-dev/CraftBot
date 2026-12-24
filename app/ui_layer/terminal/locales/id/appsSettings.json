@@ -49,7 +49,8 @@
     "share": "Bagikan",
     "appearance": "Tampilan",
     "package": "Paket",
-    "remove": "Hapus"
+    "remove": "Hapus",
+    "code": "Kode"
   },
   "prefs": {
     "autoStart": "Mulai otomatis",
@@ -101,7 +102,8 @@
     "retryDesc": "Minta daftar cadangan lagi",
     "created": "Cadangan dibuat",
     "restored": "Cadangan dipulihkan",
-    "deleted": "Cadangan dihapus"
+    "deleted": "Cadangan dihapus",
+    "next": "Cadangan berikutnya {{when}}"
   },
   "share": {
     "lan": "LAN",
@@ -188,5 +190,9 @@
     "connected": "tersambung",
     "refreshing": "Memperbarui daftar aplikasi",
     "notSupported": "Mulai dan hentikan hanya untuk aplikasi di komputer ini yang sedang berjalan atau berhenti."
+  },
+  "code": {
+    "lock": "Kunci kode aplikasi",
+    "lockDesc": "Agen AI Anda tetap dapat memakai aplikasi, tetapi tidak dapat mengubah cara kerjanya"
   }
 }
