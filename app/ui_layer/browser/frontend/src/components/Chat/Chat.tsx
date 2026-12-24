@@ -721,8 +721,8 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   // Fresh draft: the input floats at the vertical center of the panel
   // (hero layout). The first send adds the optimistic message row, which
   // flips this off and the animated bottom spacer eases the input down to
-  // its docked position.
-  const centered = sessionId === 'new' && rowCount === 0
+  // its docked position. The input alone (composerOnly) has no hero.
+  const centered = !composerOnly && sessionId === 'new' && rowCount === 0
 
   // Draft mascot lifecycle: shown while centered; on the first send it
   // plays its exit dive (into the input box) and unmounts after the

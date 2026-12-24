@@ -28,9 +28,12 @@ const without = (set: ReadonlySet<string>, id: string): ReadonlySet<string> => {
   return next
 }
 
-/** What the mascot says now, one thing at a time, and what waits. */
-export function useNotices({ speaks, held, hovered }: {
+/** What the mascot says now, one thing at a time, what waits, and how much is
+ *  new that it does not say by itself. */
+export function useNotices({ speaks, quiet, held, hovered }: {
   speaks: MascotSpeaks
+  /** The user wants quiet, or is in full screen. */
+  quiet: boolean
   /** Say nothing by itself now: quiet, full screen, or its own panel is open. */
   held: boolean
   /** The cursor is on the bubble. */
@@ -46,12 +49,24 @@ export function useNotices({ speaks, held, hovered }: {
   const [later, setLater] = useState<ReadonlySet<string>>(new Set())
   const [shownId, setShownId] = useState<string | null>(null)
 
-  const notices = useMemo(() => collectNotices({
+  const all = useMemo(() => collectNotices({
     bySession, seen, busy, consents, since: APPEARED_AT, now: Date.now() / 1000,
-  }).filter(notice => !handled.has(notice.id) && isWithin(notice.kind, speaks)), [bySession, seen, busy, consents, handled, speaks])
+  }).filter(notice => !handled.has(notice.id)), [bySession, seen, busy, consents, handled])
+  /** What it says by itself. */
+  const notices = useMemo(() => all.filter(notice => isWithin(notice.kind, speaks)), [all, speaks])
 
-  const shown = notices.find(notice => notice.id === shownId) ?? null
+  const shown = all.find(notice => notice.id === shownId) ?? null
   const waiting = notices.filter(notice => notice !== shown)
+  // What is new and will not be said by itself: that is a number on its head.
+  const unsaid = all.filter(notice => notice !== shown && (quiet || notice.seen || later.has(notice.id) || !isWithin(notice.kind, speaks)))
+  // Not at once: what is read in another window now is not new.
+  const fresh = unsaid.filter(notice => !later.has(notice.id)).map(notice => notice.id).join(' ')
+  const [stayed, setStayed] = useState('')
+  useEffect(() => {
+    const timer = window.setTimeout(() => setStayed(fresh), 2 * READ_ELSEWHERE_MS)
+    return () => window.clearTimeout(timer)
+  }, [fresh])
+  const unread = unsaid.filter(notice => later.has(notice.id) || stayed.split(' ').includes(notice.id)).length
   const next = notices.find(notice => !notice.seen && !later.has(notice.id))
   const nextId = next?.id
 
@@ -100,13 +115,13 @@ export function useNotices({ speaks, held, hovered }: {
   }, [finish, markSessionSeen])
 
   /** Say what waits, now: the user clicked the mascot. */
+  const first = waiting[0] ?? unsaid[0]
   const sayNext = useCallback(() => {
-    const first = waiting[0]
     if (!first) return false
     setLater(ids => without(ids, first.id))
     setShownId(first.id)
     return true
-  }, [waiting])
+  }, [first])
 
-  return { shown, waiting, close, sayNext }
+  return { shown, waiting, unread, close, sayNext }
 }

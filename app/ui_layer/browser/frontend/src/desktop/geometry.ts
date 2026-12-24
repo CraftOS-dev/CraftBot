@@ -66,6 +66,24 @@ export function fan(count: number, x: number, mascot: number, room: Stand): Poin
   return Array.from({ length: count }, (_, i) => ({ x: x + mascot / 2 + EDGE, y: -mascot - i * (h + 6) }))
 }
 
+/** The status pill: as high as the menu's, and as wide as its text up to this. */
+export const STATUS_WIDTH = 220
+/** Clear of the antenna at the top of a hop. */
+const OVER_HEAD = 30
+
+/** Its top: over the mascot and the open menu's `pills`, else under them; null
+ *  when there is no room for it on the screen. */
+export function statusTop(mascot: number, room: Stand, pills: Point[]): number | null {
+  const over = Math.min(-mascot * FEET_AT - OVER_HEAD, ...pills.map(p => p.y - EDGE)) - PILL.height
+  if (over >= room.top + EDGE) return over
+  const under = Math.max(0, ...pills.map(p => p.y + PILL.height)) + EDGE
+  return under + PILL.height <= room.bottom - 2 ? under : null
+}
+
+/** Its left edge: around the mascot's middle, and on the screen. */
+export const statusLeft = (width: number, x: number, room: Stand) =>
+  Math.max(room.left + EDGE, Math.min(room.right - EDGE - width, x - width / 2))
+
 interface BubblePlace {
   above: boolean
   /** The bubble's left edge. */

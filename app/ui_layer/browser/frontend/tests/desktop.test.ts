@@ -86,13 +86,13 @@ test('the menu fits wherever it stands, and no two choices touch', async ({ page
 })
 
 test('a question waits for a pause, is answered in the bubble, and closes when it is answered elsewhere', async ({ page }) => {
-  await open(page)
+  await open(page, 'speaks=done')
   await program(page, { idle: 100 })
   await say(page, 'kyoto', 'user', 'Find a flight')
   const first = await say(page, 'kyoto', 'agent', 'Two flights fit.', FLIGHT)
-  await expect(waits(page)).toHaveText('1')
-  await page.waitForTimeout(1500)
+  await page.waitForTimeout(1700)
   await expect(bubble(page)).toHaveCount(0) // still typing
+  await expect(waits(page)).toHaveCount(0) // it will be said
   await program(page, { idle: 2000 })
   await expect(bubble(page)).toContainText('Trip to Kyoto')
   await expect(waits(page)).toHaveCount(0)
@@ -110,7 +110,7 @@ test('a question waits for a pause, is answered in the bubble, and closes when i
 })
 
 test('a question put off is counted, and a click on the mascot brings it back', async ({ page }) => {
-  await open(page)
+  await open(page, 'speaks=done')
   await say(page, 'kyoto', 'agent', 'Two flights fit.', FLIGHT)
   await bubble(page).getByRole('button', { name: 'Close', exact: true }).click()
   await expect(bubble(page)).toHaveCount(0)
@@ -121,7 +121,7 @@ test('a question put off is counted, and a click on the mascot brings it back', 
   await expect(bubble(page)).toContainText('Which flight?')
 })
 
-test('one thing at a time, what needs the user first; the rest is a number', async ({ page }) => {
+test('one thing at a time, what needs the user first', async ({ page }) => {
   await open(page)
   await say(page, 'report', 'user', 'Write the report')
   await say(page, 'report', 'agent', 'The report is ready.')
@@ -129,10 +129,143 @@ test('one thing at a time, what needs the user first; the rest is a number', asy
   await say(page, 'main', 'agent', 'Good morning. Two things today.')
   await say(page, 'kyoto', 'agent', 'Two flights fit.', FLIGHT)
   await expect(bubble(page)).toContainText('Which flight?')
-  await expect(waits(page)).toHaveText('2')
   await bubble(page).getByRole('button', { name: '09:35' }).click()
   await expect(bubble(page)).toContainText('The report is ready.')
+  await bubble(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(bubble(page)).toContainText('Good morning.')
+})
+
+/** Remembers a number on its head, also one that is there for a moment only. */
+const neverCounted = async (page: Page) => {
+  await page.evaluate(() => {
+    const look = () => { if (document.querySelector('[aria-label$=" waiting"]')) (window as any).counted = true }
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true })
+  })
+  return async () => expect(await page.evaluate(() => (window as any).counted)).toBeUndefined()
+}
+
+test('when it says all news there is never a number, not for a moment, and not in quiet', async ({ page }) => {
+  await open(page)
+  const never = await neverCounted(page)
+  await say(page, 'main', 'system', 'Morning brief')
+  await say(page, 'main', 'agent', 'Good morning.')
+  await expect(bubble(page)).toContainText('Good morning.')
+  await bubble(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await say(page, 'kyoto', 'agent', 'Two flights fit.', FLIGHT)
+  await bubble(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await page.waitForTimeout(1700)
+  // The question still waits: a click says it.
+  await mascot(page).click()
+  await expect(bubble(page)).toContainText('Which flight?')
+  await never()
+})
+
+for (const theme of ['light', 'dark']) test(`the number is black and white, where the status is when it works (${theme})`, async ({ page }) => {
+  await open(page, `speaks=done&theme=${theme}`)
+  const middleOf = async (part: ReturnType<typeof waits>) => { const box = (await part.boundingBox())!; return [box.x + box.width / 2, box.y + box.height / 2].map(Math.round) }
+  await act(page, 'busy', 'report', true)
+  const status = page.locator('[class*="_status_"]')
+  const place = await middleOf(status)
+  await say(page, 'main', 'system', 'Morning brief')
+  await say(page, 'main', 'agent', 'Good morning.')
+  await page.waitForTimeout(1700)
+  await expect(waits(page)).toHaveCount(0) // the status is there
+  await act(page, 'busy', 'report', false)
   await expect(waits(page)).toHaveText('1')
+  await expect(status).toHaveCount(0)
+  await stands(page)
+  const now = await middleOf(waits(page))
+  expect([Math.abs(now[0] - place[0]) <= 1, Math.abs(now[1] - place[1]) <= 1]).toEqual([true, true])
+  const gray = (color: string) => { const [r, g, b] = color.match(/\d+/g)!.map(Number); return Math.max(r, g, b) - Math.min(r, g, b) < 12 ? r : -1 }
+  const [back, front] = await waits(page).evaluate(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])
+  expect(theme === 'light' ? [gray(back) < 60, gray(back) >= 0, gray(front) > 230] : [gray(back) > 220, gray(front) < 60, gray(front) >= 0]).toEqual([true, true, true])
+  // Nothing beside the menu or a bubble.
+  await hover(page)
+  await expect(menu(page)).toHaveCount(6)
+  await expect(waits(page)).toHaveCount(0)
+  await cursor(page, 20, 20, false)
+  await expect(waits(page)).toHaveText('1')
+  await mascot(page).click()
+  await expect(bubble(page)).toContainText('Good morning.')
+  await expect(waits(page)).toHaveCount(0)
+})
+
+/** What the run's step says it does. */
+const step = (page: Page, status: string) => act(page, 'receive', 'agent_stream', { sessionId: 'report', streamId: `s${status.length}`, attempt: 1, sender: 'Pixel', startedAt: Date.now(), phase: 'end', keep: [], status })
+const LONG = 'Comparing the flight prices of nine airlines for the first week of April'
+
+test('the status is a pill like the menu\'s; a text that is too long moves to its end and comes back', async ({ page }) => {
+  await open(page, 'y=400')
+  await act(page, 'busy', 'report', true)
+  const status = page.locator('[class*="_status_"]'), text = status.locator('span span')
+  const short = (await status.boundingBox())!
+  const at = () => text.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).e)
+  await page.waitForTimeout(1700)
+  expect(await at()).toBe(0) // it fits
+  await step(page, LONG)
+  await expect(status).toHaveText(LONG)
+  const box = (await status.boundingBox())!
+  expect([box.width > short.width, box.width <= 220]).toEqual([true, true])
+  const hidden = await text.evaluate(el => (el as HTMLElement).offsetWidth - el.parentElement!.clientWidth)
+  expect(hidden).toBeGreaterThan(100)
+  expect(await at()).toBe(0) // first it can be read from its start
+  await expect.poll(at, { timeout: 15_000 }).toBeCloseTo(-hidden, 0)
+  await expect.poll(at, { timeout: 15_000 }).toBe(0)
+  // The next step starts at its start.
+  await expect.poll(at, { timeout: 15_000 }).toBeLessThan(-20)
+  await step(page, `${LONG}, and the trains`)
+  await expect(status).toHaveText(/trains$/)
+  expect(await at()).toBe(0)
+  // The same pill as the menu's choices, and clear of them.
+  await hover(page)
+  await unfolded(page)
+  const look = (part: ReturnType<typeof status.first>) => part.evaluate(el => { const { height, borderRadius, borderColor, borderWidth, backgroundColor, color, fontSize, fontWeight, fontFamily } = getComputedStyle(el); return { height, borderRadius, borderColor, borderWidth, backgroundColor, color, fontSize, fontWeight, fontFamily } })
+  expect(await look(status)).toEqual(await look(menu(page).first()))
+  const over = (await status.boundingBox())!, ask = (await menu(page).first().boundingBox())!
+  expect(over.y + over.height).toBeLessThanOrEqual(ask.y - 4)
+})
+
+for (const [where, query] of [['left', 'x=40&y=400'], ['right', 'x=760&width=800&y=400'], ['top left', 'x=40&y=100'], ['bottom right', 'x=760&width=800&y=700'], ['bottom', 'x=400&width=800&y=700']]) {
+  test(`the status stays on the screen, with the menu open too (${where})`, async ({ page }) => {
+    await open(page, query)
+    await act(page, 'busy', 'report', true)
+    await step(page, LONG)
+    const status = page.locator('[class*="_status_"]'), width = query.includes('width') ? 800 : 1280
+    await expect(status).toHaveText(LONG)
+    const inside = async () => { const box = (await status.boundingBox())!; return box.x >= 7.5 && box.x + box.width <= width - 7.5 && box.y >= 0 && box.y + box.height <= 700 }
+    await expect.poll(inside).toBe(true)
+    const mine = (await body(page).boundingBox())!, box = (await status.boundingBox())!
+    expect(box.y + box.height <= mine.y + 1 || box.y >= mine.y + mine.height * 0.9).toBe(true) // not on the mascot
+    await hover(page)
+    await unfolded(page)
+    await expect.poll(inside).toBe(true)
+    const pill = (await status.boundingBox())!
+    for (const choice of await menu(page).all()) {
+      const other = (await choice.boundingBox())!
+      expect(pill.x >= other.x + other.width || other.x >= pill.x + pill.width || pill.y >= other.y + other.height || other.y >= pill.y + pill.height).toBe(true)
+    }
+  })
+}
+
+test('what is read in another window at once is never counted', async ({ page }) => {
+  await open(page, 'speaks=need')
+  const never = await neverCounted(page)
+  await say(page, 'report', 'user', 'Write the report')
+  const id = await say(page, 'report', 'agent', 'The report is ready.')
+  await page.waitForTimeout(600)
+  await act(page, 'receive', 'session_seen', { sessionId: 'report', messageId: id })
+  await page.waitForTimeout(1500)
+  await never()
+})
+
+test('the number goes with it on its walk', async ({ page }) => {
+  await open(page, 'speaks=need&walks&y=400')
+  await say(page, 'report', 'user', 'Write the report')
+  await say(page, 'report', 'agent', 'The report is ready.')
+  await expect(waits(page)).toHaveText('1')
+  await walkedAway(page, 700)
+  const box = (await waits(page).boundingBox())!
+  expect(Math.abs(box.x + box.width / 2 - await middle(page))).toBeLessThan(1.5)
 })
 
 test('a result read in the chat is not said again; one the user closes is read there too', async ({ page }) => {
@@ -172,12 +305,17 @@ test('what it speaks up for is the user\'s choice; progress notes are never said
   await say(page, 'report', 'agent', 'The report is ready.')
   await say(page, 'main', 'system', 'Morning brief')
   await say(page, 'main', 'agent', 'Good morning.')
-  await page.waitForTimeout(1300)
+  // What it does not say is a number, and a click says it.
+  await expect(waits(page)).toHaveText('2')
   await expect(bubble(page)).toHaveCount(0)
-  await expect(waits(page)).toHaveCount(0)
   await act(page, 'configure', { speaks: 'done' })
   await expect(bubble(page)).toContainText('The report is ready.')
   await bubble(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(waits(page)).toHaveText('1')
+  await mascot(page).click()
+  await expect(bubble(page)).toContainText('Good morning.')
+  await bubble(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(waits(page)).toHaveCount(0)
   await say(page, 'report', 'agent', 'Still at it.', { continueWork: true })
   await page.waitForTimeout(1300)
   await expect(bubble(page)).toHaveCount(0)
@@ -200,13 +338,13 @@ test('when nothing but a system line answers the user, it says that line', async
 })
 
 test('quiet and full screen: it says nothing, counts, and goes on after', async ({ page }) => {
-  await open(page)
+  await open(page, 'speaks=done')
   await hover(page)
   await menu(page).filter({ hasText: 'Quiet' }).click()
   await bubble(page).getByRole('button', { name: 'For 1 hour' }).click()
+  await cursor(page, 20, 20, false)
   await say(page, 'kyoto', 'agent', 'Two flights fit.', FLIGHT)
   await expect(waits(page)).toHaveText('1')
-  await page.waitForTimeout(1300)
   await expect(bubble(page)).toHaveCount(0)
   await hover(page)
   await menu(page).filter({ hasText: 'Quiet' }).click()
@@ -250,6 +388,7 @@ test('the reply goes to its own chat, and the message box can write to any other
   await page.getByRole('menuitemradio', { name: 'Trip to Kyoto' }).click()
   await expect(to('Trip to Kyoto')).toBeVisible()
   await expect(bubble(page).getByRole('textbox')).toHaveValue('Add a chart')
+  await expect(bubble(page).getByRole('textbox')).toBeFocused()
   // With the keyboard: Escape closes the list only.
   await to('Trip to Kyoto').press('ArrowDown')
   await expect(page.getByRole('menuitemradio', { name: 'Trip to Kyoto' })).toBeFocused()
@@ -265,6 +404,51 @@ test('the reply goes to its own chat, and the message box can write to any other
   await expect(bubble(page).getByRole('textbox')).toBeFocused()
   await bubble(page).getByRole('textbox').press('Enter')
   await expect.poll(() => sent(page, 'message')).toMatchObject([{ content: 'Add a chart', sessionId: 'report' }])
+})
+
+for (const way of ['the list of chats', 'its Chats']) test(`a new chat, chosen in ${way}, is written in the box and gets its own chat`, async ({ page }) => {
+  await open(page)
+  if (way === 'its Chats') {
+    await hover(page)
+    await menu(page).filter({ hasText: 'Chats' }).click()
+    await bubble(page).getByRole('button', { name: 'New chat' }).click()
+    await cursor(page, 20, 20, false)
+  } else {
+    await mascot(page).click()
+    await bubble(page).getByRole('textbox').fill('Plan my week')
+    await bubble(page).getByRole('button', { name: 'To Main' }).click()
+    await page.getByRole('menuitemradio', { name: 'New chat' }).click()
+    await expect(bubble(page).getByRole('textbox')).toHaveValue('Plan my week')
+  }
+  await expect(bubble(page).getByRole('button', { name: 'To New chat' })).toBeVisible()
+  await expect(mascot(page)).toBeVisible()
+  // Only the box: the New Chat page's scene and suggestions are not in it.
+  await expect(bubble(page).locator('canvas')).toHaveCount(0)
+  await expect(bubble(page).getByText('All playbooks')).toHaveCount(0)
+  await expect(bubble(page).getByRole('textbox')).toBeFocused()
+  await bubble(page).getByRole('textbox').fill('Plan my week')
+  await page.keyboard.press('Enter')
+  await expect(bubble(page)).toHaveCount(0)
+  await expect(page.locator('[data-mascot="jumping"]')).toHaveCount(1)
+  const [message] = await sent(page, 'message')
+  expect(message).toMatchObject({ content: 'Plan my week', sessionId: 'new' })
+  // CraftBot makes the chat; its answer is said from there.
+  await act(page, 'receive', 'session_created', { session: { id: 'week', type: 'chat', title: 'Plan my week', createdAt: '2026-12-24', lastActiveAt: '2026-12-24' }, clientId: message.clientId, startsRun: true })
+  await say(page, 'week', 'agent', 'Your week is planned.')
+  await act(page, 'busy', 'week', false)
+  await expect(bubble(page)).toContainText('Your week is planned.')
+  await expect(page.locator('[data-mascot="jumping"]')).toHaveCount(0)
+})
+
+test('an error in what it says never takes the mascot away', async ({ page }) => {
+  await open(page)
+  await say(page, 'kyoto', 'agent', 'Two flights fit.', { questions: [{ question: 'Which flight?', options: 5 }] })
+  await expect(bubble(page).getByRole('alert')).toHaveText('Something went wrong')
+  await expect(mascot(page)).toBeVisible()
+  await bubble(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(bubble(page)).toHaveCount(0)
+  await say(page, 'report', 'agent', 'The report is ready.')
+  await expect(bubble(page)).toContainText('The report is ready.')
 })
 
 for (const [where, query] of [['on the ground', ''], ['at the top of the screen', '&y=110'], ['in the middle', '&y=400']]) {
@@ -433,7 +617,7 @@ const stands = (page: Page) => expect.poll(() => body(page).evaluate(el => {
   return Math.abs(m.f) < 0.1 && Math.abs(m.a - 1) < 0.01 && Math.abs(m.d - 1) < 0.01 && !el.getAnimations().some(a => a.playState === 'running')
 })).toBe(true)
 
-for (const [where, query] of [['in the air', 'walks&y=400'], ['in a corner of the screen', 'walks&x=752&y=700&width=800']]) {
+for (const [where, query] of [['in the air', 'walks&speaks=done&y=400'], ['in a corner of the screen', 'walks&speaks=done&x=752&y=700&width=800']]) {
   test(`it walks ${where}, never off the screen, and stops where it is to speak`, async ({ page }) => {
     await open(page, query)
     const feet = query.includes('752') ? 752 : 700
@@ -646,9 +830,13 @@ test('its settings: the sizes are pictures of it, everything works at once, and 
 test('with less motion it only turns its face; it does not hop, swing or walk', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, 'walks')
-  await act(page, 'busy', 'main', true)
-  await page.waitForTimeout(700)
+  await act(page, 'busy', 'report', true)
+  await step(page, LONG)
+  await page.waitForTimeout(1900)
   expect(await body(page).evaluate(el => el.getAnimations().length)).toBe(0)
+  // A long status is cut and does not move.
+  const status = page.locator('[class*="_statusCut_"]')
+  expect(await status.evaluate(el => [getComputedStyle(el).textOverflow, (el.firstElementChild as HTMLElement).style.transform])).toEqual(['ellipsis', ''])
   const box = (await body(page).boundingBox())!
   await page.mouse.move(box.x + 40, box.y + 60)
   await page.mouse.down()

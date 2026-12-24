@@ -16,9 +16,10 @@ import { setPendingPrefill } from '../store/slices/chatInputSlice'
 import { RESOURCES, useResource } from '../store/resources'
 import { UI_STATE } from '../store/uiState'
 import { host, onHost, type Shape, type Stand } from './bridge'
-import { AppsBubble, AskBubble, ByeBubble, ChatBubble, ChatsBubble, NoticeBubble, QuietBubble, SettingsBubble } from './bubbles'
-import { FEET_AT, fan, placeBubble, roomOf } from './geometry'
+import { AppsBubble, AskBubble, BubbleGuard, ByeBubble, ChatBubble, ChatsBubble, NoticeBubble, QuietBubble, SettingsBubble } from './bubbles'
+import { FEET_AT, PILL, fan, placeBubble, roomOf, statusTop } from './geometry'
 import { RoundMenu, type MenuItem } from './RoundMenu'
+import { StatusPill } from './StatusPill'
 import { useSwing } from './swing'
 import { useNotices } from './useNotices'
 import styles from './Desktop.module.css'
@@ -112,8 +113,8 @@ function Mascot({ settings, place, onStand }: { settings: DesktopMascotState; pl
   const status = useAppSelector(state => (busy.length === 1 ? selectSessionStatus(state, busy[0]) : undefined))
   const leaving = !settings.on
 
-  const { shown, waiting, close, sayNext } = useNotices({
-    speaks: settings.speaks, held: quiet || away || held || !!panel || leaving, hovered: overBubble,
+  const { shown, waiting, unread, close, sayNext } = useNotices({
+    speaks: settings.speaks, quiet: quiet || away, held: quiet || away || held || !!panel || leaving, hovered: overBubble,
   })
   const needy = useMemo(() => new Set([...waiting, ...(shown ? [shown] : [])]
     .filter(notice => notice.kind === 'need' && notice.sessionId).map(notice => notice.sessionId!)), [waiting, shown])
@@ -288,10 +289,11 @@ function Mascot({ settings, place, onStand }: { settings: DesktopMascotState; pl
     ...(at.above ? { bottom: place.size.height - feet.y + at.gap } : { top: feet.y + at.gap }),
   }
 
+  const top = statusTop(size, room, menu ? fan(items.length, offset, size, room) : [])
   const chip = works && !leaving && !held && !quietly && !snipping && (menu || !speaks)
-  // Clear of the antenna at the top of a hop, and of the open menu.
-  const chipTop = menu ? Math.min(...fan(items.length, offset, size, room).map(p => p.y)) - 38 : -size * FEET_AT - 56
-  const chipBelow = chipTop < room.top + 8
+  // How much is new, in the place of the status while nothing else is shown.
+  // One that says all news by itself needs no number.
+  const count = settings.speaks !== 'news' && !chip && !speaks && !menu && !held && !snipping && !leaving ? unread : 0
 
   useShapes()
 
@@ -306,27 +308,28 @@ function Mascot({ settings, place, onStand }: { settings: DesktopMascotState; pl
         <div ref={swings} className={styles.swings}>
           <div ref={walker} className={styles.walker} title={name} data-walker="" data-mascot={jumps ? 'jumping' : mascotProps.state}>
             <CraftBotMascot size={size} {...mascotProps} beacon={calls || mascotProps.beacon} rests={!near} />
+            {count > 0 && top !== null && <div className={styles.count} aria-label={t('waiting', { number: count })}
+              style={{ top: size * FEET_AT + top + (PILL.height - 20) / 2 }}>{count}</div>}
           </div>
         </div>
       </div>
     </div>
-    {!!waiting.length && !held && !snipping && !leaving && <div className={styles.badge} aria-label={t('waiting', { number: waiting.length })}
-      style={{ left: feet.x + offset + size * 0.24, top: feet.y - size * 0.7 }}>{waiting.length}</div>}
-    {chip && <div className={styles.chip} style={{ left: feet.x + offset, top: feet.y + (chipBelow ? 8 : chipTop) }}>
-      <i aria-hidden="true" /><span>{busy.length > 1 ? t('severalWork', { number: busy.length }) : status || t('works')}</span>
-    </div>}
+    {chip && top !== null && <StatusPill text={busy.length > 1 ? t('severalWork', { number: busy.length }) : status || t('works')}
+      x={offset} top={top} room={room} feet={feet} calm={calm} />}
     <RoundMenu open={menu} items={items} x={offset} size={size} room={room} feet={feet} boxRef={menuBox} onClose={closeMenu} />
     {(panel || (shown && !quietly)) && !leaving && <div ref={bubble} role="dialog" aria-label={name} data-solid={speaks ? '' : undefined}
       className={`${styles.bubble} ${at.above ? '' : styles.under} ${panel?.kind === 'ask' ? styles.open : ''}`} style={{ ...bubbleStyle, visibility: speaks ? 'visible' : 'hidden' }}>
-      {!panel ? shown && <NoticeBubble key={shown.id} notice={shown} onClose={() => close(shown)} onReply={id => { close(shown); ask(id) }} />
-        : panel.kind === 'ask' ? <AskBubble sessionId={panel.sessionId} within={{ top: feet.y + room.top, bottom: feet.y + room.bottom }} files={panel.files} onClose={closePanel} onSent={closePanel} onSnip={setSnipping}
-            onSession={id => setPanel({ kind: 'ask', sessionId: id, files: NO_FILES })} />
-        : panel.kind === 'chats' ? <ChatsBubble needy={needy} onClose={closePanel} onNew={() => ask('new')} onChat={id => setPanel({ kind: 'chat', sessionId: id })} />
-        : panel.kind === 'chat' ? <ChatBubble sessionId={panel.sessionId} onReply={() => ask(panel.sessionId)} onClose={closePanel} />
-        : panel.kind === 'apps' ? <AppsBubble onClose={closePanel} />
-        : panel.kind === 'quiet' ? <QuietBubble quiet={quiet} onQuiet={setQuietUntil} onClose={closePanel} />
-        : panel.kind === 'settings' ? <SettingsBubble settings={settings} onHide={hide} onClose={closePanel} />
-        : <ByeBubble onClose={closePanel} />}
+      <BubbleGuard what={panel ? `${panel.kind} ${'sessionId' in panel ? panel.sessionId : ''}` : shown?.id ?? ''} onClose={() => { if (panel) closePanel(); else if (shown) close(shown) }}>
+        {!panel ? shown && <NoticeBubble key={shown.id} notice={shown} onClose={() => close(shown)} onReply={id => { close(shown); ask(id) }} />
+          : panel.kind === 'ask' ? <AskBubble sessionId={panel.sessionId} within={{ top: feet.y + room.top, bottom: feet.y + room.bottom }} files={panel.files} onClose={closePanel} onSent={closePanel} onSnip={setSnipping}
+              onSession={id => setPanel({ kind: 'ask', sessionId: id, files: NO_FILES })} />
+          : panel.kind === 'chats' ? <ChatsBubble needy={needy} onClose={closePanel} onNew={() => ask('new')} onChat={id => setPanel({ kind: 'chat', sessionId: id })} />
+          : panel.kind === 'chat' ? <ChatBubble sessionId={panel.sessionId} onReply={() => ask(panel.sessionId)} onClose={closePanel} />
+          : panel.kind === 'apps' ? <AppsBubble onClose={closePanel} />
+          : panel.kind === 'quiet' ? <QuietBubble quiet={quiet} onQuiet={setQuietUntil} onClose={closePanel} />
+          : panel.kind === 'settings' ? <SettingsBubble settings={settings} onHide={hide} onClose={closePanel} />
+          : <ByeBubble onClose={closePanel} />}
+      </BubbleGuard>
     </div>}
   </div>
 }

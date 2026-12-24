@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Crop, EyeOff, Footprints, MessageCircle, MessageCircleQuestion, Newspaper, ScreenShareOff, Settings, Square, X, type LucideIcon } from 'lucide-react'
 import { CraftBotMascot } from '@mascot'
@@ -43,6 +43,21 @@ function Bubble({ title, onClose, extra, children }: { title: ReactNode; onClose
     </header>
     <div className={styles.content}>{children}</div>
   </>
+}
+
+/** An error in a bubble stays in that bubble. Without this React takes the
+ *  whole page away, and the mascot with it. `what` is what the bubble shows:
+ *  the next one starts anew. */
+export class BubbleGuard extends Component<{ what: string; onClose: () => void; children: ReactNode }, { what: string; failed: boolean }> {
+  state = { what: this.props.what, failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  static getDerivedStateFromProps({ what }: { what: string }, state: { what: string }) { return what === state.what ? null : { what, failed: false } }
+  render() { return this.state.failed ? <FailedBubble onClose={this.props.onClose} /> : this.props.children }
+}
+
+function FailedBubble({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation('common')
+  return <Bubble title="" onClose={onClose}><p role="alert">{t('status.somethingWentWrong')}</p></Bubble>
 }
 
 // ── What it says ─────────────────────────────────────────────────────
