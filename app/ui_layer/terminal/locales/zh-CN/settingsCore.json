@@ -44,21 +44,6 @@
     "languagePicker": "界面语言",
     "languageSaved": "语言已保存",
     "saveFailed": "无法保存：{{error}}",
-    "avatar": {
-      "label": "头像文件",
-      "action": "更换头像",
-      "custom": "自定义图片 · x 移除",
-      "default": "默认图片",
-      "pathPlaceholder": "PNG、JPG、WEBP 或 GIF 文件的路径（最大 5 MB）",
-      "badType": "头像必须是 PNG、JPG、WEBP 或 GIF 文件",
-      "tooBig": "头像文件超过 5 MB",
-      "unreadable": "无法读取文件：{{error}}",
-      "uploading": "上传中...",
-      "uploaded": "头像已更新",
-      "removed": "头像已移除",
-      "removeConfirm": "移除自定义头像？",
-      "failed": "更换头像失败：{{error}}"
-    },
     "files": {
       "title": "智能体文件",
       "aside": "Enter 在编辑器中打开",

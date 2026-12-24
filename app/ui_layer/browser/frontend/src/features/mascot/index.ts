@@ -1,1 +1,5 @@
 export { MascotAgentProvider } from './MascotAgentProvider'
+export { ChatMascot, MessageMascot, RunMascot } from './ChatMascot'
+export { MascotColorsOnPage } from './useMascotColors'
+export { MascotColorPicker } from './MascotColorPicker'
+export { MascotCustomizer } from './MascotCustomizer'

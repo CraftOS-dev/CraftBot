@@ -27,11 +27,13 @@ interface Props {
    *  --mascot-antenna-x on this <svg>, which slides the antenna parts
    *  (.antennaPart) sideways, opposite the gaze. */
   eyeGroupRef?: Ref<SVGGElement>
-  /** Beacon episode: when true, the mascot stands slightly taller and its
-   *  antenna emits a yellow light wave (pulses ~4× over the episode). Driven
-   *  externally (the engine's 'beacon' phase) so it never overlaps other
-   *  behaviors: it is a standalone animation. */
+  /** Beacon episode: when true, the antenna emits a yellow light wave (4
+   *  pulses); the body does not move. Driven externally (the engine's
+   *  'beacon' phase) so it never overlaps other behaviors. */
   beacon?: boolean
+  /** false: a still picture of the mascot (older messages, the sidebar, the
+   *  settings). Default true. */
+  animated?: boolean
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -61,10 +63,6 @@ const FLAT_EYE_HALF_WIDTH = 7
 // 12 rays at 30° intervals — even starburst around the body center.
 const HAPPY_RAY_COUNT = 12
 
-// Theme color used for all eye variants (regular paths + brackets + flat
-// dashes). One source of truth so the reactions read as the same character.
-const EYE_COLOR = '#FF4D17'
-
 // ─────────────────────────────────────────────────────────────────────
 // Sub-renderers — one per face variant + overlay
 // ─────────────────────────────────────────────────────────────────────
@@ -76,10 +74,10 @@ function RestingEyes({ closed }: { closed: boolean }) {
   return (
     <>
       <g className={`${eyeClass} ${styles.eyeLeft}`}>
-        <path d={LEFT_EYE_D} fill={EYE_COLOR} transform="translate(82,93)" />
+        <path d={LEFT_EYE_D} className={styles.eyeFill} transform="translate(82,93)" />
       </g>
       <g className={`${eyeClass} ${styles.eyeRight}`}>
-        <path d={RIGHT_EYE_D} fill="#FF4F1A" transform="translate(123.25,92.75)" />
+        <path d={RIGHT_EYE_D} className={styles.eyeFill} transform="translate(123.25,92.75)" />
       </g>
     </>
   )
@@ -102,7 +100,7 @@ function HappyEyes() {
       <polyline
         points={leftPoints}
         fill="none"
-        stroke={EYE_COLOR}
+        className={styles.eyeStroke}
         strokeWidth="12"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -110,7 +108,7 @@ function HappyEyes() {
       <polyline
         points={rightPoints}
         fill="none"
-        stroke={EYE_COLOR}
+        className={styles.eyeStroke}
         strokeWidth="12"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -129,7 +127,7 @@ function FrustratedEyes() {
         y1={FLAT_EYE_Y}
         x2={HAPPY_EYE_LEFT_X + FLAT_EYE_HALF_WIDTH}
         y2={FLAT_EYE_Y}
-        stroke={EYE_COLOR}
+        className={styles.eyeStroke}
         strokeWidth="10"
         strokeLinecap="round"
       />
@@ -138,7 +136,7 @@ function FrustratedEyes() {
         y1={FLAT_EYE_Y}
         x2={HAPPY_EYE_RIGHT_X + FLAT_EYE_HALF_WIDTH}
         y2={FLAT_EYE_Y}
-        stroke={EYE_COLOR}
+        className={styles.eyeStroke}
         strokeWidth="10"
         strokeLinecap="round"
       />
@@ -272,6 +270,7 @@ export function CraftBotMascot({
   reaction = null,
   eyeGroupRef,
   beacon = false,
+  animated = true,
 }: Props) {
   const wiggling = useWiggleOnIncrease(completedCount)
   const pose = getPose(state)
@@ -279,7 +278,7 @@ export function CraftBotMascot({
 
   return (
     <div
-      className={`${styles.wrapper} ${beacon ? styles.beaconActive : ''}`}
+      className={`${styles.wrapper} ${animated ? '' : styles.still}`}
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
@@ -298,7 +297,7 @@ export function CraftBotMascot({
           <g transform={facing === 'left' ? MIRROR : undefined}>
             <path
               d={CHEST_D}
-              fill="#FFFEFE"
+              className={styles.body}
               transform="translate(52,31) scale(1,0.94)"
             />
             {/* Antenna stem. The .antennaPart groups (stem, and tip with
@@ -307,18 +306,17 @@ export function CraftBotMascot({
             <g className={styles.antennaPart}>
               <path
                 d={FOREHEAD_D}
-                fill="#FF4F19"
+                className={styles.antenna}
                 transform="translate(52,31) scale(1,0.94)"
               />
             </g>
-            {/* Light-mode outline around the white square only (CHEST_D).
-                Painted after the antenna stem, so the line runs in front of
-                the stem's base. In light mode it also repaints the white
-                square over the inner half of its own stroke. */}
+            {/* The body's edge, for a body that has nearly the page's color:
+                around the square only (CHEST_D), painted after the antenna
+                stem, so the line runs in front of the stem's base. It repaints
+                the square over the inner half of its own stroke. */}
             <path
               className={styles.bodyOutline}
               d={CHEST_D}
-              fill="none"
               transform="translate(52,31) scale(1,0.94)"
             />
             <FaceEyes reaction={reaction} sleeping={pose.sleeping} eyeGroupRef={eyeGroupRef} />
@@ -333,7 +331,7 @@ export function CraftBotMascot({
                 cy="12"
                 r="4"
               />
-              <path d={ANTENNA_D} fill="#FF4F18" transform="translate(52,2)" />
+              <path d={ANTENNA_D} className={styles.antenna} transform="translate(52,2)" />
             </g>
           </g>
 

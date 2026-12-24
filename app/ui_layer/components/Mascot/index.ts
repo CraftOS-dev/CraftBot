@@ -1,6 +1,17 @@
 export { CraftBotMascot } from './CraftBotMascot'
 export { DraftMascot, DRAFT_MASCOT_EXIT_MS } from './DraftMascot'
 export { LoadingMascot } from './LoadingMascot'
+export { StandingMascot } from './StandingMascot'
+export {
+  ACCENT_COLORS,
+  BODY_COLORS,
+  ORIGINAL_COLORS,
+  isOriginal,
+  mascotIcon,
+  mascotStyleSheet,
+  readMascotColors,
+} from './mascotColors'
+export type { MascotColors } from './mascotColors'
 export { MascotAgentContext, useMascotAgent } from './agentContext'
 export { useMascot } from './useMascot'
 export { useStageMeasure } from './useStageMeasure'

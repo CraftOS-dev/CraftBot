@@ -4,182 +4,11 @@ Provides functions for managing general application settings that can be
 used by any interface adapter (Browser, CLI).
 """
 
-from pathlib import Path
 from typing import Dict, Any, Optional
+import re
 import shutil
-import sys
-import time
 
-from app.config import (
-    AGENT_FILE_SYSTEM_PATH,
-    AGENT_FILE_SYSTEM_TEMPLATE_PATH,
-    APP_DATA_PATH,
-)
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Agent Profile Picture
-# ─────────────────────────────────────────────────────────────────────
-
-AGENT_PROFILE_DIR = APP_DATA_PATH / "agent_profile"
-AGENT_PROFILE_DEFAULT_FILENAME = "default.png"
-AGENT_PROFILE_BASENAME = "picture"
-ALLOWED_PROFILE_EXTS = {"png", "jpg", "jpeg", "webp", "gif"}
-PROFILE_MIME_TO_EXT = {
-    "image/png": "png",
-    "image/jpeg": "jpg",
-    "image/jpg": "jpg",
-    "image/webp": "webp",
-    "image/gif": "gif",
-}
-EXT_TO_MIME = {
-    "png": "image/png",
-    "jpg": "image/jpeg",
-    "jpeg": "image/jpeg",
-    "webp": "image/webp",
-    "gif": "image/gif",
-}
-MAX_PROFILE_PICTURE_BYTES = 5 * 1024 * 1024  # 5 MB
-
-
-def _user_profile_picture_path(ext: str) -> Path:
-    return AGENT_PROFILE_DIR / f"{AGENT_PROFILE_BASENAME}.{ext}"
-
-
-def get_default_picture_path() -> Optional[Path]:
-    """Resolve the bundled default agent avatar.
-
-    Source mode: ``app/data/agent_profile/default.png`` under the repo
-    (APP_DATA_PATH). Frozen mode: PROJECT_ROOT is the per-user data dir, which
-    usually does NOT contain the bundled default — the macOS .app (and any
-    PyInstaller build) ships it inside ``sys._MEIPASS/app/data/agent_profile``
-    instead. Fall back there so the default avatar always resolves rather than
-    404-ing (see issue #254 — broken default pfp in the packaged macOS app).
-    """
-    candidates = [AGENT_PROFILE_DIR / AGENT_PROFILE_DEFAULT_FILENAME]
-    meipass = getattr(sys, "_MEIPASS", None)
-    if meipass:
-        candidates.append(
-            Path(meipass)
-            / "app"
-            / "data"
-            / "agent_profile"
-            / AGENT_PROFILE_DEFAULT_FILENAME
-        )
-    for path in candidates:
-        if path.exists():
-            return path
-    return None
-
-
-def _find_existing_user_picture() -> Optional[Path]:
-    """Return the path of the currently-stored user picture if any."""
-    if not AGENT_PROFILE_DIR.exists():
-        return None
-    for ext in ALLOWED_PROFILE_EXTS:
-        path = _user_profile_picture_path(ext)
-        if path.exists():
-            return path
-    return None
-
-
-def _remove_all_user_pictures() -> None:
-    """Delete every `picture.*` file in the profile directory."""
-    if not AGENT_PROFILE_DIR.exists():
-        return
-    for ext in ALLOWED_PROFILE_EXTS:
-        path = _user_profile_picture_path(ext)
-        if path.exists():
-            try:
-                path.unlink()
-            except OSError:
-                pass
-
-
-def get_agent_profile_picture_info() -> Dict[str, Any]:
-    """Get the current profile picture URL and whether it is a custom upload."""
-    from app.onboarding import onboarding_manager
-
-    ext = onboarding_manager.state.agent_profile_picture
-    path = _user_profile_picture_path(ext) if ext else None
-    if path and path.exists():
-        mtime = int(path.stat().st_mtime)
-        return {
-            "url": f"/api/agent-profile-picture?v={mtime}",
-            "has_custom": True,
-        }
-    return {
-        "url": "/api/agent-profile-picture?v=default",
-        "has_custom": False,
-    }
-
-
-def save_agent_profile_picture(
-    ext: str,
-    raw_bytes: bytes,
-) -> Dict[str, Any]:
-    """Persist a user-uploaded agent profile picture.
-
-    Replaces any existing user picture on disk and updates the onboarding
-    state so the new extension is known on future restarts.
-    """
-    from app.onboarding import onboarding_manager
-
-    ext = ext.lower().lstrip(".")
-    if ext not in ALLOWED_PROFILE_EXTS:
-        return {
-            "success": False,
-            "error": f"Unsupported image type '{ext}'. Allowed: {', '.join(sorted(ALLOWED_PROFILE_EXTS))}",
-        }
-    if len(raw_bytes) > MAX_PROFILE_PICTURE_BYTES:
-        return {
-            "success": False,
-            "error": f"Image too large (max {MAX_PROFILE_PICTURE_BYTES // (1024 * 1024)} MB)",
-        }
-    if not raw_bytes:
-        return {"success": False, "error": "Empty image payload"}
-
-    try:
-        AGENT_PROFILE_DIR.mkdir(parents=True, exist_ok=True)
-        # Ensure exactly one picture.* exists after the write.
-        _remove_all_user_pictures()
-        target = _user_profile_picture_path(ext)
-        target.write_bytes(raw_bytes)
-
-        onboarding_manager.state.agent_profile_picture = ext
-        onboarding_manager.save()
-
-        mtime = int(target.stat().st_mtime)
-        return {
-            "success": True,
-            "url": f"/api/agent-profile-picture?v={mtime}",
-            "has_custom": True,
-        }
-    except Exception as e:
-        return {
-            "success": False,
-            "error": f"Failed to save profile picture: {str(e)}",
-        }
-
-
-def remove_agent_profile_picture() -> Dict[str, Any]:
-    """Delete any custom profile picture and revert to the bundled default."""
-    from app.onboarding import onboarding_manager
-
-    try:
-        _remove_all_user_pictures()
-        onboarding_manager.state.agent_profile_picture = None
-        onboarding_manager.save()
-        return {
-            "success": True,
-            "url": f"/api/agent-profile-picture?v=default&t={int(time.time())}",
-            "has_custom": False,
-        }
-    except Exception as e:
-        return {
-            "success": False,
-            "error": f"Failed to remove profile picture: {str(e)}",
-        }
+from app.config import AGENT_FILE_SYSTEM_PATH, AGENT_FILE_SYSTEM_TEMPLATE_PATH
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -335,6 +164,23 @@ async def reset_agent_state(controller, components=None) -> Dict[str, Any]:
 # ─────────────────────────────────────────────────────────────────────
 
 
+_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
+
+
+def _mascot_colors(value: Any) -> Optional[Dict[str, str]]:
+    """The two colors of the CraftBot mascot from a request; None for the
+    original ones."""
+    if value is None:
+        return None
+    colors = {
+        part: value.get(part) if isinstance(value, dict) else None
+        for part in ("body", "accent")
+    }
+    if not all(isinstance(c, str) and _COLOR.fullmatch(c) for c in colors.values()):
+        raise ValueError("The mascot has a body and an accent color, as #RRGGBB.")
+    return colors
+
+
 def get_general_settings() -> Dict[str, Any]:
     """Get general application settings.
 
@@ -344,12 +190,9 @@ def get_general_settings() -> Dict[str, Any]:
     from app.onboarding import onboarding_manager
     from app.config import get_ui_language
 
-    picture_info = get_agent_profile_picture_info()
-
     return {
         "agent_name": onboarding_manager.state.agent_name or "Agent",
-        "agent_profile_picture_url": picture_info["url"],
-        "agent_profile_picture_has_custom": picture_info["has_custom"],
+        "mascot_colors": onboarding_manager.state.mascot_colors,
         "language": get_ui_language(),
         # Theme is handled client-side (stored in localStorage)
         # Add more settings here as needed
@@ -371,6 +214,11 @@ def update_general_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
     try:
         if "agent_name" in settings:
             onboarding_manager.state.agent_name = settings["agent_name"]
+            onboarding_manager.save()
+
+        if "mascot_colors" in settings:
+            colors = _mascot_colors(settings["mascot_colors"])
+            onboarding_manager.state.mascot_colors = colors
             onboarding_manager.save()
 
         if "language" in settings:

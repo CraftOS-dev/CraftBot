@@ -9,6 +9,7 @@ import type { MascotStateSnapshot } from './types'
 // Outside a provider the mascot is simply awake and quiet.
 
 const AWAKE_AND_QUIET: MascotStateSnapshot = {
+  name: 'CraftBot',
   state: 'resting',
   completedCount: 0,
   successTaskCount: 0,

@@ -6,13 +6,32 @@
   "general": {
     "title": "Pengaturan Umum",
     "subtitle": "Konfigurasikan pengaturan dan preferensi dasar agen",
-    "avatar": {
-      "label": "Avatar",
-      "alt": "Avatar agen",
-      "hint": "Ditampilkan di samping pesan agen dalam obrolan. PNG/JPG/WEBP/GIF, maks 5 MB."
+    "mascot": {
+      "label": "Tampilan",
+      "customize": "Sesuaikan",
+      "body": "Badan",
+      "accent": "Antena dan mata",
+      "original": "Warna asli",
+      "anyColor": "Warna lain",
+      "colors": {
+        "white": "Putih",
+        "cream": "Krem",
+        "peach": "Persik",
+        "lilac": "Lila",
+        "sky": "Biru langit",
+        "mint": "Mint",
+        "gray": "Abu-abu",
+        "black": "Hitam",
+        "orange": "Oranye",
+        "gold": "Emas",
+        "green": "Hijau",
+        "blue": "Biru",
+        "purple": "Ungu",
+        "pink": "Merah muda"
+      }
     },
     "agentName": {
-      "label": "Nama Agen",
+      "label": "Nama",
       "placeholder": "Masukkan nama agen",
       "hint": "Nama yang ditampilkan dalam percakapan"
     },

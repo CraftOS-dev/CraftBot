@@ -6,8 +6,9 @@ import { getPose } from './poses'
 import type { ReactionKind } from './mascotEngine'
 import type { MascotState } from './types'
 
-// The one behavior implementation behind every live mascot (the New Chat
-// hero and the Agent App build view, both DraftMascot).
+// The one behavior implementation behind every live mascot: the ones that
+// wander (DraftMascot: the New Chat hero, the Agent App build view) and the
+// one beside the agent's last message (StandingMascot).
 // It binds the agent snapshot from MascotAgentContext to the engine
 // (useMascotBehavior) and the cursor eye tracking. Surfaces differ only by
 // the options below; the rules (when to sleep, how long a reaction holds,
@@ -34,6 +35,8 @@ export interface MascotOptions {
 export interface MascotBinding {
   wanderRef: RefObject<HTMLDivElement>
   handleClick: () => void
+  /** What the user calls it. */
+  name: string
   /** Spread onto <CraftBotMascot> along with its size. */
   mascotProps: {
     state: MascotState
@@ -81,6 +84,7 @@ export function useMascot({
   return {
     wanderRef: behavior.wanderRef,
     handleClick: behavior.handleClick,
+    name: agent.name,
     mascotProps: {
       // A mascot that never sleeps shows the awake pose for sleeping states.
       state: !sleeps && getPose(agent.state).sleeping ? 'resting' : agent.state,

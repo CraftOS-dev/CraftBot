@@ -8,6 +8,7 @@ import type { ActionItem } from '../../types'
 import type { StreamAction, StreamReasoning } from '../../store/slices/streamSlice'
 import { normalizeActionName } from './actionNames'
 import { useAppSelector } from '../../store/hooks'
+import { RunMascot } from '../../features/mascot'
 import styles from './ActivityBlocks.module.css'
 
 // ─────────────────────────────────────────────────────────────────────
@@ -106,11 +107,12 @@ export function WorkingLabel({ status, fallback }: { status?: string; fallback: 
 // reasoning+actions block between two chat bubbles. The chevron sits
 // AFTER the label (always visible, rotates when open) so the row reads
 // as expandable in every state.
-//   - run in flight:  [spinner] Searching for weather sites… ›   12.3s
-//                     ("Working…" until a step gives its status line)
-//   - settled:        [       ] N Actions executed ›
-// Shares the action-row geometry (32px icon slot + 8px gap) so the text
-// edge lines up with every other timeline row.
+//   - run in flight:  Searching for weather sites… ›   12.3s
+//                     ("Working…" until a step gives its status line), with
+//                     the mascot beside it. While the block is open the
+//                     mascot is beside its last row, and the header has a
+//                     small spinner.
+//   - settled:        [✓] N Actions executed ›
 // ─────────────────────────────────────────────────────────────────────
 
 export function ChunkHeaderRow({
@@ -151,11 +153,11 @@ export function ChunkHeaderRow({
       title={expanded ? t('activity:chunk.hideSteps') : t('activity:chunk.showSteps')}
     >
       <RailLines rail={rail} icon="middle" />
-      <span className={styles.actionRowStatus}>
-        {working || background > 0
-          ? <StatusIndicator status="running" size="sm" />
-          : <StatusIndicator status="completed" size="sm" />}
-      </span>
+      {working && !expanded ? <RunMascot /> : (
+        <span className={styles.actionRowStatus}>
+          <StatusIndicator status={working || background > 0 ? 'running' : 'completed'} size="sm" />
+        </span>
+      )}
       {working ? (
         <>
           <WorkingLabel status={status} fallback={t('activity:chunk.working')} />
@@ -180,11 +182,13 @@ export function ChunkHeaderRow({
   )
 }
 
-export function ReasoningBlock({ item, rail }: { item: ActionItem; rail?: Rail }) {
+/** `mascot`: the row the agent is writing now, with the mascot beside it. */
+export function ReasoningBlock({ item, rail, mascot = false }: { item: ActionItem; rail?: Rail; mascot?: boolean }) {
   const { t } = useTranslation(['activity', 'common'])
   return (
     <div id={`transcript-item-${item.id}`} className={styles.transcriptItem}>
       <RailLines rail={rail} icon="top" />
+      {mascot && <RunMascot />}
       <div className={styles.gutter}>
         <div className={styles.gutterIcon}>
           <div className={styles.reasoningCircle} aria-hidden="true" />
@@ -203,8 +207,9 @@ export function ReasoningBlock({ item, rail }: { item: ActionItem; rail?: Rail }
 // The decision reply as the model writes it (streamSlice): its reasoning
 // so far, then each action being prepared, as the same reasoning and
 // action rows the timeline shows once they are real (pending until they
-// start). The live status row renders it in place of "Working…";
-// ``connected``: it continues the open work block above (the rail joins).
+// start). The live status row renders it in place of "Working…", with the
+// mascot beside its last row; ``connected``: it continues the open work
+// block above (the rail joins).
 // ─────────────────────────────────────────────────────────────────────
 
 export function StreamLiveRow({
@@ -226,6 +231,7 @@ export function StreamLiveRow({
       {reasoning && (
         <ReasoningBlock
           rail={railAt(0)}
+          mascot={actions.length === 0}
           item={{
             id: reasoning.id,
             name: 'Reasoning',
@@ -240,6 +246,7 @@ export function StreamLiveRow({
         <ActionBlock
           key={action.id}
           rail={railAt(offset + index)}
+          mascot={index === actions.length - 1}
           item={{
             id: action.id,
             name: action.name,
@@ -351,7 +358,7 @@ export function useBackgroundDetail(item: ActionItem): string | undefined {
 // adds the error message's first line. A run that went on as a background
 // task says so, and while it runs the muted part adds what the task is
 // doing now; the chat input's task list holds its controls.
-export function ActionBlock({ item, rail }: { item: ActionItem; rail?: Rail }) {
+export function ActionBlock({ item, rail, mascot = false }: { item: ActionItem; rail?: Rail; mascot?: boolean }) {
   const { t } = useTranslation(['activity'])
   const via = useActionVia(item)
   const runningSince = getRunningSince(item)
@@ -366,6 +373,7 @@ export function ActionBlock({ item, rail }: { item: ActionItem; rail?: Rail }) {
       className={styles.actionRow}
     >
       <RailLines rail={rail} icon="middle" />
+      {mascot && <RunMascot />}
       <span className={styles.actionRowStatus}>
         <StatusIndicator status={item.status} size="sm" />
       </span>

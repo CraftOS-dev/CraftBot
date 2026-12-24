@@ -88,7 +88,6 @@ _PREFIX_LANES = (
     ("onboarding_", "onboarding"),
     ("settings_", "settings"),
     ("agent_file_", "settings"),
-    ("agent_profile_picture_", "settings"),
     # The password vault before the general Mini Browser prefix.
     ("mini_browser_vault_", "mini_browser_vault"),
     ("mini_browser_", "mini_browser"),

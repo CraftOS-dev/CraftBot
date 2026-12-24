@@ -15,8 +15,6 @@ export type SessionRunState = 'running' | 'stopping' | 'idle'
 
 interface AgentSliceState {
   name: string
-  profilePictureUrl: string
-  profilePictureHasCustom: boolean
   status: AgentStatus
   guiMode: boolean
   footageUrl: string | null
@@ -34,8 +32,6 @@ interface AgentSliceState {
 
 const initialState: AgentSliceState = {
   name: 'Agent',
-  profilePictureUrl: '/api/agent-profile-picture',
-  profilePictureHasCustom: false,
   status: { state: 'idle', message: i18n.t('common:status.connecting'), loading: false },
   guiMode: false,
   footageUrl: null,
@@ -70,10 +66,6 @@ const agentSlice = createSlice({
     },
     setName(state, action: PayloadAction<string>) {
       state.name = action.payload
-    },
-    setProfilePicture(state, action: PayloadAction<{ url: string; hasCustom: boolean }>) {
-      state.profilePictureUrl = action.payload.url
-      state.profilePictureHasCustom = action.payload.hasCustom
     },
     setSessionRunState(
       state,
@@ -119,7 +111,6 @@ export const {
   setGuiMode,
   setSkillMeta,
   setName,
-  setProfilePicture,
   setSessionRunState,
   seedBusySessions,
 } = agentSlice.actions
@@ -129,15 +120,8 @@ export default agentSlice.reducer
 // --- inbound message handlers --------------------------------------------
 
 register('init', (data, dispatch) => {
-  const d = data as InitialState & {
-    agentProfilePictureUrl?: string
-    agentProfilePictureHasCustom?: boolean
-  }
+  const d = data as InitialState
   dispatch(setName(d.agentName || 'Agent'))
-  dispatch(setProfilePicture({
-    url: d.agentProfilePictureUrl || '/api/agent-profile-picture',
-    hasCustom: d.agentProfilePictureHasCustom ?? false,
-  }))
   dispatch(setStatus({ message: d.status || i18n.t('nav:agentStatus.ready'), loading: false }))
   dispatch(setStatusState(d.agentState || 'idle'))
   dispatch(setGuiMode(d.guiMode || false))
@@ -207,34 +191,7 @@ register('skill_meta', (data, dispatch) => {
   }))
 })
 
-register('agent_profile_picture_upload', (data, dispatch) => {
-  const r = data as { success: boolean; url?: string; has_custom?: boolean }
-  if (r.success && r.url) {
-    dispatch(setProfilePicture({ url: r.url, hasCustom: r.has_custom ?? true }))
-  }
-})
-
-register('agent_profile_picture_remove', (data, dispatch) => {
-  const r = data as { success: boolean; url?: string; has_custom?: boolean }
-  if (r.success) {
-    dispatch(setProfilePicture({
-      url: r.url || '/api/agent-profile-picture',
-      hasCustom: r.has_custom ?? false,
-    }))
-  }
-})
-
 register('onboarding_complete', (data, dispatch) => {
-  const r = data as OnboardingCompleteResponse & {
-    agentProfilePictureUrl?: string
-    agentProfilePictureHasCustom?: boolean
-  }
-  if (!r.success) return
-  if (r.agentName) dispatch(setName(r.agentName))
-  if (r.agentProfilePictureUrl !== undefined) {
-    dispatch(setProfilePicture({
-      url: r.agentProfilePictureUrl,
-      hasCustom: r.agentProfilePictureHasCustom ?? false,
-    }))
-  }
+  const r = data as OnboardingCompleteResponse
+  if (r.success && r.agentName) dispatch(setName(r.agentName))
 })

@@ -315,7 +315,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  padding-right: var(--space-2);
+  /* On the left, room for the ring around a chosen color. */
+  margin-left: -4px;
+  padding: 0 var(--space-2) 0 4px;
   max-height: 420px;
 }
 
@@ -341,6 +343,18 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+/* A part of the mascot with the colors to choose from. */
+.mascotColors {
+  padding-bottom: 4px; /* room for the ring around the chosen color */
+}
+
+/* No mascot beside the form to see them on: they are in the settings. */
+@media (max-width: 720px) {
+  .mascotColors {
+    display: none;
+  }
 }
 
 /* Error Message */

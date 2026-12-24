@@ -6,13 +6,32 @@
   "general": {
     "title": "一般設定",
     "subtitle": "設定代理的基本設定與偏好",
-    "avatar": {
-      "label": "頭像",
-      "alt": "代理頭像",
-      "hint": "顯示在對話中代理訊息旁邊。支援 PNG／JPG／WEBP／GIF，上限 5 MB。"
+    "mascot": {
+      "label": "外觀",
+      "customize": "自訂",
+      "body": "身體",
+      "accent": "天線和眼睛",
+      "original": "恢復原色",
+      "anyColor": "自選顏色",
+      "colors": {
+        "white": "白色",
+        "cream": "奶油色",
+        "peach": "桃色",
+        "lilac": "淡紫色",
+        "sky": "天藍色",
+        "mint": "薄荷色",
+        "gray": "灰色",
+        "black": "黑色",
+        "orange": "橘色",
+        "gold": "金色",
+        "green": "綠色",
+        "blue": "藍色",
+        "purple": "紫色",
+        "pink": "粉紅色"
+      }
     },
     "agentName": {
-      "label": "代理名稱",
+      "label": "名稱",
       "placeholder": "輸入代理名稱",
       "hint": "在對話中顯示的名稱"
     },

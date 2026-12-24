@@ -6,13 +6,32 @@
   "general": {
     "title": "일반 설정",
     "subtitle": "기본 에이전트 설정과 환경설정을 구성합니다",
-    "avatar": {
-      "label": "아바타",
-      "alt": "에이전트 아바타",
-      "hint": "채팅에서 에이전트 메시지 옆에 표시됩니다. PNG/JPG/WEBP/GIF, 최대 5MB."
+    "mascot": {
+      "label": "모습",
+      "customize": "꾸미기",
+      "body": "몸체",
+      "accent": "안테나와 눈",
+      "original": "원래 색상",
+      "anyColor": "원하는 색상",
+      "colors": {
+        "white": "흰색",
+        "cream": "크림",
+        "peach": "복숭아색",
+        "lilac": "라일락",
+        "sky": "하늘색",
+        "mint": "민트",
+        "gray": "회색",
+        "black": "검은색",
+        "orange": "주황색",
+        "gold": "금색",
+        "green": "초록색",
+        "blue": "파란색",
+        "purple": "보라색",
+        "pink": "분홍색"
+      }
     },
     "agentName": {
-      "label": "에이전트 이름",
+      "label": "이름",
       "placeholder": "에이전트 이름을 입력하세요",
       "hint": "대화에 표시되는 이름"
     },

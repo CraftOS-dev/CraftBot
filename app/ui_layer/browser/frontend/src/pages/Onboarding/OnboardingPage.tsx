@@ -35,6 +35,7 @@ import { selectConnected } from '../../store/selectors/connection'
 import { selectLocalLlm } from '../../store/selectors/localLlm'
 import { markComplete } from '../../store/slices/onboardingSlice'
 import type { OnboardingStepOption, OnboardingFormField } from '../../types'
+import { MascotColorPicker } from '../../features/mascot'
 import { OnboardingMascot, type OutroPhase } from './OnboardingMascot'
 import { ChoiceGrid, OTHER_CHOICE, choiceIcon } from './ChoiceGrid'
 import styles from './OnboardingPage.module.css'
@@ -817,6 +818,10 @@ export function OnboardingPage() {
                   />
                 )}
               </div>
+            ))}
+            {/* The mascot beside the form wears the colors at once. */}
+            {onboardingStep.name === 'agent_name' && (['body', 'accent'] as const).map(part => (
+              <div key={part} className={styles.mascotColors}><MascotColorPicker part={part} /></div>
             ))}
           </div>
         </div>

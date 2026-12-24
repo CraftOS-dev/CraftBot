@@ -55,9 +55,9 @@ export const JUMP_REST_MAX_MS = 500
 export const IDLE_CYCLE_MIN_MS = 6_000
 export const IDLE_CYCLE_MAX_MS = 10_000
 
-/** Beacon episode length (stand-taller ramp + 4 antenna pulses + return).
- *  Must cover the CSS `mascotBeaconStand` duration in Mascot.module.css. */
-export const BEACON_DURATION_MS = 4800
+/** Beacon episode length. Must cover the 4 antenna pulses (.beaconPulsing in
+ *  Mascot.module.css). */
+export const BEACON_DURATION_MS = 4000
 
 /** Odds that a rest beat plays a beacon instead of a hop. Kept low so
  *  wandering and idling dominate and the beacon stays a rare treat. */
@@ -219,16 +219,18 @@ export function buildSettleKeyframes(start: number, target: number): Keyframe[] 
  *  the animation reads as the same character motion as a hop — just
  *  vertical. Skipping the push-off / descent / recovery beats (as an
  *  earlier 5-keyframe version did) makes the jump feel stiff and
- *  un-Pixar; keeping them all preserves the squash-and-stretch arc. */
-export function buildJumpInPlaceKeyframes(): Keyframe[] {
-  const arcH = 18
+ *  un-Pixar; keeping them all preserves the squash-and-stretch arc.
+ *  `scale`: how far it moves, for a mascot smaller than usual. */
+export function buildJumpInPlaceKeyframes(scale = 1): Keyframe[] {
+  const arcH = 18 * scale
   const arcMid = arcH * 0.65
+  const dip = 4 * scale
 
   return [
     // Rest.
     { transform: 'translate(0px, 0) scale(1, 1)', offset: 0 },
     // Crouch — wider + shorter, slight dip into the floor.
-    { transform: 'translate(0px, 4px) scale(1.15, 0.85)', offset: 0.18 },
+    { transform: `translate(0px, ${dip}px) scale(1.15, 0.85)`, offset: 0.18 },
     // Push off — body stretches up as feet leave the ground.
     { transform: `translate(0px, ${-arcMid}px) scale(0.92, 1.10)`, offset: 0.35 },
     // Peak — apex of the arc.
@@ -236,9 +238,9 @@ export function buildJumpInPlaceKeyframes(): Keyframe[] {
     // Descent — still stretched on the way back down.
     { transform: `translate(0px, ${-arcMid}px) scale(0.95, 1.06)`, offset: 0.65 },
     // Landing — heaviest squash, absorbs the impact.
-    { transform: 'translate(0px, 4px) scale(1.18, 0.82)', offset: 0.80 },
+    { transform: `translate(0px, ${dip}px) scale(1.18, 0.82)`, offset: 0.80 },
     // Recovery — half-squash on the way back to neutral.
-    { transform: 'translate(0px, 2px) scale(1.05, 0.96)', offset: 0.90 },
+    { transform: `translate(0px, ${dip / 2}px) scale(1.05, 0.96)`, offset: 0.90 },
     // Settle.
     { transform: 'translate(0px, 0) scale(1, 1)', offset: 1 },
   ]
@@ -285,7 +287,7 @@ export function pickIdleCycleDelay(): number {
  *    wander timer is counting down toward the next rest beat (wander mode
  *    only; track mode just sits and lets the eyes follow cursor).
  *  - `hopping`: a hop animation is in flight.
- *  - `beacon`: a rest beat spent standing taller while the antenna
+ *  - `beacon`: a rest beat spent standing while the antenna
  *    pulses. Replaces a hop on BEACON_CHANCE of beats; never overlaps a
  *    hop or a reaction.
  *  - `reacting`: a click or external trigger pinned the body for a

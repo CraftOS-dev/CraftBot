@@ -44,21 +44,6 @@
     "languagePicker": "Bahasa antarmuka",
     "languageSaved": "Bahasa disimpan",
     "saveFailed": "Tidak dapat menyimpan: {{error}}",
-    "avatar": {
-      "label": "Berkas avatar",
-      "action": "Ganti avatar",
-      "custom": "Gambar khusus · x menghapusnya",
-      "default": "Gambar default",
-      "pathPlaceholder": "Path ke berkas PNG, JPG, WEBP, atau GIF (maks. 5 MB)",
-      "badType": "Avatar harus berupa berkas PNG, JPG, WEBP, atau GIF",
-      "tooBig": "Berkas avatar lebih besar dari 5 MB",
-      "unreadable": "Tidak dapat membaca berkas: {{error}}",
-      "uploading": "Mengunggah...",
-      "uploaded": "Avatar diperbarui",
-      "removed": "Avatar dihapus",
-      "removeConfirm": "Hapus avatar khusus?",
-      "failed": "Gagal mengganti avatar: {{error}}"
-    },
     "files": {
       "title": "Berkas agen",
       "aside": "Enter membuka editor Anda",

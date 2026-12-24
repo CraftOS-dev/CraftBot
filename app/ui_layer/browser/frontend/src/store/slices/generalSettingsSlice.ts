@@ -1,10 +1,10 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 import { register } from '../socket/messageRegistry'
 
-// Agent identity (name, theme, profile pic) is already in agentSlice. This
-// slice covers the General tab's other cacheable pieces: the saved form
-// values, the four agent markdown files (lazily loaded when the Advanced
-// section opens) and the update-check result.
+// The agent's name is already in agentSlice, its look in
+// features/mascot/colorStore. This slice covers the General tab's other
+// cacheable pieces: the saved form values, the four agent markdown files
+// (lazily loaded when the Advanced section opens) and the update-check result.
 
 type AgentFileName = 'USER.md' | 'AGENT.md' | 'SOUL.md' | 'ROLE.md'
 

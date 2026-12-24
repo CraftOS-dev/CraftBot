@@ -6,13 +6,32 @@
   "general": {
     "title": "Ajustes generales",
     "subtitle": "Configura los ajustes y preferencias básicos del agente",
-    "avatar": {
-      "label": "Avatar",
-      "alt": "Avatar del agente",
-      "hint": "Se muestra junto a los mensajes del agente en el chat. PNG/JPG/WEBP/GIF, máx. 5 MB."
+    "mascot": {
+      "label": "Apariencia",
+      "customize": "Personalizar",
+      "body": "Cuerpo",
+      "accent": "Antena y ojos",
+      "original": "Colores originales",
+      "anyColor": "Cualquier color",
+      "colors": {
+        "white": "Blanco",
+        "cream": "Crema",
+        "peach": "Melocotón",
+        "lilac": "Lila",
+        "sky": "Celeste",
+        "mint": "Menta",
+        "gray": "Gris",
+        "black": "Negro",
+        "orange": "Naranja",
+        "gold": "Dorado",
+        "green": "Verde",
+        "blue": "Azul",
+        "purple": "Morado",
+        "pink": "Rosa"
+      }
     },
     "agentName": {
-      "label": "Nombre del agente",
+      "label": "Nombre",
       "placeholder": "Introduce el nombre del agente",
       "hint": "El nombre que se muestra en las conversaciones"
     },

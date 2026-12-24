@@ -44,21 +44,6 @@
     "languagePicker": "Idioma de la interfaz",
     "languageSaved": "Idioma guardado",
     "saveFailed": "No se pudo guardar: {{error}}",
-    "avatar": {
-      "label": "Archivo de avatar",
-      "action": "Cambiar avatar",
-      "custom": "Imagen personalizada · x la quita",
-      "default": "Imagen predeterminada",
-      "pathPlaceholder": "Ruta a un PNG, JPG, WEBP o GIF (máx. 5 MB)",
-      "badType": "El avatar debe ser un archivo PNG, JPG, WEBP o GIF",
-      "tooBig": "El archivo de avatar supera los 5 MB",
-      "unreadable": "No se pudo leer el archivo: {{error}}",
-      "uploading": "Subiendo...",
-      "uploaded": "Avatar actualizado",
-      "removed": "Avatar quitado",
-      "removeConfirm": "¿Quitar el avatar personalizado?",
-      "failed": "No se pudo cambiar el avatar: {{error}}"
-    },
     "files": {
       "title": "Archivos del agente",
       "aside": "Enter abre tu editor",

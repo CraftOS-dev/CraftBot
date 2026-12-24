@@ -33,7 +33,7 @@ export function DraftMascot({ size = 88, leaving = false }: Props) {
   // Reduced motion keeps this mascot's body still (read once on mount).
   const [still] = useState(prefersReducedMotion)
 
-  const { wanderRef, handleClick, mascotProps } = useMascot({
+  const { wanderRef, handleClick, mascotProps, name } = useMascot({
     maxAmplitude: computeMaxAmplitude(stage.width, size),
     leaving,
     still,
@@ -45,7 +45,7 @@ export function DraftMascot({ size = 88, leaving = false }: Props) {
         ref={wanderRef}
         className={styles.draftBody}
         onClick={handleClick}
-        title="CraftBot"
+        title={name}
       >
         <CraftBotMascot size={size} {...mascotProps} />
       </div>

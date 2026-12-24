@@ -6,13 +6,32 @@
   "general": {
     "title": "常规设置",
     "subtitle": "配置智能体的基本设置和偏好",
-    "avatar": {
-      "label": "头像",
-      "alt": "智能体头像",
-      "hint": "显示在对话中智能体消息旁。支持 PNG/JPG/WEBP/GIF，最大 5 MB。"
+    "mascot": {
+      "label": "外观",
+      "customize": "自定义",
+      "body": "身体",
+      "accent": "天线和眼睛",
+      "original": "恢复原色",
+      "anyColor": "自选颜色",
+      "colors": {
+        "white": "白色",
+        "cream": "奶油色",
+        "peach": "桃色",
+        "lilac": "淡紫色",
+        "sky": "天蓝色",
+        "mint": "薄荷色",
+        "gray": "灰色",
+        "black": "黑色",
+        "orange": "橙色",
+        "gold": "金色",
+        "green": "绿色",
+        "blue": "蓝色",
+        "purple": "紫色",
+        "pink": "粉色"
+      }
     },
     "agentName": {
-      "label": "智能体名称",
+      "label": "名称",
       "placeholder": "输入智能体名称",
       "hint": "在对话中显示的名称"
     },

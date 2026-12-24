@@ -50,10 +50,11 @@
 
 /* Message Wrapper - contains bubble + attachments */
 .messageWrapper {
+  --bubble-width: 80%;
   display: flex;
   flex-direction: column;
   width: fit-content;
-  max-width: 80%;
+  max-width: var(--bubble-width);
   gap: var(--space-2);
   /* Matches the 18px work-block → bubble break in the chat timeline so
      turns keep one consistent rhythm. */
@@ -65,8 +66,11 @@
   align-items: flex-end;
 }
 
-.messageWrapper.agentWrapper {
-  margin-right: auto;
+/* The agent's side: on the conversation's left line (Chat.module.css). */
+.messageWrapper.agentWrapper,
+.messageWrapper.errorWrapper {
+  max-width: min(var(--bubble-width), calc(100% - var(--chat-line)));
+  margin-left: var(--chat-line);
   align-items: flex-start;
 }
 
@@ -77,7 +81,7 @@
 }
 
 .questionWrapper .messageBubbleContainer {
-  flex: 1;
+  width: 100%;
 }
 
 .messageWrapper.systemWrapper {
@@ -88,37 +92,9 @@
   min-width: min(360px, 100%);
 }
 
-.messageWrapper.errorWrapper {
-  margin-right: auto;
-  align-items: flex-start;
-  /* Align with agent bubbles (which are offset by the avatar slot) */
-  margin-left: calc(32px + var(--space-2));
-}
-
 .messageWrapper.infoWrapper {
   margin: 0 auto;
   align-items: center;
-}
-
-/* Agent messages: avatar + bubble in a row (attachments stay below) */
-.agentContentRow {
-  display: flex;
-  flex-direction: row;
-  gap: var(--space-2);
-  align-items: flex-start;
-  width: 100%;
-}
-
-.agentAvatar {
-  width: 32px;
-  height: 32px;
-  /* Square with the same fillet as the chat bubble */
-  border-radius: calc(var(--radius-lg) * var(--corner-scale));
-  corner-shape: var(--corner-continuous);
-  object-fit: cover;
-  flex-shrink: 0;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-primary);
 }
 
 /* Messages */
@@ -424,7 +400,7 @@
 
   /* Make messages take more width */
   .messageWrapper {
-    max-width: 95%;
+    --bubble-width: 95%;
   }
 
   /* Smaller padding on mobile */
@@ -751,11 +727,11 @@
    outside the virtualized message list in the output workspace. */
 .messageWrapper.artifactWrapper {
   width: 100%;
-  max-width: 100%;
+  max-width: calc(100% - var(--chat-line));
 }
 
 .artifactWrapper .messageBubbleContainer {
-  flex: 1;
+  width: 100%;
 }
 
 .artifactWrapper .message {

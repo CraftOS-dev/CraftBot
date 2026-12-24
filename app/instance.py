@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import sys
 import urllib.error
@@ -40,6 +41,7 @@ from app import paths
 PID_FILE: Path = paths.STATE_ROOT / "craftbot.pid"
 UI_FILE: Path = paths.STATE_ROOT / "ui.json"
 LOG_FILE: Path = paths.STATE_ROOT / "craftbot.log"
+ONBOARDING_FILE: Path = paths.STATE_ROOT / "app/config/onboarding_config.json"
 
 DEFAULT_FRONTEND_PORT = 7925
 DEFAULT_BACKEND_PORT = 7926
@@ -176,16 +178,35 @@ def remove_ui() -> None:
         pass
 
 
+def _mascot_colors() -> Optional[Dict[str, str]]:
+    """The colors the user gave the CraftBot mascot; None for the original
+    ones. Read from the file the backend keeps them in (OnboardingState), as
+    this may run outside the backend's process."""
+    try:
+        saved = json.loads(ONBOARDING_FILE.read_text(encoding="utf-8"))
+        colors = {part: saved["mascot_colors"][part] for part in ("body", "accent")}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    # Goes into a page: nothing but a color passes.
+    valid = all(
+        isinstance(color, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", color)
+        for color in colors.values()
+    )
+    return colors if valid else None
+
+
 def inject_runtime_config(html: bytes, backend_port: int) -> bytes:
-    """index.html with the backend port this run actually uses.
+    """index.html with what the page must know before it asks the backend.
 
     The production bundle is compiled once, with VITE_BACKEND_PORT baked in
     (7926 in a release). Whoever serves index.html knows the real port, so
     it tells the page here; src/utils/connection.ts prefers this value.
+
+    The mascot's colors come along, so the mascot on the loading screen
+    already has them.
     """
-    script = b'<script>window.__CRAFTBOT__={"backendPort":%d}</script>' % int(
-        backend_port
-    )
+    config = {"backendPort": int(backend_port), "mascotColors": _mascot_colors()}
+    script = f"<script>window.__CRAFTBOT__={json.dumps(config)}</script>".encode()
     lowered = html.lower()
     at = lowered.find(b"<head>")
     if at != -1:

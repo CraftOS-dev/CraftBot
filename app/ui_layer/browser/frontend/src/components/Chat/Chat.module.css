@@ -1,6 +1,13 @@
 /* Self-contained Chat Component Styles */
 
 .chat {
+  /* The conversation's sides, for the timeline and the input box alike. Its
+     left line: everything of the agent's and the input box start there, with
+     the mascot outside it, in the 44px it needs. Its right edge: clear of the
+     scrollbar. On a panel with more room both are the edges of a centered
+     780px column. */
+  --chat-left: 44px;
+  --chat-right: 24px;
   /* Anchors the draft hero's backdrop (DraftScene). */
   position: relative;
   display: flex;
@@ -26,6 +33,8 @@
    over the chat without scrolling along with the messages. */
 .messagesArea {
   position: relative;
+  /* Its width (100cqw) is the panel's, scrollbar included. */
+  container-type: inline-size;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -64,21 +73,26 @@
 .messagesContainer {
   flex: 1;
   overflow-y: auto;
-  padding: var(--space-4);
+  padding: var(--space-4) 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
 }
 
 /* Conversation column: the virtualized timeline canvas is width-capped
-   and centered so long panels read like a document, matching the input
-   shell's column below. (The scroll container itself stays full width so
-   the scrollbar hugs the panel edge.) */
+   and centered so long panels read like a document. (The scroll container
+   itself stays full width so the scrollbar hugs the panel edge.) Its sides
+   are measured from the panel's, as the input area's are: a scrollbar that
+   comes or goes moves nothing.
+
+   --chat-line: from the column's left edge to the conversation's left line.
+   On a narrow panel the column (its dividers) starts before the line. */
 .timelineColumn {
+  --column-left: max(var(--space-4), (100cqw - 780px) / 2);
+  --chat-line: max(0px, var(--chat-left) - var(--column-left));
   position: relative;
-  width: 100%;
-  max-width: 780px;
-  margin: 0 auto;
+  width: calc(100cqw - var(--column-left) - max(var(--chat-right), (100cqw - 780px) / 2));
+  margin-left: var(--column-left);
   /* The inline height is the virtualizer's total canvas size and MUST be
      honored. As a flex item the default flex-shrink:1 let the container
      compress the column to the viewport height, so scrollHeight never
@@ -96,6 +110,7 @@
   align-items: center;
   justify-content: center;
   min-height: 0;
+  padding: 0 var(--space-4);
 }
 
 /* Draft-hero mascot dock: pinned to the bottom of the messages area so
@@ -201,19 +216,27 @@
 }
 
 /* Input Area — transparent wrapper that width-caps and centers the input
-   shell to match the conversation column. No border-top/background: the
-   shell is the visual input, so it can float mid-screen in a draft. */
+   shell. No border-top/background: the shell is the visual input, so it can
+   float mid-screen in a draft. */
 .inputArea {
+  --input-left: var(--space-3);
+  --input-right: var(--space-3);
   /* Positioned so it paints over the draft hero's backdrop. */
   position: relative;
   width: 100%;
-  max-width: calc(780px + 2 * var(--space-3));
-  margin: 0 auto;
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  padding: var(--space-2) max(var(--input-right), calc((100% - 780px) / 2)) var(--space-3) max(var(--input-left), calc((100% - 780px) / 2));
   /* Keep the composer above the iPhone home-indicator strip
    * (needs viewport-fit=cover; resolves to 0 elsewhere). */
   padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
   flex-shrink: 0;
+  /* With .bottomSpacer: a draft's first message docks the input. */
+  transition: padding 480ms cubic-bezier(0.3, 0.85, 0.3, 1);
+}
+
+/* Under a conversation: on its sides. */
+.inputArea.inputAreaDocked {
+  --input-left: var(--chat-left);
+  --input-right: var(--chat-right);
 }
 
 /* The input shell: ONE bordered container holding the textarea on top and
@@ -753,12 +776,21 @@
 
 /* Mobile */
 @media (max-width: 768px) {
+  .chat {
+    --chat-right: 20px;
+  }
+
   .messagesContainer {
-    padding: var(--space-3);
+    padding: var(--space-3) 0;
+  }
+
+  .timelineColumn {
+    --column-left: var(--space-3);
   }
 
   .inputArea {
-    padding: var(--space-2);
+    --input-left: var(--space-2);
+    --input-right: var(--space-2);
     padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
   }
 }

@@ -6,13 +6,32 @@
   "general": {
     "title": "General Settings",
     "subtitle": "Configure basic agent settings and preferences",
-    "avatar": {
-      "label": "Avatar",
-      "alt": "Agent avatar",
-      "hint": "Shown next to agent messages in chat. PNG/JPG/WEBP/GIF, max 5 MB."
+    "mascot": {
+      "label": "Look",
+      "customize": "Customize",
+      "body": "Body",
+      "accent": "Antenna and eyes",
+      "original": "Original colors",
+      "anyColor": "Any color",
+      "colors": {
+        "white": "White",
+        "cream": "Cream",
+        "peach": "Peach",
+        "lilac": "Lilac",
+        "sky": "Sky blue",
+        "mint": "Mint",
+        "gray": "Gray",
+        "black": "Black",
+        "orange": "Orange",
+        "gold": "Gold",
+        "green": "Green",
+        "blue": "Blue",
+        "purple": "Purple",
+        "pink": "Pink"
+      }
     },
     "agentName": {
-      "label": "Agent Name",
+      "label": "Name",
       "placeholder": "Enter agent name",
       "hint": "The name displayed in conversations"
     },

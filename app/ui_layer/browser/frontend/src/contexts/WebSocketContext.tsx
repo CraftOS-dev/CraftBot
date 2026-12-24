@@ -165,8 +165,6 @@ interface WebSocketContextType extends WebSocketState {
   // Pinned agent question: answer with a suggestion/free text, or dismiss
   sendQuestionAnswer: (messageId: string, answers: QuestionAnswer[], sessionId: string) => void
   // Agent profile picture
-  uploadAgentProfilePicture: (name: string, mimeType: string, contentBase64: string) => void
-  removeAgentProfilePicture: () => void
   // Agent App methods
   requestAgentAppList: () => void
 
@@ -610,22 +608,6 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     sendOrQueue(JSON.stringify({ type: 'question_response', messageId, answers, sessionId }))
   }, [sendOrQueue, dispatch])
 
-  const uploadAgentProfilePicture = useCallback(
-    (name: string, mimeType: string, contentBase64: string) => {
-      sendOrQueue(JSON.stringify({
-        type: 'agent_profile_picture_upload',
-        name,
-        mimeType,
-        content: contentBase64,
-      }))
-    },
-    [sendOrQueue]
-  )
-
-  const removeAgentProfilePicture = useCallback(() => {
-    sendOrQueue(JSON.stringify({ type: 'agent_profile_picture_remove' }))
-  }, [sendOrQueue])
-
   const openFile = useCallback((path: string) => {
     sendOrQueue(JSON.stringify({ type: 'open_file', path }))
   }, [sendOrQueue])
@@ -731,8 +713,6 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     clearEnhancedPrompt,
     sendOptionClick,
     sendQuestionAnswer,
-    uploadAgentProfilePicture,
-    removeAgentProfilePicture,
     requestAgentAppList,
   }), [
     initReceived, enhancedPrompt, sendMessage, retryMessage, editMessage, sendCommand, stopSession, stopBackgroundTask, deleteSession, renameSession, clearSession, closeGenerativeUI,
@@ -741,7 +721,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     submitOnboardingStep, skipOnboardingStep, goBackOnboardingStep, checkLocalLLM,
     testLocalLLMConnection, installLocalLLM, startLocalLLM, requestSuggestedModels, pullOllamaModel,
     enhancePrompt, clearEnhancedPrompt, sendOptionClick, sendQuestionAnswer,
-    uploadAgentProfilePicture, removeAgentProfilePicture, requestAgentAppList,
+    requestAgentAppList,
   ])
 
   return (
