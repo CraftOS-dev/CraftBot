@@ -29,10 +29,6 @@
       "title": "Impor",
       "description": "Bawa masuk Agent App yang sudah ada dari ZIP, folder, atau URL git."
     },
-    "dashboard": {
-      "title": "Dasbor CraftBot",
-      "description": "Ruang kendali langsung untuk CraftBot, melacak penggunaan, aktivitas, dan kesehatan sistem."
-    },
     "memory": {
       "title": "Memori CraftBot",
       "description": "Semua yang dipelajari CraftBot tentang Anda dan pekerjaan Anda tersimpan di sini sebagai grafik memori, entitas, dan berkas yang dapat dijelajahi. Semakin sering Anda menggunakan CraftBot, semakin baik ia mengingat Anda."

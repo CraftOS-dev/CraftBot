@@ -1,4 +1,4 @@
-// Parsing helpers shared by the action display surfaces (timeline rows + mascot formatters).
+// Parsing helpers for action input/output (timeline rows, background tasks).
 //
 // Action input/output strings arrive as either JSON or Python dict repr
 // (e.g. `{'file_path': 'C:\\...', 'count': 42, 'flag': True, 'val': None}`).
@@ -91,7 +91,7 @@ export function parseDict(content: string | undefined | null): Record<string, un
         else if (inner[i] === ']') depth--
         i++
       }
-      // Store array slices as raw string; renderers that need it can call parseArray.
+      // Store array slices as raw strings.
       value = inner.slice(start, i)
     } else {
       let raw = ''
@@ -111,64 +111,4 @@ export function parseDict(content: string | undefined | null): Record<string, un
   }
 
   return result
-}
-
-// Parses a raw "[...]" literal — used to recover arrays that parseDict left
-// as raw strings (its top-level dict parser only stores nested arrays as
-// slices to keep the implementation small).
-export function parseArray(raw: unknown): unknown[] | null {
-  if (Array.isArray(raw)) return raw
-  if (typeof raw !== 'string') return null
-
-  const trimmed = raw.trim()
-  try {
-    const parsed = JSON.parse(trimmed)
-    if (Array.isArray(parsed)) return parsed
-  } catch {
-    // fall through
-  }
-  try {
-    const normalized = trimmed
-      .replace(/\bTrue\b/g, 'true')
-      .replace(/\bFalse\b/g, 'false')
-      .replace(/\bNone\b/g, 'null')
-      .replace(/'/g, '"')
-    const parsed = JSON.parse(normalized)
-    if (Array.isArray(parsed)) return parsed
-  } catch {
-    // ignore
-  }
-  return null
-}
-
-// Typed accessors — keep consumers readable.
-export function strField(obj: Record<string, unknown> | null, key: string): string | undefined {
-  const v = obj?.[key]
-  return typeof v === 'string' ? v : undefined
-}
-
-export function arrField(obj: Record<string, unknown> | null, key: string): unknown[] | null {
-  return parseArray(obj?.[key])
-}
-
-export function numField(obj: Record<string, unknown> | null, key: string): number | undefined {
-  const v = obj?.[key]
-  return typeof v === 'number' ? v : undefined
-}
-
-export function dictField(obj: Record<string, unknown> | null, key: string): Record<string, unknown> | null {
-  const v = obj?.[key]
-  if (v && typeof v === 'object' && !Array.isArray(v)) {
-    return v as Record<string, unknown>
-  }
-  if (typeof v === 'string') {
-    return parseDict(v)
-  }
-  return null
-}
-
-// Best-effort filename extraction from a path (handles both / and \).
-export function basename(path: string): string {
-  const m = path.match(/[/\\]([^/\\]+)$/)
-  return m ? m[1] : path
 }

@@ -93,6 +93,12 @@
       "restoreConfirmTitle": "Pulihkan {{file}}",
       "restoreConfirmMessage": "Apakah Anda yakin ingin memulihkan {{file}} ke templat defaultnya? Ini akan menimpa penyesuaian Anda saat ini.",
       "restoreConfirmMessageSoul": "Apakah Anda yakin ingin memulihkan SOUL.md ke templat defaultnya? Ini akan menimpa penyesuaian kepribadian Anda saat ini."
+    },
+    "sections": {
+      "agent": "Agen",
+      "interface": "Antarmuka",
+      "data": "Data",
+      "advanced": "Lanjutan"
     }
   },
   "nav": {
@@ -104,7 +110,8 @@
     "mcps": "MCP",
     "skills": "Keahlian",
     "integrations": "Integrasi",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "Data & Statistik"
   },
   "model": {
     "title": "Konfigurasi Model",
@@ -151,7 +158,8 @@
       "recommended": "Disarankan",
       "download": "Unduh",
       "downloading": "Mengunduh {{model}}...",
-      "startingShort": "Memulai..."
+      "startingShort": "Memulai...",
+      "downloadLabel": "Unduh model"
     },
     "subscription": {
       "label": "Langganan",
@@ -167,8 +175,7 @@
       "updateClaudeCode": "Perbarui Claude Code",
       "installingClaudeCode": "Menginstal Claude Code…",
       "updatingClaudeCode": "Memperbarui Claude Code…",
-      "signInWith": "Masuk dengan {{provider}}",
-      "useApiKeyInstead": "Gunakan kunci API sebagai gantinya"
+      "signInWith": "Masuk dengan {{provider}}"
     },
     "apiKey": {
       "label": "Kunci API",
@@ -260,7 +267,18 @@
       "pasteSlug": "Atau tempel slug:"
     },
     "inUse": "Digunakan",
-    "notInUse": "Tidak digunakan"
+    "notInUse": "Tidak digunakan",
+    "sections": {
+      "agent": "Model agen",
+      "behavior": "Perilaku"
+    },
+    "credits": "Kredit",
+    "auth": {
+      "label": "Hubungkan dengan",
+      "onlyOne": "Cukup salah satu. Jika keduanya tersimpan, langganan yang digunakan.",
+      "inUse": "Digunakan",
+      "required": "Masuk dengan langganan atau masukkan kunci API."
+    }
   },
   "proactive": {
     "title": "Perilaku Proaktif",
@@ -388,7 +406,9 @@
       "instructionPlaceholder": "Jelaskan apa yang harus dilakukan agen...",
       "instructionHint": "Tulis secara spesifik dan dapat ditindaklanjuti. Agen mengikuti instruksi ini pada setiap proses.",
       "enabledLabel": "Aktif",
-      "enabledDesc": "Tugas berjalan pada waktu terjadwalnya"
+      "enabledDesc": "Tugas berjalan pada waktu terjadwalnya",
+      "schedule": "Jadwal",
+      "options": "Opsi"
     },
     "reset": {
       "title": "Atur ulang ke bawaan",
@@ -415,22 +435,16 @@
     "enableLabel": "Aktifkan Memori",
     "enableDesc": "Saat diaktifkan, agen mengingat fakta dari percakapan dan menggunakannya dalam konteks. Saat dinonaktifkan, pencarian memori dilewati dan peristiwa baru tidak dicatat.",
     "processingTitle": "Pemrosesan Memori",
-    "processingDesc": "Sekali sehari, CraftBot menyaring peristiwa terbaru menjadi memori jangka panjang. Pilih kapan ia berjalan dan berapa banyak peristiwa baru yang harus menunggu; jika lebih sedikit yang terkumpul saat itu, prosesnya dilewati, sehingga hari-hari sepi tidak menghasilkan apa-apa. Anda juga dapat memproses semua yang menunggu sekarang juga.",
+    "processingDesc": "Sekali sehari, CraftBot menyaring pesan terbaru menjadi memori jangka panjang. Pilih kapan ia berjalan dan berapa banyak pesan baru yang harus menunggu; jika lebih sedikit yang terkumpul saat itu, prosesnya dilewati, sehingga hari-hari sepi tidak menghasilkan apa-apa. Anda juga dapat memproses semua yang menunggu sekarang juga.",
     "loadingSchedule": "Memuat jadwal…",
     "dailyTime": "Waktu harian",
-    "minEvents": "Peristiwa minimum untuk berjalan",
-    "unprocessedEvents_one": "{{count}} peristiwa belum diproses",
-    "unprocessedEvents_other": "{{count}} peristiwa belum diproses",
-    "readoutNoMin": "{{events}} / tanpa minimum",
-    "readoutWithMin": "{{events}} / minimum {{threshold}} untuk berjalan",
-    "legendUnprocessed": "peristiwa belum diproses",
-    "legendMinimum": "minimum untuk berjalan",
-    "gateReady": "Peristiwa yang terkumpul sudah cukup: memori akan diproses {{when}}.",
-    "gateNoEvents": "Tidak ada peristiwa yang menunggu. Proses terjadwal berikutnya akan dilewati.",
-    "eventsNeeded_one": "{{count}} peristiwa lagi diperlukan. Proses terjadwal dilewati hingga saat itu.",
-    "eventsNeeded_other": "{{count}} peristiwa lagi diperlukan. Proses terjadwal dilewati hingga saat itu.",
-    "processNow": "Proses Memori Sekarang",
-    "processHint": "Memproses semua peristiwa yang menunggu segera, mengabaikan jadwal dan minimum.",
+    "minEvents": "Pesan minimum untuk berjalan",
+    "unprocessedEvents_one": "{{count}} pesan menunggu",
+    "unprocessedEvents_other": "{{count}} pesan menunggu",
+    "gateReady": "Pesan yang terkumpul sudah cukup: memori akan diproses {{when}}.",
+    "gateNoEvents": "Tidak ada pesan yang menunggu. Proses terjadwal berikutnya akan dilewati.",
+    "eventsNeeded_one": "{{count}} pesan lagi diperlukan. Proses terjadwal dilewati hingga saat itu.",
+    "eventsNeeded_other": "{{count}} pesan lagi diperlukan. Proses terjadwal dilewati hingga saat itu.",
     "nextRunToday": "hari ini pukul {{time}}",
     "nextRunTomorrow": "besok pukul {{time}}",
     "resetTitle": "Atur Ulang Memori",
@@ -445,13 +459,104 @@
       "resetFailed": "Gagal mengatur ulang memori",
       "processStarted": "Pemrosesan memori dimulai",
       "processFailed": "Gagal memulai pemrosesan memori",
+      "stopFailed": "Gagal menghentikan pemrosesan memori",
       "scheduleFailed": "Gagal memperbarui jadwal"
     },
     "processConfirmTitle": "Proses Memori",
-    "processConfirmMessage": "Ini akan memproses semua peristiwa yang belum diproses menjadi memori jangka panjang. Lanjutkan?",
+    "processConfirmMessage": "Ini akan memproses semua pesan yang menunggu menjadi memori jangka panjang. Lanjutkan?",
     "processConfirmButton": "Proses",
     "resetConfirmTitle": "Atur Ulang Memori",
-    "resetConfirmMessage": "Apakah Anda yakin ingin mengatur ulang semua memori? Ini akan menghapus semua item memori dan peristiwa yang belum diproses. Tindakan ini tidak dapat dibatalkan."
+    "resetConfirmMessage": "Apakah Anda yakin ingin mengatur ulang semua memori? Ini akan menghapus semua item memori dan peristiwa yang belum diproses. Tindakan ini tidak dapat dibatalkan.",
+    "sections": {
+      "general": "Umum",
+      "data": "Data"
+    },
+    "readoutNoMin": "{{events}} / tanpa minimum",
+    "readoutWithMin": "{{events}} / minimum {{threshold}} untuk berjalan",
+    "legendUnprocessed": "peristiwa belum diproses",
+    "legendMinimum": "minimum untuk berjalan",
+    "run": {
+      "titleRunning": "Memproses memori",
+      "stepOf": "Langkah {{step}} dari {{count}}",
+      "startedAt": "Dimulai pukul {{time}}",
+      "minutesLeft_one": "Sekitar {{count}} menit lagi",
+      "minutesLeft_other": "Sekitar {{count}} menit lagi",
+      "underMinute": "Kurang dari satu menit lagi",
+      "estimating": "Memperkirakan sisa waktu",
+      "slow": "Berjalan lebih lama dari biasanya",
+      "progressLabel": "Kemajuan pemrosesan memori",
+      "stop": "Hentikan",
+      "stopping": "Menghentikan",
+      "processNow": "Proses sekarang",
+      "tryAgain": "Coba lagi",
+      "titleUpToDate": "Memori sudah terbaru",
+      "titleWaiting_one": "{{count}} pesan menunggu",
+      "titleWaiting_other": "{{count}} pesan menunggu",
+      "titleFailed": "Proses terakhir gagal",
+      "titleInterrupted": "Proses terakhir terputus",
+      "titleOff": "Memori nonaktif",
+      "nextRun": "Proses berikutnya {{when}}",
+      "nextRunAfter_one": "Proses berikutnya setelah {{count}} pesan lagi",
+      "nextRunAfter_other": "Proses berikutnya setelah {{count}} pesan lagi",
+      "checksDaily": "Diperiksa setiap hari pukul {{time}}",
+      "interrupted": "CraftBot ditutup saat proses berjalan.",
+      "off": "Aktifkan memori untuk memproses pesan.",
+      "steps": {
+        "review": "Tinjau pesan baru",
+        "cleanup": "Hapus memori usang",
+        "link": "Tautkan orang dan topik",
+        "cleanupTip": "Memori menampung hingga {{max}} item. Saat penuh, item yang sudah digantikan oleh yang lebih baru dihapus lebih dulu, lalu yang paling lama."
+      },
+      "detail": {
+        "reviewPending_one": "{{count}} pesan",
+        "reviewPending_other": "{{count}} pesan",
+        "reviewActive_one": "{{done}} dari {{count}} pesan",
+        "reviewActive_other": "{{done}} dari {{count}} pesan",
+        "reviewDone_one": "{{count}} memori disimpan",
+        "reviewDone_other": "{{count}} memori disimpan",
+        "reviewSkipped": "Tidak ada pesan baru",
+        "cleanupPending": "Memori penuh",
+        "cleanupActive": "{{done}} dari sekitar {{count}} dihapus",
+        "cleanupDone": "{{count}} dihapus",
+        "skipped": "Tidak diperlukan",
+        "linkPending": "Menunggu",
+        "linkWorking": "Memeriksa",
+        "linkActive": "{{done}} dari {{count}} diperiksa",
+        "linkDone_one": "{{count}} tautan diperiksa",
+        "linkDone_other": "{{count}} tautan diperiksa",
+        "linkNone": "Tidak ada yang ditautkan"
+      }
+    },
+    "lastRun": {
+      "title": "Proses terakhir",
+      "none": "Belum ada proses",
+      "outcome": {
+        "completed": "Selesai",
+        "failed": "Gagal",
+        "stopped": "Dihentikan",
+        "interrupted": "Terputus"
+      },
+      "origin": {
+        "schedule": "Jadwal harian",
+        "startup": "Saat mulai",
+        "manual": "Dimulai oleh Anda"
+      },
+      "started": "Dimulai",
+      "duration": "Durasi",
+      "usage": "Penggunaan",
+      "tokens": "{{tokens}} token",
+      "reviewed": "Pesan ditinjau",
+      "reviewedValue": "{{done}} dari {{count}}",
+      "kept": "{{count}} disimpan untuk proses berikutnya",
+      "added": "Memori ditambahkan",
+      "updated": "{{count}} diperbarui",
+      "noneUpdated": "Tidak ada yang diperbarui",
+      "removed": "Memori dihapus",
+      "removedFull": "Usang, untuk memberi ruang",
+      "notFull": "Memori belum penuh",
+      "notRecorded": "Tidak tercatat",
+      "noMessages": "Tidak ada"
+    }
   },
   "skills": {
     "title": "Keahlian",
@@ -555,6 +660,9 @@
     "validation": {
       "nameRequired": "Konfigurasi harus menyertakan bidang \"name\"",
       "invalidJson": "Format JSON tidak valid"
+    },
+    "editor": {
+      "connection": "Koneksi"
     }
   },
   "integrations": {
@@ -591,6 +699,7 @@
       "qrFailed": "Gagal mendapatkan kode QR",
       "whatsappConnected": "WhatsApp berhasil tersambung",
       "wechatConnected": "WeChat berhasil tersambung",
+      "messengerConnected": "Facebook Messenger berhasil tersambung",
       "qrExpired": "Kode QR kedaluwarsa — coba lagi.",
       "sessionFailed": "Sesi gagal"
     },
@@ -641,6 +750,24 @@
       "idleDesc": "Klik tombol di bawah untuk membuat kode QR untuk WeChat.",
       "generateQr": "Buat Kode QR"
     },
+    "messenger": {
+      "starting": "Membuka jendela masuk Facebook…",
+      "signInDesc": "Masuk ke Facebook di jendela yang terbuka di komputer ini.",
+      "signInHint": "Jendela tertutup sendiri setelah Anda masuk. Kode verifikasi dua langkah dan pemeriksaan keamanan diselesaikan di jendela tersebut.",
+      "scanDesc": "Masuk ke Facebook di jendela yang terbuka di komputer ini.",
+      "qrAlt": "Masuk Facebook",
+      "linkHint": "Jendela tertutup sendiri setelah Anda masuk.",
+      "refreshIn": "Sisa waktu: {{time}}",
+      "refreshing": "Membuka ulang jendela masuk…",
+      "scanned": "Berhasil masuk. Menyambungkan ke Messenger…",
+      "promoting": "Berhasil masuk. Menyambungkan ke Messenger…",
+      "expired": "Jendela masuk tertutup sebelum Anda masuk.",
+      "startAgain": "Mulai Lagi",
+      "connectFailed": "Gagal tersambung ke Messenger",
+      "tryAgain": "Coba Lagi",
+      "idleDesc": "Klik tombol di bawah untuk membuka jendela masuk Facebook.",
+      "generateQr": "Buka Jendela Masuk"
+    },
     "qrCode": {
       "label": "Angka",
       "desc": "{{name}} menampilkan angka di ponsel Anda. Masukkan di sini untuk melanjutkan.",
@@ -687,6 +814,9 @@
       "disconnecting": "Memutuskan {{label}}…",
       "connecting": "Menyambungkan {{label}}…",
       "takesTime": "Ini bisa memakan waktu hingga 30 detik."
+    },
+    "sections": {
+      "accounts": "Akun"
     }
   },
   "agentApp": {
@@ -706,7 +836,6 @@
       "notRunning": "Tidak berjalan"
     },
     "stop": "Hentikan",
-    "launch": "Luncurkan",
     "exportProject": "Ekspor proyek",
     "deleteProject": "Hapus proyek",
     "copyPath": "Salin path",
@@ -755,9 +884,8 @@
     "scheduledBackupsDesc": "Cadangkan data dan berkas aplikasi ini secara otomatis",
     "frequency": "Frekuensi",
     "backupsToKeep": "Cadangan yang disimpan",
-    "backupsToKeepDesc": "Cadangan terjadwal terlama dihapus melebihi jumlah ini",
+    "backupsToKeepDesc": "Hanya cadangan terjadwal yang dihapus. Cadangan yang Anda buat sendiri tetap ada",
     "lastBackupFailed": "Cadangan terakhir gagal: {{error}}",
-    "lastBackupSummary": "Cadangan terakhir {{when}} · {{value}} disimpan · {{size}}",
     "noBackupsYet": "Belum ada cadangan",
     "backupNow": "Cadangkan sekarang",
     "restoreThisBackup": "Pulihkan cadangan ini",
@@ -770,6 +898,74 @@
     "publicHint": "Siapa pun di internet, dengan tautan",
     "createLanLink": "Buat Tautan LAN",
     "starting": "Memulai...",
-    "createTunnel": "Buat Tunnel"
+    "createTunnel": "Buat Tunnel",
+    "sections": {
+      "details": "Detail",
+      "data": "Data",
+      "code": "Kode"
+    },
+    "export": "Ekspor",
+    "openSettings": "Pengaturan {{name}}",
+    "ownerToolsLabel": "Akses pemilik ke alat lokal",
+    "ownerToolsDesc": "Permintaan Anda sendiri dari aplikasi ini dapat membaca dan menulis berkas lokal serta menjalankan perintah dengan izin CraftBot",
+    "lockCodeLabel": "Kunci kode aplikasi",
+    "lockCodeDesc": "CraftBot tetap dapat memakai aplikasi, tetapi tidak dapat mengubah cara kerjanya",
+    "exportHint": "Aplikasinya saja dalam zip, tanpa data, akun, atau kredensial Anda",
+    "deleteHint": "Data dan cadangannya disimpan di komputer ini",
+    "disconnectApp": "Putuskan aplikasi",
+    "disconnectHint": "Aplikasi dan datanya tetap di hostnya",
+    "nextBackup": "Cadangan berikutnya",
+    "backupsKept": "{{value}} disimpan, {{size}}",
+    "requestsDesc": "Jika aktif, aplikasi dapat memulai sesi untuk pekerjaan dalam daftar ini",
+    "actionFailed": "Aplikasi tidak dapat menyelesaikan tindakan ini.",
+    "done": {
+      "backup": "Cadangan dibuat",
+      "export": "Paket diekspor",
+      "restore": "Cadangan dipulihkan"
+    }
+  },
+  "credentials": {
+    "sections": {
+      "vault": "Brankas"
+    }
+  },
+  "statistics": {
+    "period": "Rentang waktu",
+    "periods": {
+      "1h": "Satu jam terakhir",
+      "1d": "24 jam terakhir",
+      "1w": "7 hari terakhir",
+      "1m": "30 hari terakhir",
+      "total": "Sepanjang waktu"
+    },
+    "loading": "Memuat statistik...",
+    "usage": {
+      "title": "Pola penggunaan",
+      "tip": "Permintaan LLM per jam dalam sehari, menurut waktu lokal Anda.",
+      "requests": "Permintaan",
+      "peakHour": "Jam puncak",
+      "peakCount": "Permintaan pada jam puncak",
+      "none": "Tidak ada",
+      "barTooltip_one": "{{time}}: {{count}} permintaan",
+      "barTooltip_other": "{{time}}: {{count}} permintaan"
+    },
+    "tokens": {
+      "title": "Penggunaan token",
+      "tip": "Input menghitung token prompt yang baru dikirim. Tersimpan cache menghitung token prompt yang dibaca dari cache penyedia.",
+      "input": "Input",
+      "output": "Output",
+      "cached": "Tersimpan cache"
+    },
+    "uptime": {
+      "title": "Waktu aktif",
+      "sinceStart": "Sejak terakhir dimulai",
+      "dhm": "{{days}}h {{hours}}j {{minutes}}m",
+      "hm": "{{hours}}j {{minutes}}m",
+      "m": "{{minutes}}m"
+    }
+  },
+  "layout": {
+    "about": "Tentang {{name}}",
+    "attention": "{{name}} perlu perhatian"
   }
 }

@@ -43,8 +43,17 @@
       "editor": "editor",
       "back": "volver",
       "keep": "mantener",
-      "clear": "borrar"
-    }
+      "clear": "borrar",
+      "comment": "comentar",
+      "writeComment": "escribir el comentario",
+      "addComment": "añadir el comentario",
+      "movePassage": "mover",
+      "morePassage": "ampliar la selección"
+    },
+    "commentOnlyAgent": "Solo se pueden comentar los mensajes del agente",
+    "commentAdded_one": "Comentario añadido. Se enviará con tu próximo mensaje.",
+    "commentAdded_other": "{{count}} comentarios se enviarán con tu próximo mensaje.",
+    "commentLabel": "Comentario"
   },
   "browser": {
     "title": "Navegador · {{session}}",

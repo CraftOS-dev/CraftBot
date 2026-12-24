@@ -14,6 +14,7 @@ from app.settings_store import settings_transaction, write_settings
 from app.config import (
     AGENT_FILE_SYSTEM_PATH,
     AGENT_FILE_SYSTEM_TEMPLATE_PATH,
+    MEMORY_STAGING_DIR,
     SETTINGS_CONFIG_PATH,
 )
 from agent_core.core.impl.memory.graph import (
@@ -272,6 +273,71 @@ def set_memory_mode(enabled: bool) -> Dict[str, Any]:
             return {"success": False, "error": "Failed to save settings"}
     except Exception as e:
         return {"success": False, "error": f"Failed to set memory mode: {str(e)}"}
+
+
+# ─────────────────────────────────────────────────────────────────────
+# Memory run record (Settings > Memory: status and last run)
+# ─────────────────────────────────────────────────────────────────────
+
+# A memory-processing run's record. run.json holds the run in flight and is
+# removed when it ends, so one left behind means the process died mid-run.
+# last_run.json holds the last run that ended. Fields: sessionId, origin
+# (schedule | startup | manual), state (running | completed | failed |
+# stopped | interrupted), startedAt, endedAt, eventsStaged, eventsProcessed,
+# itemsAdded, itemsUpdated, itemsRemoved, pruning, tokens, error.
+MEMORY_RUN_FILE = MEMORY_STAGING_DIR / "run.json"
+MEMORY_LAST_RUN_FILE = MEMORY_STAGING_DIR / "last_run.json"
+
+
+def read_memory_run(in_flight: bool = False) -> Optional[Dict[str, Any]]:
+    """The last ended memory run's record (``in_flight``: the record of the
+    run in flight), or None when there is none."""
+    path = MEMORY_RUN_FILE if in_flight else MEMORY_LAST_RUN_FILE
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def write_memory_run(record: Dict[str, Any]) -> None:
+    """Save a memory run's record: to run.json while it runs, to
+    last_run.json once it has ended (run.json then goes)."""
+    MEMORY_STAGING_DIR.mkdir(parents=True, exist_ok=True)
+    running = record.get("state") == "running"
+    path = MEMORY_RUN_FILE if running else MEMORY_LAST_RUN_FILE
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(record, indent=2), encoding="utf-8")
+    tmp.replace(path)
+    if not running:
+        MEMORY_RUN_FILE.unlink(missing_ok=True)
+
+
+def memory_item_stamps() -> Dict[str, str]:
+    """MEMORY.md's items as {item id: timestamp}, for a run's before/after."""
+    path = AGENT_FILE_SYSTEM_PATH / "MEMORY.md"
+    try:
+        items = _parse_memory_items(path.read_text(encoding="utf-8"))
+    except OSError:
+        return {}
+    return {item["id"]: item["timestamp"] for item in items}
+
+
+def diff_memory_items(
+    before: Dict[str, str], after: Dict[str, str]
+) -> tuple[int, int, int]:
+    """(added, updated, removed) between two memory_item_stamps() results.
+
+    An item's id hashes its timestamp and content, so an edited item shows as
+    one id gone and one id new with the same timestamp: those pairs count as
+    updated.
+    """
+    from collections import Counter
+
+    gone = Counter(before[i] for i in before.keys() - after.keys())
+    new = Counter(after[i] for i in after.keys() - before.keys())
+    updated = sum((gone & new).values())
+    return sum(new.values()) - updated, updated, sum(gone.values()) - updated
 
 
 # ─────────────────────────────────────────────────────────────────────

@@ -2,7 +2,6 @@
   "auto_load": true,
   "enabled_skills": [
     "docx",
-    "file-format",
     "pdf",
     "mini-browser",
     "playwright-mcp",

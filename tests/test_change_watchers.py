@@ -5,6 +5,7 @@ import threading
 import time
 from pathlib import Path
 
+from app.ui_layer.events.change_detection import workspace_dir_id
 from app.ui_layer.events.change_watchers import ChangeWatcher, WatchTarget
 
 SETTLE = 1.5  # debounce + filesystem notification latency
@@ -30,11 +31,18 @@ class Recorder:
         with self._lock:
             return list(self.calls)
 
+    def clear(self):
+        with self._lock:
+            self.calls.clear()
+
 
 def _watch(targets, recorder):
     watcher = ChangeWatcher(targets, recorder)
     watcher.start()
-    time.sleep(0.3)
+    # macOS also reports changes made just before the watch began, such as the
+    # test's own setup. Let those fire, then count only what the test does.
+    time.sleep(max(target.debounce for target in targets) + 0.5)
+    recorder.clear()
     return watcher
 
 
@@ -103,7 +111,7 @@ def test_recursive_directory_with_ids_and_ignore(tmp_path: Path):
         root,
         recursive=True,
         debounce=0.3,
-        id_for=lambda p: str(p.parent.relative_to(root)).replace("\\", "/"),
+        id_for=lambda p: workspace_dir_id(root, p),
         ignore=("node_modules",),
     )
     watcher = _watch([target], rec)
@@ -117,7 +125,7 @@ def test_recursive_directory_with_ids_and_ignore(tmp_path: Path):
     assert len(calls) == 1
     name, ids = calls[0]
     assert name == "workspace"
-    assert "docs" in ids and "." in ids
+    assert "docs" in ids and "" in ids  # "" is the root folder
     assert not any("node_modules" in i for i in ids)
 
 

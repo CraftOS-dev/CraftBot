@@ -15,8 +15,9 @@
   "agentapp_installing_marketplace": "Installing from marketplace...",
 
   "memory_disabled": "Memory is disabled. Enable memory mode first.",
-  "memory_no_unprocessed_events": "No unprocessed events to process.",
-  "memory_processing_queued": "Memory processing run queued",
+  "memory_no_unprocessed_events": "No messages are waiting to be processed.",
+  "memory_processing_started": "Memory processing started",
+  "memory_processing_running": "Memory processing is already running.",
 
   "schedule_not_found": "Schedule not found",
 

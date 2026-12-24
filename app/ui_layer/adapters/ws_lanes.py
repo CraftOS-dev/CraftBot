@@ -27,6 +27,7 @@ _SESSION_TYPES = frozenset(
         "session_rename",
         "session_clear",
         "session_seen",
+        "session_app_set",
         "chat_history",
         "chat_attachment_upload",
         "option_click",
@@ -41,6 +42,7 @@ _TYPE_LANES = {
     "session_stop": "session_stop",
     "background_task_stop": "session_stop",
     "session_list": "sessions",
+    "session_previews": "session_previews",
     "enhance_prompt": "enhance",
     "check_update": "update",
     "do_update": "update",
@@ -50,6 +52,7 @@ _TYPE_LANES = {
     "command_list": "skills",
     "create_skill_from_session": "skills",
     "reset": "reset",
+    "usage_stats_get": "usage_stats",
     # Mini Browser: page loads never hold up the live view's input, live
     # input (kept in order in its own lane, and coalesced by
     # app/mini_browser/ws.py) never holds up the controls, closing the
@@ -86,9 +89,6 @@ _PREFIX_LANES = (
     ("settings_", "settings"),
     ("agent_file_", "settings"),
     ("agent_profile_picture_", "settings"),
-    ("dashboard_", "dashboard"),
-    ("subscribe_dashboard_", "dashboard"),
-    ("unsubscribe_dashboard_", "dashboard"),
     # The password vault before the general Mini Browser prefix.
     ("mini_browser_vault_", "mini_browser_vault"),
     ("mini_browser_", "mini_browser"),

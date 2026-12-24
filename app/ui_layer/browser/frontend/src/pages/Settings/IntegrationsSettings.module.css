@@ -1,0 +1,24 @@
+/* Integrations tab: only what the shared SettingsLayout pieces do not cover. */
+
+/* An account's Disconnect: the left end of the footer row, apart from
+   Discard and Save on the right. */
+.footerStart {
+  display: flex;
+  margin-right: auto;
+}
+
+/* Where-to-find-credentials steps in the Connect modal. */
+.steps {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--text-secondary);
+}
+
+/* Short fields that sit beside a button in one row (input.x outranks the
+   shared field's width). */
+input.code,
+input.channel {
+  width: 140px;
+}

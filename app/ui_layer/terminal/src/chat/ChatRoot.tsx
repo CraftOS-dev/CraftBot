@@ -29,14 +29,17 @@ import { takeTranscriptDump } from '../screens/TranscriptScreen'
 import { selectLastMessageIdBySession } from '../../../browser/frontend/src/store/selectors/messages'
 import { clearPendingPrefill, setDraftText } from '../../../browser/frontend/src/store/slices/chatInputSlice'
 import { RESOURCES, useResource } from '../../../browser/frontend/src/store/resources'
-import { markSeen, sendChat, stopSession } from './intents'
+import { markSeen, sendChat, setComments, stopSession } from './intents'
+import { selectUiState } from '../../../browser/frontend/src/store/selectors/ui'
+import { UI_STATE, type ChatComment } from '../../../browser/frontend/src/store/uiState'
 import { choiceKey, rejectedKey, useSessionLive } from './sessionLive'
 import type { QuestionAnswer } from '../../../browser/frontend/src/types'
 import { RejectedBlock, REJECTED_ROWS } from './RejectedBlock'
 import { latestTodos } from './activity'
 import { pendingScrollback, reopenActiveSession } from './transcriptWriter'
 import { WorkingBlock, workingBlockHeight } from './WorkingBlock'
-import { BackgroundTasks, backgroundTasksHeight } from './BackgroundTasks'
+import { BackgroundTasks, backgroundTasksHeight, useTaskPicker } from './BackgroundTasks'
+import { CommentsLine } from './CommentsLine'
 import { DraftReplyBlock, draftReplyHeight } from './DraftReply'
 import { ChoiceBox, choiceBoxHeight } from './ChoiceBox'
 import { StatusLine } from './StatusLine'
@@ -106,6 +109,9 @@ export function ChatRoot() {
   const [popupClosed, setPopupClosed] = useState(false)
   const [questionFocus, setQuestionFocus] = useState(false)
   const [rejectedFocus, setRejectedFocus] = useState(false)
+  const taskPicker = useTaskPicker(sessionId, backgroundTasks)
+  // Comments on passages, written in the transcript (key c).
+  const comments = useAppSelector(s => selectUiState(s, UI_STATE.chat.comments(sessionId))) as ChatComment[]
   // Chats and apps given as context with the next message.
   const [references, setReferences] = useState<Reference[]>([])
   const [optionIndex, setOptionIndex] = useState(0)
@@ -240,9 +246,9 @@ export function ChatRoot() {
     const { text, removed } = submittedText({ ...modelRef.current, buffer: { text: raw, cursor: raw.length } })
     const trimmed = text.trim()
     const refs = references
-    // References alone make a message too (the backend names them as its text).
-    if (!trimmed && refs.length === 0) return
-    remember(trimmed)
+    // References alone make a message too (the backend names them as its text), and so do comments.
+    if (!trimmed && refs.length === 0 && comments.length === 0) return
+    if (trimmed) remember(trimmed)
     if (showFirstRun) {
       localStorage.setItem(FIRST_RUN_KEY, '1')
       setShowFirstRun(false)
@@ -251,7 +257,7 @@ export function ChatRoot() {
     dispatch(setDraftText({ sessionId, text: '' }))
     if (removed > 0) dispatch(pushToast(t('composer.invisibleRemoved', { count: removed }), 'info'))
 
-    const local = trimmed.startsWith('/') && refs.length === 0 ? LOCAL_COMMANDS.find(c => `/${c.name}` === trimmed.split(/\s+/)[0]) : undefined
+    const local = trimmed.startsWith('/') && refs.length === 0 && comments.length === 0 ? LOCAL_COMMANDS.find(c => `/${c.name}` === trimmed.split(/\s+/)[0]) : undefined
     if (local) {
       if (local.screen) dispatch(openScreen({ id: local.screen }))
       else if (local.action === 'newChat') startNewChat()
@@ -280,7 +286,7 @@ export function ChatRoot() {
     } catch (err) {
       dispatch(pushToast(t('composer.sendFailed', { error: String((err as Error).message ?? err) }), 'error'))
     }
-  }, [dispatch, sessionId, setModel, t, exit, showFirstRun, references])
+  }, [comments.length, dispatch, sessionId, setModel, t, exit, showFirstRun, references])
 
   const runLeader = useCallback((input: string) => {
     const binding = LEADER_BINDINGS.find(b => b.key === input)
@@ -441,6 +447,11 @@ export function ChatRoot() {
       return
     }
 
+    if (taskPicker.index !== null) {
+      taskPicker.key(input, key)
+      return
+    }
+
     if (key.tab && choice && !popupOpen) {
       setQuestionFocus(true)
       return
@@ -449,7 +460,12 @@ export function ChatRoot() {
       setRejectedFocus(true)
       return
     }
-    // Backspace in an empty composer takes back the last reference.
+    if (key.tab && !popupOpen && taskPicker.focus()) return
+    // Backspace in an empty composer takes back the last comment, then the last reference.
+    if (key.backspace && !modelRef.current.buffer.text && comments.length > 0) {
+      setComments(sessionId, comments.slice(0, -1))
+      return
+    }
     if (key.backspace && !modelRef.current.buffer.text && references.length > 0) {
       setReferences(prev => prev.slice(0, -1))
       return
@@ -474,7 +490,7 @@ export function ChatRoot() {
       setPopupClosed(false)
     }
     if (result.effect?.kind === 'submit') void submit(result.effect.text)
-  }, [busy, choice, columns, dispatch, exit, optionIndex, stepAnswers, ticked, popupItems, popupOpen, questionFocus, quitArmedAt, redraw, references, rejected, rejectedFocus, runLeader, runState, selectedSuggestion, sessionId, setModel, submit, t])
+  }, [busy, choice, columns, comments, dispatch, exit, optionIndex, stepAnswers, ticked, popupItems, popupOpen, questionFocus, quitArmedAt, redraw, references, rejected, rejectedFocus, runLeader, runState, selectedSuggestion, sessionId, setModel, submit, t, taskPicker])
 
   useInput(handleKey)
   usePaste(text => {
@@ -515,7 +531,7 @@ export function ChatRoot() {
   const firstRunRows = showFirstRun && !popupOpen ? 1 : 0
   const replyRows = replyTarget ? 1 : 0
   const rejectedRows = rejected ? REJECTED_ROWS : 0
-  const referenceRows = references.length > 0 ? 1 : 0
+  const referenceRows = (references.length > 0 ? 1 : 0) + (comments.length > 0 ? 1 : 0)
   const popupRows = popupOpen ? popupItems.length : 0
   const above = 1 + draftRows + workingRows + todoRows + backgroundRows + choiceRows + rejectedRows + toastRows + popupRows + firstRunRows + replyRows + referenceRows
   const composerRows = Math.max(1, Math.min(6, budget - above - 1 - COMPOSER_CHROME_ROWS))
@@ -558,7 +574,7 @@ export function ChatRoot() {
           })}
         </Box>
       ) : null}
-      <BackgroundTasks tasks={backgroundTasks} columns={columns} />
+      <BackgroundTasks tasks={backgroundTasks} columns={columns} picked={taskPicker.index} />
       {choice ? (
         <ChoiceBox
           message={choice}
@@ -609,12 +625,13 @@ export function ChatRoot() {
           </Text>
         </Text>
       ) : null}
+      <CommentsLine comments={comments} columns={columns} />
       <ComposerView
         buffer={model.buffer}
         columns={columns}
         placeholder={t('composer.placeholder')}
         maxRows={composerRows}
-        focused={!questionFocus && !rejectedFocus}
+        focused={!questionFocus && !rejectedFocus && taskPicker.index === null}
         offsetTop={above}
       />
       <StatusLine

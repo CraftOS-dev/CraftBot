@@ -93,6 +93,12 @@
       "restoreConfirmTitle": "Restore {{file}}",
       "restoreConfirmMessage": "Are you sure you want to restore {{file}} to its default template? This will overwrite your current customizations.",
       "restoreConfirmMessageSoul": "Are you sure you want to restore SOUL.md to its default template? This will overwrite your current personality customizations."
+    },
+    "sections": {
+      "agent": "Agent",
+      "interface": "Interface",
+      "data": "Data",
+      "advanced": "Advanced"
     }
   },
   "nav": {
@@ -104,7 +110,8 @@
     "mcps": "MCPs",
     "skills": "Skills",
     "integrations": "Integrations",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "Data & Statistics"
   },
   "model": {
     "title": "Model Configuration",
@@ -151,7 +158,8 @@
       "recommended": "Recommended",
       "download": "Download",
       "downloading": "Downloading {{model}}...",
-      "startingShort": "Starting..."
+      "startingShort": "Starting...",
+      "downloadLabel": "Download a model"
     },
     "subscription": {
       "recoveryHint": "This saved subscription is still selected. Disconnect it to use an API key, or sign in again.",
@@ -171,8 +179,7 @@
       "updateClaudeCode": "Update Claude Code",
       "installingClaudeCode": "Installing Claude Code…",
       "updatingClaudeCode": "Updating Claude Code…",
-      "signInWith": "Sign in with {{provider}}",
-      "useApiKeyInstead": "Use API key instead"
+      "signInWith": "Sign in with {{provider}}"
     },
     "apiKey": {
       "label": "API Key",
@@ -264,7 +271,18 @@
       "pasteSlug": "Or paste a slug:"
     },
     "inUse": "In use",
-    "notInUse": "Not in use"
+    "notInUse": "Not in use",
+    "sections": {
+      "agent": "Agent model",
+      "behavior": "Behavior"
+    },
+    "credits": "Credits",
+    "auth": {
+      "label": "Connect with",
+      "onlyOne": "Only one is needed. When both are saved, the subscription is used.",
+      "inUse": "In use",
+      "required": "Sign in with a subscription or enter an API key."
+    }
   },
   "proactive": {
     "title": "Proactive Behavior",
@@ -392,7 +410,9 @@
       "instructionPlaceholder": "Describe what the agent should do...",
       "instructionHint": "Be specific and actionable. The agent follows these instructions on every run.",
       "enabledLabel": "Enabled",
-      "enabledDesc": "The task runs at its scheduled time"
+      "enabledDesc": "The task runs at its scheduled time",
+      "schedule": "Schedule",
+      "options": "Options"
     },
     "reset": {
       "title": "Reset to default",
@@ -419,22 +439,16 @@
     "enableLabel": "Enable Memory",
     "enableDesc": "When enabled, the agent remembers facts from conversations and uses them in context. When disabled, memory search is skipped and new events are not logged.",
     "processingTitle": "Memory Processing",
-    "processingDesc": "Once a day, CraftBot distills recent events into long-term memory. Choose when it runs and how many new events must be waiting; if fewer have accumulated by then, the run is skipped, so quiet days do nothing. You can also process everything waiting right now.",
+    "processingDesc": "Once a day, CraftBot distills recent messages into long-term memory. Choose when it runs and how many new messages must be waiting; if fewer have accumulated by then, the run is skipped, so quiet days do nothing. You can also process everything waiting right now.",
     "loadingSchedule": "Loading schedule…",
     "dailyTime": "Daily time",
-    "minEvents": "Minimum events to run",
-    "unprocessedEvents_one": "{{count}} unprocessed event",
-    "unprocessedEvents_other": "{{count}} unprocessed events",
-    "readoutNoMin": "{{events}} / no minimum",
-    "readoutWithMin": "{{events}} / {{threshold}} minimum to run",
-    "legendUnprocessed": "unprocessed events",
-    "legendMinimum": "minimum to run",
-    "gateReady": "Enough events have accumulated: memory will be processed {{when}}.",
-    "gateNoEvents": "No events waiting. The next scheduled run will be skipped.",
-    "eventsNeeded_one": "{{count}} more event needed. Scheduled runs are skipped until then.",
-    "eventsNeeded_other": "{{count}} more events needed. Scheduled runs are skipped until then.",
-    "processNow": "Process Memory Now",
-    "processHint": "Processes all waiting events immediately, ignoring the schedule and minimum.",
+    "minEvents": "Minimum messages to run",
+    "unprocessedEvents_one": "{{count}} message waiting",
+    "unprocessedEvents_other": "{{count}} messages waiting",
+    "gateReady": "Enough messages have accumulated: memory will be processed {{when}}.",
+    "gateNoEvents": "No messages waiting. The next scheduled run will be skipped.",
+    "eventsNeeded_one": "{{count}} more message needed. Scheduled runs are skipped until then.",
+    "eventsNeeded_other": "{{count}} more messages needed. Scheduled runs are skipped until then.",
     "nextRunToday": "today at {{time}}",
     "nextRunTomorrow": "tomorrow at {{time}}",
     "resetTitle": "Reset Memory",
@@ -449,13 +463,104 @@
       "resetFailed": "Failed to reset memory",
       "processStarted": "Memory processing started",
       "processFailed": "Failed to start memory processing",
+      "stopFailed": "Failed to stop memory processing",
       "scheduleFailed": "Failed to update schedule"
     },
     "processConfirmTitle": "Process Memory",
-    "processConfirmMessage": "This will process all unprocessed events into long-term memory. Continue?",
+    "processConfirmMessage": "This will process all waiting messages into long-term memory. Continue?",
     "processConfirmButton": "Process",
     "resetConfirmTitle": "Reset Memory",
-    "resetConfirmMessage": "Are you sure you want to reset all memory? This will clear all memory items and unprocessed events. This action cannot be undone."
+    "resetConfirmMessage": "Are you sure you want to reset all memory? This will clear all memory items and unprocessed events. This action cannot be undone.",
+    "sections": {
+      "general": "General",
+      "data": "Data"
+    },
+    "readoutNoMin": "{{events}} / no minimum",
+    "readoutWithMin": "{{events}} / {{threshold}} minimum to run",
+    "legendUnprocessed": "unprocessed events",
+    "legendMinimum": "minimum to run",
+    "run": {
+      "titleRunning": "Processing memory",
+      "stepOf": "Step {{step}} of {{count}}",
+      "startedAt": "Started at {{time}}",
+      "minutesLeft_one": "About {{count}} min left",
+      "minutesLeft_other": "About {{count}} min left",
+      "underMinute": "Less than a minute left",
+      "estimating": "Estimating time left",
+      "slow": "Taking longer than usual",
+      "progressLabel": "Memory processing progress",
+      "stop": "Stop",
+      "stopping": "Stopping",
+      "processNow": "Process now",
+      "tryAgain": "Try again",
+      "titleUpToDate": "Memory is up to date",
+      "titleWaiting_one": "{{count}} message waiting",
+      "titleWaiting_other": "{{count}} messages waiting",
+      "titleFailed": "The last run failed",
+      "titleInterrupted": "The last run was interrupted",
+      "titleOff": "Memory is off",
+      "nextRun": "Next run {{when}}",
+      "nextRunAfter_one": "Next run after {{count}} more message",
+      "nextRunAfter_other": "Next run after {{count}} more messages",
+      "checksDaily": "Checks daily at {{time}}",
+      "interrupted": "CraftBot closed during the run.",
+      "off": "Turn on memory to process messages.",
+      "steps": {
+        "review": "Review new messages",
+        "cleanup": "Remove outdated memories",
+        "link": "Link people and topics",
+        "cleanupTip": "Memory holds up to {{max}} items. When it is full, items replaced by newer ones are removed first, then the oldest."
+      },
+      "detail": {
+        "reviewPending_one": "{{count}} message",
+        "reviewPending_other": "{{count}} messages",
+        "reviewActive_one": "{{done}} of {{count}} message",
+        "reviewActive_other": "{{done}} of {{count}} messages",
+        "reviewDone_one": "{{count}} memory saved",
+        "reviewDone_other": "{{count}} memories saved",
+        "reviewSkipped": "No new messages",
+        "cleanupPending": "Memory is full",
+        "cleanupActive": "{{done}} of about {{count}} removed",
+        "cleanupDone": "{{count}} removed",
+        "skipped": "Not needed",
+        "linkPending": "Waiting",
+        "linkWorking": "Checking",
+        "linkActive": "{{done}} of {{count}} checked",
+        "linkDone_one": "{{count}} link checked",
+        "linkDone_other": "{{count}} links checked",
+        "linkNone": "Nothing to link"
+      }
+    },
+    "lastRun": {
+      "title": "Last run",
+      "none": "No runs yet",
+      "outcome": {
+        "completed": "Completed",
+        "failed": "Failed",
+        "stopped": "Stopped",
+        "interrupted": "Interrupted"
+      },
+      "origin": {
+        "schedule": "Daily schedule",
+        "startup": "At startup",
+        "manual": "Started by you"
+      },
+      "started": "Started",
+      "duration": "Duration",
+      "usage": "Usage",
+      "tokens": "{{tokens}} tokens",
+      "reviewed": "Messages reviewed",
+      "reviewedValue": "{{done}} of {{count}}",
+      "kept": "{{count}} kept for next run",
+      "added": "Memories added",
+      "updated": "{{count}} updated",
+      "noneUpdated": "None updated",
+      "removed": "Memories removed",
+      "removedFull": "Outdated, to make room",
+      "notFull": "Memory was not full",
+      "notRecorded": "Not recorded",
+      "noMessages": "None"
+    }
   },
   "skills": {
     "title": "Skills",
@@ -599,7 +704,8 @@
       "keepValue": "Saved; leave empty to keep",
       "uses": "Uses {{keys}}",
       "duplicate": "\"{{name}}\" is listed twice; remove one of the rows",
-      "headersKept": "{{count}} saved HTTP headers are kept, but only sent with Streamable HTTP"
+      "headersKept": "{{count}} saved HTTP headers are kept, but only sent with Streamable HTTP",
+      "connection": "Connection"
     }
   },
   "integrations": {
@@ -636,6 +742,7 @@
       "qrFailed": "Failed to get QR code",
       "whatsappConnected": "WhatsApp connected successfully",
       "wechatConnected": "WeChat connected successfully",
+      "messengerConnected": "Facebook Messenger connected successfully",
       "qrExpired": "QR code expired — try again.",
       "sessionFailed": "Session failed"
     },
@@ -706,6 +813,24 @@
       "idleDesc": "Click the button below to generate a QR code for WeChat.",
       "generateQr": "Generate QR Code"
     },
+    "messenger": {
+      "starting": "Opening a Facebook sign-in window…",
+      "signInDesc": "Sign in to Facebook in the window that opened on this computer.",
+      "signInHint": "The window closes by itself once you are signed in. Two-factor codes and security checks happen in that window.",
+      "scanDesc": "Sign in to Facebook in the window that opened on this computer.",
+      "qrAlt": "Facebook sign-in",
+      "linkHint": "The window closes by itself once you are signed in.",
+      "refreshIn": "Time left: {{time}}",
+      "refreshing": "Opening the sign-in window again…",
+      "scanned": "Signed in. Connecting to Messenger…",
+      "promoting": "Signed in. Connecting to Messenger…",
+      "expired": "The sign-in window closed before you signed in.",
+      "startAgain": "Start Again",
+      "connectFailed": "Failed to connect to Messenger",
+      "tryAgain": "Try Again",
+      "idleDesc": "Click the button below to open a Facebook sign-in window.",
+      "generateQr": "Open Sign-in Window"
+    },
     "qrCode": {
       "label": "Number",
       "desc": "{{name}} shows a number on your phone. Enter it here to continue.",
@@ -752,6 +877,9 @@
       "disconnecting": "Disconnecting {{label}}…",
       "connecting": "Connecting {{label}}…",
       "takesTime": "This can take up to 30 seconds."
+    },
+    "sections": {
+      "accounts": "Accounts"
     }
   },
   "agentApp": {
@@ -771,7 +899,6 @@
       "notRunning": "Not running"
     },
     "stop": "Stop",
-    "launch": "Launch",
     "exportProject": "Export project",
     "deleteProject": "Delete project",
     "copyPath": "Copy path",
@@ -820,9 +947,8 @@
     "scheduledBackupsDesc": "Back up this app's data and files automatically",
     "frequency": "Frequency",
     "backupsToKeep": "Backups to keep",
-    "backupsToKeepDesc": "Oldest scheduled backups are removed beyond this count",
+    "backupsToKeepDesc": "Only scheduled backups are removed. The ones you make yourself stay",
     "lastBackupFailed": "Last backup failed: {{error}}",
-    "lastBackupSummary": "Last backup {{when}} · {{value}} kept · {{size}}",
     "noBackupsYet": "No backups yet",
     "backupNow": "Back up now",
     "restoreThisBackup": "Restore this backup",
@@ -835,6 +961,74 @@
     "publicHint": "Anyone on the internet, with the link",
     "createLanLink": "Create LAN Link",
     "starting": "Starting...",
-    "createTunnel": "Create Tunnel"
+    "createTunnel": "Create Tunnel",
+    "sections": {
+      "details": "Details",
+      "data": "Data",
+      "code": "Code"
+    },
+    "export": "Export",
+    "openSettings": "{{name}} settings",
+    "ownerToolsLabel": "Owner access to local tools",
+    "ownerToolsDesc": "Your own requests from this app can read and write local files and run commands with CraftBot's permissions",
+    "lockCodeLabel": "Lock the app's code",
+    "lockCodeDesc": "CraftBot can still use the app, but cannot change how it works",
+    "exportHint": "The app itself as a zip, without your records, accounts or credentials",
+    "deleteHint": "Its data and backups are kept on this computer",
+    "disconnectApp": "Disconnect app",
+    "disconnectHint": "The app and its data stay on its host",
+    "nextBackup": "Next backup",
+    "backupsKept": "{{value}} kept, {{size}}",
+    "requestsDesc": "When on, the app can start sessions for the jobs listed here",
+    "actionFailed": "The app could not complete this action.",
+    "done": {
+      "backup": "Backup created",
+      "export": "Package exported",
+      "restore": "Backup restored"
+    }
+  },
+  "credentials": {
+    "sections": {
+      "vault": "Vault"
+    }
+  },
+  "statistics": {
+    "period": "Time range",
+    "periods": {
+      "1h": "Last hour",
+      "1d": "Last 24 hours",
+      "1w": "Last 7 days",
+      "1m": "Last 30 days",
+      "total": "All time"
+    },
+    "loading": "Loading statistics...",
+    "usage": {
+      "title": "Usage patterns",
+      "tip": "LLM requests by hour of the day, in your local time.",
+      "requests": "Requests",
+      "peakHour": "Peak hour",
+      "peakCount": "Requests in peak hour",
+      "none": "None",
+      "barTooltip_one": "{{time}}: {{count}} request",
+      "barTooltip_other": "{{time}}: {{count}} requests"
+    },
+    "tokens": {
+      "title": "Token usage",
+      "tip": "Input counts prompt tokens sent fresh. Cached counts prompt tokens read from the provider's cache.",
+      "input": "Input",
+      "output": "Output",
+      "cached": "Cached"
+    },
+    "uptime": {
+      "title": "Uptime",
+      "sinceStart": "Since last start",
+      "dhm": "{{days}}d {{hours}}h {{minutes}}m",
+      "hm": "{{hours}}h {{minutes}}m",
+      "m": "{{minutes}}m"
+    }
+  },
+  "layout": {
+    "about": "About {{name}}",
+    "attention": "{{name}} needs attention"
   }
 }

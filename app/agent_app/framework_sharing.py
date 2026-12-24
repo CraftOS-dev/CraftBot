@@ -6,23 +6,21 @@ injects an admin token: multi-user apps still require their own account login.
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import secrets
-from http.cookies import SimpleCookie
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from aiohttp import web
 
 from app.agent_app import framework
-from app.agent_app.sharing import lan_ip, LanRelay, TunnelChannel, logger
+from app.agent_app.sharing import _relocated, lan_ip, LanRelay, TunnelChannel, logger
 from app.process_ledger import kill_tree
 
 
 class ShareGateway(LanRelay):
     def __init__(self, port, app_id, host="127.0.0.1"):
-        super().__init__(host, 0, port)
+        super().__init__(host, (0,), f"http://127.0.0.1:{port}")
         self.origin = ""  # Reject everything until the transport is ready.
         self.app_id = app_id
         self.secret = secrets.token_urlsafe(32)
@@ -30,7 +28,6 @@ class ShareGateway(LanRelay):
             "craftbot_share_"
             + hashlib.sha256((app_id + self.secret).encode()).hexdigest()[:16]
         )
-        self.sockets = set()
 
     async def _handle(self, request):
         if not self.origin or request.host != urlsplit(self.origin).netloc:
@@ -96,54 +93,22 @@ class ShareGateway(LanRelay):
                     )
         except Exception:
             return web.Response(status=502, text="The shared app is not running.")
-        task = asyncio.current_task()
-        self.sockets.add(task)
-        try:
-            return await super()._handle(request)
-        finally:
-            self.sockets.discard(task)
+        return await super()._handle(request)
 
-    def _forward_headers(self, request, drop=()):
-        headers = super()._forward_headers(request, drop)
-        # Present one verified same-origin view to the unchanged adapter. Never
-        # promote a visitor to owner or forward spoofed proxy/security headers.
-        for key in list(headers):
-            if key.lower().startswith(
-                ("x-forwarded-", "sec-fetch-")
-            ) or key.lower() in {"forwarded", "host", "origin", "referer", "cookie"}:
-                del headers[key]
-        headers["Host"] = urlsplit(self.upstream).netloc
-        headers["Origin"] = self.upstream
-        cookies = SimpleCookie()
-        for key, value in request.cookies.items():
-            if not key.startswith("craftbot_share_"):
-                cookies[key] = value
-        if cookies:
-            headers["Cookie"] = "; ".join(m.OutputString() for m in cookies.values())
-        return headers
+    def _upstream_cookie(self, name):
+        return None if name.startswith("craftbot_share_") else name
 
-    def _response_headers(self, headers):
-        for key, value in headers.items():
-            if key.lower() in {
-                "location",
-                "content-location",
-                "access-control-allow-origin",
-            }:
-                value = value.replace(self.upstream, self.origin)
-            if key.lower() == "referrer-policy":
-                continue
-            yield key, value
+    def _response_headers(self, request, headers):
+        for key, value in super()._response_headers(request, headers):
+            low = key.lower()
+            if low in {"location", "content-location", "access-control-allow-origin"}:
+                value = _relocated(value, self.upstream, self.origin)
+            if low != "referrer-policy":
+                yield key, value
         yield "Referrer-Policy", "no-referrer"
 
     async def stop(self):
         self.origin = ""
-        if self._loop:
-            # Revoke existing streams and WebSockets as well as new requests.
-            def cancel():
-                for task in list(self.sockets):
-                    task.cancel()
-
-            self._loop.call_soon_threadsafe(cancel)
         await super().stop()
 
 

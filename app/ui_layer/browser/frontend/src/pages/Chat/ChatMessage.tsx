@@ -1,10 +1,12 @@
 import { ReferenceChip } from "../../components/References/ReferenceChip"
+import { ReplyReference } from "../../components/References/ReplyReference"
 import { useWebSocket } from "../../contexts/WebSocketContext"
 import React, { memo, useState, useRef, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Check, Reply, ChevronRight } from 'lucide-react'
 import { MarkdownContent, AttachmentDisplay, AttachmentPreviewModal, IconButton } from '../../components/ui'
-import type { Attachment, ChatMessage as ChatMessageType, QuestionAnswer } from '../../types'
+import type { AttachmentPreviewItem } from '../../components/ui/AttachmentPreviewModal'
+import type { ChatMessage as ChatMessageType, QuestionAnswer } from '../../types'
 import { usePersistedState } from '../../hooks'
 import { useAppSelector } from '../../store/hooks'
 import { selectAgentProfilePictureUrl } from '../../store/selectors/agent'
@@ -14,6 +16,7 @@ import { formatTime } from '../../i18n/format'
 import styles from './ChatPage.module.css'
 import { OutputReference } from '../../components/ChatWorkspace/OutputReference'
 import { QuestionCard } from '../../components/Chat/QuestionCard'
+import { quoteSourceProps } from '../../features/quote'
 
 interface ChatMessageProps {
   message: ChatMessageType
@@ -22,13 +25,18 @@ interface ChatMessageProps {
   onOptionClick?: (value: string, messageId: string) => void
   /** Send the answers to the set of questions an agent message asks. */
   onQuestionSend?: (messageId: string, answers: QuestionAnswer[]) => void
-  /** Hover action on agent bubbles: quote this message in the next send. */
-  onReply?: (displayName: string, originalContent: string) => void
+  /** Hover Reply on agent bubbles: quote this message's text in the next send. */
+  onReply?: (text: string) => void
+  /** A click on the reference to the message this one replied to: bring
+   *  that message into view. Given this message's id and the quoted text. */
+  onShowReplied?: (replyingMessageId: string, quoted: string) => void
+  /** A reply's reference has just pointed here: the bubble lights up briefly. */
+  highlighted?: boolean
 }
 
 // Reply context marker appended by the backend to a replying user
-// message. The user bubble strips it and renders the quoted agent
-// message as a callout instead.
+// message. The user bubble strips it and shows the quoted agent
+// message as a reference above the user's text instead.
 const REPLY_MARKER = '[REPLYING TO PREVIOUS AGENT MESSAGE]:'
 
 function parseReplyContext(content: string): { userMessage: string; replyContext: string | null } {
@@ -54,6 +62,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   onOptionClick,
   onQuestionSend,
   onReply,
+  onShowReplied,
+  highlighted,
 }: ChatMessageProps) {
   const { t } = useTranslation(['chat', 'common'])
   const [isHovered, setIsHovered] = useState(false)
@@ -65,7 +75,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const [detailsExpanded, setDetailsExpanded] = usePersistedState(
     UI_STATE.chat.messageDetailsExpanded(message.messageId),
   )
-  const [previewAttachment, setPreviewAttachment] = useState<Attachment | null>(null)
+  const [previewAttachment, setPreviewAttachment] = useState<AttachmentPreviewItem | null>(null)
   // The selection is owned by the message prop (the single source of truth).
   // The ref is a one-shot guard to suppress double-dispatch between the click
   // and the next render cycle, and is re-synced whenever the prop changes so
@@ -79,8 +89,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   const canCopy = message.style === 'user' || message.style === 'agent'
 
-  // Reply is offered on agent bubbles, except ones presenting options
-  // that require an explicit choice via the option buttons.
+  // Reply and quoting a selection are offered on agent bubbles, except ones
+  // presenting options that require an explicit choice via the option buttons.
   const hasPendingOptions = !!(message.options && message.options.length > 0)
   const canReply = message.style === 'agent' && !!onReply && !hasPendingOptions
 
@@ -96,10 +106,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const handleReply = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (!canReply) return
-    const displayName = message.content.length > 50
-      ? message.content.slice(0, 50) + '...'
-      : message.content
-    onReply?.(displayName, message.content)
+    onReply?.(message.content)
   }
 
   const handleCopy = (e: React.MouseEvent) => {
@@ -118,7 +125,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   const bubbleContainer = (
     <div className={styles.messageBubbleContainer}>
-      <div className={`${styles.message} ${styles[message.style]} ${message.pending ? styles.pending : ''} ${message.streaming ? styles.streaming : ''}`}>
+      <div className={`${styles.message} ${styles[message.style]} ${message.pending ? styles.pending : ''} ${message.streaming ? styles.streaming : ''} ${highlighted ? styles.pointedAt : ''}`}>
         <div className={styles.messageHeader}>
           <span className={styles.sender}>
             {ErrorIcon && (
@@ -134,15 +141,18 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             {formatTime(new Date(message.timestamp * 1000), { hour: 'numeric', minute: '2-digit' })}
           </span>
         </div>
-        {/* Reply context callout — the quoted agent message, shown above
-            the user's text when this message replied to a bubble. */}
-        {replyContext && (
-          <div className={styles.replyContextCallout}>
-            <MarkdownContent content={replyContext} />
+        {/* What the message refers to, above its text: the agent message
+            it replied to, and any chat or Agent App it points at. */}
+        {(replyContext || (message.references && message.references.length > 0)) && (
+          <div className={`${styles.messageReferences} ${userMessage.trim() === '' ? styles.messageReferencesOnly : ''}`}>
+            {replyContext && <ReplyReference content={replyContext} onOpen={() => onShowReplied?.(message.messageId, replyContext)} />}
+            {message.references?.map(reference => (
+              <ReferenceChip key={`${reference.kind}:${reference.targetId}`} reference={reference} inMessage />
+            ))}
           </div>
         )}
-        <div className={styles.messageContent}>
-          {(!isAgent || !message.uiArtifact || userMessage.trim() !== message.uiArtifact.title.trim()) && <MarkdownContent content={userMessage} />}
+        <div className={styles.messageContent} {...(canReply ? quoteSourceProps : {})}>
+          {(!isAgent || !message.uiArtifact || userMessage.trim() !== message.uiArtifact.title.trim()) && <MarkdownContent content={userMessage} streaming={message.streaming} />}
           {isAgent && message.uiArtifact && <OutputReference artifact={message.uiArtifact} />}
         </div>
         {message.details && (
@@ -199,7 +209,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           onSend={onQuestionSend}
         />
       )}
-      {message.references?.map(reference => <ReferenceChip key={`${reference.kind}:${reference.targetId}`} reference={reference} />)}
       {message.submissionError && <div role="alert">{message.submissionError} {message.clientId && <RetrySubmission clientId={message.clientId} />}</div>}
       {message.attachments && message.attachments.length > 0 && (
         <div className={styles.messageAttachments}>
@@ -207,7 +216,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             attachments={message.attachments}
             onOpenFile={onOpenFile}
             onOpenFolder={onOpenFolder}
-            onPreview={setPreviewAttachment}
+            onPreview={(attachment, playback) => setPreviewAttachment({ ...attachment, ...playback })}
           />
         </div>
       )}
@@ -260,6 +269,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
         isOpen={previewAttachment !== null}
         attachment={previewAttachment}
         onClose={() => setPreviewAttachment(null)}
+        onOpenFile={onOpenFile}
+        onOpenFolder={onOpenFolder}
       />
     </div>
   )
@@ -277,4 +288,5 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   && prev.message.submissionError === next.message.submissionError
   && prev.message.pending === next.message.pending
   && prev.message.streaming === next.message.streaming
+  && prev.highlighted === next.highlighted
 )

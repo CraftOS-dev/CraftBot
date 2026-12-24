@@ -47,9 +47,9 @@
   justify-content: center;
 }
 
-/* Icon wrapper. Transparent: these rows render on several surfaces
-   (white chat, the Agent App's off-white panel, dashboard cards), so any
-   fixed fill would show as a box on all but one of them. */
+/* Icon wrapper. Transparent: these rows render on two surfaces (white
+   chat, the Agent App's off-white panel), so any fixed fill would show as
+   a box on one of them. */
 .gutterIcon {
   position: relative;
   z-index: 1;
@@ -112,14 +112,18 @@
   justify-content: center;
 }
 
-.actionRowName {
-  flex-shrink: 0;
-  font-weight: var(--font-medium);
-  color: var(--text-primary);
+/* What the run does (its description, else the action's name). It keeps
+   its width before the muted part beside it gives up any. */
+.actionRowLine {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--text-primary);
 }
 
-/* The action's logo, between the status icon and the name: its
+/* The action's logo, between the status icon and the line: its
    integration's brand mark, or its lucide icon. */
 .actionRowLogo {
   display: inline-flex;
@@ -165,9 +169,10 @@
   bottom: -10px;
 }
 
-/* Muted one-line preview of the primary input; truncates with ellipsis. */
+/* Muted "with <action>" (and an error's or a task's latest line);
+   truncates with ellipsis, first. */
 .actionRowPreview {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

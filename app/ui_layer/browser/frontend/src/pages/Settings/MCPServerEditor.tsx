@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, Trash2, X } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '../../components/ui'
+import { Button, IconButton, InfoTip, Modal, ModalBody, ModalFooter } from '../../components/ui'
 import { useToast } from '../../contexts/ToastContext'
-import styles from './SettingsPage.module.css'
+import {
+  SettingsSection,
+  SettingsRow,
+  SettingsBlock,
+  SettingsField,
+  SettingsToggle,
+  SettingsSelect,
+  SettingsInput,
+  settingsLayoutStyles as layout,
+} from './SettingsLayout'
+import tabStyles from './MCPSettings.module.css'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import type { MCPServerConfig } from '../../store/slices/mcpSettingsSlice'
 import { buildServerForm, initialEnvKeys, initialHeaderRows, initialUrl, type Transport } from './mcpServerForm'
@@ -15,8 +25,8 @@ import { buildServerForm, initialEnvKeys, initialHeaderRows, initialUrl, type Tr
  * rows that already have a value start empty and say so. A row left empty
  * is sent as `value: null`, which keeps the stored value; typing replaces
  * it; removing the row deletes it (see mcpServerForm). Validation is the
- * backend's (the same rules as mcp_config.json); its message is shown here
- * as-is.
+ * backend's (the same rules as mcp_config.json); its message is shown as a
+ * toast as-is.
  */
 
 const TRANSPORTS: Transport[] = ['http', 'stdio', 'sse', 'websocket']
@@ -70,7 +80,6 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
   const [env, setEnv] = useState<Row[]>(
     () => initialEnvKeys(server).map(([key, isSet]) => row(key, isSet)),
   )
-  const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const savingName = useRef('')
 
@@ -82,7 +91,7 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
       showToast('success', d.message || t('settings:mcp.toast.configSaved'))
       onClose()
     } else {
-      setError(d.message || t('settings:mcp.toast.configFailed'))
+      showToast('error', d.message || t('settings:mcp.toast.configFailed'))
     }
   }), [onMessage, showToast, onClose, t])
 
@@ -94,12 +103,12 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
     setter(rows => rows.map(r => (r.id === id ? { ...r, ...patch } : r)))
 
   const submit = () => {
-    setError('')
     const result = buildServerForm({
       mode, name, description, transport, url, urlKept, command, args, savedArgs, clearArgs, timeout, headers, env,
     })
     if ('error' in result) {
-      setError(
+      showToast(
+        'error',
         result.error === 'duplicate'
           ? t('settings:mcp.editor.duplicate', { name: result.name })
           : t(`settings:mcp.editor.${result.error}`),
@@ -118,18 +127,28 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
     valueLabel: string,
     addLabel: string,
   ) => (
-    <>
+    <SettingsBlock>
       {rows.map(r => (
-        <div key={r.id} className={styles.mcpKvRow}>
-          <input
-            type="text"
-            aria-label={nameLabel}
-            placeholder={nameLabel}
-            value={r.name}
-            disabled={r.stored}
-            onChange={e => update(setter, r.id, { name: e.target.value })}
-          />
-          <input
+        <div key={r.id} className={tabStyles.kvRow}>
+          <div className={tabStyles.kvName}>
+            <SettingsInput
+              wide
+              type="text"
+              aria-label={nameLabel}
+              placeholder={nameLabel}
+              value={r.name}
+              disabled={r.stored}
+              onChange={e => update(setter, r.id, { name: e.target.value })}
+            />
+            {r.uses && r.uses.length > 0 && (
+              <InfoTip
+                label={r.name}
+                lines={[t('settings:mcp.editor.uses', { keys: r.uses.join(', ') })]}
+              />
+            )}
+          </div>
+          <SettingsInput
+            wide
             type="password"
             autoComplete="off"
             aria-label={valueLabel}
@@ -137,188 +156,163 @@ export function MCPServerEditor({ mode, server, onClose }: Props) {
             value={r.value}
             onChange={e => update(setter, r.id, { value: e.target.value })}
           />
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Trash2 size={14} />}
-            title={t('settings:mcp.remove')}
+          <IconButton
+            icon={<Trash2 size={16} />}
+            tooltip={t('settings:mcp.remove')}
             onClick={() => setter(list => list.filter(x => x.id !== r.id))}
           />
-          {r.uses && r.uses.length > 0 && (
-            <span className={styles.labelHint}>
-              {t('settings:mcp.editor.uses', { keys: r.uses.join(', ') })}
-            </span>
-          )}
         </div>
       ))}
       <Button
         variant="secondary"
-        size="sm"
+        className={tabStyles.addRow}
         icon={<Plus size={14} />}
         onClick={() => setter(list => [...list, row()])}
       >
         {addLabel}
       </Button>
-    </>
+    </SettingsBlock>
   )
 
   return (
-    <div className={styles.modalOverlay} onClick={onClose}>
-      <div className={styles.modalContent} onClick={e => e.stopPropagation()}>
-        <div className={styles.modalHeader}>
-          <h3>
-            {mode === 'create'
-              ? t('settings:mcp.editor.createTitle')
-              : t('settings:mcp.editor.editTitle', { name: server?.name })}
-          </h3>
-          <button className={styles.modalClose} onClick={onClose} aria-label={t('common:actions.cancel')}>
-            <X size={18} />
-          </button>
-        </div>
-        <div className={styles.modalBody}>
-          <div className={styles.formRow}>
-            <div className={styles.formGroup}>
-              <label htmlFor="mcp-name">{t('settings:mcp.editor.name')}</label>
-              <input
-                id="mcp-name"
-                type="text"
-                value={name}
-                disabled={mode === 'edit'}
-                onChange={e => setName(e.target.value)}
-              />
-            </div>
-            <div className={styles.formGroup}>
-              <label htmlFor="mcp-transport">{t('settings:mcp.editor.transport')}</label>
-              <select
-                id="mcp-transport"
-                value={transport}
-                onChange={e => setTransport(e.target.value as Transport)}
-              >
-                {TRANSPORTS.map(value => (
-                  <option key={value} value={value}>
-                    {t(`settings:mcp.editor.transports.${value}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className={styles.formGroup}>
-            <label htmlFor="mcp-description">{t('settings:mcp.editor.description')}</label>
-            <input
-              id="mcp-description"
+    <Modal
+      isOpen
+      onClose={onClose}
+      size="md"
+      title={mode === 'create'
+        ? t('settings:mcp.editor.createTitle')
+        : t('settings:mcp.editor.editTitle', { name: server?.name })}
+    >
+      <ModalBody className={layout.inModal}>
+        <SettingsSection>
+          <SettingsRow label={t('settings:mcp.editor.name')}>
+            <SettingsInput
               type="text"
+              aria-label={t('settings:mcp.editor.name')}
+              value={name}
+              disabled={mode === 'edit'}
+              onChange={e => setName(e.target.value)}
+            />
+          </SettingsRow>
+          <SettingsField label={t('settings:mcp.editor.description')}>
+            <textarea
+              className={`${layout.textarea} ${layout.textareaProse}`}
+              aria-label={t('settings:mcp.editor.description')}
+              rows={3}
               value={description}
               onChange={e => setDescription(e.target.value)}
             />
-          </div>
+          </SettingsField>
+        </SettingsSection>
 
+        <SettingsSection title={t('settings:mcp.editor.connection')}>
+          <SettingsRow
+            label={t('settings:mcp.editor.transport')}
+            warning={keptHeaders > 0 ? t('settings:mcp.editor.headersKept', { count: keptHeaders }) : undefined}
+          >
+            <SettingsSelect
+              aria-label={t('settings:mcp.editor.transport')}
+              value={transport}
+              onChange={e => setTransport(e.target.value as Transport)}
+            >
+              {TRANSPORTS.map(value => (
+                <option key={value} value={value}>
+                  {t(`settings:mcp.editor.transports.${value}`)}
+                </option>
+              ))}
+            </SettingsSelect>
+          </SettingsRow>
           {isUrlTransport ? (
-            <div className={styles.formGroup}>
-              <label htmlFor="mcp-url">{t('settings:mcp.editor.url')}</label>
-              <input
-                id="mcp-url"
+            <SettingsRow
+              label={t('settings:mcp.editor.url')}
+              tip={urlKept ? t('settings:mcp.editor.urlKept') : undefined}
+            >
+              <SettingsInput
                 type="text"
+                aria-label={t('settings:mcp.editor.url')}
                 value={url}
                 placeholder={urlKept ? server?.url ?? '' : 'https://example.com/mcp'}
                 onChange={e => setUrl(e.target.value)}
               />
-              {urlKept && <span className={styles.labelHint}>{t('settings:mcp.editor.urlKept')}</span>}
-            </div>
+            </SettingsRow>
           ) : (
-            <div className={styles.formRow}>
-              <div className={styles.formGroup}>
-                <label htmlFor="mcp-command">{t('settings:mcp.editor.command')}</label>
-                <input
-                  id="mcp-command"
-                  type="text"
-                  value={command}
-                  placeholder="npx"
-                  onChange={e => setCommand(e.target.value)}
-                />
-              </div>
-              <div className={styles.formGroup}>
-                <label htmlFor="mcp-args">{t('settings:mcp.editor.args')}</label>
-                <textarea
-                  id="mcp-args"
-                  rows={3}
-                  value={args}
-                  placeholder={savedArgs > 0 && !clearArgs ? t('settings:mcp.editor.argsKept', { count: savedArgs }) : ''}
-                  onChange={e => setArgs(e.target.value)}
-                />
-                {savedArgs > 0 && !args.trim() && (
-                  <label className={styles.checkboxRow}>
-                    <input
-                      type="checkbox"
-                      checked={clearArgs}
-                      onChange={e => setClearArgs(e.target.checked)}
-                    />
-                    <span className={styles.checkboxLabel}>
-                      {t('settings:mcp.editor.clearArgs', { count: savedArgs })}
-                    </span>
-                  </label>
-                )}
-              </div>
-            </div>
+            <SettingsRow label={t('settings:mcp.editor.command')}>
+              <SettingsInput
+                type="text"
+                aria-label={t('settings:mcp.editor.command')}
+                value={command}
+                placeholder="npx"
+                onChange={e => setCommand(e.target.value)}
+              />
+            </SettingsRow>
           )}
-
           {transport === 'http' && (
-            <>
-              <div className={styles.formGroup}>
-                <label htmlFor="mcp-timeout">{t('settings:mcp.editor.timeout')}</label>
-                <input
-                  id="mcp-timeout"
-                  type="number"
-                  min={1}
-                  max={300}
-                  value={timeout}
-                  placeholder="30"
-                  onChange={e => setTimeoutValue(e.target.value)}
-                />
-              </div>
-              <div className={styles.formGroup}>
-                <label>{t('settings:mcp.editor.headers')}</label>
-                <span className={styles.labelHint}>{t('settings:mcp.editor.headersHint')}</span>
-                {renderRows(
-                  headers,
-                  setHeaders,
-                  t('settings:mcp.editor.headerName'),
-                  t('settings:mcp.editor.headerValue'),
-                  t('settings:mcp.editor.addHeader'),
-                )}
-              </div>
-            </>
+            <SettingsRow label={t('settings:mcp.editor.timeout')}>
+              <SettingsInput
+                type="number"
+                aria-label={t('settings:mcp.editor.timeout')}
+                min={1}
+                max={300}
+                value={timeout}
+                placeholder="30"
+                onChange={e => setTimeoutValue(e.target.value)}
+              />
+            </SettingsRow>
           )}
-
-          {keptHeaders > 0 && (
-            <span className={styles.labelHint}>
-              {t('settings:mcp.editor.headersKept', { count: keptHeaders })}
-            </span>
+          {!isUrlTransport && (
+            <SettingsField label={t('settings:mcp.editor.args')}>
+              <textarea
+                className={`${layout.textarea} ${layout.textareaCompact}`}
+                aria-label={t('settings:mcp.editor.args')}
+                rows={3}
+                value={args}
+                placeholder={savedArgs > 0 && !clearArgs ? t('settings:mcp.editor.argsKept', { count: savedArgs }) : ''}
+                onChange={e => setArgs(e.target.value)}
+                spellCheck={false}
+              />
+            </SettingsField>
           )}
+          {!isUrlTransport && savedArgs > 0 && !args.trim() && (
+            <SettingsRow label={t('settings:mcp.editor.clearArgs', { count: savedArgs })}>
+              <SettingsToggle
+                checked={clearArgs}
+                onChange={setClearArgs}
+                label={t('settings:mcp.editor.clearArgs', { count: savedArgs })}
+              />
+            </SettingsRow>
+          )}
+        </SettingsSection>
 
-          <div className={styles.formGroup}>
-            <label>{t('settings:mcp.editor.env')}</label>
-            <span className={styles.labelHint}>{t('settings:mcp.editor.envHint')}</span>
+        {transport === 'http' && (
+          <SettingsSection title={t('settings:mcp.editor.headers')} tip={t('settings:mcp.editor.headersHint')}>
             {renderRows(
-              env,
-              setEnv,
-              t('settings:mcp.editor.envKey'),
-              t('settings:mcp.editor.envValue'),
-              t('settings:mcp.editor.addEnv'),
+              headers,
+              setHeaders,
+              t('settings:mcp.editor.headerName'),
+              t('settings:mcp.editor.headerValue'),
+              t('settings:mcp.editor.addHeader'),
             )}
-          </div>
+          </SettingsSection>
+        )}
 
-          {error && <div className={styles.errorText} role="alert">{error}</div>}
-        </div>
-        <div className={styles.modalFooter}>
-          <Button variant="secondary" onClick={onClose}>
-            {t('common:actions.cancel')}
-          </Button>
-          <Button variant="primary" onClick={submit} disabled={saving}>
-            {saving ? t('common:status.saving') : t('common:actions.save')}
-          </Button>
-        </div>
-      </div>
-    </div>
+        <SettingsSection title={t('settings:mcp.editor.env')} tip={t('settings:mcp.editor.envHint')}>
+          {renderRows(
+            env,
+            setEnv,
+            t('settings:mcp.editor.envKey'),
+            t('settings:mcp.editor.envValue'),
+            t('settings:mcp.editor.addEnv'),
+          )}
+        </SettingsSection>
+      </ModalBody>
+      <ModalFooter>
+        <Button variant="secondary" onClick={onClose}>
+          {t('common:actions.cancel')}
+        </Button>
+        <Button variant="primary" onClick={submit} disabled={saving}>
+          {saving ? t('common:status.saving') : t('common:actions.save')}
+        </Button>
+      </ModalFooter>
+    </Modal>
   )
 }

@@ -1,20 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, MessageSquareText } from 'lucide-react'
+import { Download, MessageSquareText, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/ui/Button'
 import { useAppSelector } from '../../store/hooks'
+import { frameworkAppKey } from '../../store/slices/agentAppSlice'
 import type { FrameworkRegistryApp } from '../../types'
 import { frameworkRequest, type FrameworkAttachment, type FrameworkHostSnapshot } from './frameworkApi'
-import { AppSettingsSection, AppSettingsToggle, appSettingHintStyle, appSettingRowStyle } from '../../pages/Settings/AgentAppSettingsCard'
+import { AppSettingsToggle } from '../../pages/Settings/AgentAppSettingsCard'
+import { SettingsRow, SettingsSection } from '../../pages/Settings/SettingsLayout'
+import { useToast } from '../../contexts/ToastContext'
+import { AppFold } from './AppFold'
+import { AppThemePicker } from './AppThemePicker'
+import { FrameworkAppDelete } from './FrameworkAppDialogs'
 import { FrameworkMaintenanceControls, type MaintenanceInfo } from './FrameworkMaintenanceControls'
-import styles from '../../pages/Settings/SettingsPage.module.css'
 
 interface AppDetails {
-  capabilities: { declared: Record<string, { description?: string }> }
+  /** What the app can ask CraftBot for. */
+  jobs: { name: string; description: string }[]
+  /** The owner locked the app's code. */
+  codeLocked: boolean
 }
 interface CommandResult { status: string; stderr?: string; data?: { ok?: boolean; file?: string; path?: string; url?: string; backup?: string } }
 
 export function useFrameworkAppSettings(path: string, appId: string, expanded: boolean, status: FrameworkRegistryApp['status'], remote = false) {
+  const { t } = useTranslation('settings')
   const connected = useAppSelector(s => s.connection.connected)
   const [attachment, setAttachment] = useState<FrameworkAttachment>()
   const [loaded, setLoaded] = useState(false)
@@ -61,12 +70,12 @@ export function useFrameworkAppSettings(path: string, appId: string, expanded: b
     try { await fn() } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     finally { pending.current = false; setBusy(false) }
   }
-  const manage = (verb: string, backupId?: string) => act(async () => {
+  const manage = (verb: 'backup' | 'export' | 'restore', backupId?: string) => act(async () => {
     const result = await frameworkRequest<CommandResult>({ operation: 'manage', path, appId, verb, ...(backupId ? { backupId } : {}) }, 1_250_000)
     setOutput(result)
-    if (result.status !== 'success' || result.data?.ok === false) throw new Error(result.stderr || 'The app could not complete this action.')
+    if (result.status !== 'success' || result.data?.ok === false) throw new Error(result.stderr || t('agentApp.actionFailed'))
     if (verb === 'backup' || verb === 'restore') setMaintenance(await frameworkRequest({ operation: 'maintenance', path, appId }))
-    setNotice(({ backup: 'Backup created', export: 'Package exported', restore: 'Backup restored' } as Record<string, string>)[verb] || 'Completed')
+    setNotice(t(`agentApp.done.${verb}`))
   })
   const preference = (setting: string, value: boolean | string | number) => act(async () => setAttachment(await frameworkRequest({ operation: 'preference', path, appId, [setting]: value })))
   const autoStart = (value: boolean) => preference('autoStart', value)
@@ -79,51 +88,90 @@ export function useFrameworkAppSettings(path: string, appId: string, expanded: b
     setLinks(links)
   })
   const consent = (allow: boolean, ownerTools: boolean) => act(async () => setAttachment(await frameworkRequest({ operation: 'consent', path, appId, allow, ownerTools })))
+  const lockCode = (locked: boolean) => act(async () => {
+    await frameworkRequest({ operation: 'lock_code', path, appId, locked })
+    setDetails(value => value && { ...value, codeLocked: locked })
+  })
   const refreshMaintenance = () => act(async () => { setMaintenance(await frameworkRequest({ operation: 'maintenance', path, appId })); setMaintenanceError('') })
-  return { attachment, details, maintenance, links, maintenanceError, refreshMaintenance, preference, deleteBackup, share, loaded, busy, connected, output, notice, error, manage, autoStart, consent }
+  return { attachment, details, maintenance, links, maintenanceError, refreshMaintenance, preference, deleteBackup, share, loaded, busy, connected, output, notice, error, manage, autoStart, consent, lockCode }
 }
 
-export function FrameworkAppActions({ app, settings }: { app: FrameworkRegistryApp; settings: ReturnType<typeof useFrameworkAppSettings> }) {
-  const { t } = useTranslation(['settings', 'agentapp'])
+/** Everything the person sets about an app, in sections: in its own panel and
+ *  in Settings. */
+export function FrameworkAppActions({ app, settings, stale, themeRequest, onDeleted }: {
+  app: FrameworkRegistryApp
+  settings: ReturnType<typeof useFrameworkAppSettings>
+  /** The app list may be out of date: nothing that depends on it may run. */
+  stale: boolean
+  /** Opens the themes each time it changes to a new value. */
+  themeRequest?: string
+  onDeleted: () => void
+}) {
+  const { t } = useTranslation(['settings', 'agentapp', 'common'])
+  const { showToast } = useToast()
   const { attachment, details, loaded, busy, connected, output, notice, error } = settings
+  const lifecycleBusy = useAppSelector(state => state.agentApp.frameworkLifecycle[frameworkAppKey(app.path, app.id)]?.status === 'running')
   const [requestsOpen, setRequestsOpen] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const present = app.status !== 'missing'
   const disabled = !connected || busy
-  const declaredRequests = Object.entries(details?.capabilities.declared || {})
-  const resultValue = notice && (output?.data?.file || output?.data?.url || output?.data?.path)
+  const locked = stale || lifecycleBusy || busy
+  const jobs = details?.jobs ?? []
+
+  // Results are toasts: an error once per distinct message, a finished action
+  // with its file or link as the detail line and a Copy action.
+  useEffect(() => { if (error) showToast('error', error) }, [error, showToast])
+  useEffect(() => {
+    if (!notice) return
+    const value = output?.data?.file || output?.data?.url || output?.data?.path
+    showToast('success', notice, undefined, value ? {
+      detail: value,
+      actions: [{ label: t('common:actions.copy'), onClick: () => void navigator.clipboard.writeText(value) }],
+    } : undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notice])
+
   return <>
-    {!app.connection && <AppSettingsSection title={t('settings:agentApp.preferences')}>
-      <AppSettingsToggle label={t('settings:agentApp.autoLaunchLabel')} description={t('settings:agentApp.autoLaunchDesc')}
-        checked={attachment?.autoStart !== false} disabled={disabled || !loaded} onChange={value => void settings.autoStart(value)} />
-      <AppSettingsToggle label={t('settings:agentApp.logCleanupLabel')} description={t('settings:agentApp.logCleanupDesc')}
-        checked={attachment?.logCleanup === true} disabled={disabled || !loaded} divider onChange={value => void settings.preference('logCleanup', value)} />
-      {attachment?.startError && <p role="alert" style={{ ...appSettingHintStyle, color: 'var(--color-error)' }}>{attachment.startError}</p>}
-    </AppSettingsSection>}
-    <AppSettingsSection title={t('agentapp:triggerConsent.settingsTitle')}>
-      <AppSettingsToggle label={t('agentapp:triggerConsent.settingsLabel')}
+    {present && <SettingsSection title={t('settings:agentApp.preferences')}>
+      <AppThemePicker app={app} openRequest={themeRequest} />
+      {!app.connection && <>
+        <AppSettingsToggle label={t('settings:agentApp.autoLaunchLabel')} description={t('settings:agentApp.autoLaunchDesc')}
+          warning={attachment?.startError}
+          checked={attachment?.autoStart !== false} disabled={disabled || !loaded} onChange={value => void settings.autoStart(value)} />
+        <AppSettingsToggle label={t('settings:agentApp.logCleanupLabel')} description={t('settings:agentApp.logCleanupDesc')}
+          checked={attachment?.logCleanup === true} disabled={disabled || !loaded} onChange={value => void settings.preference('logCleanup', value)} />
+      </>}
+    </SettingsSection>}
+    {present && <SettingsSection title={t('agentapp:triggerConsent.settingsTitle')}>
+      <AppSettingsToggle label={t('agentapp:triggerConsent.settingsLabel')} description={t('settings:agentApp.requestsDesc')}
+        warning={attachment?.bridgeError}
         checked={attachment?.tasksAllowed === true} disabled={disabled || !loaded || !details}
-        onChange={allow => void settings.consent(allow, attachment?.ownerToolsAllowed === true)}>
-      {declaredRequests.length > 0 && <button type="button" className={styles.requestsLink} aria-expanded={requestsOpen} onClick={() => setRequestsOpen(value => !value)}>
-        {requestsOpen ? t('agentapp:triggerConsent.hideRequests') : t('agentapp:triggerConsent.viewRequests', { count: declaredRequests.length })}
-      </button>}
-      </AppSettingsToggle>
-      {requestsOpen && declaredRequests.length > 0 && <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{declaredRequests.map(([name, capability]) =>
-        <li key={name} style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-3)', padding: 'var(--space-2) 0', borderTop: '1px solid var(--border-primary)' }}>
-          <MessageSquareText size={14} style={{ flexShrink: 0, marginTop: 3, color: 'var(--text-secondary)' }} aria-hidden />
-          <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--text-sm)', lineHeight: 1.5, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{capability?.description || name}</span>
-        </li>)}</ul>}
-      {!app.connection && <AppSettingsToggle label="Owner access to local tools" description="Allow the app owner to read and write local files and run commands with CraftBot's permissions."
-        checked={attachment?.ownerToolsAllowed === true} disabled={disabled || !loaded || !details || !attachment?.tasksAllowed} divider
+        onChange={allow => void settings.consent(allow, attachment?.ownerToolsAllowed === true)} />
+      {jobs.length > 0 && <AppFold open={requestsOpen} onToggle={() => setRequestsOpen(value => !value)}
+        label={requestsOpen ? t('agentapp:triggerConsent.hideRequests') : t('agentapp:triggerConsent.viewRequests', { count: jobs.length })}
+        items={jobs.map(job => ({ key: job.name, icon: <MessageSquareText size={14} />, text: job.description }))} />}
+      {!app.connection && <AppSettingsToggle label={t('settings:agentApp.ownerToolsLabel')} description={t('settings:agentApp.ownerToolsDesc')}
+        checked={attachment?.ownerToolsAllowed === true} disabled={disabled || !loaded || !details || !attachment?.tasksAllowed}
         onChange={allow => void settings.consent(true, allow)} />}
-      {attachment?.bridgeError && <p role="alert" style={{ margin: 'var(--space-2) 0 0', fontSize: 'var(--text-sm)', color: 'var(--color-error)' }}>{attachment.bridgeError}</p>}
-    </AppSettingsSection>
-    {!app.connection && <FrameworkMaintenanceControls app={app} settings={settings} />}
-    {(error || notice) && <div style={{ padding: 'var(--space-3)', borderTop: '1px solid var(--border-primary)' }}>
-      <p role={error ? 'alert' : 'status'} style={{ ...appSettingHintStyle, color: error ? 'var(--color-error)' : 'var(--color-success)' }}>{error || notice}</p>
-      {resultValue && <div style={{ ...appSettingRowStyle, gap: 'var(--space-2)' }}>
-        <span style={{ ...appSettingHintStyle, overflowWrap: 'anywhere', minWidth: 0 }}>{resultValue}</span>
-        <Button size="sm" variant="ghost" title="Copy result" icon={copied ? <Check size={12} /> : <Copy size={12} />} onClick={() => void navigator.clipboard.writeText(resultValue).then(() => setCopied(true))} />
-      </div>}
-    </div>}
+    </SettingsSection>}
+    {present && !app.connection && <SettingsSection title={t('settings:agentApp.sections.code')}>
+      <AppSettingsToggle label={t('settings:agentApp.lockCodeLabel')} description={t('settings:agentApp.lockCodeDesc')}
+        checked={details?.codeLocked === true} disabled={disabled || !details} onChange={value => void settings.lockCode(value)} />
+    </SettingsSection>}
+    {present && !app.connection && <FrameworkMaintenanceControls app={app} settings={settings} />}
+    <SettingsSection title={t('settings:agentApp.sections.data')}>
+      {present && !app.connection && <SettingsRow label={t('settings:agentApp.exportProject')} tip={t('settings:agentApp.exportHint')}>
+        <Button variant="secondary" icon={<Download size={14} />} disabled={locked} onClick={() => void settings.manage('export')}>
+          {t('settings:agentApp.export')}
+        </Button>
+      </SettingsRow>}
+      <SettingsRow label={t(app.connection ? 'settings:agentApp.disconnectApp' : 'settings:agentApp.deleteProject')}
+        tip={t(app.connection ? 'settings:agentApp.disconnectHint' : 'settings:agentApp.deleteHint')}>
+        <Button variant="danger" icon={<Trash2 size={14} />} disabled={locked} onClick={() => setDeleting(true)}>
+          {t(app.connection ? 'common:actions.disconnect' : 'common:actions.delete')}
+        </Button>
+      </SettingsRow>
+    </SettingsSection>
+    {deleting && <FrameworkAppDelete app={app} onClose={() => setDeleting(false)} onDeleted={() => { setDeleting(false); onDeleted() }} />}
   </>
 }

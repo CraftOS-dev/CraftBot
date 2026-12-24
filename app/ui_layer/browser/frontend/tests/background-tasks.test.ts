@@ -40,7 +40,7 @@ async function startTask(page: Page) {
   await send(page, 'action_add', {
     id: 'run-sub', name: 'Spawn subagent', status: 'running', itemType: 'action', sessionId: S,
     createdAt: START - 4000, input: '{"agent_type":"research_agent","query":"compare espresso machines"}',
-    displayParam: 'query', icon: 'Bot',
+    description: 'Started the espresso research', icon: 'Bot',
   })
   await send(page, 'action_update', {
     id: 'run-sub', sessionId: S, status: 'running',
@@ -49,7 +49,7 @@ async function startTask(page: Page) {
   // The sub-agent's own step, in its own session's activity.
   await send(page, 'action_add', {
     id: 'sub-step', name: 'Web search', status: 'running', itemType: 'action', sessionId: 'sub_1',
-    createdAt: START - 1000, input: '{"query":"espresso machine reviews"}', displayParam: 'query',
+    createdAt: START - 1000, input: '{"query":"espresso machine reviews"}', description: 'Searched for espresso reviews',
   })
   // The agent replies and ends its turn: the run waits for the task.
   await send(page, 'chat_message', {
@@ -82,11 +82,15 @@ test('the chat input lists the running task with its sub-agent\'s step, and stop
   }).toBe(true)
   await tasksButton(page).click()
   await expect(page.getByRole('dialog', { name: '1 background task' })).toBeVisible()
-  const list = page.getByRole('listitem').filter({ hasText: 'Spawn subagent' })
-  // One line: what it does now; the input it was started with is the tooltip.
-  await expect(list).toContainText('Web search · espresso machine reviews')
+  const list = page.getByRole('listitem').filter({ hasText: 'Started the espresso research' })
+  // One line: what it does as its row says it, the action, and what it does
+  // now; the whole line is the tooltip.
+  await expect(list).toContainText('with spawn subagent · Searched for espresso reviews')
   await expect(list).not.toContainText('compare espresso machines')
-  await expect(list).toHaveAttribute('title', 'compare espresso machines')
+  await expect(list).toHaveAttribute(
+    'title',
+    'Started the espresso research  with spawn subagent · Searched for espresso reviews',
+  )
   // One line is 30px (the Stop control); a wrapped row is about 46px.
   await expect.poll(async () => (await list.boundingBox())?.height ?? 0).toBeLessThan(34)
 
@@ -109,24 +113,26 @@ test('the row stays running, tagged, and its block says it runs in the backgroun
   const header = page.getByRole('button', { name: /action executed/ })
   await expect(header).toContainText('1 running in background')
   await header.click()
-  const row = page.locator('[data-index]').filter({ hasText: 'Spawn subagent' })
+  const row = page.locator('[data-index]').filter({ hasText: 'Started the espresso research' })
   await expect(row).toContainText('Background')
-  await expect(row).toContainText('Web search · espresso machine reviews')
+  await expect(row).toContainText('with spawn subagent · Searched for espresso reviews')
 })
 
 test('a task that keeps running after the run ended is listed while the session is idle', async ({ page }) => {
   await open(page)
   await send(page, 'action_add', {
     id: 'run-dev', name: 'Run shell', status: 'running', itemType: 'action', sessionId: S,
-    createdAt: START - 60000, input: '{"command":"npm run dev"}', displayParam: 'command',
+    createdAt: START - 60000, input: '{"command":"npm run dev"}',
     background: { taskId: 'e5f6a7b8', detail: 'ready on http://localhost:3000' },
   })
   await settle(page)
   await expect(status(page)).toHaveCount(0)
   await tasksButton(page).click()
+  // The model said nothing about this run: its line is the action's name.
   const item = page.getByRole('listitem').filter({ hasText: 'Run shell' })
   await expect(item).toContainText('ready on http://localhost:3000')
-  await expect(item).toHaveAttribute('title', 'npm run dev')
+  await expect(item).not.toContainText('with run shell')
+  await expect(item).toHaveAttribute('title', 'Run shell  ready on http://localhost:3000')
 })
 
 test('a sub-agent\'s task is listed in the chat that spawned it, and stopped in its session', async ({ page }) => {
@@ -134,7 +140,7 @@ test('a sub-agent\'s task is listed in the chat that spawned it, and stopped in 
   // The sub-agent started a server of its own: its row is in its session.
   await send(page, 'action_add', {
     id: 'sub-dev', name: 'Run shell', status: 'running', itemType: 'action', sessionId: 'sub_1',
-    createdAt: START - 500, input: '{"command":"npm run dev"}', displayParam: 'command',
+    createdAt: START - 500, input: '{"command":"npm run dev"}', description: 'Started its dev server',
   })
   await send(page, 'action_update', {
     id: 'sub-dev', sessionId: 'sub_1', status: 'running',
@@ -143,9 +149,9 @@ test('a sub-agent\'s task is listed in the chat that spawned it, and stopped in 
   await settle(page)
   await expect(tasksButton(page)).toHaveText('2 tasks')
   await tasksButton(page).click()
-  // The sub-agent's own row shows its newest step (this Run shell) too.
-  const item = page.getByRole('listitem').filter({ hasText: 'Run shell' }).filter({ hasNotText: 'Spawn subagent' })
-  await expect(item).toHaveAttribute('title', 'npm run dev')
+  // The sub-agent's own row shows its newest step (this run) too.
+  const item = page.getByRole('listitem').filter({ hasText: 'Started its dev server' }).filter({ hasNotText: 'espresso' })
+  await expect(item).toHaveAttribute('title', 'Started its dev server  with run shell')
   await item.getByRole('button', { name: 'Stop Run shell' }).click()
   const frames = await sentFrames(page)
   expect(frames).toContainEqual({ type: 'background_task_stop', sessionId: 'sub_1', taskId: 'c9d0e1f2' })

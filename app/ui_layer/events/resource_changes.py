@@ -143,6 +143,7 @@ _RESOURCE_BY_MESSAGE_TYPE: Dict[str, Resource] = {
             "memory_entity_remove",
             "memory_reset",
             "memory_process_trigger",
+            "memory_process_stop",
         ),
         Resource.MEMORY,
     ),

@@ -119,7 +119,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="workspace_id",
         ),
         client_op(
             "get_monday_board",
@@ -131,7 +130,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("monday_boards", "monday"),
             input_schema={"board_id": _BOARD_ID},
-            display_param="board_id",
         ),
         client_op(
             "create_monday_board",
@@ -172,7 +170,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="name",
         ),
         client_op(
             "update_monday_board",
@@ -195,7 +192,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="board_id",
         ),
         client_op(
             "duplicate_monday_board",
@@ -231,7 +227,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="board_id",
         ),
         client_op(
             "archive_monday_board",
@@ -240,7 +235,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("monday_boards",),
             input_schema={"board_id": _BOARD_ID},
-            display_param="board_id",
         ),
         client_op(
             "delete_monday_board",
@@ -250,7 +244,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("monday_boards", "monday"),
             input_schema={"board_id": _BOARD_ID},
-            display_param="board_id",
         ),
         client_op(
             "create_monday_group",
@@ -273,7 +266,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="name",
         ),
         client_op(
             "update_monday_group",
@@ -297,7 +289,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="group_id",
         ),
         client_op(
             "archive_monday_group",
@@ -306,7 +297,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("monday_boards",),
             input_schema={"board_id": _BOARD_ID, "group_id": _GROUP_ID},
-            display_param="group_id",
         ),
         client_op(
             "delete_monday_group",
@@ -316,7 +306,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("monday_boards",),
             input_schema={"board_id": _BOARD_ID, "group_id": _GROUP_ID},
-            display_param="group_id",
         ),
         client_op(
             "create_monday_column",
@@ -365,7 +354,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="title",
         ),
         client_op(
             "rename_monday_column",
@@ -388,7 +376,6 @@ def build_operations() -> List[Operation]:
                     "example": "Stage",
                 },
             },
-            display_param="title",
         ),
         client_op(
             "delete_monday_column",
@@ -406,7 +393,6 @@ def build_operations() -> List[Operation]:
                     "example": "text9",
                 },
             },
-            display_param="column_id",
         ),
         client_op(
             "get_monday_board_activity",
@@ -426,7 +412,6 @@ def build_operations() -> List[Operation]:
                 },
                 "limit": _LIMIT,
             },
-            display_param="board_id",
         ),
         # ── monday_items ────────────────────────────────────────────────
         client_op(
@@ -475,7 +460,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="board_id",
         ),
         client_op(
             "search_monday_items",
@@ -501,7 +485,6 @@ def build_operations() -> List[Operation]:
                 },
                 "limit": _LIMIT,
             },
-            display_param="text",
         ),
         client_op(
             "get_monday_item",
@@ -512,7 +495,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("monday_items", "monday"),
             input_schema={"item_id": _ITEM_ID},
-            display_param="item_id",
         ),
         client_op(
             "create_monday_item",
@@ -536,7 +518,6 @@ def build_operations() -> List[Operation]:
                 "values": _VALUES,
                 "create_labels": _CREATE_LABELS,
             },
-            display_param="name",
         ),
         client_op(
             "update_monday_item",
@@ -557,7 +538,6 @@ def build_operations() -> List[Operation]:
                 },
                 "create_labels": _CREATE_LABELS,
             },
-            display_param="item_id",
         ),
         client_op(
             "clear_monday_item_values",
@@ -576,7 +556,6 @@ def build_operations() -> List[Operation]:
                     "example": ["Due date"],
                 },
             },
-            display_param="item_id",
         ),
         client_op(
             "set_monday_item_description",
@@ -593,7 +572,6 @@ def build_operations() -> List[Operation]:
                     "example": "## Scope\n- Landing page\n- Pricing",
                 },
             },
-            display_param="item_id",
         ),
         client_op(
             "move_monday_item_to_group",
@@ -602,7 +580,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("monday_items", "monday"),
             input_schema={"item_id": _ITEM_ID, "group_id": _GROUP_ID},
-            display_param="item_id",
         ),
         client_op(
             "move_monday_item_to_board",
@@ -619,7 +596,6 @@ def build_operations() -> List[Operation]:
                     "description": "Destination group id.",
                 },
             },
-            display_param="item_id",
         ),
         client_op(
             "duplicate_monday_item",
@@ -636,7 +612,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="item_id",
         ),
         client_op(
             "archive_monday_item",
@@ -645,7 +620,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("monday_items", "monday"),
             input_schema={"item_id": _ITEM_ID},
-            display_param="item_id",
         ),
         client_op(
             "delete_monday_item",
@@ -655,7 +629,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("monday_items", "monday"),
             input_schema={"item_id": _ITEM_ID},
-            display_param="item_id",
         ),
         client_op(
             "create_monday_subitem",
@@ -674,7 +647,6 @@ def build_operations() -> List[Operation]:
                 "values": _VALUES,
                 "create_labels": _CREATE_LABELS,
             },
-            display_param="name",
         ),
         # ── monday_updates ──────────────────────────────────────────────
         client_op(
@@ -687,7 +659,6 @@ def build_operations() -> List[Operation]:
                 "board_id": {**_BOARD_ID, "required": False},
                 "limit": {**_LIMIT, "example": 20},
             },
-            display_param="item_id",
         ),
         client_op(
             "post_monday_update",
@@ -714,7 +685,6 @@ def build_operations() -> List[Operation]:
                     "example": [],
                 },
             },
-            display_param="item_id",
         ),
         client_op(
             "edit_monday_update",
@@ -723,7 +693,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("monday_updates",),
             input_schema={"update_id": _UPDATE_ID, "text": _TEXT},
-            display_param="update_id",
         ),
         client_op(
             "delete_monday_update",
@@ -733,7 +702,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("monday_updates",),
             input_schema={"update_id": _UPDATE_ID},
-            display_param="update_id",
         ),
         client_op(
             "like_monday_update",
@@ -742,7 +710,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("monday_updates",),
             input_schema={"update_id": _UPDATE_ID},
-            display_param="update_id",
         ),
         client_op(
             "send_monday_notification",
@@ -763,7 +730,6 @@ def build_operations() -> List[Operation]:
                     "description": "The item (or board) it is about.",
                 },
             },
-            display_param="user",
         ),
         # ── monday_files ────────────────────────────────────────────────
         client_op(
@@ -782,7 +748,6 @@ def build_operations() -> List[Operation]:
                     "example": "files",
                 },
             },
-            display_param="file_path",
         ),
         client_op(
             "attach_file_to_monday_update",
@@ -791,7 +756,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("monday_files",),
             input_schema={"update_id": _UPDATE_ID, "file_path": _LOCAL_FILE},
-            display_param="file_path",
         ),
         client_op(
             "list_monday_item_files",
@@ -799,7 +763,6 @@ def build_operations() -> List[Operation]:
             description="List the files on an item: id, name, type and size.",
             tags=("monday_files",),
             input_schema={"item_id": _ITEM_ID},
-            display_param="item_id",
         ),
         client_op(
             "download_monday_file",
@@ -820,7 +783,6 @@ def build_operations() -> List[Operation]:
                     "example": "C:/Users/me/Downloads/",
                 },
             },
-            display_param="dest_path",
         ),
         # ── monday_docs ─────────────────────────────────────────────────
         client_op(
@@ -832,7 +794,6 @@ def build_operations() -> List[Operation]:
                 "workspace_id": {**_WORKSPACE_ID, "required": False},
                 "limit": _LIMIT,
             },
-            display_param="workspace_id",
         ),
         client_op(
             "read_monday_doc",
@@ -847,7 +808,6 @@ def build_operations() -> List[Operation]:
                     "example": "5566778899",
                 }
             },
-            display_param="doc_id",
         ),
         client_op(
             "create_monday_doc",
@@ -876,7 +836,6 @@ def build_operations() -> List[Operation]:
                     "example": "private",
                 },
             },
-            display_param="name",
         ),
         client_op(
             "append_to_monday_doc",
@@ -898,7 +857,6 @@ def build_operations() -> List[Operation]:
                     "example": "## Update\nPricing approved.",
                 },
             },
-            display_param="doc_id",
         ),
         # ── monday_workspace ────────────────────────────────────────────
         client_op(
@@ -907,7 +865,6 @@ def build_operations() -> List[Operation]:
             description="The connected user and account: name, email, user kind (admin, member, guest), plan.",
             tags=("monday_workspace", "monday"),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "list_monday_users",
@@ -936,7 +893,6 @@ def build_operations() -> List[Operation]:
                 },
                 "limit": {**_LIMIT, "example": 100},
             },
-            display_param="name",
         ),
         client_op(
             "list_monday_teams",
@@ -944,7 +900,6 @@ def build_operations() -> List[Operation]:
             description="List teams and their members.",
             tags=("monday_workspace",),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "list_monday_workspaces",
@@ -952,7 +907,6 @@ def build_operations() -> List[Operation]:
             description="List workspaces: id, name, kind (open or closed).",
             tags=("monday_workspace",),
             input_schema={"limit": _LIMIT},
-            display_param=None,
         ),
         client_op(
             "create_monday_workspace",
@@ -980,7 +934,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="name",
         ),
         client_op(
             "list_monday_folders",
@@ -988,7 +941,6 @@ def build_operations() -> List[Operation]:
             description="List a workspace's folders and the boards in each.",
             tags=("monday_workspace",),
             input_schema={"workspace_id": _WORKSPACE_ID},
-            display_param="workspace_id",
         ),
         client_op(
             "create_monday_folder",
@@ -1011,7 +963,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="name",
         ),
         client_op(
             "run_monday_graphql",
@@ -1037,6 +988,5 @@ def build_operations() -> List[Operation]:
                     "example": {},
                 },
             },
-            display_param="query",
         ),
     ]

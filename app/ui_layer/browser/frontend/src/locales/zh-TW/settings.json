@@ -93,6 +93,12 @@
       "restoreConfirmTitle": "還原 {{file}}",
       "restoreConfirmMessage": "確定要將 {{file}} 還原為預設範本嗎？這會覆寫你目前的自訂內容。",
       "restoreConfirmMessageSoul": "確定要將 SOUL.md 還原為預設範本嗎？這會覆寫你目前的個性自訂內容。"
+    },
+    "sections": {
+      "agent": "代理",
+      "interface": "介面",
+      "data": "資料",
+      "advanced": "進階"
     }
   },
   "nav": {
@@ -104,7 +110,8 @@
     "mcps": "MCP",
     "skills": "技能",
     "integrations": "整合",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "資料與統計"
   },
   "model": {
     "title": "模型設定",
@@ -151,7 +158,8 @@
       "recommended": "建議",
       "download": "下載",
       "downloading": "正在下載 {{model}}…",
-      "startingShort": "啟動中…"
+      "startingShort": "啟動中…",
+      "downloadLabel": "下載模型"
     },
     "subscription": {
       "label": "訂閱",
@@ -167,8 +175,7 @@
       "updateClaudeCode": "更新 Claude Code",
       "installingClaudeCode": "正在安裝 Claude Code…",
       "updatingClaudeCode": "正在更新 Claude Code…",
-      "signInWith": "使用 {{provider}} 登入",
-      "useApiKeyInstead": "改用 API 金鑰"
+      "signInWith": "使用 {{provider}} 登入"
     },
     "apiKey": {
       "label": "API 金鑰",
@@ -260,7 +267,18 @@
       "pasteSlug": "或貼上 slug："
     },
     "inUse": "使用中",
-    "notInUse": "未使用"
+    "notInUse": "未使用",
+    "sections": {
+      "agent": "代理模型",
+      "behavior": "行為"
+    },
+    "credits": "額度",
+    "auth": {
+      "label": "連線方式",
+      "onlyOne": "只需其中一種。兩者都已儲存時，將使用訂閱。",
+      "inUse": "使用中",
+      "required": "請使用訂閱登入，或輸入 API 金鑰。"
+    }
   },
   "proactive": {
     "title": "主動行為",
@@ -388,7 +406,9 @@
       "instructionPlaceholder": "描述代理應執行的內容…",
       "instructionHint": "請具體且可執行。代理每次執行時都會依循這些指示。",
       "enabledLabel": "已啟用",
-      "enabledDesc": "任務會在排程時間執行"
+      "enabledDesc": "任務會在排程時間執行",
+      "schedule": "時間安排",
+      "options": "選項"
     },
     "reset": {
       "title": "還原預設",
@@ -415,22 +435,16 @@
     "enableLabel": "啟用記憶",
     "enableDesc": "啟用後，代理會記住對話中的事實，並在情境中運用。停用後，記憶搜尋會被略過，新事件也不會記錄。",
     "processingTitle": "記憶處理",
-    "processingDesc": "CraftBot 每天一次將近期事件萃取為長期記憶。你可以選擇執行時間，以及必須累積多少新事件；若屆時累積的事件較少，該次執行會被略過，因此平靜的日子不會有任何動作。你也可以立即處理目前所有待處理的事件。",
+    "processingDesc": "CraftBot 每天一次將近期訊息萃取為長期記憶。你可以選擇執行時間，以及必須累積多少新訊息；若屆時累積的訊息較少，該次執行會被略過，因此平靜的日子不會有任何動作。你也可以立即處理目前所有待處理的訊息。",
     "loadingSchedule": "正在載入排程…",
     "dailyTime": "每日時間",
-    "minEvents": "執行所需的最少事件數",
-    "unprocessedEvents_one": "{{count}} 個未處理事件",
-    "unprocessedEvents_other": "{{count}} 個未處理事件",
-    "readoutNoMin": "{{events}} / 無最低門檻",
-    "readoutWithMin": "{{events}} / 執行門檻 {{threshold}}",
-    "legendUnprocessed": "未處理事件",
-    "legendMinimum": "執行門檻",
-    "gateReady": "已累積足夠的事件：記憶將於{{when}}處理。",
-    "gateNoEvents": "沒有待處理的事件。下次排程的執行會被略過。",
-    "eventsNeeded_one": "還需要 {{count}} 個事件。在此之前，排程執行會被略過。",
-    "eventsNeeded_other": "還需要 {{count}} 個事件。在此之前，排程執行會被略過。",
-    "processNow": "立即處理記憶",
-    "processHint": "立即處理所有待處理的事件，忽略排程與最低門檻。",
+    "minEvents": "執行所需的最少訊息數",
+    "unprocessedEvents_one": "{{count}} 則訊息待處理",
+    "unprocessedEvents_other": "{{count}} 則訊息待處理",
+    "gateReady": "已累積足夠的訊息：記憶將於{{when}}處理。",
+    "gateNoEvents": "沒有待處理的訊息。下次排程的執行會被略過。",
+    "eventsNeeded_one": "還需要 {{count}} 則訊息。在此之前，排程執行會被略過。",
+    "eventsNeeded_other": "還需要 {{count}} 則訊息。在此之前，排程執行會被略過。",
     "nextRunToday": "今天 {{time}}",
     "nextRunTomorrow": "明天 {{time}}",
     "resetTitle": "重設記憶",
@@ -445,13 +459,104 @@
       "resetFailed": "重設記憶失敗",
       "processStarted": "記憶處理已開始",
       "processFailed": "無法開始記憶處理",
+      "stopFailed": "無法停止記憶處理",
       "scheduleFailed": "更新排程失敗"
     },
     "processConfirmTitle": "處理記憶",
-    "processConfirmMessage": "這會將所有未處理的事件處理成長期記憶。要繼續嗎？",
+    "processConfirmMessage": "這會將所有待處理的訊息處理成長期記憶。要繼續嗎？",
     "processConfirmButton": "處理",
     "resetConfirmTitle": "重設記憶",
-    "resetConfirmMessage": "確定要重設所有記憶嗎？這會清除所有記憶項目與未處理的事件。此操作無法復原。"
+    "resetConfirmMessage": "確定要重設所有記憶嗎？這會清除所有記憶項目與未處理的事件。此操作無法復原。",
+    "sections": {
+      "general": "一般",
+      "data": "資料"
+    },
+    "readoutNoMin": "{{events}} / 無最低門檻",
+    "readoutWithMin": "{{events}} / 執行門檻 {{threshold}}",
+    "legendUnprocessed": "未處理事件",
+    "legendMinimum": "執行門檻",
+    "run": {
+      "titleRunning": "正在處理記憶",
+      "stepOf": "第 {{step}} 步，共 {{count}} 步",
+      "startedAt": "開始於 {{time}}",
+      "minutesLeft_one": "大約還需 {{count}} 分鐘",
+      "minutesLeft_other": "大約還需 {{count}} 分鐘",
+      "underMinute": "不到 1 分鐘",
+      "estimating": "正在估算剩餘時間",
+      "slow": "耗時比平常久",
+      "progressLabel": "記憶處理進度",
+      "stop": "停止",
+      "stopping": "正在停止",
+      "processNow": "立即處理",
+      "tryAgain": "重試",
+      "titleUpToDate": "記憶已是最新",
+      "titleWaiting_one": "{{count}} 則訊息待處理",
+      "titleWaiting_other": "{{count}} 則訊息待處理",
+      "titleFailed": "上次執行失敗",
+      "titleInterrupted": "上次執行被中斷",
+      "titleOff": "記憶已關閉",
+      "nextRun": "下次執行：{{when}}",
+      "nextRunAfter_one": "再累積 {{count}} 則訊息後執行",
+      "nextRunAfter_other": "再累積 {{count}} 則訊息後執行",
+      "checksDaily": "每天 {{time}} 檢查",
+      "interrupted": "執行期間 CraftBot 已關閉。",
+      "off": "開啟記憶後即可處理訊息。",
+      "steps": {
+        "review": "查看新訊息",
+        "cleanup": "刪除過時記憶",
+        "link": "連結人物與主題",
+        "cleanupTip": "記憶最多可儲存 {{max}} 筆。存滿後，會先刪除已被新內容取代的項目，再刪除最舊的項目。"
+      },
+      "detail": {
+        "reviewPending_one": "{{count}} 則訊息",
+        "reviewPending_other": "{{count}} 則訊息",
+        "reviewActive_one": "{{done}}/{{count}} 則訊息",
+        "reviewActive_other": "{{done}}/{{count}} 則訊息",
+        "reviewDone_one": "已儲存 {{count}} 筆記憶",
+        "reviewDone_other": "已儲存 {{count}} 筆記憶",
+        "reviewSkipped": "沒有新訊息",
+        "cleanupPending": "記憶已滿",
+        "cleanupActive": "已刪除 {{done}}/約 {{count}} 筆",
+        "cleanupDone": "已刪除 {{count}} 筆",
+        "skipped": "不需要",
+        "linkPending": "等待中",
+        "linkWorking": "檢查中",
+        "linkActive": "已檢查 {{done}}/{{count}}",
+        "linkDone_one": "已檢查 {{count}} 個連結",
+        "linkDone_other": "已檢查 {{count}} 個連結",
+        "linkNone": "沒有需要連結的項目"
+      }
+    },
+    "lastRun": {
+      "title": "上次執行",
+      "none": "尚無執行紀錄",
+      "outcome": {
+        "completed": "已完成",
+        "failed": "失敗",
+        "stopped": "已停止",
+        "interrupted": "已中斷"
+      },
+      "origin": {
+        "schedule": "每日排程",
+        "startup": "啟動時",
+        "manual": "由你啟動"
+      },
+      "started": "開始時間",
+      "duration": "耗時",
+      "usage": "用量",
+      "tokens": "{{tokens}} 個 token",
+      "reviewed": "已查看訊息",
+      "reviewedValue": "{{done}}/{{count}}",
+      "kept": "{{count}} 則留待下次處理",
+      "added": "新增記憶",
+      "updated": "更新 {{count}} 筆",
+      "noneUpdated": "沒有更新",
+      "removed": "刪除記憶",
+      "removedFull": "刪除過時項目以騰出空間",
+      "notFull": "記憶未滿",
+      "notRecorded": "未記錄",
+      "noMessages": "無"
+    }
   },
   "skills": {
     "title": "技能",
@@ -555,6 +660,9 @@
     "validation": {
       "nameRequired": "設定必須包含「name」欄位",
       "invalidJson": "JSON 格式無效"
+    },
+    "editor": {
+      "connection": "連線"
     }
   },
   "integrations": {
@@ -591,6 +699,7 @@
       "qrFailed": "取得 QR 碼失敗",
       "whatsappConnected": "WhatsApp 已成功連接",
       "wechatConnected": "微信已成功連接",
+      "messengerConnected": "Facebook Messenger 已成功連接",
       "qrExpired": "QR 碼已過期 — 請再試一次。",
       "sessionFailed": "工作階段失敗"
     },
@@ -641,6 +750,24 @@
       "idleDesc": "點按下方按鈕以產生微信的 QR 碼。",
       "generateQr": "產生 QR 碼"
     },
+    "messenger": {
+      "starting": "正在開啟 Facebook 登入視窗…",
+      "signInDesc": "請在這台電腦上開啟的視窗中登入 Facebook。",
+      "signInHint": "登入完成後視窗會自動關閉。雙重驗證碼和安全性檢查也在該視窗中完成。",
+      "scanDesc": "請在這台電腦上開啟的視窗中登入 Facebook。",
+      "qrAlt": "Facebook 登入",
+      "linkHint": "登入完成後視窗會自動關閉。",
+      "refreshIn": "剩餘時間：{{time}}",
+      "refreshing": "正在重新開啟登入視窗…",
+      "scanned": "已登入，正在連接 Messenger…",
+      "promoting": "已登入，正在連接 Messenger…",
+      "expired": "登入前視窗已關閉。",
+      "startAgain": "重新開始",
+      "connectFailed": "連接 Messenger 失敗",
+      "tryAgain": "再試一次",
+      "idleDesc": "點按下方按鈕以開啟 Facebook 登入視窗。",
+      "generateQr": "開啟登入視窗"
+    },
     "qrCode": {
       "label": "數字",
       "desc": "{{name}} 在你的手機上顯示了一個數字，請在此輸入以繼續。",
@@ -687,6 +814,9 @@
       "disconnecting": "正在中斷 {{label}} 的連接…",
       "connecting": "正在連接 {{label}}…",
       "takesTime": "這可能需要最多 30 秒。"
+    },
+    "sections": {
+      "accounts": "帳戶"
     }
   },
   "agentApp": {
@@ -706,7 +836,6 @@
       "notRunning": "未在執行中"
     },
     "stop": "停止",
-    "launch": "啟動",
     "exportProject": "匯出專案",
     "deleteProject": "刪除專案",
     "copyPath": "複製路徑",
@@ -755,9 +884,8 @@
     "scheduledBackupsDesc": "自動備份此應用程式的資料與檔案",
     "frequency": "頻率",
     "backupsToKeep": "要保留的備份數",
-    "backupsToKeepDesc": "超過此數量的最舊排程備份會被移除",
+    "backupsToKeepDesc": "只會移除排程備份，你自己建立的備份會保留",
     "lastBackupFailed": "上次備份失敗：{{error}}",
-    "lastBackupSummary": "上次備份 {{when}} · 已保留 {{value}} 個 · {{size}}",
     "noBackupsYet": "尚無備份",
     "backupNow": "立即備份",
     "restoreThisBackup": "還原此備份",
@@ -770,6 +898,74 @@
     "publicHint": "網際網路上的任何人(需憑連結)",
     "createLanLink": "建立區域網路連結",
     "starting": "啟動中…",
-    "createTunnel": "建立通道"
+    "createTunnel": "建立通道",
+    "sections": {
+      "details": "詳細資訊",
+      "data": "資料",
+      "code": "程式碼"
+    },
+    "export": "匯出",
+    "openSettings": "{{name}} 設定",
+    "ownerToolsLabel": "擁有者使用本機工具",
+    "ownerToolsDesc": "你從此應用程式發出的請求可以用 CraftBot 的權限讀寫本機檔案並執行指令",
+    "lockCodeLabel": "鎖定應用程式的程式碼",
+    "lockCodeDesc": "CraftBot 仍可使用應用程式，但不能變更其運作方式",
+    "exportHint": "僅應用程式本身的 ZIP，不含你的資料、帳號或憑證",
+    "deleteHint": "其資料和備份會保留在此電腦上",
+    "disconnectApp": "中斷應用程式連線",
+    "disconnectHint": "應用程式及其資料仍保留在其主機上",
+    "nextBackup": "下次備份",
+    "backupsKept": "已保留 {{value}} 個，{{size}}",
+    "requestsDesc": "開啟後，應用程式可以為此處列出的工作發起工作階段",
+    "actionFailed": "應用程式無法完成此操作。",
+    "done": {
+      "backup": "已建立備份",
+      "export": "已匯出套件",
+      "restore": "已還原備份"
+    }
+  },
+  "credentials": {
+    "sections": {
+      "vault": "密碼庫"
+    }
+  },
+  "statistics": {
+    "period": "時間範圍",
+    "periods": {
+      "1h": "過去 1 小時",
+      "1d": "過去 24 小時",
+      "1w": "過去 7 天",
+      "1m": "過去 30 天",
+      "total": "所有時間"
+    },
+    "loading": "正在載入統計資料...",
+    "usage": {
+      "title": "使用模式",
+      "tip": "依一天中的時段（當地時間）統計的 LLM 請求數。",
+      "requests": "請求",
+      "peakHour": "尖峰時段",
+      "peakCount": "尖峰時段請求數",
+      "none": "無",
+      "barTooltip_one": "{{time}}：{{count}} 個請求",
+      "barTooltip_other": "{{time}}：{{count}} 個請求"
+    },
+    "tokens": {
+      "title": "Token 用量",
+      "tip": "輸入為新送出的提示 token，已快取為從供應商快取讀取的提示 token。",
+      "input": "輸入",
+      "output": "輸出",
+      "cached": "已快取"
+    },
+    "uptime": {
+      "title": "運行時間",
+      "sinceStart": "自上次啟動",
+      "dhm": "{{days}} 天 {{hours}} 小時 {{minutes}} 分",
+      "hm": "{{hours}} 小時 {{minutes}} 分",
+      "m": "{{minutes}} 分"
+    }
+  },
+  "layout": {
+    "about": "關於{{name}}",
+    "attention": "{{name}}需要處理"
   }
 }

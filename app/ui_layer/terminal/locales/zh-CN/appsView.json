@@ -20,7 +20,9 @@
     "ops": "操作",
     "records": "记录",
     "requests": "请求",
-    "settings": "设置"
+    "settings": "设置",
+    "sessions": "会话",
+    "info": "信息"
   },
   "hint": {
     "back": "返回",
@@ -39,7 +41,8 @@
     "stop": "停止",
     "launch": "启动",
     "allow": "允许",
-    "decline": "不允许"
+    "decline": "不允许",
+    "newSession": "新建会话"
   },
   "fieldError": {
     "required": "必填",

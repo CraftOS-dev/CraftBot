@@ -20,6 +20,7 @@ arguments, which are evaluated once at import time.
 """
 
 from agent_core import action
+from app.mini_browser import user_steps
 
 _SET = ["mini_browser"]
 # Browser actions an agent may chain in one reply (run in order, stopping at
@@ -123,7 +124,6 @@ _RESULT = {
     },
     output_schema=_RESULT,
     test_payload={"url": "https://example.com", "simulated_mode": True},
-    display_param="url",
     icon="Compass",
 )
 async def mini_browser_navigate(input_data: dict) -> dict:
@@ -218,7 +218,6 @@ async def mini_browser_navigate(input_data: dict) -> dict:
         "error_code": _ERROR_CODE,
     },
     test_payload={"simulated_mode": True},
-    display_param=None,
     icon="BookOpenText",
 )
 async def mini_browser_read(input_data: dict) -> dict:
@@ -280,7 +279,6 @@ async def mini_browser_read(input_data: dict) -> dict:
     },
     output_schema=_RESULT,
     test_payload={"element_id": 0, "simulated_mode": True},
-    display_param=None,
     icon="MousePointerClick",
 )
 async def mini_browser_click(input_data: dict) -> dict:
@@ -353,7 +351,6 @@ async def mini_browser_click(input_data: dict) -> dict:
         "submit": True,
         "simulated_mode": True,
     },
-    display_param="text",
     icon="TextCursorInput",
 )
 async def mini_browser_type(input_data: dict) -> dict:
@@ -409,7 +406,6 @@ async def mini_browser_type(input_data: dict) -> dict:
     },
     output_schema=_RESULT,
     test_payload={"keys": "Enter", "simulated_mode": True},
-    display_param="keys",
     icon="Keyboard",
 )
 async def mini_browser_press_key(input_data: dict) -> dict:
@@ -457,7 +453,6 @@ async def mini_browser_press_key(input_data: dict) -> dict:
     },
     output_schema=_RESULT,
     test_payload={"element_id": 0, "value": "M", "simulated_mode": True},
-    display_param="value",
     icon="ListChecks",
 )
 async def mini_browser_select_option(input_data: dict) -> dict:
@@ -499,7 +494,6 @@ async def mini_browser_select_option(input_data: dict) -> dict:
     },
     output_schema=_RESULT,
     test_payload={"element_id": 0, "simulated_mode": True},
-    display_param=None,
     icon="MousePointer2",
 )
 async def mini_browser_hover(input_data: dict) -> dict:
@@ -558,7 +552,6 @@ async def mini_browser_hover(input_data: dict) -> dict:
         "at_bottom": {"type": "boolean", "description": "True at the end of the page."},
     },
     test_payload={"direction": "down", "simulated_mode": True},
-    display_param="direction",
     icon="ArrowDownUp",
 )
 async def mini_browser_scroll(input_data: dict) -> dict:
@@ -586,7 +579,7 @@ async def mini_browser_scroll(input_data: dict) -> dict:
         "(if they already control it, until they hand it back). Use for_user "
         "after an action is refused because the user took control, or after "
         "telling the user (send_message, continue_work=true) to do a step "
-        "only they can do in this chat's browser panel (a CAPTCHA, a sign-in). "
+        f"only they can do (a CAPTCHA, a sign-in): {user_steps.do_in_tab('do it')}. "
         "It returns early if the tab or browser is closed, and when the user "
         "sends a message in the chat (read it before going on). With no "
         "argument it waits for the page to settle."
@@ -632,7 +625,6 @@ async def mini_browser_scroll(input_data: dict) -> dict:
     },
     output_schema=_RESULT,
     test_payload={"seconds": 1, "simulated_mode": True},
-    display_param="text",
     icon="Hourglass",
 )
 async def mini_browser_wait(input_data: dict) -> dict:
@@ -683,7 +675,6 @@ async def mini_browser_wait(input_data: dict) -> dict:
         "paths": ["C:/workspace/report.pdf"],
         "simulated_mode": True,
     },
-    display_param="paths",
     icon="Upload",
 )
 async def mini_browser_upload_file(input_data: dict) -> dict:
@@ -716,9 +707,8 @@ async def mini_browser_upload_file(input_data: dict) -> dict:
         "Two-step sign-ins (email first, then password) are handled. The "
         "result's outcome (signed_in, needs_verification, captcha or unknown) "
         "and message say what to do next; never assume success on unknown. "
-        "If no saved login matches the site, ask the user to add one under "
-        "Passwords in the browser panel or to sign in themselves in the live "
-        "view; never ask for a password in chat."
+        "If no saved login matches the site, ask the user to "
+        f"{user_steps.add_login()}; never ask for a password in chat."
     ),
     mode="ALL",
     execution_mode="internal",
@@ -776,7 +766,6 @@ async def mini_browser_upload_file(input_data: dict) -> dict:
         },
     },
     test_payload={"simulated_mode": True},
-    display_param="login_name",
     icon="LogIn",
 )
 async def mini_browser_login(input_data: dict) -> dict:
@@ -830,7 +819,6 @@ async def mini_browser_login(input_data: dict) -> dict:
         },
     },
     test_payload={"simulated_mode": True},
-    display_param=None,
     icon="Camera",
 )
 async def mini_browser_screenshot(input_data: dict) -> dict:
@@ -906,7 +894,6 @@ async def mini_browser_screenshot(input_data: dict) -> dict:
         },
     },
     test_payload={"simulated_mode": True},
-    display_param="items",
     icon="Table",
 )
 async def mini_browser_extract(input_data: dict) -> dict:
@@ -974,7 +961,6 @@ async def mini_browser_extract(input_data: dict) -> dict:
         "page": _PAGE,
     },
     test_payload={"simulated_mode": True},
-    display_param=None,
     icon="ListOrdered",
 )
 async def mini_browser_script(input_data: dict) -> dict:
@@ -1044,7 +1030,6 @@ async def mini_browser_script(input_data: dict) -> dict:
         "error_code": _ERROR_CODE,
     },
     test_payload={"action": "list", "simulated_mode": True},
-    display_param="action",
     icon="Layers",
 )
 async def mini_browser_tabs(input_data: dict) -> dict:

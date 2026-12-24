@@ -16,9 +16,7 @@ test('registry app mentions retain their native identity and source availability
   await input(page).fill('Review @native')
   await expect(page.getByRole('option', { name: /Native Notes/ })).toBeVisible()
   await input(page).press('Enter')
-  await page.getByRole('button', { name: 'Native Notes', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Open source', exact: true })).toBeEnabled()
-  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Remove reference: Native Notes', exact: true })).toBeVisible()
   await input(page).press('Enter')
   await expect.poll(() => requests(page)).toHaveLength(1)
   expect((await requests(page))[0].references).toEqual([{ kind: 'agent_app', targetId: `framework:${JSON.stringify([app.path, app.id])}` }])
@@ -38,7 +36,7 @@ test('typing @ searches both source types and selection attaches without sending
   await expect(page.getByRole('option')).toHaveCount(1)
   await input(page).press('Enter')
   await expect(input(page)).toHaveValue('Compare ')
-  await expect(page.getByRole('button', { name: 'Pricing discussion', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove reference: Pricing discussion', exact: true })).toBeVisible()
   expect(await requests(page)).toHaveLength(0)
   await input(page).press('Enter')
   await expect.poll(() => requests(page)).toHaveLength(1)
@@ -94,13 +92,13 @@ test('+ picker shares selections with @ and supports reference-only sends', asyn
   await expect(input(page)).toBeFocused()
   await input(page).fill('@weather')
   await input(page).press('Tab')
-  await expect(page.getByRole('button', { name: 'Weather dashboard', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Remove reference: Weather dashboard', exact: true })).toHaveCount(1)
   await expect(input(page)).toHaveValue('')
   await input(page).press('Enter')
   expect((await requests(page))[0].references).toEqual([{ kind: 'agent_app', targetId: 'framework:["C:/test/weather","weather"]' }])
 })
 
-test('server echo and history reload retain the captured preview', async ({ page }) => {
+test('server echo and history reload retain the reference in the message', async ({ page }) => {
   await page.goto('/tests/references.html')
   await input(page).fill('@pricing')
   await input(page).press('Enter')
@@ -111,13 +109,10 @@ test('server echo and history reload retain the captured preview', async ({ page
     references: [{ kind: 'session', targetId: 'pricing', label: 'Pricing discussion', capturedAt: '2026-10-26T12:00:00Z', schemaVersion: 1, contentHash: 'test', excerpt: 'Original captured decision', truncated: true }] }
   await respond(page, 'chat_message', message)
   await expect(page.getByText('Referenced: Pricing discussion', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Pricing discussion', exact: true }).click()
-  await expect(page.getByText('Original captured decision', { exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Pricing discussion', exact: true })).toBeEnabled()
   await page.evaluate(message => sessionStorage.setItem('reference-fixture-history', JSON.stringify([message])), message)
   await page.reload()
-  await page.getByRole('button', { name: 'Pricing discussion', exact: true }).click()
-  await expect(page.getByText('Original captured decision', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pricing discussion', exact: true })).toBeEnabled()
 })
 
 test('failed submissions expose an explicit retry', async ({ page }) => {

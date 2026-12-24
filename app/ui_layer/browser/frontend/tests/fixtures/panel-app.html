@@ -9,4 +9,8 @@ window.addEventListener('message', event => {
   }
 })
 parent.postMessage({ type: 'craftbot-theme-request' }, '*')
+// What CraftBot's own script does in a relayed app's page.
+window.addEventListener('message', event => {
+  if (event.data?.type === 'craftbot-beside') document.body.dataset.beside = JSON.stringify(event.data.beside)
+})
 </script></body></html>

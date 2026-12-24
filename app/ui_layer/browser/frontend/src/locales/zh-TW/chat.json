@@ -76,9 +76,19 @@
       "noExpiry": "無固定有效期"
     }
   },
-  "reply": {
-    "replyingTo": "正在回覆：<1>{{name}}</1>",
-    "cancel": "取消回覆"
+  "quote": {
+    "add": "加入聊天",
+    "label": "引用的文字",
+    "remove": "移除引用",
+    "commentLabel": "評論所選文字",
+    "commentPlaceholder": "新增留言…",
+    "addComment": "新增留言",
+    "commentsLabel": "待傳送的留言",
+    "commentItem": "留言",
+    "removeComment": "移除留言",
+    "comments_one": "{{count}} 則留言",
+    "comments_other": "{{count}} 則留言",
+    "clearAll": "全部清除"
   },
   "scrollToLatest": "捲動至最新訊息",
   "dismiss": "關閉",
@@ -143,15 +153,8 @@
     "session": "對話",
     "agent_app": "Agent App",
     "noMatches": "沒有符合的項目",
-    "done": "完成",
-    "preview": "預覽引用",
     "remove": "移除引用：{{name}}",
-    "captured": "擷取時間：{{time}}",
-    "truncated": "此摘錄省略了部分來源內容。智慧代理可透過 read_reference 讀取更多內容。",
-    "captureOnSend": "傳送此訊息時將擷取上下文。",
-    "retention": "即使來源遭刪除，已擷取的摘錄仍會保留在此對話中。",
     "unavailable": "無法使用來源",
-    "openSource": "開啟來源",
     "limit": "最多選擇 8 個引用。",
     "retry": "重新傳送訊息",
     "edit": "編輯訊息",
@@ -166,7 +169,6 @@
     "viewTimeout": "載入時間較長。請重試或開啟完整應用程式。",
     "viewUnavailable": "此應用程式畫面無法使用，或已在其他位置開啟。",
     "retry": "重試",
-    "openPanel": "在面板中開啟",
     "show": "顯示 Agent App",
     "title": "Agent App",
     "noInstalled": "沒有已安裝的應用程式。",

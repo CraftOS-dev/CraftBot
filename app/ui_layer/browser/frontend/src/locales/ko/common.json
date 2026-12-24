@@ -37,7 +37,6 @@
     "install": "설치",
     "connect": "연결",
     "disconnect": "연결 해제",
-    "learnMore": "자세히 보기",
     "viewAll": "모두 보기",
     "showMore": "더 보기",
     "showLess": "간략히 보기"
@@ -66,7 +65,6 @@
     "enabled": "사용 중",
     "disabled": "사용 안 함",
     "connected": "연결됨",
-    "disconnected": "연결 해제됨",
     "comingSoon": "출시 예정"
   },
   "errorCategory": {

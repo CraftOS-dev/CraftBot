@@ -18,7 +18,6 @@ export type TourAnchorId =
   | 'agentapp-tab-marketplace'
   | 'agentapp-tab-custom'
   | 'agentapp-tab-import'
-  | 'nav-dashboard'
   | 'nav-memory'
   | 'nav-workspace'
   // On-page anchors for the Settings page: the whole category rail, plus the

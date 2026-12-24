@@ -6,8 +6,7 @@ import { StatusIndicator } from '../ui'
 import { IntegrationIcon } from '../integrations/IntegrationIcon'
 import type { ActionItem } from '../../types'
 import type { StreamAction, StreamReasoning } from '../../store/slices/streamSlice'
-import { normalizeActionName, extractTodos } from './actionNames'
-import { parseDict } from './parse'
+import { normalizeActionName } from './actionNames'
 import { useAppSelector } from '../../store/hooks'
 import styles from './ActivityBlocks.module.css'
 
@@ -248,7 +247,7 @@ export function StreamLiveRow({
             itemType: 'action',
             sessionId,
             input: action.input,
-            displayParam: action.displayParam,
+            description: action.description,
             icon: action.icon,
             integration: action.integration,
           }}
@@ -259,10 +258,9 @@ export function StreamLiveRow({
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Row preview: one muted line with the value of the input the action
-// declares for display (its display param: what the call acts on, or
-// what it sends). An action the backend did not know shows its first
-// text input.
+// Row line: what the model said the run does (its description), then,
+// muted, the action it used: "Built the pricing table  with write file".
+// A run the model said nothing about shows the action's name alone.
 // ─────────────────────────────────────────────────────────────────────
 
 // First non-empty line, capped so the row's ellipsis has a sane input.
@@ -271,43 +269,26 @@ function firstLine(text: string): string {
   return line.length > 200 ? `${line.slice(0, 200)}…` : line
 }
 
+// An action's name as words: "run_shell" → "run shell".
+function actionWords(name: string): string {
+  return normalizeActionName(name).replace(/_/g, ' ')
+}
+
 // Human display name: "run_shell" → "Run shell".
 export function displayActionName(name: string): string {
-  const words = normalizeActionName(name).replace(/_/g, ' ')
+  const words = actionWords(name)
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-// One input value as one short line: text as its first line, lists as
-// their items, objects as their fields.
-function formatValue(value: unknown): string {
-  if (value == null) return ''
-  if (typeof value === 'string') return firstLine(value)
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  const part = (v: unknown) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v))
-  if (Array.isArray(value)) return firstLine(value.map(part).join(', '))
-  if (typeof value === 'object') {
-    return firstLine(Object.entries(value).map(([k, v]) => `${k}: ${part(v)}`).join(', '))
-  }
-  return ''
+// The row's line: the run's description, else the action's name.
+export function actionText(item: Pick<ActionItem, 'name' | 'description'>): string {
+  return item.description || displayActionName(item.name)
 }
 
-export function getActionPreview(item: ActionItem, inputObj: Record<string, unknown> | null): string {
-  // update_todos summarizes progress: "3/5 done".
-  if (normalizeActionName(item.name) === 'update_todos') {
-    const todos = extractTodos(inputObj)
-    if (!todos) return ''
-    const done = todos.filter(t => t.status === 'completed').length
-    return `${done}/${todos.length} done`
-  }
-  if (item.displayParam !== undefined) {
-    return item.displayParam && inputObj ? formatValue(inputObj[item.displayParam]) : ''
-  }
-  if (inputObj) {
-    for (const [key, value] of Object.entries(inputObj)) {
-      if (!key.startsWith('_') && typeof value === 'string' && value.trim()) return firstLine(value)
-    }
-  }
-  return ''
+// "with write file": the action a described run used, said beside its line.
+export function useActionVia(item: Pick<ActionItem, 'name' | 'description'>): string | undefined {
+  const { t } = useTranslation(['activity'])
+  return item.description ? t('activity:row.with', { action: actionWords(item.name) }) : undefined
 }
 
 // The integration's logo for an integration's action, else the action's
@@ -339,7 +320,7 @@ export function ActionLogo({ item }: { item: ActionItem }) {
 }
 
 // The newest step of the session a background task drives (a sub-agent's):
-// its latest action as "Name · input". Undefined before it took one.
+// its latest action's line. Undefined before it took one.
 export function useChildStep(childSessionId?: string | null): string | undefined {
   const bucket = useAppSelector(state =>
     childSessionId ? state.activity.bySession[childSessionId] : undefined,
@@ -348,9 +329,7 @@ export function useChildStep(childSessionId?: string | null): string | undefined
     if (!bucket) return undefined
     for (let i = bucket.length - 1; i >= 0; i--) {
       const step = bucket[i]
-      if (step.itemType !== 'action') continue
-      const input = getActionPreview(step, parseDict(step.input))
-      return input ? `${displayActionName(step.name)} · ${input}` : displayActionName(step.name)
+      if (step.itemType === 'action') return actionText(step)
     }
     return undefined
   }, [bucket])
@@ -365,24 +344,21 @@ export function useBackgroundDetail(item: ActionItem): string | undefined {
   return childStep ?? (background.detail || undefined)
 }
 
-// Compact, Claude-Code-style action line — the ENTIRE rendering of an
-// action item: status icon + logo + name + muted one-line input preview,
-// plus a live timer on the right only while the action is running. Plain
-// and non-interactive; on errors only the status icon goes red, with the
-// error message's first line as the preview. A run that went on as a
-// background task says so, and while it runs its preview adds what the
-// task is doing now; the chat input's task list holds its controls.
+// Compact action line — the ENTIRE rendering of an action item: status
+// icon + logo + the run's line + muted "with <action>", plus a live timer
+// on the right only while the action is running. Plain and
+// non-interactive; on errors the status icon goes red and the muted part
+// adds the error message's first line. A run that went on as a background
+// task says so, and while it runs the muted part adds what the task is
+// doing now; the chat input's task list holds its controls.
 export function ActionBlock({ item, rail }: { item: ActionItem; rail?: Rail }) {
   const { t } = useTranslation(['activity'])
-  const isError = item.status === 'error'
-  const inputObj = parseDict(item.input)
-  const inputPreview = isError && item.error
-    ? firstLine(item.error)
-    : getActionPreview(item, inputObj)
+  const via = useActionVia(item)
   const runningSince = getRunningSince(item)
   const inBackground = item.status === 'running' && !!item.background
   const detail = useBackgroundDetail(item)
-  const preview = [inputPreview, detail && firstLine(detail)].filter(Boolean).join(' · ')
+  const error = item.status === 'error' && item.error ? firstLine(item.error) : ''
+  const preview = [via, error, detail && firstLine(detail)].filter(Boolean).join(' · ')
 
   return (
     <div
@@ -394,7 +370,7 @@ export function ActionBlock({ item, rail }: { item: ActionItem; rail?: Rail }) {
         <StatusIndicator status={item.status} size="sm" />
       </span>
       <ActionLogo item={item} />
-      <span className={styles.actionRowName}>{displayActionName(item.name)}</span>
+      <span className={styles.actionRowLine}>{actionText(item)}</span>
       {preview && <span className={styles.actionRowPreview}>{preview}</span>}
       {inBackground && (
         <span className={styles.actionRowTag}>{t('activity:row.background')}</span>

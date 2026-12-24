@@ -168,7 +168,7 @@ def test_a_refused_step_stops_the_rest_of_its_chain():
     def refuse_the_second(name, params):
         return "not allowed" if params.get("element_id") == 2 else None
 
-    prepared, run_ids = step.prepare_with_ids(decisions, "s1", refuse_the_second)
+    prepared, run_ids, _ = step.prepare(decisions, "s1", refuse_the_second)
     assert run_ids == ["r1"]
     logged = [call.kwargs for call in events.log.call_args_list]
     assert [e["action_id"] for e in logged] == ["r2", "r3"]
@@ -180,7 +180,7 @@ def test_a_refusal_outside_a_chain_does_not_stop_the_others():
     library = SimpleNamespace(retrieve_action=_action)
     step = AgentStep(Mock(), library, events)
     decisions = [_decision("web_search", query="a"), _decision("web_search", query="b")]
-    prepared, _ = step.prepare_with_ids(
+    prepared, _, _ = step.prepare(
         decisions, "s1", lambda name, params: "no" if params["query"] == "a" else None
     )
     assert len(prepared) == 1

@@ -145,8 +145,9 @@ class ScheduledTask:
     skills: List[str] = field(default_factory=list)
     payload: Dict[str, Any] = field(default_factory=dict)  # Extra trigger payload
     # The session the task fires in: the one that scheduled it. Built-in
-    # schedules (memory, heartbeat, planners) run in main. If the session
-    # is deleted the task is kept but never fires.
+    # schedules (heartbeat, planners) run in main; memory processing runs in
+    # a memory session of its own. If the session is deleted the task is
+    # kept but never fires.
     session_id: str = MAIN_SESSION_ID
 
     # Runtime state (not persisted to config)

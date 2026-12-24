@@ -5,15 +5,24 @@ import {
   Edit2,
   Trash2,
   RotateCcw,
-  X,
   Braces,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Button, Badge, ConfirmModal } from '../../components/ui'
+import { Button, IconButton, ConfirmModal, Modal, ModalBody, ModalFooter } from '../../components/ui'
 import { useToast } from '../../contexts/ToastContext'
 import { useConfirmModal, usePersistedState } from '../../hooks'
 import { formatNumber, localeCompare } from '../../i18n/format'
 import styles from './SettingsPage.module.css'
+import {
+  SettingsPanel,
+  SettingsSearch,
+  SettingsSection,
+  SettingsRow,
+  SettingsField,
+  SettingsEmpty,
+  SettingsToggle,
+  settingsLayoutStyles as layout,
+} from './SettingsLayout'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { MCPServerEditor } from './MCPServerEditor'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
@@ -52,7 +61,6 @@ export function MCPSettings() {
   const [showAddModal, setShowAddModal] = useState(false)
   const [customJsonConfig, setCustomJsonConfig] = useState('')
   const [isAdding, setIsAdding] = useState(false)
-  const [addError, setAddError] = useState('')
 
   // Form editor (add / edit one server)
   const [editor, setEditor] = useState<EditorState>(null)
@@ -101,10 +109,9 @@ export function MCPSettings() {
           showToast('success', d.message || t('settings:mcp.toast.added'))
           setShowAddModal(false)
           setCustomJsonConfig('')
-          setAddError('')
         } else {
           // The backend reports validation problems in `message`.
-          setAddError(d.error || d.message || t('settings:mcp.toast.addFailed'))
+          showToast('error', d.error || d.message || t('settings:mcp.toast.addFailed'))
         }
       }),
     ]
@@ -152,178 +159,121 @@ export function MCPSettings() {
   }
 
   const handleAddCustomServer = () => {
-    setAddError('')
     try {
       const config = JSON.parse(customJsonConfig)
       if (!config.name) {
-        setAddError(t('settings:mcp.validation.nameRequired'))
+        showToast('error', t('settings:mcp.validation.nameRequired'))
         return
       }
       setIsAdding(true)
       send('mcp_add_json', { name: config.name, config: customJsonConfig })
     } catch {
-      setAddError(t('settings:mcp.validation.invalidJson'))
+      showToast('error', t('settings:mcp.validation.invalidJson'))
     }
   }
 
-  const renderStatus = (item: MCPServerConfig) => {
-    if (item.invalid) {
-      return <p className={styles.formError}>{t('settings:mcp.invalidEntry', { error: item.error })}</p>
+  /** What needs attention on a server, shown as the row's warning tooltip. */
+  const warningFor = (item: MCPServerConfig): string[] | undefined => {
+    const lines: string[] = []
+    if (item.invalid) lines.push(t('settings:mcp.invalidEntry', { error: item.error }))
+    if (item.needs_config) lines.push(t('settings:mcp.needsConfig'))
+    if (item.enabled && item.status && !item.status.connected && item.status.error) {
+      lines.push(t('settings:mcp.connectFailed', { error: item.status.error }))
     }
-    if (!item.enabled || !item.status) return null
-    if (item.status.connected) {
-      return (
-        <p className={styles.mcpItemDesc}>
-          {t('settings:mcp.connected', { count: item.status.tool_count })}
-        </p>
-      )
-    }
-    return item.status.error
-      ? <p className={styles.formError}>{t('settings:mcp.connectFailed', { error: item.status.error })}</p>
-      : null
+    return lines.length > 0 ? lines : undefined
   }
 
   return (
-    <div className={styles.settingsSection}>
-      <div className={styles.sectionHeader}>
-        <div className={styles.sectionTitleRow}>
-          <h3>{t('settings:mcp.title')}</h3>
-          <Badge variant={enabledServers > 0 ? 'success' : 'default'}>
-            {formatNumber(enabledServers)}/{formatNumber(totalServers)}
-          </Badge>
-        </div>
-        <p>{t('settings:mcp.subtitle')}</p>
-      </div>
+    <SettingsPanel
+      title={t('settings:nav.mcps')}
+      count={`${formatNumber(enabledServers)} / ${formatNumber(totalServers)}`}
+      actions={
+        <>
+          <Button
+            variant="secondary"
+            onClick={handleReloadServers}
+            disabled={isReloading}
+            icon={isReloading ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
+          >
+            {t('settings:mcp.reload')}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => setEditor({ mode: 'create' })}
+            icon={<Plus size={14} />}
+          >
+            {t('settings:mcp.addServer')}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => setShowAddModal(true)}
+            icon={<Braces size={14} />}
+          >
+            {t('settings:mcp.addJson')}
+          </Button>
+        </>
+      }
+    >
+      <SettingsSearch
+        value={searchQuery}
+        onChange={setSearchQuery}
+        placeholder={t('settings:mcp.search')}
+      />
 
-      {/* Toolbar */}
-      <div className={styles.mcpToolbar}>
-        <div className={styles.mcpSearch}>
-          <input
-            type="text"
-            placeholder={t('settings:mcp.search')}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className={styles.searchInput}
-          />
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={handleReloadServers}
-          disabled={isReloading}
-          icon={isReloading ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
-        >
-          {t('settings:mcp.reload')}
-        </Button>
-      </div>
-
-      {isLoading ? (
-        <div className={styles.loadingState}>
-          <Loader2 size={20} className={styles.spinning} />
-          <span>{t('settings:mcp.loading')}</span>
-        </div>
-      ) : mcpList.length === 0 ? (
-        <div className={styles.emptyState}>
-          {searchQuery ? (
-            <p>{t('settings:mcp.noMatch')}</p>
-          ) : (
-            <p>{t('settings:mcp.noneConfigured')}</p>
-          )}
-        </div>
-      ) : (
-        <div className={styles.mcpList}>
-          {mcpList.map(item => (
-            <div
+      <SettingsSection>
+        {isLoading ? (
+          <SettingsEmpty>{t('settings:mcp.loading')}</SettingsEmpty>
+        ) : mcpList.length === 0 ? (
+          <SettingsEmpty>
+            {searchQuery ? t('settings:mcp.noMatch') : t('settings:mcp.noneConfigured')}
+          </SettingsEmpty>
+        ) : (
+          mcpList.map(item => (
+            <SettingsRow
               key={item.name}
-              className={`${styles.mcpItem} ${!item.enabled ? styles.mcpItemDisabled : ''}`}
+              label={item.name}
+              warning={warningFor(item)}
+              muted={!item.enabled}
             >
-              <div className={styles.mcpItemMain}>
-                <div className={styles.mcpItemHeader}>
-                  <span className={styles.mcpItemName}>{item.name}</span>
-                  <Badge variant={item.enabled ? 'success' : 'default'}>
-                    {item.enabled ? t('common:status.enabled') : t('common:status.disabled')}
-                  </Badge>
-                  {item.transport && item.transport !== 'stdio' && (
-                    <Badge variant="default">{t(`settings:mcp.editor.transports.${item.transport}`, item.transport)}</Badge>
-                  )}
-                  {item.invalid && <Badge variant="error">{t('settings:mcp.invalid')}</Badge>}
-                  {item.needs_config && (
-                    <Badge variant="warning">{t('settings:mcp.needsConfig')}</Badge>
-                  )}
-                </div>
-                <p className={styles.mcpItemDesc}>{item.description}</p>
-                {renderStatus(item)}
-              </div>
-              <div className={styles.mcpItemActions}>
-                {!item.invalid && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setEditor({ mode: 'edit', server: item })}
-                    icon={<Edit2 size={14} />}
-                    title={t('settings:mcp.configure')}
-                  />
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleRemoveServer(item.name)}
-                  icon={<Trash2 size={14} />}
-                  title={t('settings:mcp.remove')}
+              {!item.invalid && (
+                <IconButton
+                  icon={<Edit2 size={16} />}
+                  tooltip={t('settings:mcp.configure')}
+                  onClick={() => setEditor({ mode: 'edit', server: item })}
                 />
-                <input
-                  type="checkbox"
-                  className={styles.toggle}
-                  checked={item.enabled}
-                  disabled={item.invalid}
-                  onChange={(e) => handleToggleServer(item.name, e.target.checked)}
-                  title={item.enabled ? t('common:actions.disable') : t('common:actions.enable')}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Add Server Section */}
-      <div className={styles.mcpAddSection}>
-        <Button
-          variant="secondary"
-          onClick={() => setEditor({ mode: 'create' })}
-          icon={<Plus size={14} />}
-        >
-          {t('settings:mcp.addServer')}
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={() => setShowAddModal(true)}
-          icon={<Braces size={14} />}
-        >
-          {t('settings:mcp.addJson')}
-        </Button>
-        <span className={styles.hint}>{t('settings:mcp.addHint')}</span>
-      </div>
+              )}
+              <IconButton
+                icon={<Trash2 size={16} />}
+                tooltip={t('settings:mcp.remove')}
+                onClick={() => handleRemoveServer(item.name)}
+              />
+              <SettingsToggle
+                checked={item.enabled}
+                disabled={item.invalid}
+                label={item.name}
+                onChange={(checked) => handleToggleServer(item.name, checked)}
+              />
+            </SettingsRow>
+          ))
+        )}
+      </SettingsSection>
 
       {/* Add Custom Server (JSON) Modal */}
-      {showAddModal && (
-        <div className={styles.modalOverlay} onClick={() => { setShowAddModal(false); setAddError('') }}>
-          <div className={styles.modalContent} onClick={e => e.stopPropagation()}>
-            <div className={styles.modalHeader}>
-              <h3>{t('settings:mcp.add.title')}</h3>
-              <button className={styles.modalClose} onClick={() => { setShowAddModal(false); setAddError('') }}>
-                <X size={18} />
-              </button>
-            </div>
-            <div className={styles.modalBody}>
-              <p className={styles.hint}>
-                {t('settings:mcp.add.desc')}
-              </p>
-              <div className={styles.formGroup}>
-                <label>{t('settings:mcp.add.label')}</label>
-                <textarea
-                  value={customJsonConfig}
-                  onChange={(e) => setCustomJsonConfig(e.target.value)}
-                  placeholder={`{
+      <Modal
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        size="md"
+        title={t('settings:mcp.add.title')}
+      >
+        <ModalBody className={layout.inModal}>
+          <SettingsSection>
+            <SettingsField label={t('settings:mcp.add.label')} tip={t('settings:mcp.add.desc')}>
+              <textarea
+                className={layout.textarea}
+                aria-label={t('settings:mcp.add.label')}
+                value={customJsonConfig}
+                onChange={(e) => setCustomJsonConfig(e.target.value)}
+                placeholder={`{
   "name": "my-server",
   "description": "My remote MCP server",
   "transport": "http",
@@ -331,29 +281,25 @@ export function MCPSettings() {
   "headers": { "Authorization": "Bearer \${TOKEN}" },
   "env": { "TOKEN": "" }
 }`}
-                  rows={10}
-                  style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}
-                />
-              </div>
-              {addError && (
-                <div className={styles.errorText}>{addError}</div>
-              )}
-            </div>
-            <div className={styles.modalFooter}>
-              <Button variant="secondary" onClick={() => { setShowAddModal(false); setAddError('') }}>
-                {t('common:actions.cancel')}
-              </Button>
-              <Button
-                variant="primary"
-                onClick={handleAddCustomServer}
-                disabled={isAdding || !customJsonConfig.trim()}
-              >
-                {isAdding ? t('settings:mcp.add.adding') : t('settings:mcp.add.submit')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+                rows={10}
+                spellCheck={false}
+              />
+            </SettingsField>
+          </SettingsSection>
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="secondary" onClick={() => setShowAddModal(false)}>
+            {t('common:actions.cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={handleAddCustomServer}
+            disabled={isAdding || !customJsonConfig.trim()}
+          >
+            {isAdding ? t('settings:mcp.add.adding') : t('settings:mcp.add.submit')}
+          </Button>
+        </ModalFooter>
+      </Modal>
 
       {editor && (
         <MCPServerEditor
@@ -365,6 +311,6 @@ export function MCPSettings() {
 
       {/* Confirm Modal */}
       <ConfirmModal {...confirmModalProps} />
-    </div>
+    </SettingsPanel>
   )
 }

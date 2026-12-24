@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Brain, Check, ChevronDown } from 'lucide-react'
 import type { ReasoningChoice } from '../../types'
 import { useWebSocket } from '../../contexts/WebSocketContext'
+import { isDraftSession } from '../../features/agentApps/frameworkIdentity'
 import { usePersistedState } from '../../hooks'
 import { useAppSelector } from '../../store/hooks'
 import { RESOURCES, useResource } from '../../store/resources'
@@ -26,7 +27,7 @@ const isReasoningChoice = (value: string): value is ReasoningChoice =>
   Object.prototype.hasOwnProperty.call(CHOICE_LABEL_KEYS, value)
 
 interface ReasoningPickerProps {
-  /** The chat this composer belongs to ('new' for the draft view). */
+  /** The chat this composer belongs to (a draft's id before its first message). */
   sessionId: string
   /** A narrow composer: the button shows only its icon (the level is its
    *  tooltip), so the send button keeps its place. */
@@ -53,14 +54,14 @@ export function ReasoningPicker({ sessionId, compact = false }: ReasoningPickerP
   useResource(RESOURCES.reasoningOptions)
   const options = useAppSelector(selectReasoningOptions)
   const session = useAppSelector(state => selectSessionById(state, sessionId))
-  const [draftChoice] = usePersistedState(UI_STATE.chat.draftReasoningEffort)
+  const [draftChoice] = usePersistedState(UI_STATE.chat.draftReasoningEffort(sessionId))
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
 
   // The chat's own choice; null while it has none yet (an untouched draft,
   // or the main session before the backend has sent it).
   const stored: ReasoningChoice | null =
-    sessionId === 'new' ? draftChoice : (session?.reasoningEffort ?? null)
+    isDraftSession(sessionId) ? draftChoice : (session?.reasoningEffort ?? null)
 
   useEffect(() => {
     if (!open) return

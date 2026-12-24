@@ -76,9 +76,19 @@
       "noExpiry": "Sin caducidad fija"
     }
   },
-  "reply": {
-    "replyingTo": "Respondiendo a: <1>{{name}}</1>",
-    "cancel": "Cancelar respuesta"
+  "quote": {
+    "add": "Añadir al chat",
+    "label": "Texto citado",
+    "remove": "Quitar cita",
+    "commentLabel": "Comentar el texto seleccionado",
+    "commentPlaceholder": "Añade un comentario…",
+    "addComment": "Añadir comentario",
+    "commentsLabel": "Comentarios por enviar",
+    "commentItem": "Comentario",
+    "removeComment": "Quitar comentario",
+    "comments_one": "{{count}} comentario",
+    "comments_other": "{{count}} comentarios",
+    "clearAll": "Borrar todo"
   },
   "scrollToLatest": "Ir al último mensaje",
   "dismiss": "Descartar",
@@ -143,15 +153,8 @@
     "session": "Chats",
     "agent_app": "Agent Apps",
     "noMatches": "Sin coincidencias",
-    "done": "Listo",
-    "preview": "Previsualizar referencia",
     "remove": "Quitar referencia: {{name}}",
-    "captured": "Capturado: {{time}}",
-    "truncated": "Este extracto omite parte del contenido de la fuente. El agente puede leer más con read_reference.",
-    "captureOnSend": "El contexto se capturará al enviar este mensaje.",
-    "retention": "Los extractos capturados se conservan en este chat aunque se elimine la fuente.",
     "unavailable": "Fuente no disponible",
-    "openSource": "Abrir fuente",
     "limit": "Selecciona como máximo 8 referencias.",
     "retry": "Reintentar mensaje",
     "edit": "Editar mensaje",
@@ -166,7 +169,6 @@
     "viewTimeout": "La aplicación tarda en cargar. Reintenta o abre la aplicación completa.",
     "viewUnavailable": "Esta vista no está disponible o ya está abierta en otra superficie.",
     "retry": "Reintentar",
-    "openPanel": "Abrir en el panel",
     "show": "Mostrar una Agent App",
     "title": "Agent Apps",
     "noInstalled": "No hay aplicaciones instaladas.",

@@ -2,7 +2,7 @@
 // Reuse CLI commands or upstream atomic helpers for recorded parent blueprints.
 import {
   closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync,
-  realpathSync, renameSync, rmSync, statSync, truncateSync,
+  realpathSync, renameSync, rmSync, statSync, truncateSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve, relative, isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,7 +12,7 @@ const lib = name => import(pathToFileURL(join(pkg, 'dist/lib', `${name}.js`)).hr
 const { withLock } = await lib('lock');
 const { loadProject } = await lib('project');
 const { lifecycleLock, backupsDir, listBackups, assertNotServing, backupId } = await lib('lifecycle');
-const { projectToolkit, installedToolkit } = await lib('toolkit');
+const { projectToolkit, installedToolkit, adapterVersionOf, recordProjectToolkit } = await lib('toolkit');
 const { copyDirAtomic, replaceDirAtomic } = await lib('fsx');
 const root = realpathSync(app);
 function inside(path) {
@@ -166,11 +166,79 @@ async function liveBackup(data, dest) {
   }
 }
 
+// What the app's panel shows that only the framework can tell. Read-only, so it
+// takes no lock and never waits for a backup or an update.
+async function about(project) {
+  const { readGatePass, dataDir } = await lib('lifecycle');
+  const { availableToolkits } = await lib('toolkit');
+  const pass = readGatePass(root);
+  const used = projectToolkit(root);
+  // The newest toolkit of the same kind that ships with CraftBot.
+  const shipped = used && availableToolkits().find(tk => tk.manifest.id === used.manifest.id);
+  const data = dataDir(root);
+  const size = path => {
+    const stat = lstatSync(path);
+    if (stat.isSymbolicLink()) return 0;
+    if (!stat.isDirectory()) return stat.size;
+    return readdirSync(path).reduce((sum, child) => {
+      try { return sum + size(join(path, child)); } catch (error) { if (gone(error)) return sum; throw error; }
+    }, 0);
+  };
+  return {
+    ok: true,
+    adapterShipped: shipped ? adapterVersionOf(shipped) : null,
+    check: pass && { at: pass.at },
+    dataBytes: data && existsSync(data) ? size(data) : null,
+  };
+}
+
+// An adapter update can be put back: the files it writes, as they were.
+const undoDir = () => inside(join(root, '.a2app', 'adapter-undo'));
+const undoList = () => join(undoDir(), 'files.json');
+function beginAdapterUpdate() {
+  const used = projectToolkit(root);
+  const shipped = used && installedToolkit(used.manifest.id);
+  if (!shipped) throw Error('This app has no toolkit CraftBot can update it from.');
+  const paths = [...new Set([
+    ...(used.manifest.adapterPaths ?? used.manifest.systemPaths),
+    ...(shipped.manifest.adapterPaths ?? shipped.manifest.systemPaths),
+    'manifest.json', '.a2app/toolkit.json', '.a2app/system-hashes.json', '.a2app/gate-pass.json',
+  ])];
+  rmSync(undoDir(), { recursive: true, force: true });
+  const files = paths.map(path => ({ path, kept: existsSync(inside(join(root, path))) }));
+  for (const { path, kept } of files) {
+    if (!kept) continue;
+    const to = join(undoDir(), 'files', path);
+    mkdirSync(dirname(to), { recursive: true });
+    if (lstatSync(join(root, path)).isDirectory()) copyDirAtomic(join(root, path), to);
+    else copyFileSync(join(root, path), to);
+  }
+  mkdirSync(undoDir(), { recursive: true });
+  writeFileSync(undoList(), JSON.stringify(files));
+  // adapter-sync copies from the toolkit the app records.
+  recordProjectToolkit(root, shipped);
+  return { ok: true, version: adapterVersionOf(shipped) };
+}
+function endAdapterUpdate(undo) {
+  if (undo && existsSync(undoList())) {
+    for (const { path, kept } of JSON.parse(readFileSync(undoList(), 'utf8'))) {
+      const file = inside(join(root, path));
+      rmSync(file, { recursive: true, force: true });
+      if (!kept) continue;
+      const from = join(undoDir(), 'files', path);
+      if (lstatSync(from).isDirectory()) copyDirAtomic(from, file);
+      else copyFileSync(from, file);
+    }
+  }
+  rmSync(undoDir(), { recursive: true, force: true });
+  return { ok: true };
+}
+
 try {
   inside(join(root, '.a2app'));
   const project = loadProject(root);
   if (project.manifest.id !== expectedId) throw Error('App identity changed.');
-  const result = await withLock(lifecycleLock(root), async () => {
+  const result = operation === 'about' ? await about(project) : await withLock(lifecycleLock(root), async () => {
     if (operation === 'list') return { ok: true, backups: entries(), backupSupport: layout() };
     if (operation === 'layout') return { ok: true, backupSupport: layout() };
     if (operation === 'backup-live') {
@@ -221,6 +289,21 @@ try {
         return { ok: true };
       });
     }
+    if (operation === 'lock-code') {
+      const { fileMatchesCanon, recordFileHash } = await lib('canon');
+      const locked = args[0] === 'on';
+      const file = inside(join(root, 'manifest.json'));
+      // The lock is the owner's part of a file the framework keeps on record.
+      // A manifest something else changed stays on record as changed.
+      const owned = fileMatchesCanon(root, 'manifest.json');
+      const manifest = JSON.parse(readFileSync(file, 'utf8'));
+      writeFileSync(file, JSON.stringify({ ...manifest, modificationLock: locked }, null, 2) + '\n');
+      if (owned) recordFileHash(root, 'manifest.json');
+      return { ok: true, locked };
+    }
+    if (operation === 'adapter-begin') return beginAdapterUpdate();
+    if (operation === 'adapter-undo') return endAdapterUpdate(true);
+    if (operation === 'adapter-end') return endAdapterUpdate(false);
     throw Error('Unknown housekeeping action.');
   });
   process.stdout.write(JSON.stringify(result));

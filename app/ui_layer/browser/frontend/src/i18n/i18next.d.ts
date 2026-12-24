@@ -8,7 +8,6 @@ import type nav from '../locales/en/nav.json'
 import type settings from '../locales/en/settings.json'
 import type components from '../locales/en/components.json'
 import type chat from '../locales/en/chat.json'
-import type dashboard from '../locales/en/dashboard.json'
 import type workspace from '../locales/en/workspace.json'
 import type agentapp from '../locales/en/agentapp.json'
 import type onboarding from '../locales/en/onboarding.json'
@@ -27,7 +26,6 @@ declare module 'i18next' {
       settings: typeof settings
       components: typeof components
       chat: typeof chat
-      dashboard: typeof dashboard
       workspace: typeof workspace
       agentapp: typeof agentapp
       onboarding: typeof onboarding

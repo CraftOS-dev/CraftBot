@@ -1,14 +1,16 @@
 import { usePanelApps } from '../../features/agentApps/usePanelApps'
+import { messageAppView } from '../../features/agentApps/appView'
+import { isDraftSession } from '../../features/agentApps/frameworkIdentity'
 import { ReferencePicker } from '../References/ReferencePicker'
 import { ReferenceChip } from '../References/ReferenceChip'
 import { ReferenceAutocomplete, type ReferenceAutocompleteHandle } from '../References/ReferenceAutocomplete'
 import { referenceCatalog, referenceKey, referenceQuery, searchReferences, type ReferenceCandidate } from '../References/references'
 import React, { useState, useRef, useEffect, useLayoutEffect, KeyboardEvent, useCallback, ChangeEvent, useMemo } from 'react'
-import { useTranslation, Trans } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useLocation, useNavigate } from 'react-router-dom'
 import i18n from '../../i18n/config'
 import { formatDate } from '../../i18n/format'
-import { Send, Square, Paperclip, Plus, X, Loader2, File, AlertCircle, Mic, MicOff, ChevronDown, ChevronRight, Sparkles, BookOpen, Reply } from 'lucide-react'
+import { Send, Square, Paperclip, Plus, X, Loader2, File, AlertCircle, Mic, MicOff, ChevronDown, ChevronRight, Sparkles, BookOpen } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useStore } from 'react-redux'
 import { useWebSocket } from '../../contexts/WebSocketContext'
@@ -22,6 +24,10 @@ import { TypingIndicatorRow } from '../../pages/Chat/TypingIndicator'
 import { ReasoningBlock, ActionBlock, ChunkHeaderRow, StreamLiveRow } from '../activity/ActivityBlocks'
 import { selectSessionStream, selectSessionStatus } from '../../store/slices/streamSlice'
 import { DraftWidthGate } from './DraftWidthGate'
+// The Christmas update shows the Christmas scene in place of the field. The
+// next update brings the field back: import { DraftScene } from './DraftScene'
+import { ChristmasScene as DraftScene } from './ChristmasScene'
+import { warmedRowHeight } from './ChatPrewarm'
 import { normalizeActionName } from '../activity/actionNames'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import type { RootState } from '../../store'
@@ -43,6 +49,7 @@ import {
 } from '../../store/slices/chatInputSlice'
 import { RESOURCES, useResource } from '../../store/resources'
 import { DraftMascot, DRAFT_MASCOT_EXIT_MS } from '@mascot'
+import { CommentsButton, QuoteCard, SelectionComment, withComments } from '../../features/quote'
 import {
   selectSessionMessages,
   selectSessionHasMoreMessages,
@@ -89,12 +96,18 @@ interface ChatProps {
   panelLayout?: PanelLayout
   /** False while the host hides the chat (an Agent App's collapsed chat). */
   panelVisible?: boolean
-  /** The panel offers installed Agent Apps. Off in an Agent App's own chat:
-   *  its panel holds only outputs and the browser. */
+  /** The panel offers installed Agent Apps. Off in an Agent App's session,
+   *  which has its one app: its panel holds only outputs and the browser. */
   showAgentApps?: boolean
+  /** Only the input: a draft written beside something else (an Agent App's
+   *  panel). Its first message makes the session and opens it. */
+  composerOnly?: boolean
   /** Shown centered in the timeline while the session has no messages, once
    *  its history has loaded (so it never flashes before them). */
   emptyState?: React.ReactNode
+  /** The frame of the Agent App this chat sits beside (the app's panel, or a
+   *  session of it). A message carries what that app shows as it is sent. */
+  appFrameId?: string
 }
 
 // One RENDERED row. Activity entries are grouped into chunks (consecutive
@@ -189,11 +202,13 @@ const formatDateDivider = (tsMs: number): string => {
   return formatDate(date, { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
-export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisible = true, showAgentApps = true, emptyState }: ChatProps) {
+export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisible = true, showAgentApps = true, composerOnly = false, emptyState, appFrameId }: ChatProps) {
   const { t } = useTranslation(['chat', 'common'])
   const navigate = useNavigate()
+  const { state: routeState } = useLocation()
   const {
     sendMessage,
+    editMessage,
     sendCommand,
     stopSession,
     stopBackgroundTask,
@@ -211,11 +226,11 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const connected = useAppSelector(selectConnected)
   const [lastSeenBySession] = usePersistedState(UI_STATE.chat.lastSeenMessageIds)
 
-  // Draft view (/session/new): renders an empty timeline with the normal
-  // input. No history requests and no seen/unread bookkeeping — the real
+  // A draft (/session/new, for an Agent App too, or an app's panel): an empty
+  // timeline with the normal input. No history requests and no seen/unread bookkeeping — the real
   // session only exists after the backend answers the first send with
   // session_created (the context then navigates to /session/{id}).
-  const isDraft = sessionId === 'new'
+  const isDraft = isDraftSession(sessionId)
   // The chat's own browser, in its panel (none for a draft: no session yet).
   const browser = useChatBrowser(sessionId, !isDraft && panelVisible)
   const panelApps = usePanelApps(sessionId, !isDraft && showAgentApps, panelVisible)
@@ -462,11 +477,16 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     setEnhancing(false)
   }, [])
 
-  // Reply-to-bubble: set from an agent bubble's hover Reply action. The
-  // next send carries the quoted original so the event stream records
-  // which message the user replied to. No routing — session is explicit.
-  // Persisted per session, alongside the draft it belongs to.
+  // The quote the next send replies to: a whole agent bubble (its hover
+  // Reply action) or the part of one the user selected ("Add to chat"). The
+  // send carries it as replyContext so the event stream records what the
+  // user replied to. No routing — session is explicit. Persisted per
+  // session, alongside the draft it belongs to.
   const [replyTarget, setReplyTarget] = usePersistedState(UI_STATE.chat.replyTarget(sessionId))
+  // Comments on selected agent text, added from the comment card and sent
+  // with the next message under its text (withComments). Persisted per
+  // session, like the draft they belong to.
+  const [comments, setComments] = usePersistedState(UI_STATE.chat.comments(sessionId))
   const pendingPrefill = useAppSelector(selectPendingPrefill)
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([])
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
@@ -531,8 +551,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     setPendingAttachments(previous => [...previous, ...restoredSubmission.attachments])
     setPendingReferences(previous => [...new Map([...previous, ...restoredSubmission.references.map(r => ({ ...r, description: '', updatedAt: '' }))].map(r => [referenceKey(r), r])).values()])
     if (restoredSubmission.replyContext?.originalMessage) {
-      const originalContent = restoredSubmission.replyContext.originalMessage
-      setReplyTarget({ displayName: originalContent.slice(0, 50), originalContent })
+      setReplyTarget({ originalContent: restoredSubmission.replyContext.originalMessage })
     }
     dispatch(consumeSubmission(sessionId))
     inputRef.current?.focus()
@@ -592,6 +611,10 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   // Re-engaged when the user returns to the bottom, clicks the jump
   // button, or sends a message.
   const stickToBottomRef = useRef(true)
+  // Until when a scroll this component started itself is travelling away
+  // from the bottom (performance.now()): its first frames are still within
+  // reach of the bottom and must not re-engage the pin.
+  const leavingBottomUntilRef = useRef(0)
   const prevRowCountRef = useRef(0)
   const hasInitialScrolled = useRef(false)
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
@@ -689,11 +712,12 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   // (hero layout). The first send adds the optimistic message row, which
   // flips this off and the animated bottom spacer eases the input down to
   // its docked position.
-  const centered = isDraft && rowCount === 0
+  const centered = sessionId === 'new' && rowCount === 0
 
   // Draft mascot lifecycle: shown while centered; on the first send it
   // plays its exit dive (into the input box) and unmounts after the
-  // animation instead of popping out of existence.
+  // animation instead of popping out of existence. The landscape behind
+  // the hero (DraftScene) follows the same phases.
   const [mascotPhase, setMascotPhase] = useState<'shown' | 'leaving' | 'hidden'>(
     () => (centered ? 'shown' : 'hidden'),
   )
@@ -722,7 +746,11 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     // corrections negligible.
     estimateSize: (index) => {
       if (index >= displayRows.length) return 54 // live status row + bottom padding
-      return displayRows[index].kind === 'message' ? 96 : 36
+      const row = displayRows[index]
+      if (row.kind !== 'message') return 36
+      // A message laid out ahead of the visit (ChatPrewarm) has a known
+      // height: the right rows mount on the first pass.
+      return warmedRowHeight(row.message.messageId) ?? 96
     },
     overscan: 5,
   })
@@ -755,7 +783,8 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const firstUnreadMessageIdRef = useRef<string | null | undefined>(undefined)
   const [unreadDismissed, setUnreadDismissed] = useState(false)
 
-  // The component persists across /session/* routes (no key-remount — a
+  // The component persists across the chat routes, / (the main chat) and
+  // /session/* (no key-remount — a
   // remount recreated the draft spacer in its final state and killed the
   // dock animation). So per-session UI state resets IN PLACE on a session
   // switch — except the draft→real handoff, which is the same conversation
@@ -763,7 +792,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const prevSessionIdRef = useRef(sessionId)
   const sessionResetPendingRef = useRef(false)
   if (prevSessionIdRef.current !== sessionId) {
-    const isDraftHandoff = prevSessionIdRef.current === 'new' && sessionId !== 'new'
+    const isDraftHandoff = isDraftSession(prevSessionIdRef.current) && !isDraftSession(sessionId)
     prevSessionIdRef.current = sessionId
     if (!isDraftHandoff) {
       firstUnreadMessageIdRef.current = undefined
@@ -865,6 +894,15 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     setSuggestedPlaybooks(pool.slice(0, SUGGESTED_PLAYBOOK_COUNT))
   }, [isDraft, allPlaybooks])
 
+  // The chips sit in two rows. The longest name goes on the second row,
+  // which it shares only with the short "All playbooks" chip; the others
+  // share the first. Names are cut as rarely as the width allows.
+  const suggestionRows = useMemo((): [Playbook[], Playbook[]] => {
+    if (suggestedPlaybooks.length < 3) return [suggestedPlaybooks, []]
+    const longest = suggestedPlaybooks.reduce((a, b) => (b.name.length > a.name.length ? b : a))
+    return [suggestedPlaybooks.filter(p => p !== longest), [longest]]
+  }, [suggestedPlaybooks])
+
   // Scroll bookkeeping. Scroll events only RE-ENGAGE the pin (reaching the
   // bottom) and drive the jump button + history loading — they never
   // release the pin, because scrollTop also moves programmatically (see
@@ -919,6 +957,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
       } else if (
         !pointerHeld &&
         now > upwardUntil &&
+        now > leavingBottomUntilRef.current &&
         (distFromBottom < 2 || (nearBottom && now < downwardUntil))
       ) {
         stickToBottomRef.current = true
@@ -1179,15 +1218,67 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     sendQuestionAnswer(messageId, answers, sessionId)
   }, [sendQuestionAnswer, sessionId])
 
-  // Reply action from an agent bubble — arm the reply bar and focus the
-  // input so the user can type straight away.
-  const handleChatReply = useCallback((displayName: string, originalContent: string) => {
-    setReplyTarget({ displayName, originalContent })
+  // Reply from an agent bubble — show its text above the input and focus the
+  // input so the user can type straight away. A new quote replaces the last.
+  const handleQuote = useCallback((text: string) => {
+    setReplyTarget({ originalContent: text })
   }, [setReplyTarget])
+
+  // A comment on selected agent text, added from its comment card: it waits,
+  // counted in the input's controls row, for the message the user writes
+  // next, as in Codex.
+  const handleAddComment = useCallback((quote: string, comment: string) => {
+    setComments(previous => [...previous, { quote, comment }])
+    inputRef.current?.focus()
+  }, [setComments])
+
+  // A click on a reply's reference: scroll to the message it quotes and
+  // light that message up briefly. A reply carries the text it answered and
+  // no id, so the message is the nearest agent message above the reply
+  // with exactly that text. Message rows keep their first callbacks, so
+  // this one reads the rows through a ref.
+  const displayRowsRef = useRef(displayRows)
+  displayRowsRef.current = displayRows
+  const [pointedAtMessageId, setPointedAtMessageId] = useState<string | null>(null)
+  const pointedAtTimerRef = useRef(0)
+  useEffect(() => () => window.clearTimeout(pointedAtTimerRef.current), [])
+  const showRepliedMessage = useCallback((replyingMessageId: string, quoted: string) => {
+    const rows = displayRowsRef.current
+    let from = rows.findIndex(row => row.kind === 'message' && row.message.messageId === replyingMessageId)
+    if (from === -1) from = rows.length
+    for (let index = from - 1; index >= 0; index--) {
+      const row = rows[index]
+      if (row.kind !== 'message' || row.message.style !== 'agent' || row.message.content.trim() !== quoted) continue
+      const targetId = row.message.messageId
+      stickToBottomRef.current = false
+      leavingBottomUntilRef.current = performance.now() + 1000
+      virtualizer.scrollToIndex(index, { align: 'center', behavior: 'smooth' })
+      // Off, then on a frame later: a second click plays the highlight again.
+      window.clearTimeout(pointedAtTimerRef.current)
+      setPointedAtMessageId(null)
+      requestAnimationFrame(() => setPointedAtMessageId(targetId))
+      pointedAtTimerRef.current = window.setTimeout(() => setPointedAtMessageId(null), 1800)
+      return
+    }
+  }, [virtualizer])
 
   useEffect(() => {
     if (replyTarget) inputRef.current?.focus()
   }, [replyTarget])
+
+  // A session that opened from its draft: the person goes on typing here.
+  useEffect(() => {
+    if ((routeState as { focusComposer?: boolean } | null)?.focusComposer) inputRef.current?.focus()
+  }, [routeState])
+
+  // With no timeline to show a message that could not be sent, it goes back
+  // into the input.
+  useEffect(() => {
+    if (!composerOnly) return
+    for (const message of messages) {
+      if (message.submissionError && message.clientId) editMessage(message.clientId)
+    }
+  }, [composerOnly, messages, editMessage])
 
   const toggleListening = useCallback(() => {
     if (isListening) {
@@ -1247,10 +1338,14 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     return () => { recognitionRef.current?.abort() }
   }, [])
 
+  // Whether there is anything to send. The one rule for Enter, the send
+  // button and the send ↔ stop switch, so they always agree.
+  const composerHasContent = !!input.trim() || pendingAttachments.length > 0 || pendingReferences.length > 0 || comments.length > 0
+
   const handleSend = () => {
     if (!attachmentValidation.valid) return
     if (pendingReferences.length > 8) { setAttachmentError(t('chat:references.limit')); return }
-    if (input.trim() || pendingAttachments.length > 0 || pendingReferences.length > 0) {
+    if (composerHasContent) {
       // Save to input history
       if (input.trim()) {
         setInputHistory(prev => [...prev, input.trim()].slice(-INPUT_HISTORY_LIMIT))
@@ -1267,19 +1362,22 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
       // Slash commands route through the dedicated command channel so no
       // optimistic user bubble is inserted — the backend's CommandExecutor
       // responds with system/error messages rather than echoing user input.
-      // Attachments + slash command falls through to chat (commands don't
-      // accept attachments), which preserves the existing behavior for that
-      // edge case.
+      // Attachments (or references, or comments) + slash command falls
+      // through to chat (commands don't accept them), which preserves the
+      // existing behavior for that edge case.
       const isSlashCommand = trimmed.startsWith('/') && pendingAttachments.length === 0 && pendingReferences.length === 0
+        && comments.length === 0
       if (isSlashCommand) {
         sendCommand(trimmed, sessionId)
       } else {
         sendMessage(
-          trimmed,
+          withComments(trimmed, comments),
           pendingAttachments.length > 0 ? pendingAttachments : undefined,
           sessionId,
           replyTarget ? { originalMessage: replyTarget.originalContent } : undefined,
           pendingReferences,
+          // The app on screen beside this chat: its own app, or the one in its panel.
+          messageAppView(store.getState(), appFrameId ?? panelApps?.selected?.id),
         )
       }
       if (!connected) {
@@ -1289,6 +1387,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
       stickToBottomRef.current = true
       setInput('')
       setReplyTarget(null)
+      setComments([])
       setPendingAttachments([])
       setPendingReferences([])
       setDismissedReferenceStart(null)
@@ -1306,7 +1405,6 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   // input flips it back to stop. 'stopping' pins the button to a spinner
   // until the backend confirms the run is fully shut (turn cancelled, child
   // processes killed), which arrives as the terminal session_busy 'idle'.
-  const composerHasContent = !!input.trim() || pendingAttachments.length > 0 || pendingReferences.length > 0
   const stopping = runState === 'stopping'
   const showStopButton =
     !isDraft && (stopping || (runState === 'running' && !composerHasContent))
@@ -1525,11 +1623,14 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     })
   }
 
-  return (
-    <ChatWorkspace sessionId={sessionId} messages={messages} browser={browser} apps={panelApps} layout={panelLayout} onCloseOutput={closeOutput}>
-    <div className={styles.chat}>
-      <div className={styles.messagesArea}>
-        <div className={styles.messagesContainer} ref={parentRef}>
+  const chat = (
+    <div className={composerOnly ? styles.composerOnly : styles.chat}>
+      {/* Draft hero backdrop: sky along the top of the panel, grass along
+          the bottom. First in the DOM so the timeline and the composer
+          paint over it. */}
+      {mascotPhase !== 'hidden' && <DraftScene leaving={mascotPhase === 'leaving'} />}
+      {!composerOnly && <div className={`${styles.messagesArea}${mascotPhase !== 'hidden' ? ` ${styles.messagesAreaHero}` : ''}`}>
+        <div className={styles.messagesContainer} ref={parentRef} data-chat-timeline="">
           {/* Pagination indicator. Must live OUTSIDE timelineColumn: the
               column's virtual rows are absolutely positioned from its top
               (translateY(0) onward), so anything placed inside it in normal
@@ -1670,7 +1771,9 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         onOpenFolder={openFolder}
                         onOptionClick={handleOptionClick}
                         onQuestionSend={handleQuestionSend}
-                        onReply={handleChatReply}
+                        onReply={handleQuote}
+                        onShowReplied={showRepliedMessage}
+                        highlighted={entry.message.messageId === pointedAtMessageId}
                       />
                     ) : entry.kind === 'chunkHeader' ? (
                       <ChunkHeaderRow
@@ -1695,6 +1798,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
             </div>
           )}
         </div>
+        <SelectionComment root={parentRef} onAdd={handleAddComment} />
         {/* Draft hero: the lightweight mascot wanders just above the
             centered input. On the first send it dives into the input box
             (exit animation) and then unmounts. */}
@@ -1714,7 +1818,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
             <ChevronDown size={18} />
           </button>
         )}
-      </div>
+      </div>}
 
       {/* Input area: one self-contained shell — textarea on top, controls
           row inside it ("+" menu on the left, mic/lang + send on the
@@ -1729,22 +1833,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
           onDrop={handleDrop}
           {...tourAnchorProps('chat-composer')}
         >
-          {replyTarget && (
-            <div className={styles.replyBar}>
-              <Reply size={14} />
-              <span className={styles.replyText}>
-                <Trans
-                  ns="chat"
-                  i18nKey="reply.replyingTo"
-                  values={{ name: replyTarget.displayName }}
-                  components={{ 1: <em /> }}
-                />
-              </span>
-              <button className={styles.replyCancel} onClick={() => setReplyTarget(null)} title={t('chat:reply.cancel')}>
-                <X size={14} />
-              </button>
-            </div>
-          )}
+          {replyTarget && <QuoteCard text={replyTarget.originalContent} onRemove={() => setReplyTarget(null)} />}
 
           {(attachmentError || !attachmentValidation.valid) && (
             <div className={styles.attachmentError}>
@@ -1880,6 +1969,12 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                   onStop={stopBackgroundTask}
                 />
               )}
+              <CommentsButton
+                comments={comments}
+                onRemove={index => setComments(previous => previous.filter((_, i) => i !== index))}
+                onClear={() => setComments([])}
+                compact={composerCompact}
+              />
             </div>
 
             <div className={styles.controlsRight}>
@@ -1938,7 +2033,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                   type="button"
                   className={styles.sendBtn}
                   onClick={handleSend}
-                  disabled={(!input.trim() && pendingAttachments.length === 0 && pendingReferences.length === 0) || !attachmentValidation.valid || enhancing}
+                  disabled={!composerHasContent || !attachmentValidation.valid || enhancing}
                   title={t('chat:composer.send')}
                   aria-label={t('chat:composer.sendMessage')}
                 >
@@ -1951,29 +2046,37 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
 
         {/* Playbook suggestions: a few quick-start chips, ending with the
             entry point into the full playbook browser. Draft-only — they
-            disappear once the first request is sent. */}
+            disappear once the first request is sent. Two rows, so the names
+            have room to show in full (always two, even before the playbooks
+            have loaded, so the composer never moves). */}
         {centered && (
-        <div className={styles.suggestionsRow}>
-          {suggestedPlaybooks.map(p => (
-            <button
-              key={p.id}
-              type="button"
-              className={styles.suggestionChip}
-              title={p.description || p.name}
-              onClick={() => dispatch(setPendingPrefill(p.prompt))}
-            >
-              <span aria-hidden="true">{p.emoji || '📖'}</span>
-              <span className={styles.suggestionChipName}>{p.name}</span>
-            </button>
+        <div className={styles.suggestions}>
+          {suggestionRows.map((row, rowIndex) => (
+            <div key={rowIndex} className={styles.suggestionsRow}>
+              {row.map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={styles.suggestionChip}
+                  title={p.description || p.name}
+                  onClick={() => dispatch(setPendingPrefill(p.prompt))}
+                >
+                  <span aria-hidden="true">{p.emoji || '📖'}</span>
+                  <span className={styles.suggestionChipName}>{p.name}</span>
+                </button>
+              ))}
+              {rowIndex === suggestionRows.length - 1 && (
+                <button
+                  type="button"
+                  className={`${styles.suggestionChip} ${styles.suggestionMore}`}
+                  onClick={() => setPlaybookOpen(true)}
+                >
+                  <BookOpen size={13} />
+                  <span>{t('chat:playbooks.all')}</span>
+                </button>
+              )}
+            </div>
           ))}
-          <button
-            type="button"
-            className={`${styles.suggestionChip} ${styles.suggestionMore}`}
-            onClick={() => setPlaybookOpen(true)}
-          >
-            <BookOpen size={13} />
-            <span>{t('chat:playbooks.all')}</span>
-          </button>
         </div>
         )}
       </div>
@@ -1991,6 +2094,11 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
       />
       <PlaybookModal isOpen={playbookOpen} onClose={() => setPlaybookOpen(false)} />
     </div>
+  )
+  if (composerOnly) return chat
+  return (
+    <ChatWorkspace sessionId={sessionId} messages={messages} browser={browser} apps={panelApps} layout={panelLayout} onCloseOutput={closeOutput}>
+      {chat}
     </ChatWorkspace>
   )
 }

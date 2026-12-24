@@ -17,6 +17,10 @@
  *   :           every op         r     refresh       c      chat with your AI agent
  *   l / s       start / stop     o     records       v      review requests
  *
+ * The Sessions tab lists the app's conversations and starts new ones; each
+ * opens in the chat beside the app, which tells your AI agent the screen you
+ * have open. Info says what there is to know about the app.
+ *
  * A record opened from Records offers the operations that act on its
  * entity, the record already filled in.
  */
@@ -30,7 +34,8 @@ import { glyphs, ink, viewMarks } from '../../theme/theme'
 import { padEnd, truncate, width as cells } from '../../text/width'
 import * as TB from '../../input/TextBuffer'
 import { TextField, fieldKey } from '../../ui/TextField'
-import { frameworkSessionIdentity } from '../../../../browser/frontend/src/features/agentApps/frameworkIdentity'
+import { appDraftId, frameworkSessionIdentity, isDraftSession } from '../../../../browser/frontend/src/features/agentApps/frameworkIdentity'
+import type { MessageAppView } from '../../../../browser/frontend/src/features/agentApps/appView'
 import { selectOpenQuestionSets } from '../../../../browser/frontend/src/store/selectors/messages'
 import { recordActions, renderBlock, requiredParams, opLabel, type Action, type Block, type Line, type Operation, type Screen } from '../../apps/view'
 import { listRecords, listTasks, loadApp, OpError, prefillFromRow, runOp, type LoadedApp } from '../../apps/engine'
@@ -42,8 +47,12 @@ import { ChatPane, type ChatPaneKeys } from '../../chat/ChatPane'
 import { BuildView, useBuildFeed } from './BuildView'
 import { BuildCheckpoints, waitingForPerson, type CheckpointKeys } from './BuildCheckpoints'
 import { AppSettingsPanel, useAppSettingsKeys } from './AppSettingsPanel'
+import { AppSessionsTab, useAppSessionList } from './AppSessionsTab'
+import { AppInfoTab, useAppInfoPanel } from './AppInfoTab'
+import { onDraftSession } from '../../chat/intents'
+import { sessionTitle } from '../../chat/transcriptWriter'
 
-type SystemTab = 'ops' | 'records' | 'requests' | 'settings'
+type SystemTab = 'ops' | 'records' | 'requests' | 'sessions' | 'settings' | 'info'
 type Mode =
   | { kind: 'view' }
   | { kind: 'form'; form: FormState }
@@ -75,7 +84,15 @@ export function AppScreen({ arg }: { arg?: string }) {
     const identity = frameworkSessionIdentity(s.sessions.sessions.find(x => x.id === pendingSession)?.agentAppFrameworkKey)
     return identity ? (s.agentApp.framework.apps.find(a => a.path === identity.path && a.id === identity.appId) as RegistryApp | undefined) : undefined
   })
-  const attached = useAppSession(pendingSession ? undefined : app)
+  const [chatOpen, setChatOpen] = useState(false)
+  // The session picked in the Sessions tab, or the draft of a new one, for as
+  // long as it exists.
+  const [picked, setPicked] = useState<string>()
+  const pickedSession = useAppSelector(s =>
+    picked && (isDraftSession(picked) || s.sessions.sessions.some(x => x.id === picked)) ? picked : undefined,
+  )
+  useEffect(() => onDraftSession((draft, id) => setPicked(current => (current === draft ? id : current))), [])
+  const attached = useAppSession(pendingSession ? undefined : app, chatOpen, pickedSession)
   const sessionId = pendingSession ?? attached.sessionId
   const session = useAppSelector(s => (sessionId ? s.sessions.sessions.find(x => x.id === sessionId) : undefined))
   const job = useAppSelector(s => (app ? s.agentApp.frameworkLifecycle[frameworkAppKey(app.path, app.id)] : undefined))
@@ -104,11 +121,16 @@ export function AppScreen({ arg }: { arg?: string }) {
   const [palette, setPalette] = useState<{ query: TB.Buffer; index: number } | null>(null)
   const [recordEntity, setRecordEntity] = useState<{ name: string; items: Record<string, unknown>[]; total: number } | null>(null)
   const [tasks, setTasks] = useState<{ items: Record<string, unknown>[]; error?: string } | null>(null)
-  const [chatOpen, setChatOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const chatKeys = useRef<ChatPaneKeys | null>(null)
   const checkpointKeys = useRef<CheckpointKeys | null>(null)
   const [checkpointTyping, setCheckpointTyping] = useState(false)
+
+  // Opening the chat asks the host for it; without an answer it closes again.
+  const canChat = !!sessionId || (!!app && connected)
+  useEffect(() => {
+    if (attached.error) setChatOpen(false)
+  }, [attached.error])
 
   // Once per question: closing the chat again afterwards is respected.
   useEffect(() => {
@@ -138,12 +160,31 @@ export function AppScreen({ arg }: { arg?: string }) {
   }, [app?.path, app?.id, port, running, building])
 
   const screens: Screen[] = loadedApp?.views.screens ?? []
-  const systemTabs: SystemTab[] = app?.connection ? ['ops', 'records', 'settings'] : ['ops', 'records', 'requests', 'settings']
+  const systemTabs: SystemTab[] = app?.connection
+    ? ['ops', 'records', 'sessions', 'settings', 'info']
+    : ['ops', 'records', 'requests', 'sessions', 'settings', 'info']
   const tabCount = screens.length + systemTabs.length
+  // The app's screens come before the tabs every app has: one of those stays
+  // open when the screens arrive or go.
+  const screenCount = useRef(screens.length)
+  useEffect(() => {
+    const added = screens.length - screenCount.current
+    if (!added) return
+    const before = screenCount.current
+    screenCount.current = screens.length
+    setTab(current => (current > 0 && current >= before ? current + added : Math.min(current, screens.length)))
+  }, [screens.length])
   const screen: Screen | undefined = tab < screens.length ? screens[tab] : undefined
   const systemTab: SystemTab | undefined = tab >= screens.length ? systemTabs[tab - screens.length] : undefined
   const opsByName = useMemo(() => new Map((loadedApp?.ops ?? []).map(op => [op.name, op])), [loadedApp])
   const visibleOps = useMemo(() => (loadedApp?.ops ?? []).filter(op => !op.system), [loadedApp])
+
+  const appSessions = useAppSessionList(app, systemTab === 'sessions')
+  const infoPanel = useAppInfoPanel(app, systemTab === 'info')
+  const openSession = (id: string) => {
+    setPicked(id)
+    setChatOpen(true)
+  }
 
   // Fetch the data the visible screen needs.
   const fetchScreen = useCallback(async () => {
@@ -369,6 +410,19 @@ export function AppScreen({ arg }: { arg?: string }) {
 
     // Settings tab: its panel owns the keys.
     if (systemTab === 'settings' && settingsKeys(input, key)) return true
+    if (systemTab === 'info' && infoPanel.key(input, key)) return true
+    if (systemTab === 'sessions' && app) {
+      const selected = Math.min(rowIndex, appSessions.length)
+      if (key.upArrow || input === 'k' || key.downArrow || input === 'j') {
+        const step = key.upArrow || input === 'k' ? -1 : 1
+        setRowIndex(Math.max(0, Math.min(appSessions.length, selected + step)))
+        return true
+      }
+      if (input === 'n' || key.return) {
+        openSession(key.return && selected > 0 ? appSessions[selected - 1].id : appDraftId(app.path, app.id))
+        return true
+      }
+    }
 
     // Records drill-down.
     if (systemTab === 'records' && recordEntity) {
@@ -397,7 +451,7 @@ export function AppScreen({ arg }: { arg?: string }) {
       setRowIndex(0)
       return true
     }
-    if (input === 'c' && sessionId) {
+    if (input === 'c' && canChat) {
       setChatOpen(true)
       return true
     }
@@ -489,6 +543,13 @@ export function AppScreen({ arg }: { arg?: string }) {
 
   // --- drawing -------------------------------------------------------------------
   const g = glyphs()
+  const chatTitle = useAppSelector(s => (sessionId ? sessionTitle(s, sessionId) : ''))
+  // What the person has open, for the agent's copy of a message written beside it.
+  const shownName = recordEntity && systemTab === 'records' ? recordEntity.name : screen?.title
+  const appView = useMemo<MessageAppView | undefined>(
+    () => (app && running && shownName ? { path: app.path, appId: app.id, name: app.name, title: shownName } : undefined),
+    [app?.path, app?.id, app?.name, running, shownName],
+  )
   if (!app && !session) {
     return (
       <Frame title={t('title')} hints={[{ keys: 'Esc', label: t('hint.back') }]} columns={columns} rows={rows}>
@@ -532,11 +593,19 @@ export function AppScreen({ arg }: { arg?: string }) {
     if (mode.kind === 'confirm') return [{ keys: 'y', label: t('hint.confirm') }, { keys: t('hint.anyKey'), label: t('hint.cancel') }]
     if (palette) return [{ keys: 'Enter', label: t('hint.open') }, { keys: 'Esc', label: t('hint.cancel') }]
     const actionHints = [...rowActions, ...screenActions].slice(0, 6).map(a => ({ keys: a.key, label: truncate(a.label ?? a.op, 18) }))
+    if (systemTab === 'sessions') {
+      return [
+        { keys: 'Enter', label: t('hint.open') },
+        { keys: 'n', label: t('hint.newSession') },
+        { keys: 'Tab', label: t('hint.screens') },
+      ]
+    }
+    if (systemTab === 'info') return [...infoPanel.hints, { keys: 'Tab', label: t('hint.screens') }]
     const changeable = app && canChangeState(app) && (phase === 'running' || phase === 'stopped')
     return [
       ...actionHints,
       ...(loadedApp ? [{ keys: ':', label: t('hint.allOps') }] : []),
-      ...(sessionId ? [{ keys: 'c', label: t('hint.chat') }] : []),
+      ...(canChat ? [{ keys: 'c', label: t('hint.chat') }] : []),
       { keys: 'Tab', label: t('hint.screens') },
       ...(changeable ? [running ? { keys: 's', label: t('hint.stop') } : { keys: 'l', label: t('hint.launch') }] : []),
     ]
@@ -568,6 +637,10 @@ export function AppScreen({ arg }: { arg?: string }) {
     }
     if (!app) return <Text color={ink.muted}>{t('loading')}</Text>
     if (systemTab === 'settings') return <AppSettingsPanel app={app} columns={bodyWidth} rows={contentRows} active />
+    if (systemTab === 'sessions') {
+      return <AppSessionsTab sessions={appSessions} index={Math.min(rowIndex, appSessions.length)} columns={bodyWidth} rows={contentRows} />
+    }
+    if (systemTab === 'info') return <AppInfoTab app={app} panel={infoPanel} columns={bodyWidth} rows={contentRows} />
     if (!running) {
       if (phase === 'starting' || phase === 'stopping') return <Text color={ink.brand}>{`${g.running} ${t(`status.${phase}`)}${g.ellipsis}`}</Text>
       if (job?.status === 'error') return <Text color={ink.error}>{truncate(job.message || t('lifecycleFailed'), bodyWidth)}</Text>
@@ -697,7 +770,7 @@ export function AppScreen({ arg }: { arg?: string }) {
     <Frame title={title} aside={aside} hints={hints} columns={columns} rows={rows}>
       <Box flexDirection="column">
         {banner ? <Text color={banner.color}>{truncate(banner.text, columns)}</Text> : null}
-        {!building && loadedApp ? (
+        {!building && app ? (
           <Text>
             {tabLine.map((s, i) => (
               <Text key={i} color={s.active ? ink.focus : ink.muted} bold={s.active}>
@@ -717,7 +790,9 @@ export function AppScreen({ arg }: { arg?: string }) {
               rows={chatRows}
               focused
               keysRef={chatKeys}
-              placeholder={t('chatPlaceholder')}
+              placeholder={isDraftSession(sessionId) ? t('agentapp:panel.newSession', { name }) : t('chatPlaceholder')}
+              title={isDraftSession(sessionId) ? t('agentapp:panel.new') : chatTitle}
+              appView={appView}
               emptyText={t('chatEmpty')}
               divider={sideChat ? 'left' : 'top'}
             />

@@ -17,6 +17,16 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Badge, Button, ConfirmModal, IconButton, Modal, ModalBody, ModalFooter } from '../../components/ui'
+import {
+  SettingsPanel,
+  SettingsSection,
+  SettingsRow,
+  SettingsEmpty,
+  SettingsSearch,
+  SettingsSelect,
+  settingsLayoutStyles as layout,
+} from '../../pages/Settings/SettingsLayout'
+import settingsStyles from '../../pages/Settings/CredentialsSettings.module.css'
 import { useToast } from '../../contexts/ToastContext'
 import { formatDate } from '../../i18n/format'
 import { useAppSelector } from '../../store/hooks'
@@ -70,7 +80,8 @@ interface PasswordsModalProps {
 
 interface PasswordsPanelProps {
   isOpen?: boolean
-  /** Omit to show the manager inline in Settings. */
+  /** Omit to show the manager inline as the Settings → Credentials tab,
+   *  laid out with the Settings building blocks. */
   onClose?(): void
 }
 
@@ -87,7 +98,8 @@ function toDate(value: string | number | null): Date | null {
  * dialog; login passwords remain available only to browser autofill.
  */
 export function PasswordsPanel({ isOpen = true, onClose }: PasswordsPanelProps) {
-  const { t } = useTranslation(['minibrowser', 'common'])
+  const { t } = useTranslation(['minibrowser', 'common', 'settings'])
+  const inSettings = !onClose
   const { showToast } = useToast()
   const errorText = useErrorText()
   const idPrefix = useId()
@@ -213,6 +225,14 @@ export function PasswordsPanel({ isOpen = true, onClose }: PasswordsPanelProps) 
     }, RESULT_TIMEOUT_MS)
     return () => window.clearTimeout(timer)
   }, [pending, t])
+
+  // A failed delete or reset outside the editor: the dialog shows it in a
+  // box under the list, the Settings tab as a toast.
+  useEffect(() => {
+    if (!inSettings || mode || !formError) return
+    showToast('error', formError)
+    setFormError(null)
+  }, [inSettings, mode, formError, showToast])
 
   /** Sends only while connected: a queued write would keep the password in
    *  the outbox and could replay much later. */
@@ -429,12 +449,118 @@ export function PasswordsPanel({ isOpen = true, onClose }: PasswordsPanelProps) 
     </div>
   )
 
+  // ── Settings → Credentials: the same manager in the Settings layout ────
+  // One section per type (it replaces the type tabs), the vault's state in
+  // its own section, details of an entry in its (i) tooltip.
+  const tipOf = (entry: MiniBrowserVaultEntry): string[] => {
+    const entryKind = kindOf(entry)
+    const group = `${t('minibrowser:credentials.group')}: ${t(`minibrowser:credentials.groups.${groupOf(entry)}`)}`
+    if (entryKind !== 'login') return [entry.site, group].filter(Boolean)
+    return [entry.label ? entry.site : '', lastUsed(entry), group].filter(Boolean)
+  }
+
+  const vaultSection = unreadable ? (
+    <SettingsSection title={t('settings:credentials.sections.vault')}>
+      <SettingsRow
+        icon={<span className={`${layout.dot} ${layout.dotError}`} />}
+        label={t('minibrowser:passwords.unreadableTitle')}
+        warning={t('minibrowser:passwords.unreadableBody')}
+      >
+        <Button variant="danger" disabled={busy} onClick={() => setConfirmReset(true)}>{t('minibrowser:passwords.reset')}</Button>
+      </SettingsRow>
+    </SettingsSection>
+  ) : unavailable ? (
+    <SettingsSection title={t('settings:credentials.sections.vault')}>
+      <SettingsRow
+        icon={<span className={`${layout.dot} ${layout.dotWarn}`} />}
+        label={t('minibrowser:passwords.unavailableTitle')}
+        warning={[t('minibrowser:passwords.unavailableBody'), ...(listError ? [listErrorText(listError)] : [])]}
+      >
+        <Button variant="secondary" loading={retrying} disabled={retrying} onClick={retryList}>{t('minibrowser:passwords.retry')}</Button>
+      </SettingsRow>
+    </SettingsSection>
+  ) : status?.ok ? (
+    <SettingsSection title={t('settings:credentials.sections.vault')}>
+      <SettingsRow
+        icon={<span className={`${layout.dot} ${layout.dotOn}`} />}
+        label={t(status.protection === 'dpapi' ? 'minibrowser:passwords.protectionDpapi' : 'minibrowser:passwords.protectionFile')}
+      />
+    </SettingsSection>
+  ) : null
+
+  // One list, like every other settings list; the type and group dropdowns filter it.
+  const listSections = (
+    <SettingsSection>
+      {!loaded ? (
+        <SettingsEmpty>
+          <span className={settingsStyles.loading} role="status">
+            <Loader2 size={14} className={styles.spin} />{t('minibrowser:credentials.loading')}
+          </span>
+        </SettingsEmpty>
+      ) : visible.length === 0 ? (
+        <SettingsEmpty>
+          <div className={settingsStyles.empty}>
+            {t(entries.length === 0 ? 'minibrowser:credentials.empty' : 'minibrowser:credentials.noMatches')}
+            {entries.length > 0 && (
+              <Button variant="secondary" onClick={() => { setFilter(''); setKindFilter('all'); setGroupFilter('all') }}>
+                {t('minibrowser:credentials.clearFilters')}
+              </Button>
+            )}
+          </div>
+        </SettingsEmpty>
+      ) : visible.map(entry => {
+        const entryKind = kindOf(entry)
+        return (
+          <SettingsRow key={entry.id} icon={kindIcon(entryKind)} label={titleOf(entry)} tip={tipOf(entry)}>
+            {entryKind === 'login' && entry.username && (
+              <span className={`${layout.meta} ${settingsStyles.username}`} title={entry.username}>{entry.username}</span>
+            )}
+            {entryKind !== 'login' && <IconButton icon={<Eye size={16} />} disabled={busy || locked}
+              onClick={() => setViewEntry(entry)} aria-label={t('minibrowser:credentials.viewNamed', { name: titleOf(entry) })} tooltip={t('minibrowser:credentials.view')} />}
+            <IconButton icon={<Pencil size={16} />} disabled={busy || locked} onClick={() => startEdit(entry)}
+              aria-label={t('minibrowser:credentials.editNamed', { name: titleOf(entry) })} tooltip={t('minibrowser:passwords.edit')} />
+            <IconButton icon={<Trash2 size={16} />} disabled={busy || locked} onClick={() => setConfirmDelete(entry)}
+              aria-label={t('minibrowser:credentials.deleteNamed', { name: titleOf(entry) })} tooltip={t('minibrowser:passwords.delete')} />
+          </SettingsRow>
+        )
+      })}
+    </SettingsSection>
+  )
+
+  const settingsContent = (
+    <SettingsPanel
+      title={t('settings:nav.credentials')}
+      count={loaded && !locked ? entries.length : undefined}
+      actions={<>
+        <SettingsSelect value={kindFilter} onChange={e => setKindFilter(e.target.value as typeof kindFilter)} aria-label={t('minibrowser:credentials.type')}>
+          <option value="all">{t('minibrowser:credentials.all')}</option>
+          {KINDS.map(value => <option key={value} value={value}>{t(`minibrowser:credentials.kinds.${value}`)}</option>)}
+        </SettingsSelect>
+        <SettingsSelect value={groupFilter} onChange={e => setGroupFilter(e.target.value as typeof groupFilter)} aria-label={t('minibrowser:credentials.group')}>
+          <option value="all">{t('minibrowser:credentials.allGroups')}</option>
+          {GROUPS.map(value => <option key={value} value={value}>{t(`minibrowser:credentials.groups.${value}`)}</option>)}
+        </SettingsSelect>
+        <Button variant="secondary" icon={<Plus size={14} />} onClick={startAdd} disabled={!loaded || busy || locked}>
+          {t('minibrowser:credentials.add')}
+        </Button>
+      </>}
+    >
+      <SettingsSearch
+        value={filter}
+        onChange={setFilter}
+        placeholder={t('minibrowser:credentials.search')}
+        inputProps={{ spellCheck: false, ...NO_AUTOFILL }}
+      />
+      {locked ? vaultSection : <>{listSections}{vaultSection}</>}
+    </SettingsPanel>
+  )
+
   return (
     <>
       {onClose ? <Modal isOpen={isOpen} onClose={onClose} size="md" title={<><KeyRound size={18} /> {t('minibrowser:credentials.title')}</>}
         closeOnEsc={!mode && !viewEntry && !confirmDelete && !confirmReset} closeOnOverlayClick={!mode && !viewEntry && !busy} contentClassName={styles.dialog}>
         <ModalBody>{content}</ModalBody><ModalFooter><Button variant="secondary" onClick={onClose}>{t('common:actions.close')}</Button></ModalFooter>
-      </Modal> : content}
+      </Modal> : settingsContent}
 
       {mode && <Modal isOpen onClose={resetForm} size="md" title={t(editing ? 'minibrowser:credentials.editTitle' : 'minibrowser:credentials.add')}
         closeDisabled={busy} closeOnOverlayClick={!dirty && !busy}>
