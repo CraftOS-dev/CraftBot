@@ -2292,6 +2292,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "figma_canvas_control":
             await self._handle_figma_canvas_control(data)
 
+        elif msg_type == "composio_apps":
+            await self._handle_composio_apps(data, ws)
+
         # Playbook catalogue handlers
         elif msg_type == "playbook_list":
             await self._handle_playbook_list()
@@ -7905,6 +7908,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         result = await control_canvas(self._system_for("figma"), data)
         await self._broadcast({"type": "figma_canvas_result", "data": result})
+
+    async def _handle_composio_apps(self, data: dict, ws=None) -> None:
+        """The Composio page in Settings: list, connect and manage its apps.
+
+        Answers go to the page that asked: sign-in links and polling state
+        mean nothing to another tab."""
+        from app.ui_layer.settings.composio_apps import control_apps
+
+        result, note = await control_apps(self._system_for("composio"), data)
+        if note:
+            self._notify_agent_integration_event(note)
+        await self._send_to(ws, {"type": "composio_apps_result", "data": result})
 
     async def _handle_integration_get_config(
         self, integration_id: str, request_id: Optional[str] = None

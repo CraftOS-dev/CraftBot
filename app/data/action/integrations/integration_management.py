@@ -120,7 +120,9 @@ def list_available_integrations(input_data: dict) -> dict:
                 "The integration to connect, using its exact id. Valid values: slack, "
                 "discord, telegram, whatsapp, whatsapp_business, wechat, messenger, "
                 "notion, linkedin, posthog, supabase, dropbox, evernote, monday, "
-                "obsidian, higgsfield, and "
+                "obsidian, higgsfield, composio (one sign-in that opens 2,500+ "
+                "more apps; offer it when the user wants an app that has no "
+                "integration of its own here), and "
                 "the Google Workspace apps as SEPARATE ids — gmail, google_drive, "
                 "google_docs, google_calendar, google_youtube (there is no single "
                 "'google' integration). Call list_available_integrations if unsure."
@@ -145,7 +147,9 @@ def list_available_integrations(input_data: dict) -> dict:
                 "monday: {api_token (personal API token: profile picture > Developers > "
                 "API token > Show)}, "
                 "obsidian: {vault (vault name or folder path; empty connects the vault "
-                "opened last in Obsidian)}. "
+                "opened last in Obsidian)}, "
+                "composio: {api_key (consumer key ck_…; only when the user cannot sign "
+                "in with the browser)}. "
                 "Leave empty for OAuth or interactive (QR code) flows."
             ),
             "example": {"bot_token": "123456:ABC-DEF"},
