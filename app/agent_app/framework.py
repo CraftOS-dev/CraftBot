@@ -72,6 +72,25 @@ def last_listed(path: str, app_id: str) -> dict | None:
     )
 
 
+def last_listed_as(reference: str) -> dict | None:
+    """The app a command names by its name, id, folder or address, as the last
+    list had it; None when none or several answer to it."""
+    address = re.sub(r"^http://(localhost|\[::1\])", "http://127.0.0.1", reference)
+    found = [
+        row
+        for row in _last_listed.get(home(), [])
+        if reference in (row.get("id"), row.get("name"), row.get("path"))
+        or address.rstrip("/")
+        == (row.get("url") or f"http://127.0.0.1:{row.get('port')}").rstrip("/")
+        or (
+            not row.get("connection")
+            and Path(reference).is_absolute()
+            and Path(reference).resolve() == Path(row["path"]).resolve()
+        )
+    ]
+    return found[0] if len(found) == 1 else None
+
+
 async def list_apps() -> dict:
     """Run the framework's registry query and retain its data and diagnostics."""
     # First-use unpacking and cache verification must not block the server loop.

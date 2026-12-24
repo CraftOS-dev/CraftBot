@@ -1,5 +1,5 @@
 ---
-version: 16
+version: 17
 purpose: agent operations manual
 ---
 
@@ -1129,7 +1129,7 @@ CraftBot hosts apps through the unchanged Agent-App framework. The framework own
 - An `[On screen: ...]` line on the user's message says what an app showed when they sent it. Before answering questions about an app's current data, selection or visible files, inspect its A2App context and declared operations. A folder listing does not describe the open UI.
 - For code changes, follow the framework lifecycle: develop the candidate, validate, then call `agent_app_framework_workflow(activity='verify', path, app_id, request)` and await its independent CraftBot subagent verdict. Repair defects and repeat validation/verification before promotion. A queued, blocked or incomplete check is not a pass.
 - Apps are displayed inside CraftBot; do not open a separate browser tab. An app has any number of sessions. Each belongs to that app for good, lives under Chat & Task and opens with the app beside it. The person also opens the app by itself from the sidebar, with a panel for its sessions, settings and info.
-- App-to-agent requests require the owner's Allow requests to CraftBot setting. Each kind of request has one session in the app and returns to it. Honor task-scoped credentials and permissions; never expose tokens in prompts or chat.
+- App-to-agent requests require the owner's Allow requests to CraftBot setting. A request is worked in the chat it began in: beside the app the user clicked in, or where you ran the command that caused it. Every other one, such as a daily routine, goes to the app's main session, one for each app. When the user wants one of those in the chat you are in, or back again, use `agent_app_request_session`. Honor task-scoped credentials and permissions; never expose tokens in prompts or chat.
 - The app's panel and Settings → Agent App hold the same controls: theme, startup, log cleanup, requests, code lock, backups, sharing, export and delete. A locked app can be used but not changed; only the person unlocks it. Shared profile bundles carry sanitized framework exports, not live data or task grants.
 
 

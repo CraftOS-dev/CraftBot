@@ -50,6 +50,9 @@ export function AppPanel({ app, visible, themeRequest }: {
   const stale = useAppSelector(state => !state.connection.connected || state.agentApp.framework.status !== 'success')
   const state = useAppState(app, job, stale)
   const tabs = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLElement>(null)
+  const request = useAppSelector(state => state.agentApp.pageRequest)
+  const seenRequest = useRef(request)
 
   useEffect(() => {
     if (!themeRequest) return
@@ -60,6 +63,17 @@ export function AppPanel({ app, visible, themeRequest }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [themeRequest])
 
+  // The person asked for work in the app: show it beside the app. Never while
+  // they use the panel itself or have something written in it.
+  useEffect(() => {
+    if (!request || request === seenRequest.current) return
+    seenRequest.current = request
+    const section = panel.current
+    if (request.path !== app.path || request.appId !== app.id || !visible || !section) return
+    if (section.contains(document.activeElement) || section.querySelector('textarea')?.value) return
+    navigate(`/session/${request.sessionId}`)
+  }, [request, app.path, app.id, visible, navigate])
+
   const onTabKeyDown = (event: KeyboardEvent) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
     if (!step) return
@@ -69,7 +83,7 @@ export function AppPanel({ app, visible, themeRequest }: {
     tabs.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[to]?.focus()
   }
 
-  return <section className={styles.panel} aria-label={t('panel.label', { name: app.name })}>
+  return <section ref={panel} className={styles.panel} aria-label={t('panel.label', { name: app.name })}>
     <header className={styles.head}>
       <span className={styles.mark}>{app.connection ? <Globe size={16} /> : <Box size={16} />}</span>
       <h2 className={styles.name} title={app.name}>{app.name}</h2>

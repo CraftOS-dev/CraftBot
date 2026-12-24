@@ -30,12 +30,18 @@ from app.agent_app.framework_store import app_key
 from app.agent_app.sharing import LanRelay, ShareError, _relocated, logger
 
 REPORTER_PATH = "/__craftbot/view.js"
+# On what the person does in the page: the CraftBot window it is shown in and,
+# after a space, the session beside it. The relay keeps it from the app.
+BESIDE_HEADER = "X-CraftBot-Beside"
 
 # CraftBot's own script, added to the app's page by the relay, before any of
 # the app's. First it lets the page read and set its cookies by their own
 # names. Then, inside a frame, it reports what is open: on load and whenever
 # the address, title or visible heading changes (a burst of changes becomes
-# one message), and an empty report when the person leaves the page.
+# one message), and an empty report when the person leaves the page. CraftBot's
+# frame tells it which session is beside the page; it marks the calls the
+# person's own actions make with that, so a request the app then sends to
+# CraftBot is worked in that session (framework_origins.py).
 REPORTER = """(() => {
   if (window.__craftbotView) return;
   window.__craftbotView = true;
@@ -90,6 +96,37 @@ REPORTER = """(() => {
     timer = null;
     post({ route: '', title: '', heading: '' });
   });
+  let beside = '', acted = -Infinity;
+  for (const name of ['pointerdown', 'pointerup', 'keydown', 'drop'])
+    window.addEventListener(name, event => { if (event.isTrusted) acted = performance.now(); }, true);
+  window.addEventListener('message', event => {
+    if (event.source === window.parent && (host === '*' || event.origin === host)
+        && event.data && event.data.type === 'craftbot-beside') beside = String(event.data.beside || '');
+  });
+  const marked = (method, url) => {
+    if (!beside || /^(get|head|options)$/i.test(method || 'GET')) return false;
+    if (performance.now() - acted > 5000) return false;
+    try { return new URL(url, document.baseURI).origin === window.location.origin; } catch { return false; }
+  };
+  const call = window.fetch;
+  window.fetch = function (input, init) {
+    const request = input instanceof Request ? input : null;
+    if (init instanceof Request || !marked((init && init.method) || (request && request.method), request ? request.url : input))
+      return call.apply(this, arguments);
+    const headers = new Headers((init && init.headers) || (request && request.headers) || undefined);
+    headers.set(__BESIDE__, beside);
+    return call.call(this, input, { ...init, headers });
+  };
+  const { open, send } = XMLHttpRequest.prototype;
+  const calls = new WeakMap();
+  XMLHttpRequest.prototype.open = function (method, url) {
+    calls.set(this, [method, url]);
+    return open.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function () {
+    if (marked(...(calls.get(this) || []))) this.setRequestHeader(__BESIDE__, beside);
+    return send.apply(this, arguments);
+  };
   new MutationObserver(schedule).observe(document.documentElement, {
     subtree: true, childList: true, characterData: true,
     attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'],
@@ -135,9 +172,11 @@ def _opens_page(request) -> bool:
 class ViewRelay(LanRelay):
     """One app, shown in CraftBot's frame at http://<loopback>:<port>."""
 
-    def __init__(self, address, ports, key):
+    def __init__(self, address, ports, key, origins):
         # The address the app knows itself by, and is reached at.
         super().__init__("127.0.0.1", ports, address)
+        self.key = key
+        self.origins = origins
         # What this app's cookies are named after in the browser.
         self.prefix = f"cb_{hashlib.sha256(key.encode()).hexdigest()[:12]}_"
 
@@ -187,20 +226,26 @@ class ViewRelay(LanRelay):
         # whether this browser can reach the relay at all.
         if request.path == REPORTER_PATH:
             return web.Response(
-                text=REPORTER.replace("__PREFIX__", json.dumps(self.prefix)),
+                text=REPORTER.replace("__PREFIX__", json.dumps(self.prefix)).replace(
+                    "__BESIDE__", json.dumps(BESIDE_HEADER)
+                ),
                 content_type="text/javascript",
                 headers={"Cache-Control": "no-cache"},
             )
         refusal = self._refusal(request)
         if refusal is not None:
             return refusal
-        return await super()._handle(request)
+        window, _, session_id = request.headers.get(BESIDE_HEADER, "").partition(" ")
+        if not window:
+            return await super()._handle(request)
+        with self.origins.during(self.key, session_id or None, window=window):
+            return await super()._handle(request)
 
     def _upstream_cookie(self, name):
         return name[len(self.prefix) :] if name.startswith(self.prefix) else None
 
     def _forward_headers(self, request, drop=()):
-        headers = super()._forward_headers(request, drop)
+        headers = super()._forward_headers(request, (*drop, BESIDE_HEADER.lower()))
         if _opens_page(request):
             # Asked for uncompressed, so the reporter can be added.
             for key in [k for k in headers if k.lower() == "accept-encoding"]:
@@ -347,7 +392,9 @@ class FrameworkViews:
         store = self.host.store
         saved = (store.get("view", key) or {}).get("port")
         taken = {row.get("port") for row in store.all("view")}
-        relay = ViewRelay(address, relay_ports(key, saved, taken), key)
+        relay = ViewRelay(
+            address, relay_ports(key, saved, taken), key, self.host.origins
+        )
         await relay.start()
         if not saved:
             store.put("view", key, {"port": relay.bound})

@@ -1,5 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
-import { reconcileFrameworkIframes, frameworkFrameId, removeIframe } from '../../features/agentApps/frameHost'
+import { reconcileFrameworkIframes, frameworkFrameId, removeIframe, WINDOW_ID } from '../../features/agentApps/frameHost'
 import { setConnected } from './connectionSlice'
 import type { AgentAppBuildEvent, BuildSnapshot, FrameworkRegistryApp, FrameworkConnectedApp, FrameworkRegistryResponse, FrameworkLifecycleResult } from '../../types'
 import { register } from '../socket/messageRegistry'
@@ -35,6 +35,10 @@ export interface FrameworkInstall {
 
 const FEED_KEPT = 200
 
+/** Work an app asked CraftBot for when the person used the app's own page in
+ *  this window, and the session it is done in. */
+interface PageRequest { path: string; appId: string; sessionId: string }
+
 interface AgentAppState {
   frameworkLifecycle: Record<string, FrameworkLifecycleResult>
   framework: {
@@ -49,6 +53,7 @@ interface AgentAppState {
   frameworkInstalls: Record<string, FrameworkInstall>
   todos: Record<string, AgentAppTodo[]>
   buildFeeds: Record<string, BuildFeed>
+  pageRequest: PageRequest | null
 }
 
 const initialState: AgentAppState = {
@@ -57,6 +62,7 @@ const initialState: AgentAppState = {
   frameworkInstalls: {},
   todos: {},
   buildFeeds: {},
+  pageRequest: null,
 }
 
 const agentAppSlice = createSlice({
@@ -66,6 +72,9 @@ const agentAppSlice = createSlice({
     receiveFrameworkTheme(state, action: PayloadAction<Pick<FrameworkRegistryApp, 'path' | 'id' | 'uiTheme'>>) {
       const app = state.framework.apps.find(app => app.path === action.payload.path && app.id === action.payload.id)
       if (app) app.uiTheme = action.payload.uiTheme
+    },
+    receivePageRequest(state, action: PayloadAction<PageRequest>) {
+      state.pageRequest = action.payload
     },
     receiveFrameworkLifecycle(state, action: PayloadAction<FrameworkLifecycleResult>) {
       const result = action.payload
@@ -148,7 +157,7 @@ const agentAppSlice = createSlice({
     })
   },
 })
-export const { receiveFrameworkTheme, receiveFrameworkLifecycle, receiveFrameworkList, frameworkInstallStarted, frameworkInstallFinished, setTodos, receiveBuildEvent, receiveBuildFeed } = agentAppSlice.actions
+export const { receiveFrameworkTheme, receivePageRequest, receiveFrameworkLifecycle, receiveFrameworkList, frameworkInstallStarted, frameworkInstallFinished, setTodos, receiveBuildEvent, receiveBuildFeed } = agentAppSlice.actions
 
 export default agentAppSlice.reducer
 
@@ -162,6 +171,11 @@ register('agent_app_framework_lifecycle', (data, dispatch) => {
 
 register('agent_app_framework_list', (data, dispatch) => {
   dispatch(receiveFrameworkList(data as FrameworkRegistryResponse))
+})
+
+register('agent_app_request', (data, dispatch) => {
+  const { window: id, ...request } = data as PageRequest & { window: string }
+  if (id === WINDOW_ID) dispatch(receivePageRequest(request))
 })
 
 register('agent_app_build_event', (data, dispatch) => {

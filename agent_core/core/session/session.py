@@ -82,8 +82,8 @@ class Session:
         agent_app_framework_key: Registry identity of the Agent App this session
             works in, separate from the legacy project id. An app can have any
             number of sessions.
-        agent_app_job: The app's own job (a capability it asked for) this
-            session was started for; None for a session the user started.
+        agent_app_main: Whether this is its app's main session: where the
+            app's own requests go, like Main for the agent. Each app has one.
         shown_app_key: The Agent App that opens beside this session, or None.
         linked_app_keys: Every Agent App this session has shown, latest first.
             It lists the session in those apps' panels.
@@ -115,11 +115,9 @@ class Session:
     agent_app_project_id: Optional[str] = None
     agent_app_framework_key: Optional[str] = None
     agent_app_framework_pending: bool = False
-    agent_app_job: Optional[str] = None
+    agent_app_main: bool = False
     shown_app_key: Optional[str] = None
     linked_app_keys: List[str] = field(default_factory=list)
-    isolated_app_task: bool = False
-    app_task_actions: List[str] = field(default_factory=list)
     gui_mode: bool = False
     reasoning_effort: Optional[str] = None
     # Per-run usage counters
@@ -163,8 +161,8 @@ class Session:
     @property
     def titled_by_request(self) -> bool:
         """Whether the user's first request names this session. Main, an app's
-        build and an app's own job have a name from the start."""
-        if self.agent_app_job or self.agent_app_framework_pending:
+        build and an app's main session have a name from the start."""
+        if self.agent_app_main or self.agent_app_framework_pending:
             return False
         return self.type in (SessionType.CHAT, SessionType.AGENT_APP)
 
@@ -214,11 +212,9 @@ class Session:
             "agent_app_project_id": self.agent_app_project_id,
             "agent_app_framework_key": self.agent_app_framework_key,
             "agent_app_framework_pending": self.agent_app_framework_pending,
-            "agent_app_job": self.agent_app_job,
+            "agent_app_main": self.agent_app_main,
             "shown_app_key": self.shown_app_key,
             "linked_app_keys": self.linked_app_keys,
-            "isolated_app_task": self.isolated_app_task,
-            "app_task_actions": self.app_task_actions,
             "gui_mode": self.gui_mode,
             "reasoning_effort": self.reasoning_effort,
             "input_tokens": self.input_tokens,
@@ -247,17 +243,11 @@ class Session:
             agent_app_project_id=data.get("agent_app_project_id"),
             agent_app_framework_key=app_key,
             agent_app_framework_pending=data.get("agent_app_framework_pending", False),
-            agent_app_job=data.get("agent_app_job"),
+            agent_app_main=data.get("agent_app_main", bool(app_key)),
             shown_app_key=data.get("shown_app_key", app_key),
             linked_app_keys=list(
                 data.get("linked_app_keys", [app_key] if app_key else [])
             ),
-            isolated_app_task=data.get("isolated_app_task") is True,
-            app_task_actions=[
-                name
-                for name in data.get("app_task_actions", [])
-                if isinstance(name, str)
-            ],
             gui_mode=data.get("gui_mode", False),
             reasoning_effort=_stored_reasoning_effort(data.get("reasoning_effort")),
             input_tokens=data.get("input_tokens", 0),

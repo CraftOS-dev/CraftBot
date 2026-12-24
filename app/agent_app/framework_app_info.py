@@ -93,15 +93,6 @@ def code_locked(path: str) -> bool:
     return _document(Path(path) / "manifest.json").get("modificationLock") is True
 
 
-def job_title(row: dict, job: str) -> str:
-    """A job's name in words, as the app describes it."""
-    if not row.get("connection"):
-        for item in jobs(row["path"]):
-            if item["name"] == job and item["description"] != job:
-                return item["description"]
-    return job.replace("_", " ").replace("-", " ").strip().capitalize()
-
-
 def local_commands(path: str) -> list[dict]:
     """A local app's operations by module, in the order its manifest lists them."""
     root = Path(path)
@@ -511,7 +502,6 @@ __all__ = [
     "code_locked",
     "commands",
     "info",
-    "job_title",
     "jobs",
     "live_info",
     "lock_code",

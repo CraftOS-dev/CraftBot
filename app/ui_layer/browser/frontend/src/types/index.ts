@@ -159,8 +159,8 @@ export interface SessionInfo {
   agentAppProjectId?: string | null
   agentAppFrameworkKey?: string | null
   agentAppFrameworkPending?: boolean
-  /** The Agent App's own job this session was started for; null for a session the user started. */
-  agentAppJob?: string | null
+  /** Whether it is its Agent App's main session, where the app's own requests go. */
+  agentAppMain?: boolean
   /** The Agent App that opens beside this session. */
   shownAppKey?: string | null
   /** Every Agent App it has shown, latest first: their panels list it. */

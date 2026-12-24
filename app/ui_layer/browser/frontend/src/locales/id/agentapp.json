@@ -99,8 +99,8 @@
     "noMessages": "Belum ada pesan",
     "now": "Sekarang",
     "you": "Anda: {{text}}",
-    "fromApp": "Dari aplikasi",
-    "fromAppHint": "Aplikasi yang memulai sesi ini"
+    "requests": "Permintaan aplikasi",
+    "requestsHint": "Permintaan dari aplikasi masuk ke sini"
   },
   "capabilities": {
     "title": "Kemampuan",

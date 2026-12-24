@@ -99,8 +99,8 @@
     "noMessages": "Aún no hay mensajes",
     "now": "Ahora",
     "you": "Tú: {{text}}",
-    "fromApp": "Desde la app",
-    "fromAppHint": "La app inició esta sesión"
+    "requests": "Solicitudes de la app",
+    "requestsHint": "Aquí llegan las solicitudes de la app"
   },
   "capabilities": {
     "title": "Capacidades",

@@ -99,8 +99,8 @@
     "noMessages": "メッセージはまだありません",
     "now": "今",
     "you": "あなた: {{text}}",
-    "fromApp": "アプリから",
-    "fromAppHint": "アプリが始めたセッションです"
+    "requests": "アプリの依頼",
+    "requestsHint": "アプリからの依頼はここに届きます"
   },
   "capabilities": {
     "title": "できること",

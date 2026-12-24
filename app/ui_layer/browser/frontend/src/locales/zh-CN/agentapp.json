@@ -99,8 +99,8 @@
     "noMessages": "还没有消息",
     "now": "现在",
     "you": "你：{{text}}",
-    "fromApp": "来自应用",
-    "fromAppHint": "由应用发起的会话"
+    "requests": "应用请求",
+    "requestsHint": "应用的请求都在这里处理"
   },
   "capabilities": {
     "title": "能力",

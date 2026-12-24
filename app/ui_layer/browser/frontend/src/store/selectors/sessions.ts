@@ -17,9 +17,8 @@ export const isAppBuild = (session: SessionInfo): boolean =>
   session.type === 'agent_app' && !!(session.agentAppFrameworkPending || session.agentAppBuild?.building)
 
 /** The Agent App a session belongs to, for good: it was started in the app, or
- *  by one of the app's own jobs. Null for a chat, which can show any app. */
-export const sessionApp = (session?: SessionInfo) =>
-  frameworkSessionIdentity(session?.agentAppFrameworkKey ?? (session?.agentAppJob ? session.shownAppKey : null))
+ *  is its main session. Null for a chat, which can show any app. */
+export const sessionApp = (session?: SessionInfo) => frameworkSessionIdentity(session?.agentAppFrameworkKey)
 
 /** A conversation of its own: Main, a chat, or a session of an app. The build
  *  of an app is part of that app's view, and a session from before apps had
@@ -44,8 +43,8 @@ export const selectChatSessions = createSelector(
       .sort(byLatest),
 )
 
-/** The sessions of an app (its frameworkKey), latest first: its own, and every
- *  chat it was opened in. */
+/** The sessions of an app (its frameworkKey): its main one, then by latest
+ *  activity its others and every chat it was opened in. */
 export const selectAppSessions = createSelector(
   [selectSessions, (_state: RootState, appKey: string) => appKey],
   (sessions, appKey): SessionInfo[] =>
@@ -55,7 +54,7 @@ export const selectAppSessions = createSelector(
         const own = sessionApp(s)
         return own ? frameworkKey(own.path, own.appId) === appKey : s.linkedAppKeys?.some(key => sessionAppKey(key) === appKey)
       })
-      .sort(byLatest),
+      .sort((a, b) => Number(!!b.agentAppMain) - Number(!!a.agentAppMain) || byLatest(a, b)),
 )
 
 export const selectSessionById = (state: RootState, sessionId: string): SessionInfo | undefined =>

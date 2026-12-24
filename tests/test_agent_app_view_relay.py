@@ -17,7 +17,9 @@ import pytest
 from aiohttp import web
 
 from app.agent_app import framework_view_relay
+from app.agent_app.framework_origins import RequestOrigins
 from app.agent_app.framework_view_relay import (
+    BESIDE_HEADER,
     REPORTER_PATH,
     FrameworkViews,
     ViewRelay,
@@ -29,7 +31,7 @@ from app.agent_app.framework_view_relay import (
 PAGE = b"<!doctype html><html><head><title>App</title></head><body><h1>Hi</h1></body></html>"
 SCRIPT = gzip.compress(b"console.log('the app')" * 50)
 TAG = f'<script src="{REPORTER_PATH}"></script>'.encode()
-MINE = ViewRelay("http://127.0.0.1:1", (0,), "notes").prefix
+MINE = ViewRelay("http://127.0.0.1:1", (0,), "notes", None).prefix
 BROWSER = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
 
 
@@ -89,7 +91,7 @@ def _app(seen: list):
     return app
 
 
-def _through_relay(check, app=None):
+def _through_relay(check, app=None, origins=None):
     """Run `check(get, relay, upstream, seen)` against a relay in front of the app."""
 
     async def run():
@@ -99,7 +101,7 @@ def _through_relay(check, app=None):
         site = web.TCPSite(runner, "127.0.0.1", 0)
         await site.start()
         upstream = f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}"
-        relay = ViewRelay(upstream, (0,), "notes")
+        relay = ViewRelay(upstream, (0,), "notes", origins or RequestOrigins())
         await relay.start()
         address = f"http://127.0.0.1:{relay.bound}"
         try:
@@ -187,6 +189,24 @@ def test_the_app_sees_its_own_page_calling_it_at_its_own_address():
     _through_relay(check)
 
 
+def test_what_the_person_does_beside_a_session_is_noted_and_kept_from_the_app():
+    origins = RequestOrigins()
+
+    async def check(get, address, upstream, seen):
+        await get("/echo", "POST", Origin=address, **{BESIDE_HEADER: "w1 chat"})
+        await get("/echo", "POST", Origin=address, **{BESIDE_HEADER: "w2 "})
+        await get("/echo", "POST", Origin=address)
+        assert not any(BESIDE_HEADER in request.headers for request in seen)
+        acts = origins._acts["notes"]
+        assert [(act.window, act.session_id) for act in acts] == [
+            ("w1", "chat"),
+            ("w2", None),
+        ]
+        assert all(act.start <= act.end for act in acts)
+
+    _through_relay(check, origins=origins)
+
+
 def test_a_redirect_stays_at_the_relays_address():
     async def check(get, address, upstream, seen):
         response, _ = await get("/go")
@@ -254,7 +274,7 @@ def test_a_sign_in_cookie_is_kept_at_the_relays_address():
 
 
 def test_an_app_gets_its_own_cookies_and_no_other_apps():
-    other = ViewRelay("http://127.0.0.1:1", (0,), "bank").prefix
+    other = ViewRelay("http://127.0.0.1:1", (0,), "bank", None).prefix
     assert other != MINE
 
     async def check(get, address, upstream, seen):
@@ -414,7 +434,7 @@ def _with_streams(check):
         site = web.TCPSite(runner, "127.0.0.1", 0)
         await site.start()
         port = site._server.sockets[0].getsockname()[1]
-        relay = ViewRelay(f"http://127.0.0.1:{port}", (0,), "notes")
+        relay = ViewRelay(f"http://127.0.0.1:{port}", (0,), "notes", RequestOrigins())
         await relay.start()
         try:
             async with aiohttp.ClientSession(
@@ -526,7 +546,7 @@ def test_each_app_keeps_one_relay_address(monkeypatch, tmp_path):
     store = _Store()
 
     async def run():
-        views = FrameworkViews(SimpleNamespace(store=store))
+        views = FrameworkViews(SimpleNamespace(store=store, origins=None))
         first = await views.sync(
             [LOCAL, HOSTED, {**LOCAL, "id": "off", "status": "stopped"}]
         )
@@ -549,7 +569,7 @@ def test_each_app_keeps_one_relay_address(monkeypatch, tmp_path):
         await views.close()
 
         # After a restart each app is at the address it had.
-        restarted = FrameworkViews(SimpleNamespace(store=store))
+        restarted = FrameworkViews(SimpleNamespace(store=store, origins=None))
         assert await restarted.sync([LOCAL, HOSTED]) == first
         await restarted.close()
         # Nothing starts again once CraftBot is closing.
@@ -564,7 +584,7 @@ def test_an_app_returns_to_its_port_after_something_else_held_it(monkeypatch, tm
         "configured_cli",
         lambda: SimpleNamespace(home=tmp_path),
     )
-    host = SimpleNamespace(store=_Store())
+    host = SimpleNamespace(store=_Store(), origins=None)
 
     async def shown():
         views = FrameworkViews(host)

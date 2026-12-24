@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+from contextlib import nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,6 +23,9 @@ class TaskAuthority:
     token: str = field(repr=False)
     app_id: str
     active: bool = True
+    # The person must say first whether this work goes on (framework_bridge
+    # MAX_CHAIN): commands on the app are refused until they answer.
+    held: bool = False
     outcome: str | None = None
     check: object = field(default=None, repr=False)
     allowed_actions: frozenset[str] = field(
@@ -49,6 +53,29 @@ class TaskAuthority:
 task_authority: ContextVar[TaskAuthority | None] = ContextVar(
     "framework_task_authority", default=None
 )
+
+
+def _noted(surface: str, args: list[str]):
+    """Note a command on an app while it runs, with the session that runs it:
+    a request the app makes because of it belongs there (framework_origins)."""
+    from agent_core.core.state.session import StateSession
+    from app.agent_app.framework_host import get_host
+
+    host, state = get_host(), StateSession.bound()
+    if surface != "a2app" or not (args and host and state):
+        return nullcontext()
+    # The request the session works on, when this is part of its work.
+    work = host.bridge.executing.get(state.session_id)
+    if work and args[0] == work["authority"].target:
+        key = work["grantKey"]
+    else:
+        row = framework.last_listed_as(args[0])
+        if row is None:
+            return nullcontext()
+        key = host.app_key(row["path"], row["id"])
+    return host.origins.during(
+        key, state.session_id, chain=work["chain"] if work else 0
+    )
 
 
 async def command(
@@ -106,6 +133,10 @@ async def command(
     if authority is not None:
         if not authority.active or surface != "a2app":
             raise PermissionError("This task may only operate its assigned app.")
+        if authority.held:
+            raise PermissionError(
+                "Ask the user first whether to go on, with send_message and questions."
+            )
         if not args or args[0] != authority.target:
             raise PermissionError("Use the task's verified live app address.")
         # Context is a read-only A2App surface, not credential management.
@@ -318,7 +349,8 @@ async def command(
         lock = framework._lifecycle_locks.setdefault(key, asyncio.Lock())
         async with lock:
             return await invoke()
-    return await invoke()
+    with nullcontext() if verifying or help_requested else _noted(surface, args):
+        return await invoke()
 
 
 async def skill_sources() -> dict[str, Path]:

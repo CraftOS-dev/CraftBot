@@ -108,7 +108,7 @@ async def run_verification(host, row, stamp, request, parent_session_id):
             "CraftBot's subagent runtime is unavailable; verification was not started."
         )
     parent = host.agent.session_manager.get(parent_session_id)
-    if parent is None or getattr(parent, "isolated_app_task", False):
+    if parent is None:
         raise ValueError("Verification needs an existing owner conversation.")
     target = VerificationTarget(row["path"], stamp, read_dev(row["path"]), host)
     # Kept before this walk's own record replaces the last one.

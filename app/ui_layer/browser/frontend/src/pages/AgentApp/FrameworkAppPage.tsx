@@ -11,14 +11,14 @@ import { frameworkAppKey, receiveBuildFeed } from '../../store/slices/agentAppSl
 import { AppPanel } from '../../features/agentApps/panel/AppPanel'
 import { FrameworkAppControls } from '../../features/agentApps/FrameworkAppControls'
 import { FrameworkRequestFeedback, useFrameworkRequests } from '../../features/agentApps/FrameworkRequestFeedback'
-import { frameUrl, frameworkFrameId, keepsFrame, removeIframe } from '../../features/agentApps/frameHost'
+import { frameUrl, frameworkFrameId, keepsFrame, removeIframe, setFrameSession } from '../../features/agentApps/frameHost'
 import { useRelayReach } from '../../features/agentApps/useRelayReach'
 import { usePersistentAppFrame } from '../../features/agentApps/useAgentAppFrame'
 import { frameworkRequest } from '../../features/agentApps/frameworkApi'
 import { BuildCheckpoints, waitingForPerson } from '../../features/agentApps/BuildCheckpoints'
 import { AgentAppWorkspace } from './AgentAppWorkspace'
 import { ConstructionDock } from './ConstructionDock'
-import { frameworkKey, frameworkSessionIdentity } from '../../features/agentApps/frameworkIdentity'
+import { frameworkKey, frameworkSessionIdentity, isDraftSession } from '../../features/agentApps/frameworkIdentity'
 import { selectOpenQuestionSets } from '../../store/selectors/messages'
 import { selectAppBuild, selectSessionById } from '../../store/selectors/sessions'
 import type { AgentAppBuildEvent, BuildSnapshot, FrameworkRegistryApp } from '../../types'
@@ -72,7 +72,14 @@ function FrameworkFrame({ id, url, name, blocked, moving, retry }: { id: string;
   </div>
 }
 
-export function FrameworkView({ path, appId, blocked = false, moving = false }: { path: string; appId: string; blocked?: boolean; moving?: boolean }) {
+export function FrameworkView({ path, appId, sessionId, blocked = false, moving = false }: {
+  path: string
+  appId: string
+  /** The session beside the app; none on the app's own page. */
+  sessionId?: string
+  blocked?: boolean
+  moving?: boolean
+}) {
   const { t } = useTranslation('agentapp')
   const connected = useAppSelector(state => state.connection.connected)
   const listed = useAppSelector(state => state.agentApp.framework.hasSnapshot)
@@ -83,6 +90,8 @@ export function FrameworkView({ path, appId, blocked = false, moving = false }: 
   const busy = job?.status === 'running'
   const requests = useFrameworkRequests(path, appId, connected && app?.status === 'running' && !busy)
   const [frameAttempt, setFrameAttempt] = useState(0)
+  const beside = sessionId && !isDraftSession(sessionId) ? sessionId : undefined
+  useEffect(() => setFrameSession(frameworkFrameId(path, appId), beside), [path, appId, beside])
 
   // The view comes straight from the app list the sidebar already holds, so an
   // app shows the moment it is picked. A status probe that missed its answer
@@ -172,7 +181,7 @@ export function AppSessionPage({ sessionId, app }: { sessionId: string; app: { p
   const { t } = useTranslation('agentapp')
   return <AgentAppWorkspace labels={{ hide: t('page.hideChat'), show: t('page.showChat') }} rememberHidden={false} reveal={sessionId}
     panel={visible => <AppChat sessionId={sessionId} visible={visible} app={app} />}>
-    {moving => <FrameworkView path={app.path} appId={app.appId} moving={moving} />}
+    {moving => <FrameworkView path={app.path} appId={app.appId} sessionId={sessionId} moving={moving} />}
   </AgentAppWorkspace>
 }
 

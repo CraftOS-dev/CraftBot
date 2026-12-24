@@ -99,8 +99,8 @@
     "noMessages": "아직 메시지가 없습니다",
     "now": "지금",
     "you": "나: {{text}}",
-    "fromApp": "앱에서 시작",
-    "fromAppHint": "앱이 시작한 세션입니다"
+    "requests": "앱 요청",
+    "requestsHint": "앱의 요청이 여기로 옵니다"
   },
   "capabilities": {
     "title": "할 수 있는 일",

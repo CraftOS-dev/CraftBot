@@ -214,6 +214,68 @@ async def a2app_command(input_data: dict) -> dict:
 
 
 @action(
+    name="agent_app_request_session",
+    description=(
+        "Choose where one kind of request an Agent App sends CraftBot is worked. "
+        "Requests that begin in a chat stay in it; all others, such as an app's "
+        "daily routines, go to the app's main session. Use this only when the user "
+        "asks to get one of them in this chat, or to send it back."
+    ),
+    default=False,
+    mode="CLI",
+    action_sets=["a2app"],
+    parallelizable=False,
+    input_schema={
+        "path": {
+            "type": "string",
+            "description": "The app's exact registry path.",
+            "required": True,
+        },
+        "app_id": {
+            "type": "string",
+            "description": "The app's exact registry id.",
+            "required": True,
+        },
+        "request": {
+            "type": "string",
+            "description": "The kind of request, as the app names it, e.g. morning_brief.",
+            "required": True,
+        },
+        "here": {
+            "type": "boolean",
+            "description": "True: in this chat from now on. False: in the app's main session.",
+            "required": True,
+        },
+    },
+    output_schema={
+        "status": {"type": "string", "description": "'success' or 'error'."},
+        "message": {"type": "string", "description": "Failure explanation."},
+    },
+    test_payload={"simulated_mode": True},
+    icon="Route",
+)
+async def agent_app_request_session(input_data: dict) -> dict:
+    if input_data.get("simulated_mode"):
+        return {"status": "success"}
+    from app.agent_app.framework_host import get_host
+    from agent_core.core.state.session import StateSession
+
+    host, state = get_host(), StateSession.bound()
+    if host is None or state is None:
+        return {"status": "error", "message": "The native app host is unavailable."}
+    try:
+        await host.choose_request_session(
+            input_data["path"],
+            input_data["app_id"],
+            input_data["request"],
+            state.session_id if input_data["here"] else None,
+        )
+        return {"status": "success"}
+    except Exception as exc:
+        return {"status": "error", "message": str(exc)}
+
+
+@action(
     name="agent_app_framework_list",
     description=(
         "List apps in the Agent-App framework registry, including canonical app "

@@ -298,7 +298,7 @@ test('a slow app keeps loading for as long as it takes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let release!: () => void
   const held = new Promise<void>(resolve => { release = resolve })
-  await page.route('http://localhost:7935/tests/fixtures/panel-app.html*', async route => { await held; await route.continue() })
+  await page.route('**/tests/fixtures/panel-app.html*', async route => { await held; await route.continue() })
   await page.goto('/tests/panel-agent-apps.html')
   await show(page, 'Notes')
   await expect(appPanel(page).getByText(/Loading the app view/)).toBeVisible()

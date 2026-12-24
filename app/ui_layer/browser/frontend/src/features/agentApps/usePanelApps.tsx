@@ -42,7 +42,7 @@ export function usePanelApps(sessionId: string, enabled: boolean, visible = true
     canOpenProject: id => !!find(id),
     render: (id, moving, interactive) => {
       const app = find(id)
-      return app ? <FrameworkView key={id} path={app.path} appId={app.id} blocked={!interactive || moving || !visible} /> : null
+      return app ? <FrameworkView key={id} path={app.path} appId={app.id} sessionId={sessionId} blocked={!interactive || moving || !visible} /> : null
     },
   }
 }

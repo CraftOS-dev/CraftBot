@@ -660,7 +660,12 @@ class AgentBase:
         await self.trigger_service.cancel_sessions([session_id])
         # Removing its event stream also deletes its Mini Browser and profile
         # (_on_stream_removed).
-        return self.session_manager.delete_session(session_id)
+        deleted = self.session_manager.delete_session(session_id)
+        from app.agent_app.framework_host import get_host
+
+        if get_host():
+            await get_host().bridge.session_deleted(session_id)
+        return deleted
 
     async def clear_session(self, session_id: str) -> bool:
         """Start a session over as a new session (/clear, the chat's clear).
@@ -673,17 +678,23 @@ class AgentBase:
         Chat-message rows are cleared by the adapter (chat storage is a UI
         concern); this handles the agent-side state.
         """
-        # Runs can exist as queued continuations without a UI busy marker.
-        await self.request_run_stop(session_id)
-        # The run's own tasks stopped with it; the ones that outlive runs
-        # (servers, watchers) belong to the old session too.
-        await self.action_manager.background.stop_session(
-            session_id, StopReason.SESSION_RESET
-        )
-        if not self.session_manager.clear_session(session_id):
-            return False
-        self._persist_llm_session(session_id)
-        return True
+        from app.agent_app.framework_host import get_host
+
+        bridge = get_host().bridge if get_host() else None
+        with bridge.starting_over(session_id) if bridge else nullcontext():
+            if bridge:
+                await bridge.end_in(session_id)
+            # Runs can exist as queued continuations without a UI busy marker.
+            await self.request_run_stop(session_id)
+            # The run's own tasks stopped with it; the ones that outlive runs
+            # (servers, watchers) belong to the old session too.
+            await self.action_manager.background.stop_session(
+                session_id, StopReason.SESSION_RESET
+            )
+            if not self.session_manager.clear_session(session_id):
+                return False
+            self._persist_llm_session(session_id)
+            return True
 
     async def fold_session(self, session_id: str) -> Optional[int]:
         """Summarize a session's event stream now (/fold, the chat input's
@@ -1504,6 +1515,9 @@ class AgentBase:
                 if fmt is None:
                     continue
                 emoji, label = fmt
+                if payload.get("app_request"):
+                    lines.append((f"{emoji} {payload['app_request']}", ""))
+                    continue
                 name = (cause.get("name") or "").strip()
                 lines.append(
                     (f"{emoji} {label}: {name}" if name else f"{emoji} {label}", "")
@@ -1573,6 +1587,12 @@ class AgentBase:
         # The Mini Browser marks this session's tabs busy/idle (the user's
         # input on a busy agent's tab hands control to the user).
         self._notify_mini_browser("on_run_state", session_id, state)
+        if not self.at_work(session_id):
+            # An Agent App's request waiting for this session can start.
+            from app.agent_app.framework_host import get_host
+
+            if get_host():
+                get_host().bridge.session_free(session_id)
         if self.ui_controller:
             try:
                 from app.ui_layer.events import UIEvent, UIEventType
@@ -1754,7 +1774,7 @@ class AgentBase:
 
         def start_action(decision: dict):
             if "turn" not in allowed:
-                allowed["turn"] = self._early_start_allowed(trigger_data, session_id)
+                allowed["turn"] = self._early_start_allowed(trigger_data)
             if not allowed["turn"]:
                 return None
             return self._start_streamed_action(decision, trigger_data, session_id)
@@ -1771,7 +1791,7 @@ class AgentBase:
             sender=sender,
         )
 
-    def _early_start_allowed(self, trigger_data: TriggerData, session_id: str) -> bool:
+    def _early_start_allowed(self, trigger_data: TriggerData) -> bool:
         """Whether this turn's actions may start while its reply is still
         being written.
 
@@ -1786,9 +1806,6 @@ class AgentBase:
         from app.telegram_feedback import owner_permission_error
 
         if task_authority.get() is not None:
-            return False
-        session = self.session_manager.get(session_id)
-        if session is not None and getattr(session, "isolated_app_task", False):
             return False
         payload = trigger_data.payload or {}
         if (
@@ -1879,7 +1896,6 @@ class AgentBase:
 
         from app.agent_app.framework_commands import task_authority
 
-        session = self.session_manager.get(session_id)
         authority = task_authority.get()
 
         def refuse(action_name, message, **outcome):
@@ -1896,10 +1912,8 @@ class AgentBase:
                 )
             return {"status": "error", "message": message, **outcome}
 
-        if authority is not None or (
-            session and getattr(session, "isolated_app_task", False)
-        ):
-            if authority is None or (not authority.active and not authority.outcome):
+        if authority is not None:
+            if not authority.active and not authority.outcome:
                 return await refused(
                     refuse(
                         prepared_actions[0][0].name,
@@ -1950,12 +1964,13 @@ class AgentBase:
             if host:
                 for action, params in prepared_actions:
                     if action.name == "send_message" and params.get("questions"):
-                        run = host.bridge.current_run(session_id)
-                        if run:
-                            run["ask"] = {
+                        host.bridge.asks(
+                            session_id,
+                            {
                                 "message": params.get("message"),
                                 "questions": params["questions"],
-                            }
+                            },
+                        )
 
         from app.telegram_feedback import (
             owner_permission_error,
@@ -2093,7 +2108,6 @@ class AgentBase:
                 (trigger.payload or {}).get("reply_owed")
                 and not (task_finished or awaiting_answer)
                 and authority is None
-                and not getattr(session, "isolated_app_task", False)
                 and await self._chase_missing_reply(session, trigger)
             ):
                 return
@@ -2225,6 +2239,17 @@ class AgentBase:
         await self._display_react_error(session.id, info, critical=False)
         return False
 
+    def at_work(self, session_id: str) -> bool:
+        """Whether a run of the session is taking its turns now; a run that
+        waits for its background tasks leaves the session free for others."""
+        return session_id in self.busy_sessions and session_id not in self.waiting_runs
+
+    async def end_run(self, session_id: str, run_payload: dict) -> None:
+        """End a run that cannot take its next turn."""
+        session = self.session_manager.get(session_id)
+        if session:
+            await self._on_run_end(session, run_payload)
+
     async def _on_run_end(self, session: Session, run_payload: dict) -> None:
         """A run finished (no continuation): workflow cleanup + housekeeping."""
         run_source = run_payload.get("run_source", "")
@@ -2282,6 +2307,7 @@ class AgentBase:
         self, session_id: str, *, framework_task_key=None
     ) -> bool:
         """Force-stop a session's in-flight run (the chat UI's stop button).
+        Agent App requests that wait in the session start after it.
 
         Broadcasts ``stopping`` immediately (the button's spinner state),
         then delegates to the session runtime: kill registered child
@@ -2294,13 +2320,21 @@ class AgentBase:
 
         host = get_host()
         if host:
-            for run in list(host.bridge.runs.values()):
-                if run["sessionId"] == session_id and (
-                    framework_task_key is None or run["key"] == framework_task_key
-                ):
-                    await host.bridge.terminate(
-                        run, "user_stopped", settle=True, cancel=False
-                    )
+            # Chosen first: ending one lets the next that waits here start.
+            stopping = [
+                run
+                for run in host.bridge.runs.values()
+                if run["sessionId"] == session_id
+                and (
+                    run["key"] == framework_task_key
+                    if framework_task_key
+                    else host.bridge.is_worked(run)
+                )
+            ]
+            for run in stopping:
+                await host.bridge.terminate(
+                    run, "user_stopped", settle=True, cancel=False
+                )
         self._emit_run_state(session_id, "stopping")
         # Stop the session's browser work first: in-flight Mini Browser ops
         # are cancelled and its sub-agents lose browser access for good (the
@@ -2942,6 +2976,12 @@ class AgentBase:
                     f"[REACT ERROR] LLMConsecutiveFailureError — halting run for "
                     f"session {session_id}."
                 )
+                from app.agent_app.framework_host import get_host
+
+                if get_host():
+                    # An Agent App's request fails with its run: left open, it
+                    # would hold up every later one in this session.
+                    await get_host().bridge.ended(session_id)
                 self._emit_run_state(session_id, "idle")
                 await self._display_react_error(session_id, info, critical=is_critical)
                 await self._finish_memory_run(session_id, "failed", error=info.message)
@@ -3097,9 +3137,7 @@ class AgentBase:
                 (e.get("display") or e.get("content") or "") for e in entries
             ).strip()
             if query:
-                message = await asyncio.to_thread(
-                    memory_event_message, query, session_id
-                )
+                message = await asyncio.to_thread(memory_event_message, query)
                 if message:
                     log_memory_event(message, session_id)
         except Exception as e:

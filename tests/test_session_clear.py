@@ -131,7 +131,6 @@ def test_a_clear_keeps_the_sessions_identity(tmp_path):
                 "title": "Draft a reply to a review",
                 "agent_app_project_id": "9a07529e",
                 "agent_app_framework_key": '["home", "C:/apps/restaurant", "app"]',
-                "agent_app_job": "review_reply_draft",
                 "reasoning_effort": "high",
             }
         )
@@ -139,7 +138,7 @@ def test_a_clear_keeps_the_sessions_identity(tmp_path):
     streams.create_stream(session.id, Path(session.workspace_dir))
     try:
         manager.clear_session(session.id)
-        # The app's own job keeps its name: no request of the user's gave it one.
+        # An app's main session keeps its name: no request of the user's gave it one.
         assert session.title == "Draft a reply to a review"
         assert session.agent_app_project_id == "9a07529e"
         assert session.agent_app == ("C:/apps/restaurant", "app")

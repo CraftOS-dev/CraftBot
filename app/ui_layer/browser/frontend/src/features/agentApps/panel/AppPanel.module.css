@@ -41,7 +41,7 @@
 .title { color: var(--text-primary); font-size: var(--text-sm); font-weight: var(--font-medium); line-height: 20px; }
 .last { flex: 1; color: var(--text-secondary); font-size: var(--text-xs); line-height: 18px; }
 .when { flex-shrink: 0; margin-left: auto; padding-left: 4px; color: var(--text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
-.fromApp { flex-shrink: 0; color: var(--text-secondary); font-size: var(--text-xs); }
+.requests { flex-shrink: 0; color: var(--text-secondary); font-size: var(--text-xs); }
 .unread { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--color-success); }
 
 /* ─── Settings and Info ───────────────────────────────────────────── */

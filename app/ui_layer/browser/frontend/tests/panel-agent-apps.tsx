@@ -91,8 +91,8 @@ const mobileLayout = new URLSearchParams(location.search).has('mobile-layout')
 const TourProvider = (await import('../src/tour')).TourProvider
 const receive = (envelope: { type: string; data: unknown }) => dispatchInbound(envelope, store.dispatch, store.getState)
 const projects = [
-  { id: 'notes', name: 'Notes', description: 'Write notes', path: 'C:/test/notes', status: 'running', url: 'http://localhost:7935/tests/fixtures/panel-app.html', readyAt: 1, createdAt: 1, sessionId: 'notes-chat', uiTheme: { themeId: 'craftbot' } },
-  { id: 'calendar', name: 'Calendar', description: 'Plan work', path: 'C:/test/calendar', status: 'running', url: 'http://localhost:7935/tests/fixtures/panel-app.html?calendar', readyAt: 1, createdAt: 1 },
+  { id: 'notes', name: 'Notes', description: 'Write notes', path: 'C:/test/notes', status: 'running', url: `http://localhost:${location.port}/tests/fixtures/panel-app.html`, readyAt: 1, createdAt: 1, sessionId: 'notes-chat', uiTheme: { themeId: 'craftbot' } },
+  { id: 'calendar', name: 'Calendar', description: 'Plan work', path: 'C:/test/calendar', status: 'running', url: `http://localhost:${location.port}/tests/fixtures/panel-app.html?calendar`, readyAt: 1, createdAt: 1 },
   { id: 'weather', name: 'Weather', description: 'Forecast', path: 'C:/test/weather', status: 'stopped', createdAt: 1 },
 ]
 await i18n.changeLanguage('en')

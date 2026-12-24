@@ -1201,7 +1201,7 @@ class BrowserAdapter(InterfaceAdapter):
         )
         # The construction dock follows each build from the builder's own actions.
         feed = self._framework_host.feed
-        feed.broadcast = self._broadcast
+        feed.broadcast = self._framework_host.broadcast = self._broadcast
         from app.agent_app.framework_build_feed import BuildFeed
 
         manager = getattr(self._controller.agent, "action_manager", None)
@@ -3803,9 +3803,13 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             "agentAppBuild": self._framework_host.build_info(session)
             if getattr(self, "_framework_host", None)
             else None,
-            # The app's own job this session was started for, the app that
-            # opens beside it, and every app it has shown.
-            "agentAppJob": session.agent_app_job,
+            # Whether it is its app's main session, the app that opens beside
+            # it, and every app it has shown.
+            "agentAppMain": bool(session.agent_app_framework_key)
+            and self._controller.agent.session_manager.app_main_session(
+                session.agent_app_framework_key
+            )
+            is session,
             "shownAppKey": session.shown_app_key,
             "linkedAppKeys": session.linked_app_keys,
             "reasoningEffort": session.reasoning_effort,

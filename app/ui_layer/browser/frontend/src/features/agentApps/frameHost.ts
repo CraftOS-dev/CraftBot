@@ -37,6 +37,26 @@ export interface AppViewReport {
 const VIEW_TEXT_LIMITS = { route: 300, title: 120, heading: 120 } as const
 const views = new Map<string, AppViewReport>()
 
+/** This CraftBot window. */
+export const WINDOW_ID = crypto.randomUUID()
+// The session beside each app; none in the app's own page.
+const besides = new Map<string, string>()
+
+/** Tell the app's page which session is beside it: what the person does there
+ *  is marked with it, so work the app then asks CraftBot for goes to that
+ *  session (app/agent_app/framework_view_relay.py). */
+function sendBeside(id: string) {
+  const frame = pool.get(id)
+  // Only a page that reports its view has CraftBot's script.
+  if (!frame?.contentWindow || !views.has(id)) return
+  frame.contentWindow.postMessage({ type: 'craftbot-beside', beside: `${WINDOW_ID} ${besides.get(id) ?? ''}` }, new URL(frame.src).origin)
+}
+
+export function setFrameSession(id: string, sessionId?: string) {
+  besides.set(id, sessionId ?? '')
+  sendBeside(id)
+}
+
 /** The report's fields on one line at their size limits; the server reduces
  *  it again. Empty once the page is left: nothing is known about the next. */
 function readViewReport(data: Record<string, unknown>): AppViewReport {
@@ -98,8 +118,10 @@ function getContainer(): HTMLDivElement {
       if (type !== 'craftbot-theme-request' && type !== 'craftbot-view') return
       for (const [id, frame] of pool) {
         if (event.source === frame.contentWindow && event.origin === new URL(frame.src).origin) {
-          if (type === 'craftbot-view') views.set(id, readViewReport(event.data))
-          else sendTheme(id)
+          if (type === 'craftbot-view') {
+            views.set(id, readViewReport(event.data))
+            sendBeside(id)
+          } else sendTheme(id)
           break
         }
       }

@@ -168,7 +168,7 @@ test('a message that could not be sent goes back into the panel input', async ({
   await expect(input(page)).toHaveValue('Keep these words')
 })
 
-test('an app opened in another chat lists that chat; a session the app started says so', async ({ page }) => {
+test('an app opened in another chat lists that chat; its main session comes first and says what it is for', async ({ page }) => {
   await open(page, '/session/dest')
   await page.getByRole('button', { name: 'Show an agent app', exact: true }).click()
   await page.getByRole('menuitemradio', { name: 'Notes', exact: true }).click()
@@ -180,10 +180,10 @@ test('an app opened in another chat lists that chat; a session the app started s
   await page.getByRole('menuitem', { name: 'Close', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Agent Apps panel', exact: true })).toHaveCount(0)
   const key = JSON.stringify(['test-home', 'C:/test/notes', 'notes'])
-  await receive(page, 'session_updated', { session: { id: 'job', type: 'agent_app', title: 'Summarize a note', createdAt: '2026-12-20', lastActiveAt: '2026-12-22', agentAppFrameworkKey: key, agentAppJob: 'summarize', shownAppKey: key, linkedAppKeys: [key] } })
+  await receive(page, 'session_updated', { session: { id: 'app', type: 'agent_app', title: 'Notes', createdAt: '2026-10-20', lastActiveAt: '2026-10-22', agentAppFrameworkKey: key, agentAppMain: true, shownAppKey: key, linkedAppKeys: [key] } })
   await sidebar(page).getByRole('button', { name: 'Open Notes', exact: true }).click()
   const rows = panel(page).getByRole('tabpanel').getByRole('button')
-  await expect(rows).toHaveText(['New session', /Summarize a note.*From the app/, /dest/, /notes-chat/])
+  await expect(rows).toHaveText(['New session', /Notes.*App requests/, /dest/, /notes-chat/])
   // The app's own sessions have its cube, a chat its own icon.
   await expect(rows.locator('svg.lucide-box')).toHaveCount(2)
   await expect(rows.filter({ hasText: 'dest' }).locator('svg.lucide-message-circle')).toHaveCount(1)
@@ -369,6 +369,65 @@ test('a session from before apps had sessions is listed nowhere', async ({ page 
   await expect(page.getByText('Old conversation', { exact: true })).toHaveCount(0)
   await input(page).fill('@conversation')
   await expect(page.getByRole('option')).toHaveCount(0)
+})
+
+// The app's page tells CraftBot what is open; CraftBot answers with the session
+// beside it, which the page puts on what the person does (the fixture shows it).
+const beside = async (page: Page) => JSON.parse(await page.frameLocator('iframe[title="Notes"]').locator('body').getAttribute('data-beside') ?? '""')
+
+// CraftBot's script, which reports the page, is what listens for the answer.
+const reportPage = async (page: Page) => {
+  await expect(frame(page)).toHaveCSS('visibility', 'visible')
+  await page.frameLocator('iframe[title="Notes"]').locator('body').evaluate(() => parent.postMessage({ type: 'craftbot-view', route: '/', title: 'Notes', heading: '' }, '*'))
+  await expect.poll(() => beside(page)).toMatch(/^[0-9a-f-]{36} $/)
+  return (await beside(page)).trim()
+}
+
+test("the app's page knows which session is beside it, in this window", async ({ page }) => {
+  await open(page)
+  const id = await reportPage(page)
+  await panel(page).getByRole('button', { name: /notes-chat/ }).click()
+  await expect.poll(() => beside(page)).toBe(`${id} notes-chat`)
+  // A session that does not exist yet is no session.
+  await sidebar(page).getByRole('button', { name: 'Open Notes', exact: true }).click()
+  await panel(page).getByRole('button', { name: 'New session', exact: true }).click()
+  await expect(chatHandle(page)).toBeVisible()
+  await expect.poll(() => beside(page)).toBe(`${id} `)
+  // A chat the app is opened in counts like the app's own.
+  await sessionRow(page, 'dest').getByText('dest').click()
+  await appsButton(page).click()
+  await page.getByRole('menuitemradio', { name: 'Notes', exact: true }).click()
+  await expect.poll(() => beside(page)).toBe(`${id} dest`)
+})
+
+test("work asked for on the app's own page opens beside it, in the window it was asked in", async ({ page }) => {
+  await open(page)
+  const id = await reportPage(page)
+  const asked = (window: string) => receive(page, 'agent_app_request', { path: app.path, appId: app.appId, sessionId: 'notes-chat', window })
+  const before = await frame(page).boundingBox()
+
+  await asked('another window')
+  // The person is using the panel, or has written something in it.
+  await input(page).fill('A thought')
+  await asked(id)
+  await page.frameLocator('iframe[title="Notes"]').getByLabel('App note').click()
+  await asked(id)
+  await page.waitForTimeout(200)
+  await expect(panel(page)).toBeVisible()
+  await input(page).fill('')
+  await page.frameLocator('iframe[title="Notes"]').getByLabel('App note').click()
+  await asked(id)
+  await expect(chatHandle(page)).toBeVisible()
+  await expect(sessionRow(page, 'notes-chat')).toHaveClass(/_sessionRowActive_/)
+  // The app did not move, and the person can go on in it.
+  expect(await frame(page).boundingBox()).toEqual(before)
+  await page.keyboard.type('Still here')
+  await expect(page.frameLocator('iframe[title="Notes"]').getByLabel('App note')).toHaveValue('Still here')
+
+  // Coming back to the app does not open it again.
+  await sidebar(page).getByRole('button', { name: 'Open Notes', exact: true }).click()
+  await page.waitForTimeout(200)
+  await expect(panel(page)).toBeVisible()
 })
 
 test('the handle hides the panel for every app and brings it back', async ({ page }) => {

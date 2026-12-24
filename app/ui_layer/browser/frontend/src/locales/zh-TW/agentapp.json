@@ -99,8 +99,8 @@
     "noMessages": "尚無訊息",
     "now": "現在",
     "you": "你：{{text}}",
-    "fromApp": "來自應用程式",
-    "fromAppHint": "由應用程式發起的工作階段"
+    "requests": "應用程式請求",
+    "requestsHint": "應用程式的請求都在這裡處理"
   },
   "capabilities": {
     "title": "能做的事",

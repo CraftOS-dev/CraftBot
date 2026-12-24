@@ -229,8 +229,8 @@
     "noMessages": "No messages yet",
     "now": "Now",
     "you": "You: {{text}}",
-    "fromApp": "From the app",
-    "fromAppHint": "The app started this session"
+    "requests": "App requests",
+    "requestsHint": "Requests from the app come here"
   },
   "capabilities": {
     "title": "Capabilities",

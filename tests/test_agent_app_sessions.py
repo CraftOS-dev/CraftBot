@@ -1,9 +1,9 @@
 """An Agent App has any number of sessions, all of them under Chat & Task.
 
-It used to have one conversation of its own, which opening the app created.
-Now opening an app starts nothing: the person starts sessions from its panel,
-the app's own jobs get one session per kind of job, and any chat an app was
-opened in is listed with that app.
+Opening an app starts nothing: the person starts sessions from its panel, the
+app's own requests share its one main session, and any chat an app was opened
+in is listed with that app. Which session a request goes to is tested in
+test_agent_app_request_session.py.
 """
 
 from __future__ import annotations
@@ -79,35 +79,19 @@ def test_opening_an_app_records_it_and_starts_no_session(host):
     )
 
 
-def test_each_kind_of_job_the_app_asks_for_has_one_session_named_after_it(host):
-    async def go():
-        first = await host.job_session(host.row, "summarize_note")
-        again = await host.job_session(host.row, "summarize_note")
-        other = await host.job_session(host.row, "tag_note")
-        return first, again, other
-
-    first, again, other = asyncio.run(go())
-    assert first is again
-    assert (first.title, first.agent_app_job) == ("Summarize a note", "summarize_note")
-    # A job the app does not describe is named from its id.
-    assert other.title == "Tag note"
-    assert first.agent_app_framework_key == first.shown_app_key == host.key
+def test_an_app_has_one_main_session_named_after_it(host):
+    main = host.main_session(host.row)
+    assert host.main_session(host.row) is main
+    assert (main.title, main.agent_app_framework_key) == ("Notes", host.key)
+    assert main.shown_app_key == host.key
     # The person's first words in it do not rename it.
-    assert not first.titled_by_request
+    assert not main.titled_by_request
+    # Deleted by the person, the next request that needs one makes it again.
+    host.sessions.sessions.pop(main.id)
+    assert host.main_session(host.row).id != main.id
 
 
-def test_the_same_job_twice_at_once_shares_one_session(host):
-    async def go():
-        return await asyncio.gather(
-            *(host.job_session(host.row, "summarize_note") for _ in range(3))
-        )
-
-    first, *rest = asyncio.run(go())
-    assert all(session is first for session in rest)
-    assert host.app_sessions(host.key) == [first]
-
-
-def test_sessions_the_person_starts_are_new_every_time_and_listed_latest_first(host):
+def test_sessions_the_person_starts_are_new_every_time(host):
     async def go():
         one = await host.new_session(host.row["path"], APP_ID)
         two = await host.new_session(host.row["path"], APP_ID)
@@ -115,35 +99,20 @@ def test_sessions_the_person_starts_are_new_every_time_and_listed_latest_first(h
 
     one, two = asyncio.run(go())
     assert one.id != two.id and one.titled_by_request
-    one.last_active_at, two.last_active_at = 1, 2
-    assert host.app_sessions(host.key) == [two, one]
-    two.archived = True
-    assert host.app_sessions(host.key) == [one]
+    # Neither is where the app's own requests go.
+    assert host.sessions.app_main_session(host.key) is None
 
 
-def test_a_client_with_one_chat_beside_the_app_gets_the_latest_session(host):
+def test_a_client_with_one_chat_beside_the_app_shows_its_main_session(host):
     where = {"operation": "conversation", "path": host.row["path"], "appId": APP_ID}
 
     async def go():
-        made = (await host.request(where))["sessionId"]
-        newer = await host.new_session(host.row["path"], APP_ID)
-        host.sessions.sessions[made].last_active_at = 1
-        newer.last_active_at = 2
-        return made, newer.id, (await host.request(where))["sessionId"]
-
-    made, newer, latest = asyncio.run(go())
-    assert made != newer and latest == newer
-
-
-def test_two_clients_opening_an_app_without_sessions_get_the_same_one(host):
-    where = {"operation": "conversation", "path": host.row["path"], "appId": APP_ID}
-
-    async def go():
+        await host.new_session(host.row["path"], APP_ID)
         return await asyncio.gather(host.request(where), host.request(where))
 
     one, two = asyncio.run(go())
     assert one == two
-    assert len(host.app_sessions(host.key)) == 1
+    assert one["sessionId"] == host.sessions.app_main_session(host.key).id
 
 
 def test_an_app_opened_in_a_chat_keeps_the_chat_in_its_list_after_it_closes(host):
@@ -173,10 +142,36 @@ def test_a_session_saved_before_apps_had_many_opens_with_its_app():
     saved = Session(
         id="old", type=SessionType.AGENT_APP, title="Notes", agent_app_framework_key="k"
     ).to_dict()
-    for name in ("agent_app_job", "shown_app_key", "linked_app_keys"):
+    for name in ("agent_app_main", "shown_app_key", "linked_app_keys"):
         saved.pop(name)
     session = Session.from_dict(saved)
     assert (session.shown_app_key, session.linked_app_keys) == ("k", ["k"])
+    # The one conversation the app had is its main session.
+    assert session.agent_app_main
+
+
+@pytest.mark.parametrize("order", ["new old mid", "old mid new", "mid new old"])
+def test_the_first_of_an_apps_saved_sessions_is_its_main_one(host, order):
+    days = {"old": "2026-11-17", "mid": "2026-12-22", "new": "2026-12-23"}
+    saved = {}
+    host.sessions._on_session_persist = lambda s: saved.update({s.id: s.to_dict()})
+    for name in order.split():
+        before = Session(
+            id=name,
+            type=SessionType.AGENT_APP,
+            agent_app_framework_key=host.key,
+            created_at=days[name],
+        ).to_dict()
+        before.pop("agent_app_main")
+        host.sessions.restore_session(Session.from_dict(before))
+    assert host.main_session(host.row).id == "old"
+    # Deleted, none of the others takes its place, after a restart neither.
+    host.sessions.sessions.pop("old")
+    assert {s["id"]: s["agent_app_main"] for s in saved.values()} == {
+        "mid": False,
+        "new": False,
+    }
+    assert host.main_session(host.row).id not in days
 
 
 def test_another_account_in_a_connected_app_does_not_see_the_last_ones_sessions(host):

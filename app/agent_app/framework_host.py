@@ -41,6 +41,12 @@ class FrameworkHost:
         global _host
         self.agent = agent
         self.changed = changed or no_ui_change
+        # Sends a message to every browser window; None without a browser.
+        self.broadcast = None
+        from app.agent_app.framework_origins import RequestOrigins
+
+        # What is done in each app, by the session it is done in.
+        self.origins = RequestOrigins()
         self.store = store or HostStore()
         self.jobs = {}
         self.verification_runs = {}
@@ -131,6 +137,9 @@ class FrameworkHost:
                         )
                         if getattr(session, "agent_app_framework_key", None) == key
                     ]
+                    for run in list(self.bridge.runs.values()):
+                        if run["grantKey"] == key:
+                            await self.bridge.terminate(run, "app_removed", settle=True)
                     for sid in sessions:
                         await self.agent.request_run_stop(sid)
                     if row.get("connection"):
@@ -187,7 +196,6 @@ class FrameworkHost:
                 and note.get("path")
                 and not session.agent_app_project_id
                 and not session.agent_app_framework_key
-                and not session.isolated_app_task
             ):
                 creation = self.store.get("creation", session.id) or {}
                 self.agent.session_manager.mark_framework_creation(
@@ -275,14 +283,15 @@ class FrameworkHost:
         self.maintenance.start()
         await self.changed()
 
-    async def attach(self, path, app_id):
+    async def attach(self, path, app_id, row=None):
         """CraftBot's own record of an app: its preferences and permissions.
+        `row` is the app as just listed, when the caller has it.
 
         Opening an app starts no conversation. An app has any number of
-        sessions, made when the user writes one (new_session) or the app asks
-        for a job (job_session). Only an unfinished build owns a conversation:
-        the one its builder works in, bound to the app here once it exists."""
-        row = await self.selected(path, app_id)
+        sessions the user started (new_session) and one main session, where its
+        own requests go (main_session). An app built here has the conversation
+        its builder worked in as its main one, bound to it here once it exists."""
+        row = row or await self.selected(path, app_id)
         cli = await asyncio.to_thread(framework.configured_cli)
         key = app_key(cli.home, path, app_id)
         previous = self.store.get("attachment", key) or {}
@@ -371,15 +380,6 @@ class FrameworkHost:
             raise ValueError("Select an Agent App.")
         return app_key(framework.home(), path, app_id)
 
-    def app_sessions(self, key):
-        """The sessions that work in an app, latest first."""
-        found = [
-            session
-            for session in self.agent.session_manager.sessions.values()
-            if session.agent_app_framework_key == key and not session.archived
-        ]
-        return sorted(found, key=lambda s: s.last_active_at, reverse=True)
-
     async def new_session(self, path, app_id, title=""):
         """Start a session in an app."""
         session = self.agent.session_manager.create_session(
@@ -390,23 +390,59 @@ class FrameworkHost:
         await self.changed()
         return session
 
-    async def job_session(self, row, job):
-        """The session an app's own job is worked in: one for each kind of job,
-        so the same job later goes on where it was, under the job's name."""
-        from app.agent_app.framework_app_info import job_title
-
+    def main_session(self, row):
+        """An app's main session, made with the first request that needs it."""
+        manager = self.agent.session_manager
         key = self.app_key(row["path"], row["id"])
-        title = await asyncio.to_thread(job_title, row, job)
-        # Nothing waits from here on: two jobs at once share one session.
-        for session in self.app_sessions(key):
-            if session.agent_app_job == job:
-                return session
-        return self.agent.session_manager.create_session(
+        return manager.app_main_session(key) or manager.create_session(
             session_type=SessionType.AGENT_APP,
-            title=title,
+            title=row["name"],
             agent_app_framework_key=key,
-            agent_app_job=job,
+            agent_app_main=True,
         )
+
+    def request_session(self, row, capability, began=None):
+        """The session an app's request is worked in: the one it began in, else
+        the one the user chose for this kind of request, else the app's main
+        session."""
+        key = self.app_key(row["path"], row["id"])
+        if began and began.session_id:
+            session = self._visible_session(began.session_id)
+            # The app's page names its session itself, so only a session that
+            # shows the app counts.
+            if session and (began.window is None or key in session.linked_app_keys):
+                return session
+        chosen = (self.store.get("attachment", key) or {}).get("requestSessions", {})
+        return self._visible_session(chosen.get(capability)) or self.main_session(row)
+
+    def _visible_session(self, session_id):
+        session = self.agent.session_manager.get(session_id) if session_id else None
+        if session and not session.archived and session.type != SessionType.MEMORY:
+            return session
+        return None
+
+    async def choose_request_session(self, path, app_id, capability, session_id):
+        """Send one kind of an app's requests to a session from now on; to the
+        app's main session when session_id is None."""
+        row = await self.selected(path, app_id)
+        if not row.get("connection"):
+            from app.agent_app.framework_app_info import jobs
+
+            known = [job["name"] for job in await asyncio.to_thread(jobs, path)]
+            if capability not in known:
+                raise ValueError(
+                    f"{row['name']} makes no request named {capability!r}. "
+                    f"It makes: {', '.join(known) or 'none'}."
+                )
+        attachment = await self.attach(path, app_id)
+        chosen = dict(attachment.get("requestSessions", {}))
+        chosen.pop(capability, None)
+        if session_id:
+            chosen[capability] = session_id
+        self.store.put(
+            "attachment", attachment["key"], {**attachment, "requestSessions": chosen}
+        )
+        return chosen
 
     def _building_conversation(self, path, home):
         """Resolve the single unfinished creation owned by this profile/folder."""
@@ -431,7 +467,6 @@ class FrameworkHost:
                 or session.id == MAIN_SESSION_ID
                 or session.type != SessionType.AGENT_APP
                 or session.agent_app_project_id
-                or session.isolated_app_task
                 or self.store.get("verification_session", sid)
             ):
                 continue
@@ -1146,14 +1181,10 @@ class FrameworkHost:
         if operation == "update_adapter":
             return await app_info.update_adapter(self, data["path"], data["appId"])
         if operation == "conversation":
-            # For a client that shows one chat beside an app: its latest
-            # session, made when the app has none.
-            sessions = self.app_sessions(self.app_key(data["path"], data["appId"]))
-            session = (
-                sessions[0]
-                if sessions
-                else await self.new_session(data["path"], data["appId"])
-            )
+            # For a client that shows one chat beside an app.
+            row = await self.known(data["path"], data["appId"])
+            session = self.main_session(row)
+            await self.changed()
             return {
                 "path": data["path"],
                 "appId": data["appId"],

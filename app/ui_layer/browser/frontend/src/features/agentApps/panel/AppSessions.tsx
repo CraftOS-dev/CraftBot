@@ -18,7 +18,7 @@ import { frameworkKey, newSessionRoute, sessionAppKey } from '../frameworkIdenti
 import { previewText } from './previewText'
 import styles from './AppPanel.module.css'
 
-/** The app's sessions, latest first. Each opens under Chat & Task with the
+/** The app's sessions, its main one first. Each opens under Chat & Task with the
  *  app beside it. */
 export function AppSessions({ app }: { app: FrameworkRegistryApp }) {
   const { t } = useTranslation('agentapp')
@@ -93,7 +93,7 @@ function SessionRow({ app, session }: { app: FrameworkRegistryApp; session: Sess
     <span className={styles.rowText}>
       <span className={styles.line}>
         <span className={styles.title} title={title}>{title}</span>
-        {session.agentAppJob && <span className={styles.fromApp} title={t('agentapp:panel.fromAppHint')}>{t('agentapp:panel.fromApp')}</span>}
+        {session.agentAppMain && <span className={styles.requests} title={t('agentapp:panel.requestsHint')}>{t('agentapp:panel.requests')}</span>}
         <span className={styles.when}>{when}</span>
       </span>
       <span className={styles.line}>
