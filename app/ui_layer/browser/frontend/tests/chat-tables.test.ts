@@ -21,6 +21,12 @@ const WIDE = [
   '|' + '---|'.repeat(8),
   '| ' + Array.from({ length: 8 }, (_, i) => `Cell ${i + 1} holds a sentence long enough to need wrapping`).join(' | ') + ' |',
 ].join('\n')
+const TASKS = [
+  '| ID | Task | Owner | Status | Notes | Next step |',
+  '|---|---|---|---|---|---|',
+  '| 1 | Write the launch announcement for the blog and newsletter | Ana | Open | Waiting on final pricing from the sales team | Send the draft to marketing for review |',
+  '| 2 | Record a short product walkthrough video | Ben | Done | Uploaded to the shared drive with captions | Share the link in the release notes |',
+].join('\n')
 const FORMATTED = [
   '| Left | Center | Right |',
   '|:---|:---:|---:|',
@@ -28,7 +34,7 @@ const FORMATTED = [
 ].join('\n')
 
 const MESSAGE = [
-  SCRIPT, LINK_TABLE, TWO_COLUMNS, WIDE, FORMATTED,
+  SCRIPT, LINK_TABLE, TWO_COLUMNS, WIDE, FORMATTED, TASKS,
   'Text outside a table: Supercalifragilisticexpialidocious-and-more-and-more-and-more-and-more-and-more.',
 ].join('\n\n')
 
@@ -44,25 +50,31 @@ const cell = (scope: Locator, text: string) => scope.locator('th, td').filter({ 
 
 async function checkTables(page: Page, scope: Locator, narrow: boolean) {
   const tables = scope.locator('table')
-  await expect(tables).toHaveCount(5)
+  await expect(tables).toHaveCount(6)
 
   // Short cells, headers included, stay on one line.
   for (const text of ['Time', '0-5s', '5-15s', 'Scene', 'Port', 'Value']) {
     expect(await lines(cell(scope, text)), text).toBe(1)
   }
-  // Long cells keep at least 160px and wrap between words.
+  // Long cells keep at least 110px and wrap between words.
   const scene = scope.locator('td', { hasText: 'Opening shot' })
-  expect(await width(scene)).toBeGreaterThanOrEqual(159.5)
+  expect(await width(scene)).toBeGreaterThanOrEqual(109.5)
   if (narrow) expect(await lines(scene)).toBeGreaterThan(1)
 
   // A long URL wraps inside its cell instead of widening the table.
   const link = scope.locator('td', { hasText: 'example.com/a/very' })
   expect(await lines(link)).toBeGreaterThan(1)
   expect(await scrolls(tables.nth(1))).toBe(false)
-  // A two-column table fits; eight long columns (160px each or more) are
+  // A two-column table fits; eight long columns (110px each or more) are
   // wider than the message and scroll sideways.
   expect(await scrolls(tables.nth(2))).toBe(false)
   expect(await scrolls(tables.nth(3))).toBe(true)
+  // In a wide window, normal four- and six-column tables fit without a
+  // scrollbar.
+  if (!narrow) {
+    expect(await scrolls(tables.nth(0)), 'four-column table').toBe(false)
+    expect(await scrolls(tables.nth(5)), 'six-column table').toBe(false)
+  }
   // The page itself never scrolls sideways.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
@@ -71,7 +83,7 @@ async function checkTables(page: Page, scope: Locator, narrow: boolean) {
   const formatted = tables.nth(4).locator('td')
   await expect(formatted.nth(0)).toHaveCSS('white-space', 'nowrap')
   await expect(formatted.nth(1)).toHaveCSS('white-space', 'normal')
-  expect(await width(formatted.nth(1))).toBeGreaterThanOrEqual(159.5)
+  expect(await width(formatted.nth(1))).toBeGreaterThanOrEqual(109.5)
   // GFM column alignment still applies.
   for (const [i, align] of ['left', 'center', 'right'].entries()) {
     await expect(tables.nth(4).locator('th').nth(i)).toHaveCSS('text-align', align)
@@ -92,7 +104,7 @@ for (const [name, viewport] of [['narrow', { width: 520, height: 900 }], ['wide'
         content: MESSAGE.replace('Text outside a table', `Text outside a table (${style})`),
       })
       const scope = page.locator('[data-index]').filter({ hasText: `Text outside a table (${style})` })
-      await expect(scope.locator('table')).toHaveCount(5)
+      await expect(scope.locator('table')).toHaveCount(6)
       await checkTables(page, scope, name === 'narrow')
     }
   })
@@ -112,5 +124,5 @@ test('a table in a reply that is still being written keeps short columns on one 
   const time = page.locator('th', { hasText: /^Time$/ })
   await expect(time).toBeVisible()
   for (const text of ['Time', '0-5s']) expect(await lines(page.locator('th, td').filter({ hasText: new RegExp(`^${text}$`) })), text).toBe(1)
-  expect(await width(page.locator('td', { hasText: 'Opening shot' }))).toBeGreaterThanOrEqual(159.5)
+  expect(await width(page.locator('td', { hasText: 'Opening shot' }))).toBeGreaterThanOrEqual(109.5)
 })

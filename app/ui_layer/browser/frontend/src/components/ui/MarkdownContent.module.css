@@ -191,7 +191,7 @@
 }
 
 .markdown .longCell {
-  min-width: 160px;
+  min-width: 110px;
   overflow-wrap: anywhere;
 }
 
