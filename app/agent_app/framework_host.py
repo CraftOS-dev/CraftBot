@@ -30,11 +30,23 @@ def get_host():
     return _host
 
 
+def session_title(request):
+    """A session's name from the work it was started for."""
+    text = " ".join(request.split())
+    return text if len(text) <= 48 else text[:48].rsplit(" ", 1)[0] + "..."
+
+
 class FrameworkHost:
     def __init__(self, agent, changed=None, store=None):
         global _host
         self.agent = agent
         self.changed = changed or no_ui_change
+        # Sends a message to every browser window; None without a browser.
+        self.broadcast = None
+        from app.agent_app.framework_origins import RequestOrigins
+
+        # What is done in each app, by the session it is done in.
+        self.origins = RequestOrigins()
         self.store = store or HostStore()
         self.jobs = {}
         self.verification_runs = {}
@@ -52,6 +64,10 @@ class FrameworkHost:
 
         self.maintenance = FrameworkMaintenance(self)
         self.sharing = FrameworkSharing(self)
+        from app.agent_app.framework_view_relay import FrameworkViews
+
+        # The relay each app is framed through in CraftBot's own view.
+        self.views = FrameworkViews(self)
         from app.agent_app.framework_build_feed import BuildFeed
 
         # The construction dock's picture of each build in progress.
@@ -82,6 +98,11 @@ class FrameworkHost:
                 "The selected app is no longer registered at this location."
             )
         return row
+
+    async def known(self, path, app_id):
+        """An app as CraftBot's app list last had it, to read about it at once.
+        Whatever changes an app asks the framework afresh (selected)."""
+        return framework.last_listed(path, app_id) or await self.selected(path, app_id)
 
     async def reset_apps(self):
         """Apply the selected Agent Apps reset through the existing CLI flow."""
@@ -116,6 +137,9 @@ class FrameworkHost:
                         )
                         if getattr(session, "agent_app_framework_key", None) == key
                     ]
+                    for run in list(self.bridge.runs.values()):
+                        if run["grantKey"] == key:
+                            await self.bridge.terminate(run, "app_removed", settle=True)
                     for sid in sessions:
                         await self.agent.request_run_stop(sid)
                     if row.get("connection"):
@@ -172,7 +196,6 @@ class FrameworkHost:
                 and note.get("path")
                 and not session.agent_app_project_id
                 and not session.agent_app_framework_key
-                and not session.isolated_app_task
             ):
                 creation = self.store.get("creation", session.id) or {}
                 self.agent.session_manager.mark_framework_creation(
@@ -229,30 +252,13 @@ class FrameworkHost:
         for attachment in self.store.all("attachment"):
             if attachment.get("home") != str(cli.home):
                 continue
-            session = self.agent.session_manager.get(attachment.get("sessionId"))
-            if (
-                (attachment["path"], attachment["appId"]) in registered
-                and self._can_bind_conversation(
-                    session,
-                    attachment["key"],
-                    attachment["path"],
-                    attachment["appId"],
-                    cli.home,
-                )
-                and getattr(session, "agent_app_framework_key", None)
-                != attachment["key"]
-            ):
-                self.agent.session_manager.bind_framework_app(
-                    session.id, attachment["key"]
-                )
             if attachment.get("connection") or not (
                 attachment.get("autoStart", True) or attachment.get("maintenanceResume")
             ):
                 continue
             if (attachment["path"], attachment["appId"]) not in registered:
                 continue
-            creation = self.store.get("creation", attachment.get("sessionId")) or {}
-            if creation.get("building"):
+            if self._building_conversation(attachment["path"], cli.home):
                 continue
             try:
                 row = await self.selected(attachment["path"], attachment["appId"])
@@ -277,8 +283,15 @@ class FrameworkHost:
         self.maintenance.start()
         await self.changed()
 
-    async def attach(self, path, app_id, session_id=None):
-        row = await self.selected(path, app_id)
+    async def attach(self, path, app_id, row=None):
+        """CraftBot's own record of an app: its preferences and permissions.
+        `row` is the app as just listed, when the caller has it.
+
+        Opening an app starts no conversation. An app has any number of
+        sessions the user started (new_session) and one main session, where its
+        own requests go (main_session). An app built here has the conversation
+        its builder worked in as its main one, bound to it here once it exists."""
+        row = row or await self.selected(path, app_id)
         cli = await asyncio.to_thread(framework.configured_cli)
         key = app_key(cli.home, path, app_id)
         previous = self.store.get("attachment", key) or {}
@@ -293,19 +306,11 @@ class FrameworkHost:
                 if run["path"] == path:
                     await self.bridge.terminate(run, "access_changed", settle=False)
             if previous_connection.get("principal") != connection.get("principal"):
-                # A different account must not inherit this account's chat.
-                old_session = self.agent.session_manager.get(previous.get("sessionId"))
-                if old_session:
-                    old_session.agent_app_framework_key = None
-                    old_session.archived = True
-                    self.agent.session_manager.persist(old_session.id)
-                    self.store.delete("conversation", old_session.id)
+                # A different account must not inherit this account's chats.
+                self.agent.session_manager.unlink_app(key)
                 previous = (
                     {"uiTheme": previous["uiTheme"]} if "uiTheme" in previous else {}
                 )
-                session_id = None
-        # The app owns its side chat. Running an app command from Main or another
-        # chat must never replace that conversation or move its messages there.
         # A creation owns its conversation before and throughout scaffolding.
         # Re-scaffolding can change the upstream ID without creating a new build.
         builder = (
@@ -313,24 +318,10 @@ class FrameworkHost:
             if row.get("connection")
             else self._building_conversation(path, cli.home)
         )
-        session = builder
         old_key = getattr(builder, "agent_app_framework_key", None)
         if builder and old_key != key:
             self.agent.session_manager.bind_framework_app(
                 builder.id, key, previous_key=old_key
-            )
-        for sid in () if builder else (previous.get("sessionId"), session_id):
-            candidate = self.agent.session_manager.get(sid) if sid else None
-            if self._can_bind_conversation(candidate, key, path, app_id, cli.home):
-                session = candidate
-                if getattr(session, "agent_app_framework_key", None) != key:
-                    self.agent.session_manager.bind_framework_app(session.id, key)
-                break
-        if session is None:
-            session = self.agent.session_manager.create_session(
-                session_type=SessionType.AGENT_APP,
-                title=row["name"],
-                agent_app_framework_key=key,
             )
         value = {
             "autoStart": True,
@@ -340,7 +331,6 @@ class FrameworkHost:
             "path": path,
             "appId": app_id,
             "name": row["name"],
-            "sessionId": session.id,
             "observedStatus": row.get("status"),
             "observedPort": row.get("port"),
         }
@@ -353,30 +343,106 @@ class FrameworkHost:
                 "credentialId"
             ):
                 value["tasksAllowed"] = False
-        creation = self.store.get("creation", session.id) or {}
+        creation = (self.store.get("creation", builder.id) if builder else None) or {}
         if "uiTheme" not in value and creation.get("uiTheme"):
             value["uiTheme"] = creation["uiTheme"]
-        attachment_changed = (
-            value != previous or self.store.get("conversation", session.id) != value
-        )
+        attachment_changed = value != previous
         if attachment_changed:
             self.store.put("attachment", key, value)
-            self.store.put("conversation", session.id, value)
+        if builder:
+            note = {
+                "path": path,
+                "appId": app_id,
+                "home": str(cli.home),
+                "sessionId": builder.id,
+            }
+            if self.store.get("conversation", builder.id) != note:
+                self.store.put("conversation", builder.id, note)
+                attachment_changed = True
         if old_key and old_key != key:
             # Retire stale startup/bridge permissions; never transfer them to
             # the replacement identity. Conversation history stays in place.
             self.store.delete("attachment", old_key)
-        creation = self.store.get("creation", session.id)
         build_finished = bool(
-            creation and creation.get("building") and row.get("status") == "running"
+            creation.get("building") and row.get("status") == "running"
         )
         if build_finished:
             # Scaffolding and a dev server are not delivery. The registry's
             # verified live status ends the original construction view.
-            self.store.put("creation", session.id, {**creation, "building": False})
+            self.store.put("creation", builder.id, {**creation, "building": False})
         if attachment_changed or build_finished:
             await self.changed()
         return value
+
+    def app_key(self, path, app_id):
+        """An app's identity in this CraftBot profile, as sessions carry it."""
+        if any(not isinstance(v, str) or not v for v in (path, app_id)):
+            raise ValueError("Select an Agent App.")
+        return app_key(framework.home(), path, app_id)
+
+    async def new_session(self, path, app_id, title=""):
+        """Start a session in an app."""
+        session = self.agent.session_manager.create_session(
+            session_type=SessionType.AGENT_APP,
+            title=title,
+            agent_app_framework_key=self.app_key(path, app_id),
+        )
+        await self.changed()
+        return session
+
+    def main_session(self, row):
+        """An app's main session, made with the first request that needs it."""
+        manager = self.agent.session_manager
+        key = self.app_key(row["path"], row["id"])
+        return manager.app_main_session(key) or manager.create_session(
+            session_type=SessionType.AGENT_APP,
+            title=row["name"],
+            agent_app_framework_key=key,
+            agent_app_main=True,
+        )
+
+    def request_session(self, row, capability, began=None):
+        """The session an app's request is worked in: the one it began in, else
+        the one the user chose for this kind of request, else the app's main
+        session."""
+        key = self.app_key(row["path"], row["id"])
+        if began and began.session_id:
+            session = self._visible_session(began.session_id)
+            # The app's page names its session itself, so only a session that
+            # shows the app counts.
+            if session and (began.window is None or key in session.linked_app_keys):
+                return session
+        chosen = (self.store.get("attachment", key) or {}).get("requestSessions", {})
+        return self._visible_session(chosen.get(capability)) or self.main_session(row)
+
+    def _visible_session(self, session_id):
+        session = self.agent.session_manager.get(session_id) if session_id else None
+        if session and not session.archived and session.type != SessionType.MEMORY:
+            return session
+        return None
+
+    async def choose_request_session(self, path, app_id, capability, session_id):
+        """Send one kind of an app's requests to a session from now on; to the
+        app's main session when session_id is None."""
+        row = await self.selected(path, app_id)
+        if not row.get("connection"):
+            from app.agent_app.framework_app_info import jobs
+
+            known = [job["name"] for job in await asyncio.to_thread(jobs, path)]
+            if capability not in known:
+                raise ValueError(
+                    f"{row['name']} makes no request named {capability!r}. "
+                    f"It makes: {', '.join(known) or 'none'}."
+                )
+        attachment = await self.attach(path, app_id)
+        chosen = dict(attachment.get("requestSessions", {}))
+        chosen.pop(capability, None)
+        if session_id:
+            chosen[capability] = session_id
+        self.store.put(
+            "attachment", attachment["key"], {**attachment, "requestSessions": chosen}
+        )
+        return chosen
 
     def _building_conversation(self, path, home):
         """Resolve the single unfinished creation owned by this profile/folder."""
@@ -401,7 +467,6 @@ class FrameworkHost:
                 or session.id == MAIN_SESSION_ID
                 or session.type != SessionType.AGENT_APP
                 or session.agent_app_project_id
-                or session.isolated_app_task
                 or self.store.get("verification_session", sid)
             ):
                 continue
@@ -579,42 +644,6 @@ class FrameworkHost:
         await self.changed()
         return {"ok": True, "checkpoint": self.store.get("checkpoint", session_id)}
 
-    def _can_bind_conversation(self, session, key, path, app_id, home):
-        if (
-            session is None
-            or session.id == MAIN_SESSION_ID
-            or getattr(session, "type", None) == SessionType.MAIN
-            or getattr(session, "agent_app_project_id", None)
-            or getattr(session, "isolated_app_task", False)
-            or self.store.get("verification_session", session.id)
-        ):
-            return False
-        bound = getattr(session, "agent_app_framework_key", None)
-        if bound:
-            return bound == key
-        # Upgrade the old ordinary app chat (or its creation workflow) in place.
-        # General chats and conversations shared by several apps stay untouched.
-        note = self.store.get("conversation", session.id) or {}
-        return (
-            note.get("path") == path
-            and note.get("appId") in (None, app_id)
-            and note.get("home") == str(home)
-            and all(
-                row.get("key") == key or row.get("sessionId") != session.id
-                for row in self.store.all("attachment")
-            )
-        )
-
-    def note(self, session_id):
-        if session_id == MAIN_SESSION_ID:
-            return ""  # Old attachments must not add an app context to Main.
-        item = self.store.get("conversation", session_id)
-        return (
-            context_note(item["path"], item.get("appId", "pending creation"))
-            if item
-            else ""
-        )
-
     async def disconnect(self, path, app_id):
         from app.agent_app.framework_connections import is_connection
 
@@ -652,14 +681,13 @@ class FrameworkHost:
             raise RuntimeError("Wait for the Agent Apps reset to finish.")
         from app.agent_app.framework_connections import is_connection
 
-        if is_connection(path) and activity != "operate":
+        if is_connection(path):
             raise ValueError(
-                "Connected apps can be operated here; modify their code on their host."
+                "Connected apps can be used here; modify their code on their host."
             )
         activities = {
             "create": "creator",
             "modify": "modify",
-            "operate": "operator",
             "import": "importer",
             "convert": "importer",
             "verify": "walk-verify",
@@ -729,17 +757,17 @@ class FrameworkHost:
                     self.verification_runs.pop(key, None)
                     if not self.closing:
                         await self.changed()
-            # Browser/API requests queue the work in the app's existing owner
-            # conversation. That agent invokes the same action and awaits its
-            # child; the HTTP/WebSocket request itself never waits for a walk.
-            attached = await self.attach(path, app_id)
+            # Browser/API requests queue the work in a session of the app. That
+            # agent invokes the same action and awaits its child; the
+            # HTTP/WebSocket request itself never waits for a walk.
+            session = await self.new_session(path, app_id, session_title(request))
             from app.triggers.service import TriggerSpec
             from app.triggers.sources import TriggerSource
 
             await self.agent.trigger_service.emit(
                 TriggerSpec(
                     source=TriggerSource.FRAMEWORK_WORKFLOW,
-                    session_id=attached["sessionId"],
+                    session_id=session.id,
                     description=(
                         f"Run agent_app_framework_workflow with activity='verify', path={path!r}, app_id={app_id!r}. "
                         f"It runs an independent subagent and returns the verdict in the same action. Requested checks: {request}"
@@ -752,10 +780,17 @@ class FrameworkHost:
                 )
             )
             await self.changed()
-            return {"sessionId": attached["sessionId"], "path": path, "queued": True}
+            return {"sessionId": session.id, "path": path, "queued": True}
         if path and app_id:
-            attached = await self.attach(path, app_id)
-            session = self.agent.session_manager.get(attached["sessionId"])
+            await self.attach(path, app_id)
+            # Work asked for in one of the app's own sessions goes on there.
+            parent = self.agent.session_manager.get(parent_session_id)
+            session = (
+                parent
+                if parent is not None
+                and parent.agent_app_framework_key == self.app_key(path, app_id)
+                else await self.new_session(path, app_id, session_title(request))
+            )
         else:
             session = self.agent.session_manager.create_session(
                 session_type=SessionType.AGENT_APP if new_app else SessionType.CHAT,
@@ -803,7 +838,7 @@ class FrameworkHost:
                 prompt += "CraftBot binds the selected name and access mode to this destination's scaffold command. Use agent_app_command for scaffolding; do not replace the user's selections.\n"
             prompt += "CraftBot's build view shows this build's checkpoints (your questions, then the requirements review): its scaffold command adds --checkpoints ui.\n"
         elif new_app:
-            prompt += "The destination below is allocated but DOES NOT EXIST yet. Use it for adoption/conversion (or --into when installing) so this app keeps its current side chat. Follow the importer skill to choose the appropriate route with the user.\n"
+            prompt += "The destination below is allocated but DOES NOT EXIST yet. Use it for adoption/conversion (or --into when installing) so this app keeps this conversation. Follow the importer skill to choose the appropriate route with the user.\n"
         if path:
             prompt += context_note(path, app_id or "new app")
         await self.agent.trigger_service.emit(
@@ -813,11 +848,7 @@ class FrameworkHost:
                 description=prompt,
                 payload={
                     "workflow_skills": [f"framework-{activities[activity]}"],
-                    "workflow_action_sets": [
-                        s
-                        for s in BUILD_ACTION_SETS
-                        if activity != "operate" or s != "agent_app"
-                    ],
+                    "workflow_action_sets": list(BUILD_ACTION_SETS),
                     "run_source": "framework_workflow",
                 },
             )
@@ -1037,8 +1068,7 @@ class FrameworkHost:
             # without turning a failed/unchecked gate into a ready announcement.
             if doc.get("dir") and doc.get("id"):
                 try:
-                    attached = await self.attach(doc["dir"], doc["id"])
-                    job["sessionId"] = attached["sessionId"]
+                    await self.attach(doc["dir"], doc["id"])
                 except Exception as exc:
                     job["linkError"] = str(exc)
         except asyncio.CancelledError:
@@ -1057,6 +1087,8 @@ class FrameworkHost:
                 await self.changed()
 
     async def request(self, data):
+        from app.agent_app import framework_app_info as app_info
+
         operation = data.get("operation")
 
         if operation == "connect":
@@ -1092,6 +1124,9 @@ class FrameworkHost:
             "sharing",
             "backup_delete",
             "workflow",
+            "check",
+            "lock_code",
+            "update_adapter",
         }:
             raise ValueError(
                 "This app runs elsewhere. Manage its files and process on its host."
@@ -1106,9 +1141,10 @@ class FrameworkHost:
         if operation == "sharing":
             path, app_id = data["path"], data["appId"]
             async with framework.lifecycle_lock(path):
-                await self.selected(path, app_id)
                 if data.get("action") == "info":
+                    await self.known(path, app_id)
                     return self.sharing.links(path, app_id)
+                await self.selected(path, app_id)
                 if data.get("action") == "open":
                     result = await self.sharing.open(path, app_id, data["channel"])
                     await self.changed()
@@ -1121,22 +1157,38 @@ class FrameworkHost:
                 data["path"], data["appId"], "delete", data.get("backupId")
             )
         if operation == "details":
-            row = await self.selected(data["path"], data["appId"])
+            row = await self.known(data["path"], data["appId"])
             if row.get("connection"):
-                return {"capabilities": {"declared": {}}}
-            manifest = json.loads(
-                await asyncio.to_thread(
-                    (Path(row["path"]) / "manifest.json").read_text, encoding="utf-8"
-                )
-            )
+                return {"jobs": []}
             return {
-                "capabilities": {
-                    "declared": {
-                        name: value
-                        for name, value in manifest.get("capabilities", {}).items()
-                        if isinstance(value, dict)
-                    },
-                },
+                "jobs": await asyncio.to_thread(app_info.jobs, row["path"]),
+                "codeLocked": await asyncio.to_thread(
+                    app_info.code_locked, row["path"]
+                ),
+            }
+        if operation == "info":
+            return await app_info.info(self, data["path"], data["appId"])
+        if operation == "live_info":
+            return await app_info.live_info(self, data["path"], data["appId"])
+        if operation == "commands":
+            return await app_info.commands(self, data["path"], data["appId"])
+        if operation == "check":
+            return await app_info.check(self, data["path"], data["appId"])
+        if operation == "lock_code":
+            return await app_info.lock_code(
+                self, data["path"], data["appId"], data.get("locked") is True
+            )
+        if operation == "update_adapter":
+            return await app_info.update_adapter(self, data["path"], data["appId"])
+        if operation == "conversation":
+            # For a client that shows one chat beside an app.
+            row = await self.known(data["path"], data["appId"])
+            session = self.main_session(row)
+            await self.changed()
+            return {
+                "path": data["path"],
+                "appId": data["appId"],
+                "sessionId": session.id,
             }
         if operation == "review_delivery":
             cli = await asyncio.to_thread(framework.configured_cli)
@@ -1304,6 +1356,7 @@ class FrameworkHost:
         self.closing = True
         await self.maintenance.close()
         await self.sharing.shutdown()
+        await self.views.close()
         if self.restoring:
             self.restoring.cancel()
             await asyncio.gather(self.restoring, return_exceptions=True)

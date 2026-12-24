@@ -128,8 +128,9 @@ def test_a_clear_keeps_the_sessions_identity(tmp_path):
             {
                 "id": "lui_app",
                 "type": SessionType.AGENT_APP,
-                "title": "Command Center",
+                "title": "Draft a reply to a review",
                 "agent_app_project_id": "9a07529e",
+                "agent_app_framework_key": '["home", "C:/apps/restaurant", "app"]',
                 "reasoning_effort": "high",
             }
         )
@@ -137,8 +138,11 @@ def test_a_clear_keeps_the_sessions_identity(tmp_path):
     streams.create_stream(session.id, Path(session.workspace_dir))
     try:
         manager.clear_session(session.id)
-        assert session.title == "Command Center"  # only chats are retitled
+        # An app's main session keeps its name: no request of the user's gave it one.
+        assert session.title == "Draft a reply to a review"
         assert session.agent_app_project_id == "9a07529e"
+        assert session.agent_app == ("C:/apps/restaurant", "app")
+        assert session.shown_app_key == session.agent_app_framework_key
         assert session.reasoning_effort == "high"
     finally:
         StateSession.end(session.id)

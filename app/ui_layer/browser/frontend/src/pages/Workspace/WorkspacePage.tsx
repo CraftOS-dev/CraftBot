@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import {
+  Folder,
   FolderOpen,
   File,
   FileText,
@@ -31,7 +32,7 @@ import { IconButton, Button, Badge, ConfirmModal, Modal, ModalBody, ModalFooter 
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useToast } from '../../contexts/ToastContext'
 import { useConfirmModal, usePersistedSet, usePersistedState, useScrollRestoration } from '../../hooks'
-import { formatNumber, formatDateTime } from '../../i18n/format'
+import { formatNumber, formatDateTime, formatDate as formatLocaleDate } from '../../i18n/format'
 import { UI_STATE } from '../../store/uiState'
 import type { FileItem } from '../../types'
 import styles from './WorkspacePage.module.css'
@@ -54,6 +55,14 @@ function formatDate(timestamp?: number): string {
   return formatDateTime(timestamp)
 }
 
+// The list's Modified column: date only, with a two-digit day so every date
+// has the same length in the monospaced column. The details panel and the
+// cell's tooltip keep the full date and time.
+function formatListDate(timestamp?: number): string {
+  if (!timestamp) return '-'
+  return formatLocaleDate(timestamp, { year: 'numeric', month: 'short', day: '2-digit' })
+}
+
 function getFileExtension(name: string): string {
   const parts = name.split('.')
   return parts.length > 1 ? parts.pop()!.toLowerCase() : ''
@@ -61,7 +70,7 @@ function getFileExtension(name: string): string {
 
 function getFileIcon(item: FileItem) {
   if (item.type === 'directory') {
-    return <FolderOpen size={16} />
+    return <Folder size={16} />
   }
 
   const ext = getFileExtension(item.name)
@@ -536,9 +545,11 @@ export function WorkspacePage() {
   const renderBreadcrumb = () => (
     <div className={styles.breadcrumb}>
       <button
-        className={styles.breadcrumbItem}
+        className={`${styles.breadcrumbItem} ${styles.breadcrumbRoot}`}
         onClick={() => navigateTo('')}
+        title={t('workspace:files.home')}
       >
+        <Home size={14} />
         {t('workspace:files.breadcrumbRoot')}
       </button>
       {pathParts.map((part, index) => (
@@ -567,6 +578,8 @@ export function WorkspacePage() {
         key={file.path}
         className={`${styles.fileItem} ${isSelected ? styles.selected : ''} ${
           selectedFile?.path === file.path ? styles.focused : ''
+        } ${contextMenu?.file.path === file.path ? styles.menuOpen : ''} ${
+          file.name.startsWith('.') ? styles.dotfile : ''
         }`}
         onClick={(e) => handleFileClick(file, index, e)}
         onDoubleClick={() => handleFileDoubleClick(file)}
@@ -612,15 +625,14 @@ export function WorkspacePage() {
           ) : (
             <span className={styles.fileNameText}>
               {file.name}
-              {file.type === 'directory' && <span className={styles.dirSlash}>/</span>}
             </span>
           )}
         </div>
         <span className={styles.fileSize}>
           {file.type === 'directory' ? '-' : formatFileSize(file.size)}
         </span>
-        <span className={styles.fileModified}>
-          {formatDate(file.modified)}
+        <span className={styles.fileModified} title={formatDate(file.modified)}>
+          {formatListDate(file.modified)}
         </span>
         <div className={styles.fileActions}>
           {/* Mobile preview button */}
@@ -979,11 +991,6 @@ export function WorkspacePage() {
       {/* Toolbar */}
       <div className={styles.toolbar}>
         <div className={styles.toolbarLeft}>
-          <IconButton
-            icon={<Home size={16} />}
-            tooltip={t('workspace:files.home')}
-            onClick={() => navigateTo('')}
-          />
           {currentDirectory && (
             <IconButton
               icon={<ChevronDown size={16} style={{ transform: 'rotate(90deg)' }} />}
@@ -1008,7 +1015,7 @@ export function WorkspacePage() {
           <Button
             icon={<FolderPlus size={14} />}
             variant="secondary"
-            size="sm"
+            size="md"
             onClick={() => setShowCreateDialog('directory')}
             className={styles.desktopOnly}
           >
@@ -1023,7 +1030,7 @@ export function WorkspacePage() {
           <Button
             icon={<FilePlus size={14} />}
             variant="secondary"
-            size="sm"
+            size="md"
             onClick={() => setShowCreateDialog('file')}
             className={styles.desktopOnly}
           >
@@ -1038,7 +1045,7 @@ export function WorkspacePage() {
           <Button
             icon={<Upload size={14} />}
             variant="secondary"
-            size="sm"
+            size="md"
             onClick={() => fileInputRef.current?.click()}
             className={styles.desktopOnly}
           >

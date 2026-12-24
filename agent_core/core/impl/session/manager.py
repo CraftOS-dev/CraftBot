@@ -106,9 +106,12 @@ class SessionManager:
         return self.sessions.get(MAIN_SESSION_ID)
 
     def list_sessions(self, include_archived: bool = False) -> List[Session]:
-        """All sessions: main first, then agent_app, then chats newest-first."""
+        """The sidebar's sessions: main first, then agent_app, then chats
+        newest-first. Memory sessions are never listed."""
         sessions = [
-            s for s in self.sessions.values() if include_archived or not s.archived
+            s
+            for s in self.sessions.values()
+            if s.type != SessionType.MEMORY and (include_archived or not s.archived)
         ]
 
         type_rank = {SessionType.MAIN: 0, SessionType.AGENT_APP: 1, SessionType.CHAT: 2}
@@ -140,8 +143,7 @@ class SessionManager:
         agent_app_project_id: Optional[str] = None,
         agent_app_framework_key: Optional[str] = None,
         agent_app_framework_pending: bool = False,
-        isolated_app_task: bool = False,
-        app_task_actions: Optional[List[str]] = None,
+        agent_app_main: bool = False,
         gui_mode: bool = False,
         reasoning_effort: Optional[ReasoningChoice] = None,
     ) -> Session:
@@ -154,6 +156,8 @@ class SessionManager:
             session_id: Explicit id (main / agent-app); random hex otherwise.
             selected_skills: Skills to preload (slash-command entry, Agent App).
             agent_app_project_id: Backing project for agent_app sessions.
+            agent_app_framework_key: The Agent App the session works in.
+            agent_app_main: Whether the session is that app's main one.
             gui_mode: Whether the session starts in GUI mode.
             reasoning_effort: The session's reasoning choice (the draft
                 chat's picker value when a draft becomes a session); None
@@ -180,13 +184,13 @@ class SessionManager:
             agent_app_project_id=agent_app_project_id,
             agent_app_framework_key=agent_app_framework_key,
             agent_app_framework_pending=agent_app_framework_pending,
-            isolated_app_task=isolated_app_task,
-            app_task_actions=list(app_task_actions or []),
+            agent_app_main=agent_app_main,
             gui_mode=gui_mode,
             reasoning_effort=(
                 reasoning_effort.value if reasoning_effort is not None else None
             ),
         )
+        session.show_app(agent_app_framework_key)
         self._compile_actions(session)
         self.sessions[sid] = session
 
@@ -253,10 +257,10 @@ class SessionManager:
 
         Everything the agent knows about the session goes back to what
         create_session gives it: event stream, LLM session state, todos,
-        token counters, loaded skills and per-session runtime state; a chat
-        goes back to "New chat" so its next request titles it again. Its
-        identity stays: id, type, workspace folder, Agent App project,
-        reasoning choice and GUI mode. The caller stops any run first.
+        token counters, loaded skills and per-session runtime state; a session
+        titled from its first request goes back to "New chat" so its next
+        request titles it again. Its identity stays: id, type, workspace
+        folder, Agent App, reasoning choice and GUI mode. The caller stops any run first.
         """
         session = self.sessions.get(session_id)
         if not session:
@@ -268,7 +272,7 @@ class SessionManager:
         session.total_output_tokens = 0
         session.total_cache_tokens = 0
         session.selected_skills = []
-        if session.type == SessionType.CHAT:
+        if session.titled_by_request:
             session.title = "New chat"
         StateSession.end(session_id)
         StateSession.start(
@@ -309,7 +313,6 @@ class SessionManager:
             session.type == SessionType.MAIN
             or session.agent_app_project_id
             or session.agent_app_framework_key
-            or session.isolated_app_task
         ):
             raise ValueError("This session cannot become an app creation conversation.")
         session.type = SessionType.AGENT_APP
@@ -322,10 +325,11 @@ class SessionManager:
     def bind_framework_app(
         self, session_id: str, key: str, *, previous_key: str | None = None
     ) -> Session:
-        """Give an app's existing conversation its dedicated type, keeping history.
+        """Give the conversation that built an app its app, keeping history.
 
-        Main, legacy app sessions and delegated task sessions cannot be adopted.
-        The host must first verify that this conversation belongs to this app.
+        It becomes the app's main session. Main and legacy app sessions cannot
+        be adopted. The host must first verify that this conversation belongs
+        to this app.
         """
         session = self.sessions[session_id]
         replacing = False
@@ -343,16 +347,54 @@ class SessionManager:
             session.id == MAIN_SESSION_ID
             or session.type == SessionType.MAIN
             or session.agent_app_project_id
-            or session.isolated_app_task
             or (session.agent_app_framework_key not in (None, key) and not replacing)
         ):
             raise ValueError("This session cannot become the app's conversation.")
         session.type = SessionType.AGENT_APP
         session.agent_app_framework_key = key
         session.agent_app_framework_pending = False
+        session.agent_app_main = self.app_main_session(key) in (None, session)
+        # Re-scaffolding can give the app a new id: the old key names nothing.
+        session.linked_app_keys = []
+        session.show_app(key)
         self._compile_actions(session)
         self._persist(session)
         return session
+
+    def app_main_session(self, key: str) -> Optional[Session]:
+        """An Agent App's main session, or None when it has none."""
+        return next(
+            (
+                session
+                for session in self.sessions.values()
+                if session.agent_app_main and session.agent_app_framework_key == key
+            ),
+            None,
+        )
+
+    def show_app(self, session_id: str, key: Optional[str]) -> bool:
+        """Open an Agent App beside a chat, or none (key None). A session of an
+        app belongs to that app and shows no other."""
+        session = self.sessions.get(session_id)
+        if not session or session.agent_app_framework_key:
+            return False
+        session.show_app(key)
+        self._persist(session)
+        return True
+
+    def unlink_app(self, key: str) -> None:
+        """Take an Agent App off every session (its account changed). Sessions
+        that worked in it are archived."""
+        for session in self.sessions.values():
+            if key not in (session.agent_app_framework_key, *session.linked_app_keys):
+                continue
+            session.linked_app_keys = [k for k in session.linked_app_keys if k != key]
+            if session.shown_app_key == key:
+                session.shown_app_key = None
+            if session.agent_app_framework_key == key:
+                session.agent_app_framework_key = None
+                session.archived = True
+            self._persist(session)
 
     def set_reasoning_effort(self, session_id: str, choice: ReasoningChoice) -> bool:
         """Set a session's reasoning choice (the chat input's picker).
@@ -376,6 +418,15 @@ class SessionManager:
         its LLM session caches, but does NOT touch the persisted event
         stream — the caller restores that.
         """
+        if session.agent_app_main:
+            # Every session an app had before it had a main one is saved as
+            # its main one. The first stays that; saved so, the others never
+            # take its place once it is deleted.
+            other = self.app_main_session(session.agent_app_framework_key)
+            if other:
+                later = max(session, other, key=lambda s: s.created_at)
+                later.agent_app_main = False
+                self._persist(later)
         self._compile_actions(session)
         if not session.workspace_dir:
             session.workspace_dir = str(self._prepare_workspace_dir(session.id))
@@ -486,17 +537,6 @@ class SessionManager:
         session.compiled_actions = action_set_manager.compile_action_list(
             session.base_action_sets, mode="GUI" if session.gui_mode else "CLI"
         )
-        if session.isolated_app_task:
-            session.compiled_actions = [
-                "a2app_command",
-                "send_message",
-                "end_turn",
-            ]
-            session.compiled_actions.extend(
-                name
-                for name in session.app_task_actions
-                if name not in session.compiled_actions
-            )
 
     def add_skill(self, session_id: str, skill_name: str) -> bool:
         """Load a skill into a session (additive).

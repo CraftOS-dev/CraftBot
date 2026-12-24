@@ -79,7 +79,7 @@ interface AccountChanges {
 
 type ConnectAction = 'token' | 'oauth' | 'interactive'
 
-type QrStatus = 'loading' | 'qr_ready' | 'scanned' | 'promoting' | 'code_required' | 'timeout' | 'error'
+type QrStatus = 'loading' | 'qr_ready' | 'signing_in' | 'scanned' | 'promoting' | 'code_required' | 'timeout' | 'error'
 
 type View =
   | { kind: 'list' }
@@ -88,13 +88,17 @@ type View =
   | { kind: 'manage'; id: string; accounts: ManagedAccount[] | null; loading: boolean; index: number; nick: TB.Buffer | null; error: string }
   | { kind: 'config'; id: string; fields: FormField[]; schema: ConfigField[]; form: FormState; baseline: Record<string, unknown>; loading: boolean; saving: boolean }
 
-const LIVE_QR: QrStatus[] = ['qr_ready', 'scanned', 'promoting', 'code_required']
+const LIVE_QR: QrStatus[] = ['qr_ready', 'signing_in', 'scanned', 'promoting', 'code_required']
 
 // Per-integration copy of the QR view (settingsConnect:integrations.*); add
 // an entry, in every locale, when adding a QR-login integration.
 // ``note``: an account requirement the phone would otherwise reveal only
-// after the scan.
-const QR_COPY: Record<string, { starting: string; scanHelp: string; failed: string; connected: string; note?: string }> = {
+// after the scan. ``scanned``, ``promoting`` and ``expired``: for a login
+// that is not a code at all (Messenger opens a sign-in window), whose words
+// are the browser's.
+const QR_COPY: Record<string, {
+  starting: string; scanHelp: string; failed: string; connected: string; note?: string; scanned?: string; promoting?: string; expired?: string
+}> = {
   whatsapp_web: {
     starting: 'integrations.qrStarting',
     scanHelp: 'integrations.qrScanHelp',
@@ -107,6 +111,16 @@ const QR_COPY: Record<string, { starting: string; scanHelp: string; failed: stri
     failed: 'integrations.wechatQrFailed',
     connected: 'integrations.wechatConnected',
     note: 'integrations.wechatQrAccountNote',
+  },
+  messenger: {
+    starting: 'settings:integrations.messenger.starting',
+    scanHelp: 'settings:integrations.messenger.signInDesc',
+    failed: 'settings:integrations.messenger.connectFailed',
+    connected: 'settings:integrations.toast.messengerConnected',
+    note: 'settings:integrations.messenger.signInHint',
+    scanned: 'settings:integrations.messenger.scanned',
+    promoting: 'settings:integrations.messenger.promoting',
+    expired: 'settings:integrations.messenger.expired',
   },
 }
 const qrCopy = (id: string) => QR_COPY[id] ?? QR_COPY.whatsapp_web
@@ -228,7 +242,7 @@ export function IntegrationsTab() {
   useTicker(1000, connectBusy)
   const spinner = useSpinner(
     connectBusy ||
-      (view.kind === 'qr' && (view.status === 'loading' || view.status === 'scanned' || view.status === 'promoting')) ||
+      (view.kind === 'qr' && (view.status === 'loading' || view.status === 'signing_in' || view.status === 'scanned' || view.status === 'promoting')) ||
       (view.kind === 'manage' && (view.loading || addingFor === view.id)) ||
       (view.kind === 'config' && (view.loading || view.saving)) ||
       disconnecting !== null,
@@ -474,6 +488,9 @@ export function IntegrationsTab() {
             expiresIn: typeof d.expires_in === 'number' ? d.expires_in : null,
             error: '',
           })
+        } else if (ok && str(d.status) === 'signing_in') {
+          // No code to show: the person signs in in the window that opened on this computer.
+          setView({ ...view, status: 'signing_in', sessionId: str(d.session_id) || null, error: '' })
         } else {
           setView({ ...view, status: 'error', error: message || t(qrCopy(view.id).failed) })
         }
@@ -493,12 +510,12 @@ export function IntegrationsTab() {
             qr: typeof d.qr_code === 'string' && d.qr_code ? d.qr_code : view.qr,
             expiresIn: typeof d.expires_in === 'number' ? d.expires_in : view.expiresIn,
           })
-        } else if (status === 'scanned' || status === 'promoting') {
+        } else if (status === 'scanned' || status === 'promoting' || status === 'signing_in') {
           setView({ ...view, status })
         } else if (status === 'code_required') {
           setView({ ...view, status, pinRejected: d.code_rejected === true })
         } else if (status === 'timeout' || status === 'cancelled') {
-          setView({ ...view, status: 'timeout', error: message || t('integrations.qrExpired') })
+          setView({ ...view, status: 'timeout', error: message || t(qrCopy(view.id).expired ?? 'integrations.qrExpired') })
         } else if (status === 'error' || status === 'disconnected') {
           setView({ ...view, status: 'error', error: message || t('integrations.qrSessionFailed') })
         }
@@ -750,7 +767,7 @@ export function IntegrationsTab() {
       : view.kind === 'qr'
         ? [
             ...(view.qr ? [{ keys: 'o', label: t('integrations.hintOpenImage') }] : []),
-            ...(view.status === 'timeout' || view.status === 'error' ? [{ keys: 'n', label: t('integrations.hintNewCode') }] : []),
+            ...(view.status === 'timeout' || view.status === 'error' ? [{ keys: 'n', label: t(qrCopy(view.id).expired ? 'settings:integrations.messenger.tryAgain' : 'integrations.hintNewCode') }] : []),
             { keys: 'Esc', label: t('hint.cancel') },
           ]
         : view.kind === 'manage'
@@ -847,7 +864,7 @@ export function IntegrationsTab() {
   if (view.kind === 'qr') {
     const name = current?.name ?? view.id
     const copy = qrCopy(view.id)
-    const noteLines = view.status === 'qr_ready' && copy.note ? wrap(t(copy.note), width - 1) : []
+    const noteLines = (view.status === 'qr_ready' || view.status === 'signing_in') && copy.note ? wrap(t(copy.note), width - 1) : []
     const color = paint.level > 0 && !!ink.brand
     const room = { rows: height - 3 - noteLines.length, columns: width - 1 }
     let quiet = 2
@@ -862,9 +879,9 @@ export function IntegrationsTab() {
       view.status === 'loading'
         ? `${spinner} ${t(copy.starting)}`
         : view.status === 'scanned'
-          ? `${spinner} ${t('integrations.qrScanned')}`
+          ? `${spinner} ${t(copy.scanned ?? 'integrations.qrScanned')}`
           : view.status === 'promoting'
-            ? `${spinner} ${t('integrations.qrPromoting')}`
+            ? `${spinner} ${t(copy.promoting ?? 'integrations.qrPromoting')}`
             : view.status === 'qr_ready'
               ? view.expiresIn !== null && view.expiresIn > 0
                 ? t('integrations.qrRefreshIn', { time: minutesSeconds(view.expiresIn) })
@@ -874,6 +891,9 @@ export function IntegrationsTab() {
       <Box flexDirection="column">
         <Text bold color={ink.brand}>{truncate(`${t('integrations.connectTitle', { name })}  `, width - 1)}<Text color={ink.muted} bold={false}>{status}</Text></Text>
         {view.status === 'qr_ready' ? <Text color={ink.muted}>{truncate(t(copy.scanHelp), width - 1)}</Text> : null}
+        {view.status === 'signing_in'
+          ? wrap(`${spinner} ${t(copy.scanHelp)}`, width - 1).map((line, i) => <Text key={`sign-in-${i}`} color={ink.info}>{line}</Text>)
+          : null}
         {noteLines.map((line, i) => (
           <Text key={`note-${i}`} color={ink.muted}>{line}</Text>
         ))}
@@ -1008,7 +1028,7 @@ export function IntegrationsTab() {
       ? t('integrations.authOAuth')
       : integration.auth_type === 'interactive'
         ? integration.qr_login
-          ? t('integrations.authQr')
+          ? t(QR_COPY[integration.id]?.expired ? 'integrations.authOAuth' : 'integrations.authQr')
           : t('integrations.authInteractive')
         : t('integrations.authToken')
   const description = selected ? wrap(selected.description, width - 2).slice(0, 2) : []

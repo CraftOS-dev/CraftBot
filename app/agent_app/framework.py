@@ -12,7 +12,7 @@ import os
 import re
 from itertools import count
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from weakref import WeakValueDictionary
 
 from app import agent_app_package
@@ -42,11 +42,53 @@ def configured_cli() -> AgentAppCLI:
     package_dir = (
         Path(package).expanduser() if package else agent_app_package.ensure_package()
     )
+    return AgentAppCLI(package_dir, home=home())
+
+
+def home() -> Path:
+    """The framework profile this CraftBot works in, as the CLI names it."""
     override = os.environ.get("A2APP_HOME", "")
     # Match the CLI: a nonblank override is resolved as supplied. Do not trim
     # meaningful spaces or expand a literal '~' in the framework's home path.
-    home = Path(override) if override.strip() else Path.home() / ".a2app"
-    return AgentAppCLI(package_dir, home=home)
+    return (Path(override) if override.strip() else Path.home() / ".a2app").resolve()
+
+
+# The apps as the framework last listed them, by profile. A fresh list asks
+# every installed app whether it runs, which takes seconds.
+_last_listed: dict[Path, list[dict]] = {}
+
+
+def last_listed(path: str, app_id: str) -> dict | None:
+    """An app as the last list had it; None when that list did not have it."""
+    return next(
+        (
+            row
+            for row in _last_listed.get(home(), [])
+            if row.get("path") == path
+            and row.get("id") == app_id
+            and row.get("status") != "missing"
+        ),
+        None,
+    )
+
+
+def last_listed_as(reference: str) -> dict | None:
+    """The app a command names by its name, id, folder or address, as the last
+    list had it; None when none or several answer to it."""
+    address = re.sub(r"^http://(localhost|\[::1\])", "http://127.0.0.1", reference)
+    found = [
+        row
+        for row in _last_listed.get(home(), [])
+        if reference in (row.get("id"), row.get("name"), row.get("path"))
+        or address.rstrip("/")
+        == (row.get("url") or f"http://127.0.0.1:{row.get('port')}").rstrip("/")
+        or (
+            not row.get("connection")
+            and Path(reference).is_absolute()
+            and Path(reference).resolve() == Path(row["path"]).resolve()
+        )
+    ]
+    return found[0] if len(found) == 1 else None
 
 
 async def list_apps() -> dict:
@@ -78,6 +120,7 @@ async def _list_apps(cli: AgentAppCLI) -> dict:
         from app.agent_app.framework_connections import connection_rows
 
         data["apps"].extend(connection_rows(data["connected"]))
+        _last_listed[cli.home] = data["apps"]
         return {"status": "success", "data": data, **response}
     return {
         "status": "error",
@@ -94,6 +137,18 @@ def _add_marketplace_sources(apps: list[dict]) -> None:
         if app.get("status") == "missing":
             continue
         try:
+            # The app's screenshot, served by the browser adapter. The file's
+            # mtime versions the URL so a new screenshot is never cached stale.
+            thumbnail = Path(app["path"]) / "thumbnail.png"
+            if thumbnail.is_file():
+                query = urlencode(
+                    {
+                        "path": app["path"],
+                        "id": app.get("id", ""),
+                        "v": int(thumbnail.stat().st_mtime),
+                    }
+                )
+                app["thumbnail"] = f"/api/agent-app/thumbnail?{query}"
             # The pinned sidecar blueprint serves protocol/account pages at the
             # app's port, not its interface, so the app view must not frame it.
             if (Path(app["path"]) / "sidecar.json").is_file():

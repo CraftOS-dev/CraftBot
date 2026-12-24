@@ -77,6 +77,7 @@ from app.mini_browser.observe import (
     observe,
 )
 from app.mini_browser.types import EVENT_NOTICE
+from app.mini_browser.user_steps import do_in_tab
 
 # How long an element may take to become actionable, then the real action.
 ACTION_WAIT_MS = 5000
@@ -2541,8 +2542,8 @@ async def _wait_for_user(core: Any, tab: Any, timeout_s: float) -> Dict[str, Any
             result["message"] = (
                 f"The user did not take control of this tab within {round(seconds)} s. "
                 "Ask them in chat what to do, as your final message (for example to "
-                "solve the check in this chat's browser panel and press Hand back), and "
-                "continue from a fresh mini_browser_read when they reply."
+                f"{do_in_tab('solve the check')}), and continue from a fresh "
+                "mini_browser_read when they reply."
             )
             result["page"] = await page_observation(core, tab)
             return result

@@ -13,7 +13,7 @@
 .menu { position: relative; }
 .menu summary { list-style: none; }
 .menu summary::-webkit-details-marker { display: none; }
-.menuItems { position: absolute; top: calc(100% + 9px); right: 0; z-index: 5; display: grid; gap: 3px; width: 240px; padding: 6px; border: 1px solid var(--border-primary); border-radius: 10px; background: var(--bg-elevated); box-shadow: var(--shadow-md); }
+.menuItems { position: absolute; top: calc(100% + 9px); right: 0; z-index: 5; display: grid; gap: 3px; width: 240px; padding: 6px; border: 1px solid var(--border-primary); border-radius: calc(10px * var(--corner-scale)); corner-shape: var(--corner-continuous); background: var(--bg-elevated); box-shadow: var(--shadow-md); }
 .menuItems button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px; border: 0; border-radius: 5px; background: transparent; color: var(--text-secondary); font-size: 12px; text-align: left; white-space: nowrap; cursor: pointer; }
 .menuItems button:hover { background: var(--bg-hover); color: var(--text-primary); }
 .versions { display: grid; gap: 1px; margin-top: 3px; padding-top: 6px; border-top: 1px solid var(--border-primary); }
@@ -27,10 +27,10 @@
 .loading { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--bg-primary); color: var(--text-secondary); font-size: 13px; pointer-events: none; }
 .loading svg { animation: spin 1s linear infinite; }
 .paused { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding: 28px; text-align: center; }
-.statusIcon { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 16px; background: var(--bg-secondary); color: var(--text-secondary); }
+.statusIcon { display: grid; place-items: center; width: 54px; height: 54px; border-radius: calc(16px * var(--corner-scale)); corner-shape: var(--corner-continuous); background: var(--bg-secondary); color: var(--text-secondary); }
 .paused h3 { margin: 18px 0 8px; font-size: 17px; font-weight: 600; color: var(--text-primary); }
 .paused p { margin: 0 0 22px; max-width: 280px; line-height: 1.6; color: var(--text-secondary); font-size: 13px; }
-.resume, .error button { display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--border-primary); border-radius: 8px; padding: 9px 14px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer; }
+.resume, .error button { display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--border-primary); border-radius: calc(8px * var(--corner-scale)); corner-shape: var(--corner-continuous); padding: 9px 14px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer; }
 .resume:hover, .error button:hover { background: var(--bg-hover); }
 .error { display: flex; align-items: flex-start; gap: 10px; padding: 14px; border-bottom: 1px solid var(--border-primary); background: var(--color-warning-bg); color: var(--text-primary); font-size: 12px; }
 .error > svg { flex-shrink: 0; color: var(--color-warning); }

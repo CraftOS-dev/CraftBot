@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import {
   MessageSquare,
   MessageCircle,
-  LayoutDashboard,
   FolderOpen,
   Settings,
   Waypoints,
@@ -26,17 +25,18 @@ import {
 } from 'lucide-react'
 import { useWebSocket } from '../../contexts/WebSocketContext'
 import { useTheme } from '../../contexts/ThemeContext'
+import { prewarmChat } from '../Chat/ChatPrewarm'
 import { FrameworkAppList, type SidebarAppEntry } from '../../features/agentApps/FrameworkAppList'
-import { frameworkKey, frameworkSessionIdentity } from '../../features/agentApps/frameworkIdentity'
+import { frameworkKey, frameworkRoute, sessionAppKey } from '../../features/agentApps/frameworkIdentity'
 import { CreateAgentAppModal } from '../ui/CreateAgentAppModal'
 import { tourAnchorProps, useTourEnvAction, type TourAnchorId } from '../../tour'
 import { applySavedOrder, usePersistedState, useSkillCreator, useSortableList } from '../../hooks'
 import { SkillCreatorModal } from '../ui/SkillCreatorModal'
-import type { SessionInfo } from '../../types'
+import type { FrameworkRegistryApp, SessionInfo } from '../../types'
 import { useAppSelector } from '../../store/hooks'
 import { UI_STATE } from '../../store/uiState'
 import { selectSkillMeta } from '../../store/selectors/agent'
-import { selectMainSession, selectChatSessions, selectFrameworkAppSessionIds, selectPendingFrameworkApps } from '../../store/selectors/sessions'
+import { isAppBuild, sessionApp, selectMainSession, selectChatSessions, selectPendingFrameworkApps, selectSessions } from '../../store/selectors/sessions'
 import { selectLastMessageIdBySession } from '../../store/selectors/messages'
 import { selectBackgroundTaskCounts } from '../../store/selectors/activity'
 import { TopBar } from './TopBar'
@@ -118,7 +118,6 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   const navigate = useNavigate()
 
   const utilityNavItems: NavItem[] = useMemo(() => [
-    { id: 'dashboard', label: t('nav:items.dashboard'), icon: <LayoutDashboard size={16} />, path: '/dashboard', tourAnchor: 'nav-dashboard' },
     { id: 'memory', label: t('nav:items.memory'), icon: <Waypoints size={16} />, path: '/memory', tourAnchor: 'nav-memory' },
     { id: 'workspace', label: t('nav:items.workspace'), icon: <FolderOpen size={16} />, path: '/workspace', tourAnchor: 'nav-workspace' },
   ], [t])
@@ -140,7 +139,9 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   const [pinnedChatIds, setPinnedChatIds] = usePersistedState(UI_STATE.nav.pinnedChats)
   const [unpinnedChatOrder, setUnpinnedChatOrder] = usePersistedState(UI_STATE.nav.unpinnedChatOrder)
   const framework = useAppSelector(state => state.agentApp.framework)
-  const frameworkSessionIds = useAppSelector(selectFrameworkAppSessionIds)
+  const sessions = useAppSelector(selectSessions)
+  // Builds under way: they show with the apps, every other session with the chats.
+  const appBuilds = useMemo(() => sessions.filter(isAppBuild), [sessions])
   const pendingFrameworkApps = useAppSelector(selectPendingFrameworkApps)
   const frameworkInstalls = useAppSelector(state => state.agentApp.frameworkInstalls)
   const installingApps = useMemo(() => Object.values(frameworkInstalls), [frameworkInstalls])
@@ -334,11 +335,14 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
     ? location.pathname.slice('/agent-app/'.length)
     : null
   const appParams = new URLSearchParams(location.search)
-  const viewedSession = useAppSelector(state => state.sessions.sessions.find(session => location.pathname === `/session/${session.id}`))
-  const viewedApp = frameworkSessionIdentity(viewedSession?.agentAppFrameworkKey)
-  const activeSidebarAppId = location.pathname === '/framework-app'
-    ? frameworkKey(appParams.get('path') || '', appParams.get('id') || '')
-    : viewedApp ? frameworkKey(viewedApp.path, viewedApp.appId)
+  const appParam = appParams.get('path') && appParams.get('id') ? frameworkKey(appParams.get('path')!, appParams.get('id')!) : ''
+  const newSessionOpen = location.pathname === '/session/new'
+  // An app's row is active while the app itself is open, its build, or a new
+  // session in it. Its sessions are active among the chats.
+  const viewedBuildApp = sessionAppKey(appBuilds.find(session => location.pathname === `/session/${session.id}`)?.agentAppFrameworkKey)
+  const activeSidebarAppId = location.pathname === '/framework-app' || (newSessionOpen && appParam)
+    ? appParam
+    : viewedBuildApp ? viewedBuildApp
     : pendingFrameworkApps.some(session => location.pathname === `/session/${session.id}`)
       ? `pending:${location.pathname.slice('/session/'.length)}` : activeAgentAppId
 
@@ -369,7 +373,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   // Per-session status dot precedence: an in-flight run (orange, pulsing)
   // outranks an unread message (green, steady), which outranks background
   // tasks running while the session is otherwise idle (orange ring, steady).
-  // Agent App rows pass their backing chat session id; a row with none of
+  // An Agent App's row passes its build's session id; a row with none of
   // these shows no dot.
   type SessionDotKind = 'busy' | 'unread' | 'background' | null
   const sessionDotKind = (sessionId: string | null | undefined): SessionDotKind => {
@@ -393,6 +397,9 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
     }
     return null
   }
+
+  const buildOf = (app: FrameworkRegistryApp) =>
+    appBuilds.find(session => sessionAppKey(session.agentAppFrameworkKey) === frameworkKey(app.path, app.id))
 
   // Collapsed group buttons show one aggregate corner dot: busy wins over
   // unread, and unread over background tasks, across the group's sessions.
@@ -502,9 +509,11 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   const handleDeleteSession = (sessionId: string) => {
     setMenu(null)
     if (pinnedChatSet.has(sessionId)) setPinnedChatIds(ids => ids.filter(id => id !== sessionId))
+    const own = sessionApp(sessions.find(session => session.id === sessionId))
+    const app = own && framework.apps.find(item => item.path === own.path && item.id === own.appId)
     deleteSession(sessionId)
-    // Deleting the open session navigates back to Main.
-    if (isSessionOpen(sessionId)) navigate('/')
+    // Deleting the open session goes back to its app, or to Main.
+    if (isSessionOpen(sessionId)) navigate(app ? frameworkRoute(app.path, app.id) : '/')
   }
 
   const handleCreateSkill = (sessionId: string) => {
@@ -560,14 +569,14 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   }, [popoverOpen])
 
   // "…" context menu attached to a session row. `isMain` limits the menu
-  // to Clear conversation + Create skill for the pinned Main session. Only
-  // plain chats can be pinned.
+  // to Clear conversation + Create skill for the pinned Main session. An
+  // app's build cannot be pinned.
   const renderSessionMenu = (session: SessionInfo, isMain: boolean) => {
     if (menu?.sessionId !== session.id) return null
     const pinned = pinnedChatSet.has(session.id)
     return (
       <SidebarPopover anchor={menu.anchor} className={styles.sessionMenu} role="menu">
-        {session.type === 'chat' && (
+        {!isMain && !isAppBuild(session) && (
           <button className={styles.sessionMenuItem} onClick={() => handleTogglePin(session.id)}>
             {pinned ? <PinOff size={13} /> : <Pin size={13} />}
             {' '}{pinned ? t('nav:sessionMenu.unpin') : t('nav:sessionMenu.pin')}
@@ -600,10 +609,10 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
     const path = sessionPath(session.id)
     const active = isActive(path)
     const renaming = renamingId === session.id
-    const pinned = session.type === 'chat' && pinnedChatSet.has(session.id)
+    const pinned = !opts.isMain && !opts.isApp && pinnedChatSet.has(session.id)
     // Pinned and unpinned chats each drag within their own group. Main stays
     // first; a pending app row drags with the Agent App list.
-    const sortable = session.type !== 'chat' ? null : pinned ? pinnedChatSortable : unpinnedChatSortable
+    const sortable = opts.isMain || opts.isApp ? null : pinned ? pinnedChatSortable : unpinnedChatSortable
     const dragging = sortable?.draggingId === session.id
     return (
       <div
@@ -612,6 +621,8 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
         style={sortable?.rowStyle(session.id)}
         className={`${styles.sessionRow} ${active ? styles.sessionRowActive : ''} ${opts.isMain ? styles.sessionRowMain : ''} ${dragging ? styles.rowDragging : ''}`}
         title={opts.isMain ? t('nav:items.main') : session.title}
+        // The pointer on a chat's row: get that chat ready before the click.
+        onPointerEnter={opts.isApp ? undefined : () => prewarmChat(session.id)}
         {...(opts.isMain ? tourAnchorProps('nav-main-session') : {})}
       >
         {renaming ? (
@@ -637,7 +648,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
             >
               <span className={opts.flyout ? styles.flyoutItemIcon : opts.isApp ? styles.agentAppTabIcon : styles.icon}>
                 {opts.isApp ? <Box size={13} /> : opts.isMain ? <MessageSquare size={16} />
-                  : pinned ? <Pin size={14} /> : <MessageCircle size={14} />}
+                  : pinned ? <Pin size={14} /> : sessionApp(session) ? <Box size={14} /> : <MessageCircle size={14} />}
               </span>
               <span className={opts.flyout ? styles.flyoutItemLabel : opts.isApp ? styles.agentAppTabLabel : styles.label}>
                 {opts.isMain ? t('nav:items.main') : <AnimatedSessionTitle title={session.title} />}
@@ -750,7 +761,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
           >
             {/* New Chat — action item pinned at the very top */}
             <button
-              className={`${styles.navItem} ${location.pathname === '/session/new' ? styles.active : ''}`}
+              className={`${styles.navItem} ${newSessionOpen && !appParam ? styles.active : ''}`}
               onClick={startNewChat}
               title={t('nav:items.newChat')}
               {...tourAnchorProps('nav-new-chat')}
@@ -788,7 +799,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
                   aria-expanded={flyout?.kind === 'agentapp'}
                 >
                   <span className={styles.icon}><Box size={16} /></span>
-                  {renderCollapsedDot([...Object.values(frameworkSessionIds), ...pendingFrameworkApps.map(session => session.id)])}
+                  {renderCollapsedDot(appBuilds.map(session => session.id))}
                 </button>
                 <button
                   className={`${styles.navItem} ${flyout?.kind === 'chats' ? styles.active : ''}`}
@@ -835,7 +846,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
               <div className={styles.groupChildren}>
                 <FrameworkAppList entries={visibleSidebarApps} sortable={agentAppSortable}
                   renderPending={session => renderSessionRow(session, { isMain: false, isApp: true })}
-                  renderSessionDot={app => renderSessionDot(frameworkSessionIds[frameworkKey(app.path, app.id)])}
+                  renderBuildDot={app => renderSessionDot(buildOf(app)?.id)}
                   otherMenuOpen={!!menu} onMenuOpen={() => { setMenu(null) }} />
                 {sidebarApps.length > GROUP_PREVIEW_COUNT && (
                   <button
@@ -942,7 +953,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
               <>
                 <FrameworkAppList entries={sidebarApps} flyout onOpen={() => setFlyout(null)}
                   renderPending={session => renderSessionRow(session, { isMain: false, isApp: true, flyout: true })}
-                  renderSessionDot={app => renderSessionDot(frameworkSessionIds[frameworkKey(app.path, app.id)])} />
+                  renderBuildDot={app => renderSessionDot(buildOf(app)?.id)} />
                 {frameworkEmpty && (
                   <div className={styles.flyoutEmpty}>{t('nav:sidebar.noAgentAppApps')}</div>
                 )}
@@ -963,7 +974,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
                     title={isMain ? t('nav:items.main') : session.title}
                   >
                     <span className={styles.flyoutItemIcon}>
-                      {isMain ? <MessageSquare size={13} /> : pinned ? <Pin size={13} /> : <MessageCircle size={13} />}
+                      {isMain ? <MessageSquare size={13} /> : pinned ? <Pin size={13} /> : sessionApp(session) ? <Box size={13} /> : <MessageCircle size={13} />}
                     </span>
                     <span className={styles.flyoutItemLabel}>
                       {isMain ? t('nav:items.main') : <AnimatedSessionTitle title={session.title} />}

@@ -5,10 +5,11 @@ import { getSocketClient } from '../../store/socket/socketInstance'
 import { frameworkAppKey, receiveFrameworkLifecycle } from '../../store/slices/agentAppSlice'
 import type { FrameworkRegistryApp } from '../../types'
 import { Button } from '../../components/ui/Button'
+import { IconButton } from '../../components/ui/IconButton'
 import navStyles from '../../components/layout/NavBar.module.css'
 import styles from './FrameworkAppList.module.css'
 
-export function FrameworkAppControls({ app, menu = false, compact = false }: { app: FrameworkRegistryApp; menu?: boolean; compact?: boolean }) {
+export function FrameworkAppControls({ app, menu = false, compact = false, panel = false }: { app: FrameworkRegistryApp; menu?: boolean; compact?: boolean; panel?: boolean }) {
   const { t } = useTranslation(['agentapp', 'settings'])
   const dispatch = useAppDispatch()
   const connected = useAppSelector(state => state.connection.connected)
@@ -33,11 +34,18 @@ export function FrameworkAppControls({ app, menu = false, compact = false }: { a
     'aria-label': t(operation === 'start' ? 'registry.lifecycle.startApp' : 'registry.lifecycle.stopApp', { name: app.name }),
     title: t(operation === 'start' ? 'registry.lifecycle.startHint' : 'registry.lifecycle.stopHint'),
   }
-  const iconSize = menu ? 13 : compact ? 14 : 16
+  const iconSize = panel ? 12 : menu ? 13 : 16
   const icon = busy ? <Loader2 size={iconSize} className={styles.spinner} />
     : operation === 'start' ? <Play size={iconSize} /> : <Square size={iconSize} />
   if (menu) return supported && <button className={navStyles.sessionMenuItem} {...props}>{icon}{label}</button>
-  if (compact) return supported && <Button {...props} size="sm" variant={operation === 'stop' ? 'danger' : 'primary'} icon={icon}>{t(operation === 'stop' ? 'settings:agentApp.stop' : 'settings:agentApp.launch')}</Button>
+  // Compact (Settings): a plain icon (play, stop, or a spinner while busy);
+  // its name stays on aria-label and the hint is its tooltip.
+  if (compact) {
+    const { title, ...rest } = props
+    return supported && <IconButton {...rest} tooltip={title} icon={icon} />
+  }
+  // The app's panel: its header says how the app runs, so only the button.
+  if (panel) return supported && <Button {...props} variant="ghost" size="sm" icon={icon}>{label}</Button>
   return <div className={styles.controls}>
     {supported && <Button {...props} icon={icon}>{label}</Button>}
     <FrameworkAppFeedback app={app} />

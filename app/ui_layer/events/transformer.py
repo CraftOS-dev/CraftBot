@@ -116,6 +116,7 @@ class EventTransformer:
                 "session_id": session_id,
                 "continue_work": bool(event.continue_work),
                 "questions": event.questions,
+                "attachments": event.attachments,
                 "ui_artifact": event.ui_artifact,
                 # The run of the action that sent it: the chat matches it to
                 # the message it showed while the reply was written.
@@ -195,6 +196,8 @@ class EventTransformer:
                 # name is what the action library lookup uses (the frontend
                 # normalizes either form).
                 "action_name": _display_name_for(canonical, event.action_display_name),
+                # What the model said the call does: the row's line.
+                "description": event.action_description,
                 "message": message,
                 "session_id": session_id,
                 # Frontend `ActionItem.input` is typed `string` and gets

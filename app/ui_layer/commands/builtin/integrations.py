@@ -168,9 +168,12 @@ class IntegrationCommand(Command):
         provider = qr_login_provider(self._integration_name)
         if provider is not None:
             name = getattr(provider, "display_name", None) or self._integration_name
+            # Providers whose login is not a QR scan say how it goes.
+            hint = getattr(provider, "settings_connect_hint", "")
             return CommandResult(
                 success=False,
-                message=(
+                message=hint
+                or (
                     f"{name} connects by scanning a QR code. Open Settings → "
                     f"Integrations → {name} and scan it from your phone."
                 ),

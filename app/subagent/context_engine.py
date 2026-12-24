@@ -18,8 +18,8 @@ what make that router a sub-agent's. The router gets from it:
 - the event stream: the sub-agent's own (EventStreamContext).
 
 Deliberately absent: persona, soul, user profile, memory, skills, the
-capability catalog and anything else of the spawning session. The only
-thing a sub-agent knows of its parent is the query.
+action set and skill catalogs and anything else of the spawning session.
+The only thing a sub-agent knows of its parent is the query.
 """
 
 from __future__ import annotations
@@ -58,6 +58,7 @@ Return ONLY a valid JSON object with this structure and no extra commentary:
   "actions": [
     {{
       "action_name": "<name of the chosen action>",
+      "description": "<what this action does, its line in the user's activity list>",
       "parameters": {{
         "<parameter name>": <value>
       }}
@@ -67,6 +68,12 @@ Return ONLY a valid JSON object with this structure and no extra commentary:
 
 For parallel actions, include multiple entries in the "actions" array.
 For a single action, use an array with one entry.
+
+"description" is the action's line in the user's activity list, which shows
+the action's name beside it: a few words in the past tense, in the user's
+language, saying what this call does for the task, not which action it is
+(e.g. "Read the brief", "Built the pricing table", "Opened the pull
+request"). No trailing punctuation.
 </output_format>
 
 <actions>
@@ -110,20 +117,16 @@ def _render_environment_block() -> str:
     """The environment and current DATE block of a sub-agent's system
     prompt. Date only, no time: a wall-clock time would move the cached
     prefix every turn."""
+    import os
     import platform
     from datetime import datetime
 
     from tzlocal import get_localzone
 
-    try:
-        from app.config import AGENT_WORKSPACE_ROOT
-    except ImportError:
-        AGENT_WORKSPACE_ROOT = "."
-
     local_timezone = get_localzone()
     environment = ENVIRONMENTAL_CONTEXT_PROMPT.format(
         user_location=local_timezone,
-        working_directory=AGENT_WORKSPACE_ROOT,
+        working_directory=os.getcwd(),
         operating_system=platform.system(),
         os_version=platform.release(),
         os_platform=platform.platform(),

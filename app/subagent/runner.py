@@ -212,7 +212,9 @@ class SubAgentRunner:
         sub = self.sub
         decisions, reasoning = await self.step.decide(sub.query, sub.id)
         await self._report_turn(decisions, reasoning)
-        prepared = self.step.prepare(decisions, sub.id, check=self._check)
+        prepared, run_ids, descriptions = self.step.prepare(
+            decisions, sub.id, check=self._check
+        )
         if prepared:
             await self.manager.action_manager.execute_actions_parallel(
                 actions=prepared,
@@ -220,6 +222,8 @@ class SubAgentRunner:
                 event_stream="",
                 session_id=sub.id,
                 is_running_task=True,
+                run_ids=run_ids,
+                descriptions=descriptions,
             )
 
     def _take_spawner_messages(self) -> None:

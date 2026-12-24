@@ -11,8 +11,12 @@ single, strictly time-ordered staging file that the ``memory-processor`` skill
 consumes; after the run succeeds the processed events are cleared from the
 source queues. The distilled memory itself stays global (one MEMORY.md).
 
-Wiring: app/agent_base.py :: _prepare_memory_run (build_staging) and
-_on_run_end / _on_run_stopped (clear_processed / discard_staging).
+Wiring: app/agent_base.py :: start_memory_run (build_staging) and
+_finish_memory_run (reconcile_sources / discard_staging).
+
+Sessions keep writing their queues while a memory run works, so both ends
+hold the event logger's file lock (EventStreamManager.file_lock) and the
+run-end rewrite removes only the events it staged and the processor consumed.
 
 Notes
 -----
@@ -30,8 +34,10 @@ Notes
 from __future__ import annotations
 
 import re
+from collections import Counter
+from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from agent_core.core.impl.event_stream.manager import UNPROCESSED_HEADER
 from app.config import AGENT_SESSIONS_ROOT, MEMORY_STAGING_DIR
@@ -113,24 +119,29 @@ def count_unprocessed_events() -> int:
     return total
 
 
-def build_staging() -> Tuple[int, Dict[str, int]]:
+def build_staging(
+    file_lock: AbstractContextManager,
+) -> Tuple[int, Dict[str, List[str]]]:
     """Merge every session queue into the staging file, oldest event first.
 
+    ``file_lock`` is the event logger's file lock: the queues are read while
+    no event is half-written.
+
     Returns ``(event_count, snapshot)`` where ``snapshot`` maps each source
-    queue path (str) to the number of events taken from it. The snapshot's keys
-    tell :func:`reconcile_sources` which source queues to reconcile after the
-    run (only the ones whose events were staged).
+    queue path (str) to the event blocks staged from it, which tells
+    :func:`reconcile_sources` exactly which events this run may remove.
     Returns ``(0, {})`` and writes nothing when there is nothing to process.
     """
     per_file: List[Tuple[Path, List[str]]] = []
-    for path in iter_session_queue_files():
-        try:
-            events = _split_events(path.read_text(encoding="utf-8"))
-        except OSError as e:
-            logger.warning(f"[MEMORY] Failed to read {path}: {e}")
-            continue
-        if events:
-            per_file.append((path, events))
+    with file_lock:
+        for path in iter_session_queue_files():
+            try:
+                events = _split_events(path.read_text(encoding="utf-8"))
+            except OSError as e:
+                logger.warning(f"[MEMORY] Failed to read {path}: {e}")
+                continue
+            if events:
+                per_file.append((path, events))
 
     if not per_file:
         return 0, {}
@@ -142,33 +153,44 @@ def build_staging() -> Tuple[int, Dict[str, int]]:
     MEMORY_STAGING_DIR.mkdir(parents=True, exist_ok=True)
     STAGING_FILE.write_text(UNPROCESSED_HEADER + "".join(merged), encoding="utf-8")
 
-    snapshot = {str(path): len(blocks) for path, blocks in per_file}
+    snapshot = {str(path): blocks for path, blocks in per_file}
     return len(merged), snapshot
 
 
-def reconcile_sources(snapshot: Dict[str, int]) -> None:
+def staged_events_left() -> Optional[int]:
+    """How many events are still in the staging file: the ones the processor
+    has not consumed. None when the file is gone (reconcile_sources then keeps
+    every event, so none count as processed)."""
+    try:
+        return len(_split_events(STAGING_FILE.read_text(encoding="utf-8")))
+    except OSError:
+        return None
+
+
+def reconcile_sources(
+    snapshot: Dict[str, List[str]], file_lock: AbstractContextManager
+) -> None:
     """Remove from each source queue ONLY the events the run actually processed.
 
-    Invariant (matches the pre-per-session logic): an event leaves its
-    EVENT_UNPROCESSED.md **only after** it has been processed. The
-    memory-processor distills events into MEMORY.md and *then* deletes them from
-    the staging file, batch by batch — so whatever REMAINS in the staging file
-    is exactly the set of events that were NOT processed. We mirror that back
-    onto the per-session source queues: a source event is kept if (and only if)
-    it is still present in staging, and dropped if the processor consumed it.
+    Invariant: an event leaves its EVENT_UNPROCESSED.md **only after** it has
+    been processed. The memory-processor distills events into MEMORY.md and
+    *then* deletes them from the staging file, batch by batch, so whatever
+    REMAINS in the staging file is exactly the set of staged events that were
+    NOT processed. A staged event the staging file no longer holds was
+    consumed, and only those leave their source queue.
 
     Consequences:
-    - Full run  → staging ends empty → every processed event removed.
+    - Full run → staging ends empty → every staged event removed.
     - Partial / interrupted run → the un-consumed remainder stays in staging →
       those events are kept in their source queues and reprocessed next time.
     - Run that touched nothing → staging still holds everything → no source
       event is removed. Nothing is ever removed before it is processed.
+    - Events a session appended while the run worked were never staged, so
+      they always stay for the next run.
 
-    Only the queues named in ``snapshot`` are reconciled, so a session created
-    mid-run (whose events never entered staging) is never touched.
+    The rewrite holds ``file_lock`` (the event logger's file lock), so an
+    event being appended cannot be lost between the read and the write.
     """
-    from collections import Counter
-
     # A completed run leaves the staging file PRESENT with just its header
     # (the processor deletes event lines, not the file). A MISSING staging file
     # therefore means we cannot tell what was processed — keep every source
@@ -187,20 +209,35 @@ def reconcile_sources(snapshot: Dict[str, int]) -> None:
         logger.warning(f"[MEMORY] Failed to read staging for reconcile: {e}")
         return
 
-    for path_str in snapshot:
-        path = Path(path_str)
-        try:
-            if not path.exists():
-                continue
-            kept: List[str] = []
-            for block in _split_events(path.read_text(encoding="utf-8")):
-                if remaining.get(block, 0) > 0:
-                    remaining[block] -= 1  # still unprocessed → keep
-                    kept.append(block)
-                # else: consumed by the processor → drop
-            path.write_text(UNPROCESSED_HEADER + "".join(kept), encoding="utf-8")
-        except OSError as e:
-            logger.warning(f"[MEMORY] Failed to reconcile source queue {path}: {e}")
+    # Which staged events each queue lost to the processor.
+    consumed: Dict[str, "Counter[str]"] = {}
+    for path_str, staged in snapshot.items():
+        gone: "Counter[str]" = Counter()
+        for block in staged:
+            if remaining[block] > 0:
+                remaining[block] -= 1  # still in staging → unprocessed
+            else:
+                gone[block] += 1
+        if gone:
+            consumed[path_str] = gone
+
+    with file_lock:
+        for path_str, gone in consumed.items():
+            path = Path(path_str)
+            try:
+                if not path.exists():
+                    continue
+                kept: List[str] = []
+                # Staged events sit before anything appended since, so the
+                # first matching blocks are the consumed ones.
+                for block in _split_events(path.read_text(encoding="utf-8")):
+                    if gone[block] > 0:
+                        gone[block] -= 1
+                    else:
+                        kept.append(block)
+                path.write_text(UNPROCESSED_HEADER + "".join(kept), encoding="utf-8")
+            except OSError as e:
+                logger.warning(f"[MEMORY] Failed to reconcile source queue {path}: {e}")
 
 
 def discard_staging() -> None:

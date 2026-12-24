@@ -3,7 +3,7 @@
 
 Bedrock's Converse API reports `inputTokens` EXCLUSIVE of cache activity,
 while the Anthropic API path reassembles input as base + creation + read.
-The display layer (dashboard, /tokens) assumes `cached` is a subset of
+The display layer (Data & Statistics, /tokens) assumes `cached` is a subset of
 `input` for every provider, so the Bedrock paths normalize:
 input = inputTokens + cacheRead + cacheWrite, cached = cacheRead only.
 """
@@ -60,7 +60,7 @@ def test_llm_bedrock_input_includes_cache_and_cached_is_reads_only():
     assert reported == {"input": 1030, "output": 50, "cached": 900}
     assert result["cached_tokens"] == 900
     assert result["tokens_used"] == 1080  # 1030 + 50
-    # the display invariant the dashboard and /tokens rely on
+    # the display invariant Data & Statistics and /tokens rely on
     assert reported["cached"] <= reported["input"]
 
 

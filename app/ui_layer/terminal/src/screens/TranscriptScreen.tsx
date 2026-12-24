@@ -7,8 +7,13 @@
  *
  * Keys: arrows or j/k pick a message, PgUp/PgDn page, g/G the ends, Enter
  * folds the picked block, / searches (n/N next and previous match), y copies
- * the picked message as Markdown, r replies to it, [ writes the whole
- * conversation into the terminal's scrollback, v opens it in $EDITOR.
+ * the picked message as Markdown, r replies to it, c comments on a passage of
+ * it, [ writes the whole conversation into the terminal's scrollback, v opens
+ * it in $EDITOR.
+ *
+ * Commenting picks the passage first (j/k move, J/K or Shift and an arrow take
+ * more), then Enter opens the comment. The comments go with the next message,
+ * each under its passage, as in the browser.
  * Reaching the top loads the next older page of messages.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -32,11 +37,13 @@ import { TextField, fieldKey } from '../ui/TextField'
 import * as TB from '../input/TextBuffer'
 import { useScreen, useScreenKeys } from './context'
 import { glyphs, ink, tone } from '../theme/theme'
-import { truncate, width, wrap } from '../text/width'
+import { oneLine, truncate, width, wrap } from '../text/width'
+import { rowStyle } from '../ui/selection'
+import stripAnsi from 'strip-ansi'
 import { renderMessage, renderSessionDivider, senderLine } from '../render/transcript'
 import { renderMarkdown } from '../render/markdown'
 import { isOpenChoice } from '../chat/timeline'
-import { requestHistory } from '../chat/intents'
+import { commentsOf, requestHistory, setComments } from '../chat/intents'
 import { sessionTitle } from '../chat/transcriptWriter'
 import {
   anchorFor,
@@ -50,6 +57,8 @@ import {
   layoutBlocks,
   maxTop,
   messageMarkdown,
+  passagesOf,
+  quoteOf,
   resolveTop,
   revealBlock,
   slug,
@@ -232,6 +241,10 @@ export function TranscriptScreen({ arg }: { arg?: string }) {
   const [searchOrigin, setSearchOrigin] = useState(0)
   const [currentMatch, setCurrentMatch] = useState<number | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+  // The passage being picked for a comment (indexes into `passages`), and the
+  // comment once it is being written.
+  const [passage, setPassage] = useState<{ key: string; from: number; to: number } | null>(null)
+  const [comment, setComment] = useState<TB.Buffer | null>(null)
 
   const contentWidth = Math.max(20, columns - 2)
   // One row under the list for the search field or a notice.
@@ -259,6 +272,18 @@ export function TranscriptScreen({ arg }: { arg?: string }) {
     return found === -1 ? blocks.length - 1 : found
   })()
   const selected = selIndex >= 0 ? blocks[selIndex] : undefined
+  const picking = passage && selected?.kind === 'message' && selected.key === passage.key ? passage : null
+  const passages = useMemo(
+    () => (picking && selected?.kind === 'message' ? passagesOf(selected.message.content ?? '', contentWidth) : []),
+    [picking?.key, selected, contentWidth],
+  )
+  // The rows on screen the picked passages take; the sender line comes first.
+  const pickedRows = (() => {
+    const [a, b] = picking ? [passages[Math.min(picking.from, picking.to)], passages[Math.max(picking.from, picking.to)]] : []
+    if (!a || !b) return null
+    const start = layout.starts[selIndex] + 1
+    return { start: start + a.start, end: start + b.end }
+  })()
   const queryText = query.text.trim()
   const matches = useMemo(() => findMatches(layout.lines, queryText), [layout.lines, queryText])
   const matchSet = useMemo(() => new Set(matches), [matches])
@@ -330,6 +355,35 @@ export function TranscriptScreen({ arg }: { arg?: string }) {
     dispatch(closeAllScreens())
   }
 
+  const startComment = () => {
+    if (selected?.kind !== 'message' || selected.message.style !== 'agent') {
+      flash(t('transcript.commentOnlyAgent'))
+      return
+    }
+    const list = passagesOf(selected.message.content ?? '', contentWidth)
+    if (list.length === 0) return
+    // The first one in view.
+    const first = layout.starts[selIndex] + 1
+    const at = Math.max(0, list.findIndex(p => first + p.start >= top))
+    setPassage({ key: selected.key, from: at, to: at })
+  }
+
+  const movePassage = (step: 1 | -1, extend: boolean) => {
+    if (!picking) return
+    const to = Math.max(0, Math.min(passages.length - 1, picking.to + step))
+    setPassage({ ...picking, from: extend ? picking.from : to, to })
+    const row = layout.starts[selIndex] + 1 + passages[to].start
+    const end = layout.starts[selIndex] + 1 + passages[to].end
+    if (row < top) scrollTo(row)
+    else if (end > top + height) scrollTo(Math.min(row, end - height))
+  }
+
+  const endComment = () => {
+    setPassage(null)
+    setComment(null)
+    setTextFocus(false)
+  }
+
   const dumpToScrollback = () => {
     const name = t('transcript.title', { session: title })
     let out = renderSessionDivider(name, columns)
@@ -372,6 +426,35 @@ export function TranscriptScreen({ arg }: { arg?: string }) {
   }
 
   useScreenKeys((input, key) => {
+    if (picking && comment) {
+      if (key.escape) {
+        setComment(null)
+        setTextFocus(false)
+        return true
+      }
+      if (key.return) {
+        const text = comment.text.trim()
+        if (!text) return true
+        const next = [...commentsOf(sessionId), { quote: quoteOf(passages, picking.from, picking.to), comment: text }]
+        setComments(sessionId, next)
+        endComment()
+        flash(t('transcript.commentAdded', { count: next.length }))
+        return true
+      }
+      const next = fieldKey(comment, input, key)
+      if (next) setComment(next)
+      return true
+    }
+    if (picking) {
+      if (key.escape) endComment()
+      else if (key.upArrow || input === 'k' || input === 'K') movePassage(-1, key.shift || input === 'K')
+      else if (key.downArrow || input === 'j' || input === 'J') movePassage(1, key.shift || input === 'J')
+      else if (key.return) {
+        setComment(TB.EMPTY)
+        setTextFocus(true)
+      }
+      return true
+    }
     if (searching) {
       if (key.escape) {
         stopSearching(false)
@@ -455,6 +538,10 @@ export function TranscriptScreen({ arg }: { arg?: string }) {
       replyToSelected()
       return true
     }
+    if (input === 'c') {
+      startComment()
+      return true
+    }
     if (input === '[') {
       dumpToScrollback()
       return true
@@ -474,10 +561,23 @@ export function TranscriptScreen({ arg }: { arg?: string }) {
       : t('transcript.noMatch', { query: truncate(queryText, 20) })
     : t('transcript.count', { count: messages.length })
 
-  const hints = fitHints(
+  const hints = picking
+    ? comment
+      ? [
+          { keys: 'Enter', label: t('transcript.hint.addComment') },
+          { keys: 'Esc', label: t('transcript.hint.back') },
+        ]
+      : [
+          { keys: 'Enter', label: t('transcript.hint.writeComment') },
+          { keys: 'j/k', label: t('transcript.hint.movePassage') },
+          { keys: 'J/K', label: t('transcript.hint.morePassage') },
+          { keys: 'Esc', label: t('transcript.hint.back') },
+        ]
+    : fitHints(
     [
       { keys: 'y', label: t('transcript.hint.copy'), priority: 9 },
       { keys: 'r', label: t('transcript.hint.reply'), priority: 8 },
+      { keys: 'c', label: t('transcript.hint.comment'), priority: 7.5 },
       { keys: '/', label: t('transcript.hint.search'), priority: 10 },
       ...(queryText ? [{ keys: 'n/N', label: t('transcript.hint.match'), priority: 11 }] : []),
       { keys: 'Enter', label: t('transcript.hint.fold'), priority: 4 },
@@ -497,16 +597,29 @@ export function TranscriptScreen({ arg }: { arg?: string }) {
           const owner = layout.blockOf[index]
           const isSelected = owner >= 0 && owner === selIndex
           const isCurrent = index === currentMatch
+          const isPicked = !!pickedRows && index >= pickedRows.start && index < pickedRows.end
           const body = queryText && matchSet.has(index) ? highlightMatches(line, queryText) : line
           return (
             <Box key={index} height={1}>
-              <Text color={isCurrent ? ink.warn : ink.focus}>{isCurrent ? `${g.pointer} ` : isSelected ? `${g.vbar} ` : '  '}</Text>
-              <Text wrap="truncate-end">{body || ' '}</Text>
+              <Text color={isCurrent ? ink.warn : ink.focus}>{isCurrent || isPicked ? `${g.pointer} ` : isSelected ? `${g.vbar} ` : '  '}</Text>
+              {isPicked ? (
+                <Text wrap="truncate-end" {...rowStyle(true)}>{stripAnsi(line) || ' '}</Text>
+              ) : (
+                <Text wrap="truncate-end">{body || ' '}</Text>
+              )}
             </Box>
           )
         })}
       </Box>
-      {searching ? (
+      {picking && comment ? (
+        <TextField
+          label={t('transcript.commentLabel')}
+          buffer={comment}
+          focused
+          width={columns}
+          placeholder={truncate(oneLine(quoteOf(passages, picking.from, picking.to)), Math.max(10, columns - 20))}
+        />
+      ) : searching ? (
         <TextField
           label="/"
           buffer={query}

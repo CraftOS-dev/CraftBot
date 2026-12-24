@@ -71,7 +71,7 @@ from agent_core import action
             "type": "array",
             "required": False,
             "description": (
-                "Optional. Action sets (names from the Capability Catalog) to load "
+                "Optional. Action sets (names from the Action Set Catalog) to load "
                 "when the task runs, e.g. ['mini_browser'] for a task that must "
                 "operate a website (log in, fill forms, check an account page). "
                 "Core is always loaded; the run can still load more sets itself."
@@ -112,7 +112,6 @@ from agent_core import action
             "description": "'immediate' or next fire time in ISO format",
         },
     },
-    display_param="name",
     icon="CalendarPlus",
 )
 async def schedule_task(input_data: dict) -> dict:

@@ -11,7 +11,8 @@
       "skills": "Habilidades",
       "integrations": "Integraciones",
       "credentials": "Credenciales",
-      "agentApps": "Agent Apps"
+      "agentApps": "Agent Apps",
+      "statistics": "Datos y estadísticas"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent Apps",
     "memory": "Memoria",
     "workspace": "Espacio de trabajo",
-    "dashboard": "Panel",
     "browser": "Navegador",
     "settings": "Ajustes",
     "transcript": "Transcripción",
@@ -41,7 +41,7 @@
     "placeholder": "Pregunta lo que quieras · / comandos · ? teclas",
     "moreAbove": "↑ {{count}} más",
     "moreBelow": "↓ {{count}} más",
-    "leaderHint": "s sesiones · a apps · m memoria · w espacio de trabajo · d panel · b navegador · , ajustes · n nuevo chat",
+    "leaderHint": "s sesiones · a apps · m memoria · w espacio de trabajo · b navegador · , ajustes · n nuevo chat",
     "invisibleRemoved_one": "Se quitó {{count}} carácter invisible de tu mensaje",
     "invisibleRemoved_other": "Se quitaron {{count}} caracteres invisibles de tu mensaje",
     "sendFailed": "No se pudo enviar: {{error}}",
@@ -56,7 +56,9 @@
     "attachTooLarge": "Los adjuntos tienen un límite de 200 MB en total",
     "refChat": "chat",
     "refApp": "Agent App",
-    "references": "Con: {{list}}  (Retroceso quita el último)"
+    "references": "Con: {{list}}  (Retroceso quita el último)",
+    "comments_one": "{{count}} comentario: {{newest}} · Retroceso lo quita",
+    "comments_other": "{{count}} comentarios, último: {{newest}} · Retroceso lo quita"
   },
   "connect": {
     "connecting": "Iniciando CraftBot...",
@@ -177,7 +179,11 @@
     "lineEnds": "Inicio y final de la línea",
     "wordMove": "Moverse por palabras",
     "deleteWord": "Borrar la palabra anterior",
-    "killLine": "Borrar hasta el inicio o el final de la línea"
+    "killLine": "Borrar hasta el inicio o el final de la línea",
+    "comment": "Comentar un fragmento de una respuesta",
+    "stopTask": "Detener una tarea en segundo plano (Tab y x)",
+    "appNewSession": "Pestaña Sesiones: iniciar una sesión nueva",
+    "appCheck": "Pestaña Información: ejecutar la comprobación de seguridad"
   },
   "hint": {
     "back": "volver",
@@ -191,7 +197,9 @@
     "delete": "eliminar",
     "makeSkill": "crear habilidad",
     "confirm": "y confirma · cualquier otra tecla cancela",
-    "help": "ayuda"
+    "help": "ayuda",
+    "pin": "fijar",
+    "unpin": "desfijar"
   },
   "sessions": {
     "count_one": "{{count}} conversación",
@@ -199,7 +207,8 @@
     "mainNote": "Principal recibe todo lo que ocurre por sí solo: programaciones, integraciones, avisos.",
     "confirmClear": "¿Borrar todos los mensajes de {{title}}?",
     "confirmDelete": "¿Eliminar {{title}} para siempre?",
-    "skillRequested": "Convirtiendo esta conversación en una habilidad..."
+    "skillRequested": "Convirtiendo esta conversación en una habilidad...",
+    "pinned": "fijado"
   },
   "palette": {
     "placeholder": "Escribe para buscar pantallas, chats, apps, comandos",
@@ -246,6 +255,8 @@
   },
   "background": {
     "title_one": "{{count}} tarea en segundo plano",
-    "title_other": "{{count}} tareas en segundo plano"
+    "title_other": "{{count}} tareas en segundo plano",
+    "hint": "Tab para detener una",
+    "pickedHint": "x la detiene · flechas para elegir · Esc vuelve a escribir"
   }
 }

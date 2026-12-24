@@ -29,10 +29,6 @@
       "title": "インポート",
       "description": "既存の Agent App を ZIP、フォルダー、または git URL から取り込みます。"
     },
-    "dashboard": {
-      "title": "CraftBot ダッシュボード",
-      "description": "CraftBot のライブコントロールルームです。使用状況、アクティビティ、システムの健全性を追跡します。"
-    },
     "memory": {
       "title": "CraftBot メモリー",
       "description": "CraftBot があなたとあなたの仕事について学んだことはすべて、メモリー、エンティティ、ファイルの閲覧可能なグラフとしてここに保存されます。CraftBot を使うほど、あなたのことをよく覚えるようになります。"

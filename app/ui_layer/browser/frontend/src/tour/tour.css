@@ -9,7 +9,8 @@
   background-color: var(--bg-elevated);
   color: var(--text-primary);
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   box-shadow: var(--shadow-lg);
   padding: var(--space-4);
   min-width: 260px;

@@ -11,7 +11,8 @@
       "skills": "Skills",
       "integrations": "Integrations",
       "credentials": "Credentials",
-      "agentApps": "Agent Apps"
+      "agentApps": "Agent Apps",
+      "statistics": "Data & Statistics"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent Apps",
     "memory": "Memory",
     "workspace": "Workspace",
-    "dashboard": "Dashboard",
     "browser": "Browser",
     "settings": "Settings",
     "transcript": "Transcript",
@@ -41,7 +41,7 @@
     "placeholder": "Ask anything · / commands · ? keys",
     "moreAbove": "↑ {{count}} more",
     "moreBelow": "↓ {{count}} more",
-    "leaderHint": "s sessions · a apps · m memory · w workspace · d dashboard · b browser · , settings · n new chat",
+    "leaderHint": "s sessions · a apps · m memory · w workspace · b browser · , settings · n new chat",
     "invisibleRemoved_one": "Removed {{count}} invisible character from your message",
     "invisibleRemoved_other": "Removed {{count}} invisible characters from your message",
     "sendFailed": "Could not send: {{error}}",
@@ -56,7 +56,9 @@
     "attachTooLarge": "Attachments are limited to 200 MB in total",
     "refChat": "chat",
     "refApp": "Agent App",
-    "references": "With: {{list}}  (Backspace removes the last)"
+    "references": "With: {{list}}  (Backspace removes the last)",
+    "comments_one": "{{count}} comment: {{newest}} · Backspace takes it back",
+    "comments_other": "{{count}} comments, last: {{newest}} · Backspace takes it back"
   },
   "connect": {
     "connecting": "Starting CraftBot...",
@@ -177,7 +179,11 @@
     "lineEnds": "Start and end of the line",
     "wordMove": "Move by word",
     "deleteWord": "Delete the previous word",
-    "killLine": "Delete to the start or end of the line"
+    "killLine": "Delete to the start or end of the line",
+    "comment": "Comment on a passage of a reply",
+    "stopTask": "Stop a background task (Tab, then x)",
+    "appNewSession": "Sessions tab: start a new session",
+    "appCheck": "Info tab: run the safety check"
   },
   "hint": {
     "back": "back",
@@ -191,7 +197,9 @@
     "delete": "delete",
     "makeSkill": "make a skill",
     "confirm": "y confirm · any other key cancels",
-    "help": "help"
+    "help": "help",
+    "pin": "pin",
+    "unpin": "unpin"
   },
   "sessions": {
     "count_one": "{{count}} conversation",
@@ -199,7 +207,8 @@
     "mainNote": "Main gets everything that happens on its own: schedules, integrations, notices.",
     "confirmClear": "Clear every message of {{title}}?",
     "confirmDelete": "Delete {{title}} for good?",
-    "skillRequested": "Turning this conversation into a skill..."
+    "skillRequested": "Turning this conversation into a skill...",
+    "pinned": "pinned"
   },
   "palette": {
     "placeholder": "Type to search screens, chats, apps, commands",
@@ -246,6 +255,8 @@
   },
   "background": {
     "title_one": "{{count}} background task",
-    "title_other": "{{count}} background tasks"
+    "title_other": "{{count}} background tasks",
+    "hint": "Tab to stop one",
+    "pickedHint": "x stops it · arrows pick · Esc back to typing"
   }
 }

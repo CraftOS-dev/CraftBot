@@ -54,7 +54,6 @@ from agent_core import action
         ],
         "simulated_mode": True,
     },
-    display_param="todos",
     icon="ListTodo",
 )
 def update_todos(input_data: dict) -> dict:

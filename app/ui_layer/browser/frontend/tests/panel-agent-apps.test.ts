@@ -298,7 +298,7 @@ test('a slow app keeps loading for as long as it takes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let release!: () => void
   const held = new Promise<void>(resolve => { release = resolve })
-  await page.route('http://localhost:7935/tests/fixtures/panel-app.html*', async route => { await held; await route.continue() })
+  await page.route('**/tests/fixtures/panel-app.html*', async route => { await held; await route.continue() })
   await page.goto('/tests/panel-agent-apps.html')
   await show(page, 'Notes')
   await expect(appPanel(page).getByText(/Loading the app view/)).toBeVisible()
@@ -328,7 +328,7 @@ test('an app that finishes loading while another is shown appears at once when p
   await expect(appPanel(page).getByText(/Loading the app view/)).toHaveCount(0)
 })
 
-test('app references can open in the panel without submitting or switching the chat', async ({ page }) => {
+test("an app reference in a message opens the app's own page, without sending or starting anything", async ({ page }) => {
   await page.goto('/tests/panel-agent-apps.html')
   await page.waitForFunction(() => typeof (window as any).panelReceive === 'function')
   await receive(page, 'chat_history', { sessionId: 'dest', hasMore: false, messages: [{
@@ -336,18 +336,18 @@ test('app references can open in the panel without submitting or switching the c
     references: [{ kind: 'agent_app', targetId: 'framework:["C:/test/notes","notes"]', label: 'Notes', capturedAt: '2026-10-26', excerpt: 'App metadata', truncated: false }],
   }] })
   await page.getByRole('button', { name: 'Notes', exact: true }).click()
-  await page.getByRole('button', { name: 'Open in panel', exact: true }).click()
-  await expect(appPanel(page)).toBeVisible()
-  await expect(appsButton(page)).toHaveAttribute('title', 'Notes')
-  expect(await requests(page, ['chat_message', 'agent_app_launch'])).toEqual([])
+  await expect(page.getByRole('region', { name: 'Notes panel', exact: true })).toBeVisible()
+  await expect(note(page)).toBeVisible()
+  expect(await requests(page, ['message', 'agent_app_framework_lifecycle'])).toEqual([])
 })
 
-test("narrow layout aligns the frame; an app's own chat offers only outputs and the browser", async ({ page }) => {
+test("narrow layout aligns the frame; an app's own page has its panel and no chat buttons", async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 950 })
   await page.goto('/tests/panel-agent-apps.html')
   await show(page, 'Notes')
   await expect.poll(async () => (await page.locator('iframe[title="Notes"]').boundingBox())?.width).toBeGreaterThan(600)
   await page.getByRole('button', { name: 'Notes app page', exact: true }).click()
-  await expect(page.getByRole('button', { name: "Show this chat's browser", exact: true })).toBeVisible()
+  await expect(page.getByPlaceholder('Start a new session in Notes', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: "Show this chat's browser", exact: true })).toHaveCount(0)
   await expect(appsButton(page)).toHaveCount(0)
 })

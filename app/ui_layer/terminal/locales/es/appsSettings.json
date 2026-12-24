@@ -49,7 +49,8 @@
     "share": "Compartir",
     "appearance": "Apariencia",
     "package": "Paquete",
-    "remove": "Quitar"
+    "remove": "Quitar",
+    "code": "Código"
   },
   "prefs": {
     "autoStart": "Iniciar automáticamente",
@@ -101,7 +102,8 @@
     "retryDesc": "Vuelve a pedir la lista de copias",
     "created": "Copia de seguridad creada",
     "restored": "Copia de seguridad restaurada",
-    "deleted": "Copia de seguridad eliminada"
+    "deleted": "Copia de seguridad eliminada",
+    "next": "Próxima copia {{when}}"
   },
   "share": {
     "lan": "LAN",
@@ -189,5 +191,9 @@
     "connected": "conectada",
     "refreshing": "Actualizando la lista de apps",
     "notSupported": "Iniciar y detener solo sirve para apps de este equipo que estén en ejecución o detenidas."
+  },
+  "code": {
+    "lock": "Bloquear el código de la app",
+    "lockDesc": "Tu agente de IA puede seguir usando la app, pero no cambiar cómo funciona"
   }
 }

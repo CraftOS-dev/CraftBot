@@ -10,7 +10,7 @@
 import { Box, Text } from 'ink'
 import { useTranslation } from 'react-i18next'
 import { useAppSelector } from '../state/hooks'
-import { selectSessions } from '../../../browser/frontend/src/store/selectors/sessions'
+import { isConversation, selectSessions } from '../../../browser/frontend/src/store/selectors/sessions'
 import { selectLastMessageIdBySession } from '../../../browser/frontend/src/store/selectors/messages'
 import { selectUiState } from '../../../browser/frontend/src/store/selectors/ui'
 import { UI_STATE } from '../../../browser/frontend/src/store/uiState'
@@ -56,7 +56,7 @@ export function StatusLine({ columns, hint, hintColor }: StatusLineProps) {
   // Other sessions that need a look: busy, or with an unread last message.
   let others = 0
   for (const s of sessions) {
-    if (s.id === active || s.type === 'agent_app') continue
+    if (s.id === active || !isConversation(s)) continue
     const busy = runState[s.id] !== undefined
     const unread = !!lastIds[s.id] && lastIds[s.id] !== seen[s.id]
     if (!busy && !unread) continue

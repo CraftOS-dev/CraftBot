@@ -93,6 +93,12 @@
       "restoreConfirmTitle": "恢复 {{file}}",
       "restoreConfirmMessage": "确定要将 {{file}} 恢复到其默认模板吗？这将覆盖你当前的自定义内容。",
       "restoreConfirmMessageSoul": "确定要将 SOUL.md 恢复到其默认模板吗？这将覆盖你当前的个性自定义内容。"
+    },
+    "sections": {
+      "agent": "智能体",
+      "interface": "界面",
+      "data": "数据",
+      "advanced": "高级"
     }
   },
   "nav": {
@@ -104,7 +110,8 @@
     "mcps": "MCP",
     "skills": "技能",
     "integrations": "集成",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "statistics": "数据与统计"
   },
   "model": {
     "title": "模型配置",
@@ -151,7 +158,8 @@
       "recommended": "推荐",
       "download": "下载",
       "downloading": "正在下载 {{model}}…",
-      "startingShort": "启动中…"
+      "startingShort": "启动中…",
+      "downloadLabel": "下载模型"
     },
     "subscription": {
       "label": "订阅",
@@ -167,8 +175,7 @@
       "updateClaudeCode": "更新 Claude Code",
       "installingClaudeCode": "正在安装 Claude Code…",
       "updatingClaudeCode": "正在更新 Claude Code…",
-      "signInWith": "使用 {{provider}} 登录",
-      "useApiKeyInstead": "改用 API 密钥"
+      "signInWith": "使用 {{provider}} 登录"
     },
     "apiKey": {
       "label": "API 密钥",
@@ -260,7 +267,18 @@
       "pasteSlug": "或粘贴一个 slug："
     },
     "inUse": "使用中",
-    "notInUse": "未使用"
+    "notInUse": "未使用",
+    "sections": {
+      "agent": "智能体模型",
+      "behavior": "行为"
+    },
+    "credits": "额度",
+    "auth": {
+      "label": "连接方式",
+      "onlyOne": "只需其中一种。两者都已保存时，将使用订阅。",
+      "inUse": "使用中",
+      "required": "请使用订阅登录，或输入 API 密钥。"
+    }
   },
   "proactive": {
     "title": "主动行为",
@@ -388,7 +406,9 @@
       "instructionPlaceholder": "描述智能体应做什么…",
       "instructionHint": "请具体且可执行。智能体每次运行时都会遵循这些指令。",
       "enabledLabel": "已启用",
-      "enabledDesc": "任务将在计划时间运行"
+      "enabledDesc": "任务将在计划时间运行",
+      "schedule": "时间安排",
+      "options": "选项"
     },
     "reset": {
       "title": "恢复默认",
@@ -415,22 +435,16 @@
     "enableLabel": "启用记忆",
     "enableDesc": "启用后，智能体会记住对话中的事实并在上下文中加以使用。禁用时，将跳过记忆搜索且不再记录新事件。",
     "processingTitle": "记忆处理",
-    "processingDesc": "CraftBot 每天一次将近期事件提炼为长期记忆。选择运行时间以及需要等待的新事件数量下限；若届时累积的事件少于该下限，则跳过本次运行，因此清闲的日子不会有任何动作。你也可以立即处理当前所有等待中的事件。",
+    "processingDesc": "CraftBot 每天一次将近期消息提炼为长期记忆。选择运行时间以及需要等待的新消息数量下限；若届时累积的消息少于该下限，则跳过本次运行，因此清闲的日子不会有任何动作。你也可以立即处理当前所有等待中的消息。",
     "loadingSchedule": "正在加载计划…",
     "dailyTime": "每日时间",
-    "minEvents": "运行所需最少事件数",
-    "unprocessedEvents_one": "{{count}} 个未处理事件",
-    "unprocessedEvents_other": "{{count}} 个未处理事件",
-    "readoutNoMin": "{{events}} / 无下限",
-    "readoutWithMin": "{{events}} / 运行下限 {{threshold}}",
-    "legendUnprocessed": "未处理事件",
-    "legendMinimum": "运行下限",
-    "gateReady": "已累积足够事件：记忆将于{{when}}处理。",
-    "gateNoEvents": "没有等待中的事件。将跳过下一次计划运行。",
-    "eventsNeeded_one": "还需要 {{count}} 个事件。在此之前将跳过计划运行。",
-    "eventsNeeded_other": "还需要 {{count}} 个事件。在此之前将跳过计划运行。",
-    "processNow": "立即处理记忆",
-    "processHint": "立即处理所有等待中的事件，忽略计划和下限。",
+    "minEvents": "运行所需最少消息数",
+    "unprocessedEvents_one": "{{count}} 条消息等待处理",
+    "unprocessedEvents_other": "{{count}} 条消息等待处理",
+    "gateReady": "已累积足够消息：记忆将于{{when}}处理。",
+    "gateNoEvents": "没有等待中的消息。将跳过下一次计划运行。",
+    "eventsNeeded_one": "还需要 {{count}} 条消息。在此之前将跳过计划运行。",
+    "eventsNeeded_other": "还需要 {{count}} 条消息。在此之前将跳过计划运行。",
     "nextRunToday": "今天 {{time}}",
     "nextRunTomorrow": "明天 {{time}}",
     "resetTitle": "重置记忆",
@@ -445,13 +459,104 @@
       "resetFailed": "重置记忆失败",
       "processStarted": "记忆处理已开始",
       "processFailed": "启动记忆处理失败",
+      "stopFailed": "无法停止记忆处理",
       "scheduleFailed": "更新计划失败"
     },
     "processConfirmTitle": "处理记忆",
-    "processConfirmMessage": "这将把所有未处理事件处理为长期记忆。是否继续？",
+    "processConfirmMessage": "这将把所有等待中的消息处理为长期记忆。是否继续？",
     "processConfirmButton": "处理",
     "resetConfirmTitle": "重置记忆",
-    "resetConfirmMessage": "确定要重置所有记忆吗？这将清除所有记忆条目和未处理事件。此操作无法撤销。"
+    "resetConfirmMessage": "确定要重置所有记忆吗？这将清除所有记忆条目和未处理事件。此操作无法撤销。",
+    "sections": {
+      "general": "常规",
+      "data": "数据"
+    },
+    "readoutNoMin": "{{events}} / 无下限",
+    "readoutWithMin": "{{events}} / 运行下限 {{threshold}}",
+    "legendUnprocessed": "未处理事件",
+    "legendMinimum": "运行下限",
+    "run": {
+      "titleRunning": "正在处理记忆",
+      "stepOf": "第 {{step}} 步，共 {{count}} 步",
+      "startedAt": "开始于 {{time}}",
+      "minutesLeft_one": "大约还需 {{count}} 分钟",
+      "minutesLeft_other": "大约还需 {{count}} 分钟",
+      "underMinute": "不到 1 分钟",
+      "estimating": "正在估算剩余时间",
+      "slow": "耗时比平时长",
+      "progressLabel": "记忆处理进度",
+      "stop": "停止",
+      "stopping": "正在停止",
+      "processNow": "立即处理",
+      "tryAgain": "重试",
+      "titleUpToDate": "记忆已是最新",
+      "titleWaiting_one": "{{count}} 条消息等待处理",
+      "titleWaiting_other": "{{count}} 条消息等待处理",
+      "titleFailed": "上次运行失败",
+      "titleInterrupted": "上次运行被中断",
+      "titleOff": "记忆已关闭",
+      "nextRun": "下次运行：{{when}}",
+      "nextRunAfter_one": "再有 {{count}} 条消息后运行",
+      "nextRunAfter_other": "再有 {{count}} 条消息后运行",
+      "checksDaily": "每天 {{time}} 检查",
+      "interrupted": "运行期间 CraftBot 已关闭。",
+      "off": "开启记忆后即可处理消息。",
+      "steps": {
+        "review": "查看新消息",
+        "cleanup": "删除过时记忆",
+        "link": "关联人物和话题",
+        "cleanupTip": "记忆最多保存 {{max}} 条。存满后，先删除已被新内容取代的条目，再删除最早的条目。"
+      },
+      "detail": {
+        "reviewPending_one": "{{count}} 条消息",
+        "reviewPending_other": "{{count}} 条消息",
+        "reviewActive_one": "{{done}}/{{count}} 条消息",
+        "reviewActive_other": "{{done}}/{{count}} 条消息",
+        "reviewDone_one": "已保存 {{count}} 条记忆",
+        "reviewDone_other": "已保存 {{count}} 条记忆",
+        "reviewSkipped": "没有新消息",
+        "cleanupPending": "记忆已满",
+        "cleanupActive": "已删除 {{done}}/约 {{count}} 条",
+        "cleanupDone": "已删除 {{count}} 条",
+        "skipped": "无需执行",
+        "linkPending": "等待中",
+        "linkWorking": "检查中",
+        "linkActive": "已检查 {{done}}/{{count}}",
+        "linkDone_one": "已检查 {{count}} 个关联",
+        "linkDone_other": "已检查 {{count}} 个关联",
+        "linkNone": "无需关联"
+      }
+    },
+    "lastRun": {
+      "title": "上次运行",
+      "none": "尚无运行记录",
+      "outcome": {
+        "completed": "已完成",
+        "failed": "失败",
+        "stopped": "已停止",
+        "interrupted": "已中断"
+      },
+      "origin": {
+        "schedule": "每日计划",
+        "startup": "启动时",
+        "manual": "由你启动"
+      },
+      "started": "开始时间",
+      "duration": "耗时",
+      "usage": "用量",
+      "tokens": "{{tokens}} 个 token",
+      "reviewed": "已查看消息",
+      "reviewedValue": "{{done}}/{{count}}",
+      "kept": "{{count}} 条留待下次处理",
+      "added": "新增记忆",
+      "updated": "更新 {{count}} 条",
+      "noneUpdated": "无更新",
+      "removed": "删除记忆",
+      "removedFull": "删除过时条目以腾出空间",
+      "notFull": "记忆未满",
+      "notRecorded": "未记录",
+      "noMessages": "无"
+    }
   },
   "skills": {
     "title": "技能",
@@ -555,6 +660,9 @@
     "validation": {
       "nameRequired": "配置必须包含 “name” 字段",
       "invalidJson": "JSON 格式无效"
+    },
+    "editor": {
+      "connection": "连接"
     }
   },
   "integrations": {
@@ -591,6 +699,7 @@
       "qrFailed": "获取二维码失败",
       "whatsappConnected": "WhatsApp 连接成功",
       "wechatConnected": "微信连接成功",
+      "messengerConnected": "Facebook Messenger 连接成功",
       "qrExpired": "二维码已过期——请重试。",
       "sessionFailed": "会话失败"
     },
@@ -641,6 +750,24 @@
       "idleDesc": "点击下方按钮生成微信二维码。",
       "generateQr": "生成二维码"
     },
+    "messenger": {
+      "starting": "正在打开 Facebook 登录窗口…",
+      "signInDesc": "请在这台电脑上打开的窗口中登录 Facebook。",
+      "signInHint": "登录完成后窗口会自动关闭。两步验证码和安全检查也在该窗口中完成。",
+      "scanDesc": "请在这台电脑上打开的窗口中登录 Facebook。",
+      "qrAlt": "Facebook 登录",
+      "linkHint": "登录完成后窗口会自动关闭。",
+      "refreshIn": "剩余时间：{{time}}",
+      "refreshing": "正在重新打开登录窗口…",
+      "scanned": "已登录，正在连接 Messenger…",
+      "promoting": "已登录，正在连接 Messenger…",
+      "expired": "登录前窗口已关闭。",
+      "startAgain": "重新开始",
+      "connectFailed": "连接 Messenger 失败",
+      "tryAgain": "重试",
+      "idleDesc": "点击下方按钮打开 Facebook 登录窗口。",
+      "generateQr": "打开登录窗口"
+    },
     "qrCode": {
       "label": "数字",
       "desc": "{{name}} 在你的手机上显示了一个数字，请在此输入以继续。",
@@ -687,6 +814,9 @@
       "disconnecting": "正在断开 {{label}}…",
       "connecting": "正在连接 {{label}}…",
       "takesTime": "这可能需要最多 30 秒。"
+    },
+    "sections": {
+      "accounts": "账户"
     }
   },
   "agentApp": {
@@ -706,7 +836,6 @@
       "notRunning": "未运行"
     },
     "stop": "停止",
-    "launch": "启动",
     "exportProject": "导出项目",
     "deleteProject": "删除项目",
     "copyPath": "复制路径",
@@ -755,9 +884,8 @@
     "scheduledBackupsDesc": "自动备份此应用的数据和文件",
     "frequency": "频率",
     "backupsToKeep": "保留的备份数",
-    "backupsToKeepDesc": "超出此数量的最旧计划备份将被移除",
+    "backupsToKeepDesc": "只会移除计划备份，你自己创建的备份会保留",
     "lastBackupFailed": "上次备份失败：{{error}}",
-    "lastBackupSummary": "上次备份 {{when}} · 保留 {{value}} 份 · {{size}}",
     "noBackupsYet": "尚无备份",
     "backupNow": "立即备份",
     "restoreThisBackup": "恢复此备份",
@@ -770,6 +898,74 @@
     "publicHint": "互联网上的任何人(需凭链接)",
     "createLanLink": "创建局域网链接",
     "starting": "启动中…",
-    "createTunnel": "创建隧道"
+    "createTunnel": "创建隧道",
+    "sections": {
+      "details": "详细信息",
+      "data": "数据",
+      "code": "代码"
+    },
+    "export": "导出",
+    "openSettings": "{{name}} 设置",
+    "ownerToolsLabel": "所有者使用本地工具",
+    "ownerToolsDesc": "你从此应用发出的请求可以用 CraftBot 的权限读写本地文件并运行命令",
+    "lockCodeLabel": "锁定应用代码",
+    "lockCodeDesc": "CraftBot 仍可使用应用，但不能更改其运作方式",
+    "exportHint": "仅应用本身的 ZIP，不含你的数据、账号或凭据",
+    "deleteHint": "其数据和备份会保留在此电脑上",
+    "disconnectApp": "断开应用",
+    "disconnectHint": "应用及其数据仍保留在其主机上",
+    "nextBackup": "下次备份",
+    "backupsKept": "已保留 {{value}} 份，{{size}}",
+    "requestsDesc": "开启后，应用可以为此处列出的工作发起会话",
+    "actionFailed": "应用无法完成此操作。",
+    "done": {
+      "backup": "备份已创建",
+      "export": "软件包已导出",
+      "restore": "备份已恢复"
+    }
+  },
+  "credentials": {
+    "sections": {
+      "vault": "密码库"
+    }
+  },
+  "statistics": {
+    "period": "时间范围",
+    "periods": {
+      "1h": "最近一小时",
+      "1d": "最近 24 小时",
+      "1w": "最近 7 天",
+      "1m": "最近 30 天",
+      "total": "全部时间"
+    },
+    "loading": "正在加载统计数据...",
+    "usage": {
+      "title": "使用规律",
+      "tip": "按一天中的小时（本地时间）统计的 LLM 请求数。",
+      "requests": "请求数",
+      "peakHour": "高峰时段",
+      "peakCount": "高峰时段请求数",
+      "none": "无",
+      "barTooltip_one": "{{time}}：{{count}} 个请求",
+      "barTooltip_other": "{{time}}：{{count}} 个请求"
+    },
+    "tokens": {
+      "title": "Token 用量",
+      "tip": "输入为新发送的提示 token，缓存为从服务商缓存读取的提示 token。",
+      "input": "输入",
+      "output": "输出",
+      "cached": "缓存"
+    },
+    "uptime": {
+      "title": "运行时长",
+      "sinceStart": "自上次启动",
+      "dhm": "{{days}} 天 {{hours}} 小时 {{minutes}} 分",
+      "hm": "{{hours}} 小时 {{minutes}} 分",
+      "m": "{{minutes}} 分"
+    }
+  },
+  "layout": {
+    "about": "关于{{name}}",
+    "attention": "{{name}}需要处理"
   }
 }

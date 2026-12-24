@@ -11,7 +11,8 @@
       "skills": "技能",
       "integrations": "整合",
       "credentials": "認證資料",
-      "agentApps": "Agent App"
+      "agentApps": "Agent App",
+      "statistics": "資料與統計"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent App",
     "memory": "記憶",
     "workspace": "工作區",
-    "dashboard": "儀表板",
     "browser": "瀏覽器",
     "settings": "設定",
     "transcript": "對話記錄",
@@ -41,7 +41,7 @@
     "placeholder": "問我任何事 · / 指令 · ? 快速鍵",
     "moreAbove": "↑ 還有 {{count}} 行",
     "moreBelow": "↓ 還有 {{count}} 行",
-    "leaderHint": "s 工作階段 · a 應用程式 · m 記憶 · w 工作區 · d 儀表板 · b 瀏覽器 · , 設定 · n 新對話",
+    "leaderHint": "s 工作階段 · a 應用程式 · m 記憶 · w 工作區 · b 瀏覽器 · , 設定 · n 新對話",
     "invisibleRemoved_one": "已從你的訊息中移除 {{count}} 個不可見字元",
     "invisibleRemoved_other": "已從你的訊息中移除 {{count}} 個不可見字元",
     "sendFailed": "無法傳送：{{error}}",
@@ -56,7 +56,9 @@
     "attachTooLarge": "附件總大小不能超過 200 MB",
     "refChat": "聊天",
     "refApp": "Agent App",
-    "references": "附帶：{{list}}（Backspace 移除最後一個）"
+    "references": "附帶：{{list}}（Backspace 移除最後一個）",
+    "comments_one": "{{count}} 則留言：{{newest}} · Backspace 收回",
+    "comments_other": "{{count}} 則留言，最新：{{newest}} · Backspace 收回"
   },
   "connect": {
     "connecting": "正在啟動 CraftBot...",
@@ -177,7 +179,11 @@
     "lineEnds": "行首與行尾",
     "wordMove": "以單字為單位移動",
     "deleteWord": "刪除前一個單字",
-    "killLine": "刪除至行首或行尾"
+    "killLine": "刪除至行首或行尾",
+    "comment": "對回覆中的一段留言",
+    "stopTask": "停止背景任務（先 Tab 再 x）",
+    "appNewSession": "工作階段分頁：開始新的工作階段",
+    "appCheck": "資訊分頁：執行安全檢查"
   },
   "hint": {
     "back": "返回",
@@ -191,7 +197,9 @@
     "delete": "刪除",
     "makeSkill": "建立技能",
     "confirm": "y 確認 · 其他任意鍵取消",
-    "help": "說明"
+    "help": "說明",
+    "pin": "釘選",
+    "unpin": "取消釘選"
   },
   "sessions": {
     "count_one": "{{count}} 個對話",
@@ -199,7 +207,8 @@
     "mainNote": "主要對話會收到所有自動發生的事：排程、整合、通知。",
     "confirmClear": "清除 {{title}} 的所有訊息？",
     "confirmDelete": "永久刪除 {{title}}？",
-    "skillRequested": "正在將此對話轉為技能..."
+    "skillRequested": "正在將此對話轉為技能...",
+    "pinned": "已釘選"
   },
   "palette": {
     "placeholder": "輸入以搜尋畫面、對話、應用程式、指令",
@@ -246,6 +255,8 @@
   },
   "background": {
     "title_one": "{{count}} 個背景任務",
-    "title_other": "{{count}} 個背景任務"
+    "title_other": "{{count}} 個背景任務",
+    "hint": "按 Tab 選擇並停止",
+    "pickedHint": "x 停止 · 方向鍵選擇 · Esc 返回輸入"
   }
 }

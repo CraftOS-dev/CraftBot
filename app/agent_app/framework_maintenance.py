@@ -160,7 +160,7 @@ class FrameworkMaintenance:
             await self.backup(path, app_id, trigger="pre-remove")
 
     async def info(self, path, app_id):
-        row = await self.host.selected(path, app_id)
+        row = await self.host.known(path, app_id)
         cli = await asyncio.to_thread(framework.configured_cli)
         key = app_key(cli.home, path, app_id)
         saved = self.host.store.get("attachment", key) or {}

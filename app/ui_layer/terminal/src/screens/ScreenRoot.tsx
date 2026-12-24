@@ -19,7 +19,6 @@ import { TranscriptScreen } from './TranscriptScreen'
 import { SettingsScreen } from './settings/SettingsScreen'
 import { MemoryScreen } from './MemoryScreen'
 import { WorkspaceScreen } from './WorkspaceScreen'
-import { DashboardScreen } from './DashboardScreen'
 import { BrowserScreen } from './BrowserScreen'
 import { AppsScreen } from './apps/AppsScreen'
 import { AppScreen } from './apps/AppScreen'
@@ -38,7 +37,6 @@ const SCREENS: Record<ScreenId, ComponentType<ScreenProps>> = {
   settings: SettingsScreen,
   memory: MemoryScreen,
   workspace: WorkspaceScreen,
-  dashboard: DashboardScreen,
   browser: BrowserScreen,
   apps: AppsScreen,
   app: AppScreen,

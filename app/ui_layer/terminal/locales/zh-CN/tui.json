@@ -11,7 +11,8 @@
       "skills": "技能",
       "integrations": "集成",
       "credentials": "凭据",
-      "agentApps": "Agent App"
+      "agentApps": "Agent App",
+      "statistics": "数据与统计"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent App",
     "memory": "记忆",
     "workspace": "工作区",
-    "dashboard": "仪表盘",
     "browser": "浏览器",
     "settings": "设置",
     "transcript": "对话记录",
@@ -41,7 +41,7 @@
     "placeholder": "问我任何事 · / 命令 · ? 快捷键",
     "moreAbove": "↑ 还有 {{count}} 行",
     "moreBelow": "↓ 还有 {{count}} 行",
-    "leaderHint": "s 会话 · a 应用 · m 记忆 · w 工作区 · d 仪表盘 · b 浏览器 · , 设置 · n 新建对话",
+    "leaderHint": "s 会话 · a 应用 · m 记忆 · w 工作区 · b 浏览器 · , 设置 · n 新建对话",
     "invisibleRemoved_one": "已从你的消息中移除 {{count}} 个不可见字符",
     "invisibleRemoved_other": "已从你的消息中移除 {{count}} 个不可见字符",
     "sendFailed": "无法发送：{{error}}",
@@ -56,7 +56,9 @@
     "attachTooLarge": "附件总大小不能超过 200 MB",
     "refChat": "聊天",
     "refApp": "Agent App",
-    "references": "附带：{{list}}（Backspace 移除最后一个）"
+    "references": "附带：{{list}}（Backspace 移除最后一个）",
+    "comments_one": "{{count}} 条评论：{{newest}} · Backspace 撤回",
+    "comments_other": "{{count}} 条评论，最新：{{newest}} · Backspace 撤回"
   },
   "connect": {
     "connecting": "正在启动 CraftBot...",
@@ -177,7 +179,11 @@
     "lineEnds": "行首和行尾",
     "wordMove": "按单词移动",
     "deleteWord": "删除前一个单词",
-    "killLine": "删除到行首或行尾"
+    "killLine": "删除到行首或行尾",
+    "comment": "评论回复中的一段",
+    "stopTask": "停止后台任务（先 Tab 再 x）",
+    "appNewSession": "会话标签：新建会话",
+    "appCheck": "信息标签：运行安全检查"
   },
   "hint": {
     "back": "返回",
@@ -191,7 +197,9 @@
     "delete": "删除",
     "makeSkill": "创建技能",
     "confirm": "y 确认 · 其他任意键取消",
-    "help": "帮助"
+    "help": "帮助",
+    "pin": "置顶",
+    "unpin": "取消置顶"
   },
   "sessions": {
     "count_one": "{{count}} 个对话",
@@ -199,7 +207,8 @@
     "mainNote": "主对话会接收所有自动发生的事：计划任务、集成、通知。",
     "confirmClear": "清除 {{title}} 的所有消息？",
     "confirmDelete": "永久删除 {{title}}？",
-    "skillRequested": "正在将此对话转为技能..."
+    "skillRequested": "正在将此对话转为技能...",
+    "pinned": "已置顶"
   },
   "palette": {
     "placeholder": "输入以搜索界面、对话、应用、命令",
@@ -246,6 +255,8 @@
   },
   "background": {
     "title_one": "{{count}} 个后台任务",
-    "title_other": "{{count}} 个后台任务"
+    "title_other": "{{count}} 个后台任务",
+    "hint": "按 Tab 选择并停止",
+    "pickedHint": "x 停止 · 方向键选择 · Esc 返回输入"
   }
 }

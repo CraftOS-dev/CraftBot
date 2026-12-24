@@ -8,7 +8,6 @@ const SCREENS = [
   ['a', 'Agent Apps'],
   ['m', 'Memory'],
   ['w', 'Workspace'],
-  ['d', 'Dashboard'],
   ['b', 'Browser'],
   [',', 'Settings'],
 ]

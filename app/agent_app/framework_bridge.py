@@ -12,14 +12,20 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
+import time
 import uuid
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import quote
 
-from aiohttp import ClientSession, ClientTimeout, web
+from aiohttp import ClientError, ClientSession, ClientTimeout, web
 from filelock import FileLock
 
+from agent_core.core.event_stream.event import EventType
 from app.agent_app import framework
 from app.agent_app.framework_commands import TaskAuthority, task_authority
 from app.agent_app.framework_store import app_key
@@ -28,6 +34,12 @@ from app.paths import STATE_ROOT
 
 TOKEN_ENV = "CRAFTBOT_AGENT_APP_BRIDGE_TOKEN"
 TERMINAL = {"completed", "failed", "canceled"}
+# Requests the agent's own work may cause one after another before the person
+# is asked whether to go on.
+MAX_CHAIN = 5
+# How often each app is asked for new requests: the rate apps suggest. The
+# framework's own pace (5 s) is for work nobody waits for.
+CHECK_EVERY_MS = 2000
 
 
 # The per-app documents the framework's operator skill has an operator read:
@@ -46,6 +58,26 @@ def operator_documents(path) -> dict[str, str]:
         if file.is_file() and not file.is_symlink():
             found[name] = str(file.resolve())
     return found
+
+
+def job_name(capability: str) -> str:
+    """A kind of request in words: "morning_brief" is "Morning brief"."""
+    return " ".join(re.split(r"[\s_.-]+", capability)).strip().capitalize()
+
+
+def created_at(task: dict) -> float | None:
+    """When an app made a request, by the app's clock."""
+    try:
+        # Apps write as many digits of a second as their language gives them.
+        text = re.sub(
+            r"\.(\d+)",
+            lambda match: "." + match[1][:6].ljust(6, "0"),
+            task["createdAt"].replace("Z", "+00:00"),
+        )
+        at = datetime.fromisoformat(text)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+    return (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp()
 
 
 class DeliveryError(ValueError):
@@ -164,6 +196,10 @@ class FrameworkBridge:
         self.monitors = {}
         # Requests waiting for their conversation: session id -> delivery keys.
         self.waiting = {}
+        # Conversations starting over: nothing starts in them until they have.
+        self.paused = set()
+        # How far each app's clock is from this computer's, by its address.
+        self.clocks = {}
         self.start_lock = asyncio.Lock()
         self.accept_lock = asyncio.Lock()
         self.owned_paths = set()
@@ -375,7 +411,15 @@ class FrameworkBridge:
                 return attachment
             result = await cli.run(
                 "agent-app",
-                [path, "bridge", "start", "--harness", self.profile_id],
+                [
+                    path,
+                    "bridge",
+                    "start",
+                    "--harness",
+                    self.profile_id,
+                    "--interval",
+                    str(CHECK_EVERY_MS),
+                ],
                 cwd=cli.package_dir,
                 timeout=35,
                 env_extra={TOKEN_ENV: self.token},
@@ -490,6 +534,14 @@ class FrameworkBridge:
             raw = await response.content.read(1024 * 1024 + 1)
             if len(raw) > 1024 * 1024:
                 raise ValueError("Task response exceeded the size limit.")
+            try:
+                # How far the app's clock is from this one, in whole seconds.
+                self.clocks[target] = (
+                    parsedate_to_datetime(response.headers["Date"]).timestamp()
+                    - time.time()
+                )
+            except (KeyError, TypeError, ValueError):
+                pass
             return json.loads(raw)
 
     async def handle(self, request):
@@ -548,6 +600,39 @@ class FrameworkBridge:
         except Exception:
             pass
 
+    async def _live(self, ref, app_id):
+        """The app a request comes from, its address and its identity there."""
+        # A fresh list asks every installed app whether it runs, which takes
+        # seconds, and the person waits. The last one is right unless the app
+        # moved since, and the app itself says who answers.
+        known = await self.host.known(ref, app_id)
+        for fresh in (False, True):
+            row = await self.host.selected(ref, app_id) if fresh else known
+            # Who is signed in to an app elsewhere decides whose sessions its
+            # requests may reach, so that is never taken from the last list.
+            if row.get("status") != "running" or (row.get("connection") and not fresh):
+                continue
+            # Never resolve a directory for delegated operations: a dev record
+            # would silently select a different database. Pin the live control
+            # address.
+            target = (
+                row["path"]
+                if row.get("connection")
+                else f"http://127.0.0.1:{int(row['port'])}"
+            )
+            try:
+                identity = await self.http_json(target, "/api/_a2app", "")
+            except (
+                ClientError,
+                PermissionError,
+                ValueError,
+                asyncio.TimeoutError,
+            ):
+                continue
+            if identity.get("app", {}).get("id") == row["id"]:
+                return row, target, identity
+        raise ValueError("The app does not answer at its address.")
+
     async def accept(self, body):
         if (
             not isinstance(body, dict)
@@ -556,10 +641,8 @@ class FrameworkBridge:
         ):
             raise ValueError("A delegated protocol 0.2 task is required.")
         app, task = body["app"], body["task"]
-        row = await self.host.selected(app["ref"], app["id"])
+        row = await self.host.known(app["ref"], app["id"])
         cli = await asyncio.to_thread(framework.configured_cli)
-        from app.agent_app.framework_store import app_key
-
         key = app_key(cli.home, row["path"], row["id"])
         grant = self.store.get("attachment", key) or {}
         if not grant.get("tasksAllowed") or grant.get(
@@ -570,22 +653,12 @@ class FrameworkBridge:
                 "consent_required",
             )
         if (
-            row.get("status") != "running"
-            or task.get("app") != row["id"]
+            task.get("app") != row["id"]
             or task.get("status") != "working"
             or not task.get("claim")
         ):
             raise ValueError("The live task identity or claim is invalid.")
-        # Never resolve a directory for delegated operations: a dev record would
-        # silently select a different database. Pin the live control address.
-        target = (
-            row["path"]
-            if row.get("connection")
-            else f"http://127.0.0.1:{int(row['port'])}"
-        )
-        identity = await self.http_json(target, "/api/_a2app", "")
-        if identity.get("app", {}).get("id") != row["id"]:
-            raise ValueError("A different app is answering.")
+        row, target, identity = await self._live(row["path"], row["id"])
         token = (body.get("credential") or {}).get("token")
         local_owner = not token and identity.get("protocol") == "0.1"
         if local_owner:
@@ -665,33 +738,27 @@ class FrameworkBridge:
             else frozenset(os.path.normcase(p) for p in documents.values())
         )
         read_actions = frozenset({"read_file"}) if readable else frozenset()
-        if own_request or who["principal"] == (row.get("connection") or {}).get(
-            "principal"
-        ):
-            # The local app's requests belong to its existing side chat, just
-            # like messages typed there. Authority belongs to a task/turn, not
-            # to the conversation: normal chat must retain its usual tools.
-            grant = await self.host.attach(row["path"], row["id"])
-            session = self.host.agent.session_manager.get(grant["sessionId"])
-        else:
-            # A different app user's credential must not expose the owner's
-            # conversation, profile or memory to that user.
-            session = self.host.agent.session_manager.create_session(
-                title=f"{row['name']}: {task['request']['capability']}",
-                isolated_app_task=True,
-                app_task_actions=sorted(read_actions),
-            )
+        account = (row.get("connection") or {}).get("principal") or "owner"
+        # Authority belongs to a task/turn, not to the conversation: normal chat
+        # must retain its usual tools.
+        grant = await self.host.attach(row["path"], row["id"], row)
+        capability = task["request"]["capability"]
+        began = self._began(row, key, target, current)
+        session = self.host.request_session(row, capability, began)
+        chain = (began.chain if began else 0) + 1
         authority = TaskAuthority(target, task["id"], token, app_id=row["id"])
         authority.confined = not own_request
         authority.allowed_actions = authority.allowed_actions | read_actions
         if readable:
             authority.readable = readable
+        authority.held = chain > MAX_CHAIN
         run = {
             "key": receipt_key,
             "sessionId": session.id,
             "taskId": task["id"],
             "path": row["path"],
             "appId": row["id"],
+            "name": row["name"],
             "home": str(cli.home),
             "claim": task["claim"],
             "principal": who["principal"],
@@ -701,8 +768,9 @@ class FrameworkBridge:
             "ask": None,
             "grantKey": key,
             "localOwner": local_owner,
-            "capability": task["request"]["capability"],
-            "isolated": session.isolated_app_task,
+            "capability": capability,
+            "routine": began is None,
+            "chain": chain,
         }
         authority.check = lambda: self.check(run)
         self.runs[receipt_key] = run
@@ -713,8 +781,22 @@ class FrameworkBridge:
         manual = documents.get("AGENT_APP.md")
         # Use the structured verified task, not an arbitrary prompt in the POST.
         run["prompt"] = (
-            f"Agent App task {task['id']} requests capability {task['request']['capability']}. "
-            f"It is claimed already. Operate this app only through a2app_command with args "
+            f"Agent App task {task['id']} requests capability {capability}. "
+            + (
+                ""
+                if who["principal"] == account
+                else "It was sent from the app account "
+                f"{who.get('principalName') or who['principal']!r}. "
+            )
+            + (
+                f"This is request {chain} in a row that your own work in apps caused; "
+                "the user started none of them. Do not work on it yet. Tell the user "
+                "what keeps happening and ask, with send_message and questions, "
+                "whether to go on. Commands on the app are refused until they answer. "
+                if authority.held
+                else ""
+            )
+            + f"It is claimed already. Operate this app only through a2app_command with args "
             f"starting with {target}: that address carries this task's credential. Discover the root and "
             "follow module screens. App access is supplied privately by CraftBot. "
             "Report progress and finish with tasks complete, a summary or reason. "
@@ -750,24 +832,83 @@ class FrameworkBridge:
             # One request at a time per conversation: the agent reads the whole
             # chat, so a request beside another would be worked under the other
             # one's authority. It waits here, kept claimed by its heartbeat.
-            run["queued"] = True
-            self.waiting.setdefault(session.id, []).append(receipt_key)
+            self._wait(run)
             self.save(run)
-            self.monitors[receipt_key] = asyncio.create_task(self.monitor(run))
-            await self.host.changed()
-            return {"accepted": True, "sessionId": session.id, "queued": True}
-        await self._emit(run)
+            if began and began.window is None and began.session_id == session.id:
+                # The agent's own work here caused it. It must not wait for a
+                # request that waits for it.
+                self.host.agent.event_stream_manager.log(
+                    "app request",
+                    f"{run['name']} asked for: {job_name(capability)}. It starts in "
+                    "this chat when your current run ends. Finish this run without "
+                    "waiting for its result.",
+                    event_type=EventType.INTERNAL,
+                    task_id=session.id,
+                )
+        else:
+            await self._emit(run)
         self.monitors[receipt_key] = asyncio.create_task(self.monitor(run))
         await self.host.changed()
-        return {"accepted": True, "sessionId": session.id}
+        if began and began.window and began.session_id is None and self.host.broadcast:
+            # Asked for in the app's own page: that window shows the work.
+            await self.host.broadcast(
+                {
+                    "type": "agent_app_request",
+                    "data": {
+                        "path": row["path"],
+                        "appId": row["id"],
+                        "sessionId": session.id,
+                        "window": began.window,
+                    },
+                }
+            )
+        return {
+            "accepted": True,
+            "sessionId": session.id,
+            **({"queued": True} if run.get("queued") else {}),
+        }
+
+    def _began(self, row, key, target, task):
+        """What was being done in the app when it made this request."""
+        at = created_at(task)
+        if at is None:
+            return None
+        if row.get("connection"):
+            # Another computer's clock, known to the second.
+            return self.host.origins.find(key, at - self.clocks.get(target, 0), 1.5)
+        # One clock, which some systems move on in steps of 16 ms.
+        return self.host.origins.find(key, at, 0.02)
+
+    def _wait(self, run):
+        """Queue a request in its conversation: what the person or the agent
+        caused goes before the app's routines."""
+        run["queued"] = True
+        queue = self.waiting.setdefault(run["sessionId"], [])
+        place = len(queue)
+        if not run["routine"]:
+            place = next(
+                (i for i, key in enumerate(queue) if self.runs[key]["routine"]), place
+            )
+        queue.insert(place, run["key"])
+
+    @staticmethod
+    def is_worked(run):
+        """Whether a request is being worked now: it does not wait for its turn
+        or for the person's answer."""
+        return (
+            run["authority"].active
+            and not run.get("queued")
+            and run["status"] != "input-required"
+        )
 
     def _busy(self, session_id, run=None):
-        """Whether another request is being worked in this conversation."""
-        return any(
+        """Whether this conversation is at work, on a request or anything else."""
+        return (
+            session_id in self.paused or self.host.agent.at_work(session_id)
+        ) or any(
             other is not run
             and other["sessionId"] == session_id
-            and other["authority"].active
-            and not other.get("queued")
+            and self.is_worked(other)
             for other in self.runs.values()
         )
 
@@ -786,6 +927,8 @@ class FrameworkBridge:
                         "workflow_action_sets": ["a2app"],
                         "run_source": "framework_task",
                         "framework_task_key": run["key"],
+                        "app_request": f"{run['name']} asked for: "
+                        f"{job_name(run['capability'])}",
                     },
                     dedup_key="framework:" + run["key"],
                 )
@@ -805,19 +948,69 @@ class FrameworkBridge:
             run = self.runs.get(queue.pop(0))
             if run is None or not run["authority"].active:
                 continue
+            # Taken before anything is awaited: nothing else starts beside it.
+            run["queued"] = False
             try:
                 await self.check(run)
                 await self._emit(run)
             except Exception:
-                # Still queued, so ending it does not start another one here.
+                # Queued again, so ending it does not start another one here.
+                run["queued"] = True
                 await self.terminate(run, "claim_lost", settle=False, cancel=False)
                 continue
-            run["queued"] = False
             self.save(run)
             await self.host.changed()
             break
         if not queue:
             self.waiting.pop(session_id, None)
+
+    def session_free(self, session_id):
+        """A conversation stopped working: start the request that waits in it."""
+        if self.waiting.get(session_id):
+            task = asyncio.create_task(self._advance(session_id))
+            self.stop_tasks.add(task)
+            task.add_done_callback(self.stop_tasks.discard)
+
+    @contextmanager
+    def starting_over(self, session_id):
+        """Nothing that waits in a conversation starts while it is cleared."""
+        self.paused.add(session_id)
+        try:
+            yield
+        finally:
+            self.paused.discard(session_id)
+            self.session_free(session_id)
+
+    async def end_in(self, session_id):
+        """End the requests under way in a conversation, one that waits for the
+        person's answer too. Those waiting for their turn stay."""
+        ending = [
+            run
+            for run in self.runs.values()
+            if run["sessionId"] == session_id and not run.get("queued")
+        ]
+        for run in ending:
+            await self.terminate(run, "session_reset", settle=True, cancel=False)
+
+    async def session_deleted(self, session_id):
+        """A conversation is gone: the requests under way in it end, and those
+        that wait go to their app's main session."""
+        waiting = [
+            run
+            for key in self.waiting.pop(session_id, [])
+            if (run := self.runs.get(key)) and run["authority"].active
+        ]
+        await self.end_in(session_id)
+        for run in waiting:
+            session = self.host.main_session(
+                {"path": run["path"], "id": run["appId"], "name": run["name"]}
+            )
+            run["sessionId"] = session.id
+            self._wait(run)
+            self.save(run)
+            await self._advance(session.id)
+        if waiting:
+            await self.host.changed()
 
     def save(self, run):
         self.store.put(
@@ -829,25 +1022,33 @@ class FrameworkBridge:
                 if k not in {"authority", "route", "ask", "prompt"}
             },
         )
-        if run.get("isolated"):
-            self.store.put("task_session", run["sessionId"], {"key": run["key"]})
 
-    def is_task_session(self, session_id):
-        return self.store.get("task_session", session_id) is not None
+    def _asking(self, session_id):
+        """The request whose question is open in this conversation. A chat
+        holds one open question at a time."""
+        return next(
+            (
+                run
+                for run in self.runs.values()
+                if run["sessionId"] == session_id
+                and run["authority"].active
+                and run["ask"] is not None
+            ),
+            None,
+        )
+
+    def asks(self, session_id, ask):
+        """The request being worked asks the person something."""
+        run = self.current_run(session_id)
+        if run and self._asking(session_id) in (None, run):
+            run["ask"] = ask
 
     def is_task_turn(self, session_id, trigger):
         payload = trigger.payload or {}
-        current = self.current_runs.get(session_id)
         return bool(
             payload.get("framework_task_key")
             or trigger.source == "framework_task"
-            or self.is_task_session(session_id)
-            or (
-                trigger.source == "user_message"
-                and current
-                and current["authority"].active
-                and current["ask"] is not None
-            )
+            or (trigger.source == "user_message" and self._asking(session_id))
         )
 
     def current_run(self, session_id):
@@ -882,24 +1083,29 @@ class FrameworkBridge:
     async def run_turn(self, session_id, trigger, react):
         payload = (trigger.payload or {}) if trigger else {}
         key = payload.get("framework_task_key")
-        if key:
-            run = self.runs.get(key)
-        elif trigger and trigger.source == "user_message":
-            run = self.current_runs.get(session_id)
-        else:
-            legacy = self.store.get("task_session", session_id) or {}
-            run = self.runs.get(legacy.get("key"))
+        answer = not key and trigger.source == "user_message"
+        run = self._asking(session_id) if answer else self.runs.get(key)
         if run and run["sessionId"] != session_id:
             return
+        if run is not None and run["authority"].active:
+            try:
+                await self.check(run)
+            except Exception:
+                await self.terminate(run, "claim_lost", settle=False)
+        # Restart/rehydration never restores credential authority.
         if run is None or not run["authority"].active:
-            return  # restart/rehydration never restores credential authority
-        try:
-            await self.check(run)
-        except Exception:
-            await self.terminate(run, "claim_lost", settle=False)
+            if answer:
+                await react(trigger)  # what the person wrote is still read
+            elif trigger.source != "framework_task":
+                # Its run was open between two turns, and ends here.
+                await self.host.agent.end_run(session_id, payload)
             return
-        if trigger.source == "user_message" and run["ask"] is not None:
+        if answer:
             run["ask"] = None
+            run["status"] = "working"
+            # The person is part of it again.
+            run["chain"] = 0
+            run["authority"].held = False
             await self.http_json(
                 run["authority"].target,
                 run["route"] + "/progress",
@@ -951,12 +1157,6 @@ class FrameworkBridge:
             await self.terminate(run, "claim_lost", settle=False)
 
     async def ended(self, session_id, awaiting_answer=False):
-        try:
-            await self._ended(session_id, awaiting_answer)
-        finally:
-            await self._advance(session_id)
-
-    async def _ended(self, session_id, awaiting_answer):
         run = self.current_run(session_id)
         if run and run["authority"].outcome:
             run["status"] = run["authority"].outcome
@@ -1046,9 +1246,8 @@ class FrameworkBridge:
             task = asyncio.create_task(stop())
             self.stop_tasks.add(task)
             task.add_done_callback(self.stop_tasks.discard)
-        # The conversation is free again, unless the person stopped its work
-        # (every request in it ends) or CraftBot is closing.
-        if not run.get("queued") and reason not in {"user_stopped", "host_shutdown"}:
+        # The conversation may be free again.
+        if not run.get("queued") and reason != "host_shutdown":
             await self._advance(run["sessionId"])
 
     async def close(self):

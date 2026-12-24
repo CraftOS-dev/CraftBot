@@ -1,4 +1,5 @@
 from agent_core import action
+from app import edition
 
 
 @action(
@@ -29,9 +30,9 @@ from agent_core import action
             "required": True,
             "example": "Hello, user!",
             "description": (
-                "The chat message to send, formatted as the Replies section of your "
-                "instructions says. With questions, this is the context shown in the "
-                "bubble above them: do NOT repeat the questions or their answers here."
+                f"The chat message to send. {edition.reply_format()} With questions, "
+                "this is the context shown in the bubble above them: do NOT repeat "
+                "the questions or their answers here."
             ),
         },
         "continue_work": {
@@ -100,7 +101,6 @@ from agent_core import action
         "continue_work": False,
         "simulated_mode": True,
     },
-    display_param="message",
     icon="MessageSquare",
 )
 async def send_message(input_data: dict) -> dict:

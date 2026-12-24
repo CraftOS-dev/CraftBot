@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react'
-import { STAGE_EDGE_PADDING_PX } from './mascotEngine'
 
 export interface StageSize {
   width: number
@@ -11,16 +10,14 @@ export interface StageSize {
  *  - Synchronous initial measurement via useLayoutEffect so the first
  *    render has a real number (no zero-then-resize jump).
  *  - ResizeObserver for ongoing updates so the wander range follows the
- *    container as it resizes (a dashboard widget dragged by its corner,
- *    a window resize).
+ *    container as it resizes (a window resize).
  *
- *  Returns the *content* box (= client size − 2 × padding). Width drives the
- *  wander amplitude; height drives the mascot's own size, because that's the
- *  dimension the background scene is anchored to (see MASCOT_SIZE_RATIO).
+ *  Returns the *content* box (= client size − 2 × `paddingPx`, the
+ *  container's own padding). Width drives the wander amplitude.
  */
 export function useStageMeasure(
   ref: RefObject<HTMLElement>,
-  paddingPx: number = STAGE_EDGE_PADDING_PX,
+  paddingPx: number,
 ): StageSize {
   const [size, setSize] = useState<StageSize>({ width: 0, height: 0 })
 

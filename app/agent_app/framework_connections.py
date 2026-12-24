@@ -76,14 +76,23 @@ def _source_allows(source: str, page_origin: str, embedder: str) -> bool:
     return path in (None, "/")
 
 
+def csp_policies(value: str) -> list[list[str]]:
+    """The policies in one Content-Security-Policy header, each as its
+    directives. A comma separates policies, and all of them apply."""
+    return [
+        [directive.strip() for directive in policy.split(";") if directive.strip()]
+        for policy in value.split(",")
+    ]
+
+
 def frame_ancestors_allow(headers, page_origin: str, embedder: str) -> bool:
     """Whether a page served with these headers lets `embedder` frame it: every
     CSP `frame-ancestors` must allow it; without one, X-Frame-Options decides."""
     ancestors = []
     for value in headers.getall("Content-Security-Policy", []):
-        for policy in value.split(","):
-            for directive in policy.split(";"):
-                name, *sources = directive.split() or [""]
+        for policy in csp_policies(value):
+            for directive in policy:
+                name, *sources = directive.split()
                 if name.lower() == "frame-ancestors":
                     ancestors.append(sources)
                     break

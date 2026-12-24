@@ -27,8 +27,12 @@ interface SessionMessages {
   historyStatus: HistoryStatus
 }
 
+/** The newest message of a session whose messages are not loaded. */
+export type SessionPreview = Pick<ChatMessage, 'style' | 'content' | 'timestamp'>
+
 interface MessagesState {
   bySession: Record<string, SessionMessages>
+  previews: Record<string, SessionPreview>
   // sessionId → sequence number of the last new agent-side message that
   // arrived live (not from init or history). The sidebar moves the chat to
   // the top when it rises. Never reset, so numbers only grow.
@@ -38,6 +42,7 @@ interface MessagesState {
 
 const initialState: MessagesState = {
   bySession: {},
+  previews: {},
   agentUpdates: {},
   agentUpdateSeq: 0,
 }
@@ -182,12 +187,18 @@ const messagesSlice = createSlice({
       const { sessionId } = action.payload
       if (sessionId === null) {
         state.bySession = {}
+        state.previews = {}
       } else {
         delete state.bySession[sessionId]
+        delete state.previews[sessionId]
       }
     },
     dropSession(state, action: PayloadAction<{ sessionId: string }>) {
       delete state.bySession[action.payload.sessionId]
+      delete state.previews[action.payload.sessionId]
+    },
+    receivePreviews(state, action: PayloadAction<Record<string, SessionPreview>>) {
+      Object.assign(state.previews, action.payload)
     },
     setLoadingOlder(state, action: PayloadAction<{ sessionId: string; loading: boolean }>) {
       bucketFor(state, action.payload.sessionId).loadingOlder = action.payload.loading
@@ -249,6 +260,7 @@ export const {
   historyRequested,
   clearSession,
   dropSession,
+  receivePreviews,
   setLoadingOlder,
   uiArtifactClosed,
   markOptionSelected,
@@ -262,6 +274,10 @@ export default messagesSlice.reducer
 register('init', (data, dispatch) => {
   const d = data as { messages?: ChatMessage[] } | undefined
   dispatch(setInitial({ messages: d?.messages || [] }))
+})
+
+register('session_previews', (data, dispatch) => {
+  dispatch(receivePreviews((data as { previews: Record<string, SessionPreview> }).previews))
 })
 
 register('chat_message', (data, dispatch) => {
@@ -312,7 +328,6 @@ register('session_deleted', (data, dispatch, getState) => {
   const d = data as { sessionId?: string } | undefined
   if (d?.sessionId) {
     resetArtifactProgress(d.sessionId, dispatch, getState())
-    dispatch(resetUiState(UI_STATE.chat.panelApp(d.sessionId)))
     dispatch(dropSession({ sessionId: d.sessionId }))
   }
 })

@@ -6,7 +6,8 @@
   flex-direction: column;
   background: var(--bg-secondary);
   border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
   animation: menuIn 120ms ease-out;

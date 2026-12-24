@@ -11,7 +11,8 @@
       "skills": "스킬",
       "integrations": "연동",
       "credentials": "자격 증명",
-      "agentApps": "Agent App"
+      "agentApps": "Agent App",
+      "statistics": "데이터 및 통계"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent App",
     "memory": "메모리",
     "workspace": "작업 공간",
-    "dashboard": "대시보드",
     "browser": "브라우저",
     "settings": "설정",
     "transcript": "대화 기록",
@@ -41,7 +41,7 @@
     "placeholder": "무엇이든 물어보세요 · / 명령 · ? 단축키",
     "moreAbove": "↑ {{count}}줄 더",
     "moreBelow": "↓ {{count}}줄 더",
-    "leaderHint": "s 세션 · a 앱 · m 메모리 · w 작업 공간 · d 대시보드 · b 브라우저 · , 설정 · n 새 채팅",
+    "leaderHint": "s 세션 · a 앱 · m 메모리 · w 작업 공간 · b 브라우저 · , 설정 · n 새 채팅",
     "invisibleRemoved_one": "메시지에서 보이지 않는 문자 {{count}}개를 제거했습니다",
     "invisibleRemoved_other": "메시지에서 보이지 않는 문자 {{count}}개를 제거했습니다",
     "sendFailed": "보내지 못했습니다: {{error}}",
@@ -56,7 +56,9 @@
     "attachTooLarge": "첨부 파일은 합계 200MB까지입니다",
     "refChat": "채팅",
     "refApp": "Agent App",
-    "references": "함께: {{list}}  (Backspace로 마지막 항목 제거)"
+    "references": "함께: {{list}}  (Backspace로 마지막 항목 제거)",
+    "comments_one": "댓글 {{count}}개: {{newest}} · Backspace로 취소",
+    "comments_other": "댓글 {{count}}개, 최근: {{newest}} · Backspace로 취소"
   },
   "connect": {
     "connecting": "CraftBot 시작 중...",
@@ -177,7 +179,11 @@
     "lineEnds": "줄의 시작과 끝",
     "wordMove": "단어 단위로 이동",
     "deleteWord": "이전 단어 삭제",
-    "killLine": "줄의 시작 또는 끝까지 삭제"
+    "killLine": "줄의 시작 또는 끝까지 삭제",
+    "comment": "답변의 일부에 댓글 달기",
+    "stopTask": "백그라운드 작업 중지 (Tab 후 x)",
+    "appNewSession": "세션 탭: 새 세션 시작",
+    "appCheck": "정보 탭: 안전 점검 실행"
   },
   "hint": {
     "back": "뒤로",
@@ -191,7 +197,9 @@
     "delete": "삭제",
     "makeSkill": "스킬 만들기",
     "confirm": "y 확인 · 다른 키는 취소",
-    "help": "도움말"
+    "help": "도움말",
+    "pin": "고정",
+    "unpin": "고정 해제"
   },
   "sessions": {
     "count_one": "대화 {{count}}개",
@@ -199,7 +207,8 @@
     "mainNote": "메인은 자동으로 일어나는 모든 일을 받습니다: 일정, 연동, 알림.",
     "confirmClear": "{{title}}의 모든 메시지를 지울까요?",
     "confirmDelete": "{{title}}을(를) 영구적으로 삭제할까요?",
-    "skillRequested": "이 대화를 스킬로 바꾸는 중..."
+    "skillRequested": "이 대화를 스킬로 바꾸는 중...",
+    "pinned": "고정됨"
   },
   "palette": {
     "placeholder": "입력하여 화면, 채팅, 앱, 명령 검색",
@@ -246,6 +255,8 @@
   },
   "background": {
     "title_one": "백그라운드 작업 {{count}}개",
-    "title_other": "백그라운드 작업 {{count}}개"
+    "title_other": "백그라운드 작업 {{count}}개",
+    "hint": "Tab으로 골라 중지",
+    "pickedHint": "x 중지 · 화살표로 선택 · Esc 입력으로 돌아가기"
   }
 }

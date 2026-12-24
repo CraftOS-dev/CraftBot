@@ -49,7 +49,8 @@
     "share": "分享",
     "appearance": "外观",
     "package": "软件包",
-    "remove": "移除"
+    "remove": "移除",
+    "code": "代码"
   },
   "prefs": {
     "autoStart": "自动启动",
@@ -101,7 +102,8 @@
     "retryDesc": "再次获取备份列表",
     "created": "备份已创建",
     "restored": "备份已恢复",
-    "deleted": "备份已删除"
+    "deleted": "备份已删除",
+    "next": "下次备份 {{when}}"
   },
   "share": {
     "lan": "局域网",
@@ -188,5 +190,9 @@
     "connected": "已连接",
     "refreshing": "正在刷新应用列表",
     "notSupported": "只有这台电脑上正在运行或已停止的应用才能启动和停止。"
+  },
+  "code": {
+    "lock": "锁定应用代码",
+    "lockDesc": "你的 AI 智能体仍可使用应用，但不能更改其运作方式"
   }
 }
