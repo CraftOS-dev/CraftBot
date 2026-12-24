@@ -57,7 +57,9 @@ def test_route_serves_only_registered_app_folders(tmp_path):
         app = web.Application()
         app.router.add_get(
             "/api/agent-app/thumbnail",
-            lambda request: BrowserAdapter._agent_app_thumbnail_handler(Adapter(), request),
+            lambda request: BrowserAdapter._agent_app_thumbnail_handler(
+                Adapter(), request
+            ),
         )
         async with TestClient(TestServer(app)) as client:
             ok = await client.get(
@@ -114,21 +116,35 @@ def _built_app(root):
 
 def test_sign_in_and_setup_screens_are_not_content():
     # Measured on real apps: a sign-in chooser, a setup step, two sign-in forms.
-    assert not thumbnails.shows_content({"text": 82, "controls": 4, "media": 0, "password": 0})
-    assert not thumbnails.shows_content({"text": 175, "controls": 8, "media": 0, "password": 0})
-    assert not thumbnails.shows_content({"text": 59, "controls": 5, "media": 0, "password": 1})
+    assert not thumbnails.shows_content(
+        {"text": 82, "controls": 4, "media": 0, "password": 0}
+    )
+    assert not thumbnails.shows_content(
+        {"text": 175, "controls": 8, "media": 0, "password": 0}
+    )
+    assert not thumbnails.shows_content(
+        {"text": 59, "controls": 5, "media": 0, "password": 1}
+    )
     # A full sign-in page with plenty on it is still a sign-in page.
-    assert not thumbnails.shows_content({"text": 3000, "controls": 40, "media": 1, "password": 1})
+    assert not thumbnails.shows_content(
+        {"text": 3000, "controls": 40, "media": 1, "password": 1}
+    )
     # The app's own pages.
-    assert thumbnails.shows_content({"text": 5074, "controls": 36, "media": 1, "password": 0})
-    assert thumbnails.shows_content({"text": 120, "controls": 3, "media": 1, "password": 0})
+    assert thumbnails.shows_content(
+        {"text": 5074, "controls": 36, "media": 1, "password": 0}
+    )
+    assert thumbnails.shows_content(
+        {"text": 120, "controls": 3, "media": 1, "password": 0}
+    )
 
 
 def test_only_a_running_local_view_is_captured():
     view = {"status": "running", "url": "http://127.0.0.1:3115/"}
     assert thumbnails._local_view_url(view) == "http://127.0.0.1:3115/"
     assert thumbnails._local_view_url({**view, "status": "stopped"}) is None
-    assert thumbnails._local_view_url({**view, "connection": {"kind": "remote"}}) is None
+    assert (
+        thumbnails._local_view_url({**view, "connection": {"kind": "remote"}}) is None
+    )
     assert thumbnails._local_view_url({**view, "separateView": True}) is None
     assert thumbnails._local_view_url({**view, "url": "https://example.com/"}) is None
     assert thumbnails._local_view_url({**view, "url": None}) is None
@@ -145,7 +161,9 @@ def test_a_missing_or_day_old_thumbnail_is_retaken(tmp_path):
     assert thumbnails.needs_capture(str(tmp_path))
 
 
-@pytest.mark.parametrize("changed", ["frontend/src/App.tsx", ".a2app/public/index.html", "manifest.json"])
+@pytest.mark.parametrize(
+    "changed", ["frontend/src/App.tsx", ".a2app/public/index.html", "manifest.json"]
+)
 def test_a_change_to_the_app_or_its_built_ui_is_retaken(tmp_path, changed):
     _built_app(tmp_path)
     (tmp_path / changed).write_text("new", encoding="utf-8")
@@ -154,7 +172,13 @@ def test_a_change_to_the_app_or_its_built_ui_is_retaken(tmp_path, changed):
 
 @pytest.mark.parametrize(
     "changed",
-    ["data/records.json", "pb/pb_data/data.db", "logs/today.log", ".a2app/serve.log", "frontend/node_modules/x/index.js"],
+    [
+        "data/records.json",
+        "pb/pb_data/data.db",
+        "logs/today.log",
+        ".a2app/serve.log",
+        "frontend/node_modules/x/index.js",
+    ],
 )
 def test_data_logs_and_dependencies_do_not_count_as_a_change(tmp_path, changed):
     _built_app(tmp_path)
@@ -196,12 +220,19 @@ def test_a_saved_thumbnail_republishes_the_list(tmp_path, monkeypatch, fresh_sta
         return "saved"
 
     monkeypatch.setattr(thumbnails, "capture", capture)
-    asyncio.run(thumbnails._refresh([_running(tmp_path), {**_running(tmp_path / "x"), "status": "stopped"}], lambda: republished.append(1)))
+    asyncio.run(
+        thumbnails._refresh(
+            [_running(tmp_path), {**_running(tmp_path / "x"), "status": "stopped"}],
+            lambda: republished.append(1),
+        )
+    )
     assert calls == [(str(tmp_path), "http://127.0.0.1:3999/")]
     assert republished == [1]
 
 
-def test_no_content_keeps_the_thumbnail_and_waits_for_a_change(tmp_path, monkeypatch, fresh_state):
+def test_no_content_keeps_the_thumbnail_and_waits_for_a_change(
+    tmp_path, monkeypatch, fresh_state
+):
     calls, republished = [], []
 
     async def capture(path, url):
@@ -222,7 +253,9 @@ def test_no_content_keeps_the_thumbnail_and_waits_for_a_change(tmp_path, monkeyp
     assert not (tmp_path / "thumbnail.png").exists()
 
 
-def test_a_change_inside_the_interval_is_looked_at_when_it_ends(tmp_path, monkeypatch, fresh_state):
+def test_a_change_inside_the_interval_is_looked_at_when_it_ends(
+    tmp_path, monkeypatch, fresh_state
+):
     async def capture(path, url):
         return "failed"
 

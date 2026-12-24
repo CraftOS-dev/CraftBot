@@ -53,8 +53,16 @@ MIN_CONTROLS = 12
 # state, dependencies, references (some are also too large to walk).
 _SKIP_DIRS = frozenset(
     {
-        "node_modules", "pb_data", "data", ".a2app", ".git", "logs", "backups",
-        "__pycache__", ".cache", "reference",
+        "node_modules",
+        "pb_data",
+        "data",
+        ".a2app",
+        ".git",
+        "logs",
+        "backups",
+        "__pycache__",
+        ".cache",
+        "reference",
     }
 )
 # Inside the framework's runtime folder, only the built UI it serves counts.
@@ -119,7 +127,11 @@ with sync_playwright() as p:
 
 def _local_view_url(row: dict) -> Optional[str]:
     """The running local app's own view address, or None (remote, separate view)."""
-    if row.get("status") != "running" or row.get("connection") or row.get("separateView"):
+    if (
+        row.get("status") != "running"
+        or row.get("connection")
+        or row.get("separateView")
+    ):
         return None
     url = row.get("url")
     if not isinstance(url, str):
@@ -128,7 +140,11 @@ def _local_view_url(row: dict) -> Optional[str]:
         parsed = urlsplit(url)
     except ValueError:
         return None
-    if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost"} or not parsed.port:
+    if (
+        parsed.scheme != "http"
+        or parsed.hostname not in {"127.0.0.1", "localhost"}
+        or not parsed.port
+    ):
         return None
     return url
 
@@ -212,7 +228,11 @@ async def capture(path: str, url: str, settle_ms: int = 3000) -> Outcome:
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}),
+            **(
+                {"creationflags": subprocess.CREATE_NO_WINDOW}
+                if os.name == "nt"
+                else {}
+            ),
         )
         try:
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=90)
@@ -222,13 +242,17 @@ async def capture(path: str, url: str, settle_ms: int = 3000) -> Outcome:
             logger.debug(f"[AGENT_APP] thumbnail capture timed out: {path}")
             return "failed"
         try:
-            shown = json.loads(stdout.decode("utf-8", "replace").strip().splitlines()[-1])["shown"]
+            shown = json.loads(
+                stdout.decode("utf-8", "replace").strip().splitlines()[-1]
+            )["shown"]
         except (ValueError, IndexError, KeyError, TypeError):
             detail = stderr.decode("utf-8", "replace").strip()[-300:]
             logger.debug(f"[AGENT_APP] thumbnail capture failed for {path}: {detail}")
             return "failed"
         if not shows_content(shown):
-            logger.debug(f"[AGENT_APP] thumbnail kept for {path}: the view shows no content {shown}")
+            logger.debug(
+                f"[AGENT_APP] thumbnail kept for {path}: the view shows no content {shown}"
+            )
             return "no-content"
         await asyncio.to_thread(_save, output, target, started)
         return "saved"
@@ -272,12 +296,19 @@ async def _refresh(rows: list[dict], republish: Optional[Callable[[], object]]) 
     saved = False
     for row in rows:
         path, url = row.get("path"), _local_view_url(row)
-        if not isinstance(path, str) or not url or path in _in_flight or path in _rechecks:
+        if (
+            not isinstance(path, str)
+            or not url
+            or path in _in_flight
+            or path in _rechecks
+        ):
             continue
         _in_flight.add(path)
         try:
             try:
-                due = await asyncio.to_thread(needs_capture, path, _checked.get(path, 0.0))
+                due = await asyncio.to_thread(
+                    needs_capture, path, _checked.get(path, 0.0)
+                )
             except Exception:
                 continue
             if not due:
@@ -311,7 +342,9 @@ async def _refresh(rows: list[dict], republish: Optional[Callable[[], object]]) 
             pass
 
 
-def keep_current(rows: Iterable[dict], republish: Optional[Callable[[], object]] = None) -> None:
+def keep_current(
+    rows: Iterable[dict], republish: Optional[Callable[[], object]] = None
+) -> None:
     """Schedule captures for the running apps that need one; returns at once.
 
     ``republish`` re-sends the app list: after a thumbnail was saved (so the
