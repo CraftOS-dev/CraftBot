@@ -1,6 +1,5 @@
-import type { MetricsTimePeriod, ReasoningChoice } from '../../types'
+import type { ReasoningChoice, UsagePeriod } from '../../types'
 import { REASONING_CHOICES } from '../../types'
-import type { DashboardLayoutsStorage } from '../../pages/Dashboard/layout/types'
 import type { SettingsCategory } from '../../pages/Settings/types'
 import { defineUiState, defineUiStateFamily, oneOf } from './defineUiState'
 
@@ -24,13 +23,24 @@ import { defineUiState, defineUiStateFamily, oneOf } from './defineUiState'
 
 export type ThemePreference = 'dark' | 'light' | 'system'
 
-/** What a chat's panel shows: 'auto' = its newest Generative UI
- *  output when it has one, else nothing; 'closed' = conversation only. */
+/** What a chat's panel shows: 'auto' = the Agent App it opens with, else its
+ *  newest Generative UI output, else nothing; 'closed' = conversation only. */
 export type ChatPanelMode = 'auto' | 'output' | 'browser' | 'apps' | 'closed'
 
+/** What the panel beside an Agent App shows. */
+export type AppPanelTab = 'sessions' | 'settings' | 'info'
+
+/** The agent message a chat's next message replies to (its hover Reply). */
 export interface ChatReplyTarget {
-  displayName: string
   originalContent: string
+}
+
+/** A comment on a passage of an agent message, waiting to go out with the
+ *  chat's next message. */
+export interface ChatComment {
+  /** The passage, as the user selected it. */
+  quote: string
+  comment: string
 }
 
 /** A question card's progress before its set is sent. */
@@ -52,7 +62,7 @@ export interface OpenRouterFilters {
   upstream: string
 }
 
-const METRICS_PERIODS: MetricsTimePeriod[] = ['1h', '1d', '1w', '1m', 'total']
+const USAGE_PERIODS: UsagePeriod[] = ['1h', '1d', '1w', '1m', 'total']
 
 export const UI_STATE = {
   theme: defineUiState<ThemePreference>('theme', 'dark', 'preference', {
@@ -84,10 +94,10 @@ export const UI_STATE = {
   chat: {
     /** Speech-recognition language code; '' follows the browser language. */
     micLanguage: defineUiState('chat.micLanguage', '', 'preference'),
-    /** The draft chat's reasoning choice, carried into the session its first
-     *  message creates; null (untouched: the model's default level) again once
-     *  that session exists. */
-    draftReasoningEffort: defineUiState<ReasoningChoice | null>('chat.draftReasoningEffort', null, 'session', {
+    /** By unsent session id: its reasoning choice, carried into the session
+     *  its first message creates; null (untouched: the model's default level)
+     *  again once that session exists. */
+    draftReasoningEffort: defineUiStateFamily<ReasoningChoice | null>('chat.draftReasoningEffort', null, 'session', {
       isValid: oneOf([null, ...REASONING_CHOICES]),
     }),
     /** Sent inputs for ↑/↓ recall, oldest first, shared by all sessions. */
@@ -98,9 +108,14 @@ export const UI_STATE = {
     scrollOffset: defineUiStateFamily<number | null>('chat.scrollOffset', null, 'session', {
       isValid: value => value === null || typeof value === 'number',
     }),
-    /** By session id: the armed "Replying to…" target. */
+    /** By session id: the replied-to message shown above the input, sent with the next message. */
     replyTarget: defineUiStateFamily<ChatReplyTarget | null>('chat.replyTarget', null, 'session', {
       isValid: value => value === null || typeof value === 'object',
+    }),
+    /** By session id: comments on selected agent text, in the order added,
+     *  shown above the input and sent with the next message. */
+    comments: defineUiStateFamily<ChatComment[]>('chat.comments', [], 'session', {
+      isValid: Array.isArray,
     }),
     /** By message id: "Show message" details disclosure. */
     messageDetailsExpanded: defineUiStateFamily('chat.messageDetailsExpanded', false, 'session'),
@@ -114,9 +129,6 @@ export const UI_STATE = {
     panelMode: defineUiStateFamily<ChatPanelMode>('chat.panelMode', 'auto', 'session', {
       isValid: oneOf(['auto', 'output', 'browser', 'apps', 'closed']),
     }),
-    /** By session id: the installed app's project id the panel shows ('' =
-     *  none picked). Never app data or runtime URLs. */
-    panelApp: defineUiStateFamily('chat.panelApp', '', 'session'),
     /** By session id: the output revision on show ('' = the newest). */
     outputSelection: defineUiStateFamily('chat.outputSelection', '', 'session'),
     /** The chat's width in px beside its panel. */
@@ -141,11 +153,17 @@ export const UI_STATE = {
   },
 
   agentApp: {
+    /** The panel beside an app shows, for every app. */
     chatPanelOpen: defineUiState('agentApp.chatPanelOpen', true, 'preference'),
-    /** Desktop chat panel width in px. */
-    chatPanelWidth: defineUiState('agentApp.chatPanelWidth', 350, 'preference'),
-    /** Mobile chat panel height as a share of the page. */
+    /** Width in px of what sits beside an app (its panel, or a session that
+     *  opens with it), so the app keeps its place between them. */
+    chatPanelWidth: defineUiState('agentApp.chatPanelWidth', 420, 'preference'),
+    /** The same on a narrow screen: its share of the height, below the app. */
     chatPanelMobileRatio: defineUiState('agentApp.chatPanelMobileRatio', 0.4, 'preference'),
+    /** The tab of the app panel, for every app. */
+    panelTab: defineUiState<AppPanelTab>('agentApp.panelTab', 'sessions', 'session', {
+      isValid: oneOf(['sessions', 'settings', 'info']),
+    }),
   },
 
   memory: {
@@ -166,23 +184,6 @@ export const UI_STATE = {
     fileTreeScrollTop: defineUiState('memory.fileTreeScrollTop', 0, 'session'),
   },
 
-  dashboard: {
-    /** Named layouts; validated against STORAGE_VERSION by useDashboardLayouts. */
-    layouts: defineUiState<DashboardLayoutsStorage | null>('dashboard.layouts', null, 'preference', {
-      isValid: value => typeof value === 'object',
-    }),
-    /** '' = the first layout. */
-    activeLayoutId: defineUiState('dashboard.activeLayoutId', '', 'preference'),
-    /** By widget id: the selected time range. */
-    metricsPeriod: defineUiStateFamily<MetricsTimePeriod>('dashboard.metricsPeriod', 'total', 'preference', {
-      isValid: oneOf(METRICS_PERIODS),
-    }),
-    /** By widget id: "View all" expanded. */
-    showAll: defineUiStateFamily('dashboard.showAll', false, 'session'),
-    introShowDetails: defineUiState('dashboard.introShowDetails', false, 'session'),
-    scrollTop: defineUiState('dashboard.scrollTop', 0, 'session'),
-  },
-
   workspace: {
     /** By directory path. */
     fileListScrollTop: defineUiStateFamily('workspace.fileListScrollTop', 0, 'session'),
@@ -197,8 +198,8 @@ export const UI_STATE = {
     /** By category: the page scroll offset. */
     scrollTop: defineUiStateFamily('settings.scrollTop', 0, 'session'),
     generalShowAdvanced: defineUiState('settings.general.showAdvanced', false, 'preference'),
-    /** By provider: "Use API key instead" expanded. */
-    modelApiKeyExpanded: defineUiState<Record<string, boolean>>('settings.model.apiKeyExpanded', {}, 'preference'),
+    /** By provider: the sign-in method shown (subscription or API key) for providers that offer both. */
+    modelAuthView: defineUiState<Record<string, 'subscription' | 'apiKey'>>('settings.model.authView', {}, 'preference'),
     /** By picker ('llm' | 'vlm'). */
     openRouterSearch: defineUiStateFamily('settings.openRouter.search', '', 'session'),
     /** By picker ('llm' | 'vlm'). */
@@ -213,10 +214,12 @@ export const UI_STATE = {
     mcpSearch: defineUiState('settings.mcp.search', '', 'session'),
     integrationsSearch: defineUiState('settings.integrations.search', '', 'session'),
     cronJobSearch: defineUiState('settings.proactive.cronJobSearch', '', 'session'),
-    /** Project ids whose cards are expanded. */
-    agentAppExpandedProjects: defineUiState<string[]>('settings.agentApp.expandedProjects', [], 'preference'),
     /** By orphaned project id. */
     agentAppOrphanBackupsExpanded: defineUiStateFamily('settings.agentApp.orphanBackupsExpanded', false, 'preference'),
+    /** Data & Statistics: the time range shown. */
+    statisticsPeriod: defineUiState<UsagePeriod>('settings.statistics.period', 'total', 'preference', {
+      isValid: oneOf(USAGE_PERIODS),
+    }),
   },
 
   attachments: {

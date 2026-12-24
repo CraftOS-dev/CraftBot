@@ -312,7 +312,7 @@ def test_action_prompt_rule_and_placeholders():
     )
     from agent_core.core.prompts.context import AGENT_INFO_PROMPT
 
-    assert "load the 'mini_browser' action set" in MINI_BROWSER_RULE
+    assert "load\n  the 'mini_browser' action set" in MINI_BROWSER_RULE
     # The rule is one whole bullet of the instructions, so the host can drop it.
     assert MINI_BROWSER_RULE in SELECT_ACTION_INSTRUCTIONS
     assert MINI_BROWSER_RULE.startswith("- ") and MINI_BROWSER_RULE.endswith("\n")
@@ -359,7 +359,6 @@ def test_agent_md_copies_identical_and_mention_mini_browser():
     text = live.decode("utf-8")
     for needle in ("mini_browser", "mini-browser", "browser_agent", "unknown_sets"):
         assert needle in text
-    assert "web_agent` → `mini_browser" in text
 
 
 def test_custom_action_guide_lists_mini_browser():
@@ -774,7 +773,6 @@ def bare_agent(monkeypatch):
     agent.session_manager = _WorkflowSessionManager()
     agent.busy_sessions = set()
     agent.ui_controller = None
-    agent._interface_mode = "browser"
     _no_background_tasks(agent)
     monkeypatch.setattr(agent, "_persist_session_stream", lambda sid: None)
     return agent
@@ -905,7 +903,7 @@ def test_stop_finaliser_cancels_again_as_a_safety_net(bare_agent, fake_lifecycle
 
     bare_agent.session_manager = _SessionManager()
     bare_agent.event_stream_manager = None
-    bare_agent._memory_run_snapshot = None
+    bare_agent._memory_run = None
     asyncio.run(bare_agent._on_run_stopped("chat1"))
     assert fake_lifecycle.calls[0] == (
         "cancel_owner",
@@ -1032,35 +1030,85 @@ def _browser_usable(monkeypatch, usable: bool) -> None:
     monkeypatch.setattr(AgentBase, "_mini_browser_usable", staticmethod(lambda: usable))
 
 
-def test_browser_mode_prompt_explains_the_live_view(bare_agent, monkeypatch):
-    _browser_usable(monkeypatch, True)
-    prompt = bare_agent._get_interface_capabilities_prompt()
-    assert "## File Sharing" in prompt
-    assert "## Mini Browser" in prompt
-    assert "for_user=true" in prompt and "continue_work=true" in prompt
+def _user_steps(monkeypatch, edition_name: str):
+    """What the agent tells the user to do in the browser, in an edition's words."""
+    from app import edition
+    from app.mini_browser import user_steps
+
+    monkeypatch.setenv(edition.ENV_VAR, edition_name)
+    return user_steps.do_in_tab("solve it"), user_steps.add_login()
+
+
+def test_browser_edition_sends_the_user_to_the_browser_panel(monkeypatch):
+    step, login = _user_steps(monkeypatch, "browser")
+    assert step == "solve it in this chat's browser panel and press Hand back"
+    assert "under Passwords in the browser panel" in login and "live view" in login
     # Nothing of the terminal edition in it.
-    assert "Browser screen" not in prompt and "The terminal renders" not in prompt
+    assert "Browser screen" not in step + login
 
 
-def test_terminal_mode_prompt_routes_the_user_to_the_browser_screen(
-    bare_agent, monkeypatch
-):
-    _browser_usable(monkeypatch, True)
-    bare_agent._interface_mode = "terminal"
-    prompt = bare_agent._get_interface_capabilities_prompt()
-    assert "The terminal renders" in prompt and "## File Sharing" in prompt
-    assert "Browser screen" in prompt and "for_user=true" in prompt
+def test_terminal_edition_sends_the_user_to_the_browser_screen(monkeypatch):
+    step, login = _user_steps(monkeypatch, "terminal")
     # The browser is a real window there (headed, see the test below), and
-    # the user takes control from the Browser screen's key.
-    assert "window on the user's desktop" in prompt and "Ctrl+X b, then t" in prompt
+    # the user takes control (and hands back) with the Browser screen's key.
+    assert "Browser screen (Ctrl+X b, then t)" in step
+    assert "browser window on their desktop" in step and "press t" in step
+    assert "Settings > Credentials" in login and "Ctrl+X b, then t" in login
     # Nothing in it promises a live panel the terminal cannot show.
-    assert "browser panel" not in prompt and "watch your tabs live" not in prompt
-    # The same text every call: the system prompt stays cache-stable.
-    assert prompt == bare_agent._get_interface_capabilities_prompt()
+    assert "browser panel" not in step + login and "live view" not in step + login
+    # The same text every call: the action list stays cache-stable.
+    assert (step, login) == _user_steps(monkeypatch, "terminal")
+    # A broken edition value never breaks the browser's messages.
+    assert _user_steps(monkeypatch, "cli") == _user_steps(monkeypatch, "browser")
 
-    _browser_usable(monkeypatch, False)
-    prompt = bare_agent._get_interface_capabilities_prompt()
-    assert "## Replies" in prompt and "Mini Browser" not in prompt
+
+def test_the_browser_errors_use_the_edition_wording(monkeypatch):
+    from app import edition
+    from app.mini_browser import user_steps
+    from app.mini_browser.errors import ERROR_SPECS
+
+    def current():
+        return (
+            user_steps.install_chromium_from(),
+            user_steps.close_a_browser(),
+            user_steps.viewing_tab_in(),
+        )
+
+    def texts(edition_name):
+        monkeypatch.setenv(edition.ENV_VAR, edition_name)
+        return current()
+
+    # The specs are built once, in this process's edition.
+    install, close, viewing = current()
+    assert install in ERROR_SPECS["MINI_BROWSER_CHROMIUM_MISSING"][3]
+    assert close in ERROR_SPECS["MINI_BROWSER_TOO_MANY_BROWSERS"][3]
+    assert viewing in ERROR_SPECS["MINI_BROWSER_USER_TAB"][3]
+
+    install, close, viewing = texts("terminal")
+    assert install == "from the Browser screen (Ctrl+X b, then i)"
+    assert "window" in close and "browser panel" not in close
+    assert "Enter in the Browser screen" in viewing
+    assert texts("browser") == (
+        "from a chat's browser panel",
+        "close a browser from its chat's browser panel",
+        "in this chat's browser panel",
+    )
+
+
+def test_the_sign_in_results_use_the_edition_wording(monkeypatch):
+    from app import edition
+    from app.mini_browser import login
+
+    monkeypatch.setenv(edition.ENV_VAR, "terminal")
+    for outcome, kind in (
+        ("captcha", ""),
+        ("needs_verification", "code"),
+        ("needs_verification", "approve"),
+    ):
+        message = login._outcome_message(outcome, kind, "me@example.com", "")
+        assert "Browser screen (Ctrl+X b, then t)" in message, outcome
+        assert "browser panel" not in message, outcome
+        assert "mini_browser_wait with for_user=true" in message, outcome
 
 
 @pytest.mark.parametrize(
@@ -1117,15 +1165,6 @@ def test_shipped_defaults_do_not_count_as_a_headless_choice(monkeypatch, tmp_pat
     # A broken edition value never stops the browser from loading its settings.
     monkeypatch.setenv(edition.ENV_VAR, "cli")
     assert mb_config.load_settings().headless is True
-
-
-def test_browser_mode_note_is_left_out_while_the_browser_is_unusable(
-    bare_agent, monkeypatch
-):
-    _browser_usable(monkeypatch, False)
-    prompt = bare_agent._get_interface_capabilities_prompt()
-    assert "## File Sharing" in prompt
-    assert "Mini Browser" not in prompt and "mini_browser" not in prompt
 
 
 @pytest.mark.parametrize(
@@ -1195,7 +1234,10 @@ def test_action_prompt_rule_is_dropped_while_the_browser_is_unusable(
     assert MINI_BROWSER_RULE not in filtered
     assert "mini_browser" not in filtered and "Mini Browser" not in filtered
     # The bullet list stays intact around the gap.
-    assert "(catalog + dynamic loading):\n- Your system prompt contains" in filtered
+    assert (
+        "the user what is stopping you.\n\nSelf-Awareness Before Asking the User:"
+        in filtered
+    )
 
 
 def test_agent_routes_its_action_prompt_through_the_filter():
@@ -1253,7 +1295,7 @@ def test_router_sends_the_filtered_prompt(monkeypatch):
         return prompt.replace(MINI_BROWSER_RULE, "")
 
     for text in run_selection(drop).values():
-        assert MINI_BROWSER_RULE not in text and "Capability Catalog" in text
+        assert MINI_BROWSER_RULE not in text and "Action Set Catalog" in text
 
     def broken(prompt):
         raise RuntimeError("filter bug")
@@ -1318,8 +1360,9 @@ def test_config_watcher_registers_the_mini_browser_reload(bare_agent, monkeypatc
 def test_full_reset_keeps_surviving_sessions_in_their_own_streams(
     tmp_path, monkeypatch, fake_lifecycle
 ):
-    """After /reset the Agent App sessions keep their own (emptied) streams
-    instead of falling back to main's, and stay persisted."""
+    """After /reset an Agent App's unfinished build keeps its own (emptied)
+    stream instead of falling back to main's, and stays persisted. The app
+    sessions that are chats like any other go with them."""
     import app.usage.session_storage as storage_module
     from agent_core.core.impl.event_stream.manager import EventStreamManager
     from agent_core.core.impl.session.manager import SessionManager
@@ -1356,6 +1399,9 @@ def test_full_reset_keeps_surviving_sessions_in_their_own_streams(
             title="App",
             session_id="agentapp_p1",
             agent_app_project_id="p1",
+        ).agent_app_framework_pending = True
+        in_app = manager.create_session(
+            session_type=SessionType.AGENT_APP, title="a1", agent_app_framework_key="k"
         )
         chat = manager.create_session(session_type=SessionType.CHAT, title="c1")
         streams.log(kind="user message", message="APP-BEFORE", task_id=surviving)
@@ -1381,6 +1427,7 @@ def test_full_reset_keeps_surviving_sessions_in_their_own_streams(
         asyncio.run(agent.reset_agent_state(None))
 
         assert manager.get(chat.id) is None
+        assert manager.get(in_app.id) is None
         assert manager.get(surviving) is not None
         assert streams.has_stream(surviving)
         assert "APP-BEFORE" not in streams.snapshot_by_id(surviving)  # cleared

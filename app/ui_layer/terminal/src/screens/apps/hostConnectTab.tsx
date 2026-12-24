@@ -8,8 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { Box, Text, type Key } from 'ink'
-import { receiveFrameworkAttachment } from '../../../../browser/frontend/src/store/slices/agentAppSlice'
-import { useAppDispatch, useAppSelector } from '../../state/hooks'
+import { useAppSelector } from '../../state/hooks'
 import { TextField, fieldKey } from '../../ui/TextField'
 import { useTicker } from '../../ui/useTicker'
 import * as TB from '../../input/TextBuffer'
@@ -31,7 +30,6 @@ interface Attempt {
 }
 
 export function useConnectTab({ t, columns, active, onOpenApp }: TabProps): TabController {
-  const dispatch = useAppDispatch()
   const connected = useAppSelector(s => s.connection.connected)
   const [url, setUrl] = useState<TB.Buffer>(TB.EMPTY)
   const [attempt, setAttempt] = useState<Attempt | null>(null)
@@ -52,7 +50,6 @@ export function useConnectTab({ t, columns, active, onOpenApp }: TabProps): TabC
       void openExternal(value.approvalUrl)
     }
     if (value.status === 'connected' && value.attachment) {
-      dispatch(receiveFrameworkAttachment(value.attachment))
       requestAppList()
       setBusy(false)
       onOpenApp(frameworkAppKey(value.attachment.path, value.attachment.appId))

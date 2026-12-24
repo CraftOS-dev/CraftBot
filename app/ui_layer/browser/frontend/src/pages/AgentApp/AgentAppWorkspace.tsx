@@ -1,66 +1,46 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useTranslation } from 'react-i18next'
-import { Box } from 'lucide-react'
-import { Chat } from '../../components/Chat'
+import { BESIDE_MAX_SHARE, BESIDE_MIN_SHARE, BESIDE_MIN_WIDTH, maxBesideWidth, useNarrowScreen } from '../../features/agentApps/appSplit'
 import { usePersistedState } from '../../hooks'
 import { UI_STATE } from '../../store/uiState'
 import styles from './AgentAppPage.module.css'
 
-// Chat panel resize bounds (desktop = px width, mobile = height ratio). Dragging
-// the panel narrower than the COLLAPSE threshold snaps it shut instead of
-// clamping — a natural "drag it away to hide it" gesture. PANEL_MIN_WIDTH is
-// the narrowest the composer keeps its normal layout with every language's
-// placeholder on one line (below ~250px the send button leaves the panel).
-const PANEL_MIN_WIDTH = 280
-const PANEL_COLLAPSE_WIDTH = PANEL_MIN_WIDTH - 40
-// On desktop the panel can always widen to PANEL_BASE_MAX_WIDTH. Past that it
-// widens only while the app keeps APP_DESKTOP_WIDTH, the width below which
-// apps switch to their phone layout. In a narrow window the app still keeps
-// APP_MIN_WIDTH.
-const PANEL_BASE_MAX_WIDTH = 600
-const APP_DESKTOP_WIDTH = 768
-const APP_MIN_WIDTH = 320
-
-/** The widest the chat panel may be beside the app in a content area this wide. */
-const maxPanelWidth = (contentWidth: number) => Math.max(
-  PANEL_MIN_WIDTH,
-  Math.min(Math.max(PANEL_BASE_MAX_WIDTH, contentWidth - APP_DESKTOP_WIDTH), contentWidth - APP_MIN_WIDTH),
-)
-const MOBILE_MIN_RATIO = 0.15
-const MOBILE_MAX_RATIO = 0.85
+// Panel resize bounds (desktop = px width, mobile = height ratio): appSplit.ts.
+// Dragging the panel narrower than the COLLAPSE threshold snaps it shut
+// instead of clamping — a natural "drag it away to hide it" gesture.
+const PANEL_COLLAPSE_WIDTH = BESIDE_MIN_WIDTH - 40
 const MOBILE_COLLAPSE_RATIO = 0.07
 
-/** The existing CraftBot app/chat split, used by framework apps and in-progress builds. */
-export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, children }: {
-  sessionId?: string
-  chatFallback?: React.ReactNode
-  /** Opens the chat panel each time it changes to a new value (the id of a
-   *  question waiting there), even if the person had collapsed it. */
-  revealChat?: string
+/**
+ * An app, or its build under way, with a panel beside it: the app's own panel
+ * (AppPanel), or the chat of one of its sessions.
+ */
+export function AgentAppWorkspace({ panel, labels, reveal, rememberHidden = true, children }: {
+  /** What the panel holds; it stays mounted while hidden (`visible` false). */
+  panel: (visible: boolean) => React.ReactNode
+  /** What the handle between the two does. */
+  labels: { hide: string; show: string }
+  /** Opens the panel each time it changes to a new value (the id of a
+   *  question waiting there), even if the person had hidden it. */
+  reveal?: string
+  /** A hidden panel stays hidden, for every app. A session's chat is what was
+   *  opened, so hiding it lasts only while it is open. */
+  rememberHidden?: boolean
   children: (moving: boolean) => React.ReactNode
 }) {
-  const { t } = useTranslation('agentapp')
-  // Chat panel layout: persisted preferences shared by every Agent App, so
-  // they survive navigation, switching apps and reloads.
-  const [showChat, setShowChat] = usePersistedState(UI_STATE.agentApp.chatPanelOpen)
+  // Panel layout: persisted preferences shared by every Agent App, so they
+  // survive navigation, switching apps and reloads.
+  const remembered = usePersistedState(UI_STATE.agentApp.chatPanelOpen)
+  const visit = useState(true)
+  const [showPanel, setShowPanel] = rememberHidden ? remembered : visit
   const [panelWidth, setPanelWidth] = usePersistedState(UI_STATE.agentApp.chatPanelWidth)
-  const [mobileChatRatio, setMobileChatRatio] = usePersistedState(UI_STATE.agentApp.chatPanelMobileRatio)
-  const [isMobile, setIsMobile] = useState(
-    () => typeof window !== 'undefined' && window.innerWidth <= 768
-  )
+  const [mobileRatio, setMobileRatio] = usePersistedState(UI_STATE.agentApp.chatPanelMobileRatio)
+  const isMobile = useNarrowScreen()
   const [isResizing, setIsResizing] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
   // Tracks a pointer interaction on the seam handle so we can tell a click
   // (toggle the panel) from a drag (resize it).
   const dragRef = useRef<{ startX: number; startY: number; moved: boolean } | null>(null)
-
-  // Track viewport width for mobile/desktop layout switch
-  useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth <= 768)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
 
   // A saved width outside today's limits (wider than a smaller window
   // allows, or narrower than the minimum) shows within them, by the same
@@ -74,8 +54,8 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
     return () => observer.disconnect()
   }, [])
   const shownPanelWidth = Math.max(
-    PANEL_MIN_WIDTH,
-    contentWidth ? Math.min(panelWidth, maxPanelWidth(contentWidth)) : panelWidth,
+    BESIDE_MIN_WIDTH,
+    contentWidth ? Math.min(panelWidth, maxBesideWidth(contentWidth)) : panelWidth,
   )
 
   // The seam handle does double duty: drag it to resize the panel, or click it
@@ -86,12 +66,12 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
     setIsResizing(true)
   }
 
-  const toggleChat = () => setShowChat(prev => !prev)
+  const togglePanel = () => setShowPanel(prev => !prev)
 
   // Once per value: collapsing the panel again afterwards is respected.
   useEffect(() => {
-    if (revealChat) setShowChat(true)
-  }, [revealChat, setShowChat])
+    if (reveal) setShowPanel(true)
+  }, [reveal, setShowPanel])
 
   useEffect(() => {
     if (!isResizing) return
@@ -104,7 +84,7 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
       dragRef.current = null
       flushSync(() => {
         setIsResizing(false)
-        setShowChat(false)
+        setShowPanel(false)
       })
     }
 
@@ -117,7 +97,7 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
         dragRef.current.moved = true
       }
       // A collapsed panel has nothing to resize — the handle is click-only.
-      if (!showChat) return
+      if (!showPanel) return
       const rect = contentRef.current?.getBoundingClientRect()
       if (!rect) return
       if (isMobile) {
@@ -127,14 +107,14 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
           collapseFromDrag()
           return
         }
-        setMobileChatRatio(Math.max(MOBILE_MIN_RATIO, Math.min(MOBILE_MAX_RATIO, ratio)))
+        setMobileRatio(Math.max(BESIDE_MIN_SHARE, Math.min(BESIDE_MAX_SHARE, ratio)))
       } else {
         const newWidth = rect.right - e.clientX
         if (newWidth < PANEL_COLLAPSE_WIDTH) {
           collapseFromDrag()
           return
         }
-        setPanelWidth(Math.max(PANEL_MIN_WIDTH, Math.min(maxPanelWidth(rect.width), newWidth)))
+        setPanelWidth(Math.max(BESIDE_MIN_WIDTH, Math.min(maxBesideWidth(rect.width), newWidth)))
       }
     }
 
@@ -143,7 +123,7 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
       const wasClick = !!dragRef.current && !dragRef.current.moved
       dragRef.current = null
       setIsResizing(false)
-      if (wasClick) toggleChat()
+      if (wasClick) togglePanel()
     }
 
     document.addEventListener('pointermove', handlePointerMove)
@@ -155,13 +135,10 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
       document.removeEventListener('pointerup', handlePointerUp)
       document.removeEventListener('pointercancel', handlePointerUp)
     }
-  }, [isResizing, isMobile, showChat])
+  }, [isResizing, isMobile, showPanel])
 
   return (
     <div className={`${styles.container} ${isResizing ? styles.resizing : ''}`}>
-      {/* Main Content Area. The old top bar is gone: lifecycle + view controls
-          now live on the sidebar row, and the chat panel collapses to an edge
-          rail (below) so it can be hidden without losing its re-open affordance. */}
       <div ref={contentRef} className={styles.content}>
         {/* Agent App Iframe */}
         <div className={styles.iframeContainer}>
@@ -170,65 +147,47 @@ export function AgentAppWorkspace({ sessionId, chatFallback, revealChat, childre
 
         {/* Seam handle: drag to resize, click to collapse/expand. When
             collapsed the panel is gone and this parks at the edge as a
-            half-visible tab — the only re-open affordance. Exists only when
-            the app has a backing session (or is attaching one); older apps
-            without one just show the Agent App full-width. */}
-        {(sessionId || chatFallback) && (
-          <div
-            className={`${styles.resizeHandle} ${!showChat ? styles.resizeHandleCollapsed : ''} ${isResizing ? styles.resizing : ''}`}
-            onPointerDown={handlePointerDown}
-            onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                toggleChat()
-              }
-            }}
-            role="button"
-            tabIndex={0}
-            aria-expanded={showChat}
-            aria-label={showChat ? t('page.hideChat') : t('page.showChat')}
-            title={showChat ? t('page.hideChat') : t('page.showChat')}
-          >
-            <span className={styles.resizeGrip} aria-hidden="true" />
-          </div>
-        )}
-
-        {/* Chat Panel. Kept mounted (when a session exists) so collapse/expand
-            can animate its width/height to zero and back. The inner wrapper
-            holds the panel's open size fixed, so the chat content slides out of
-            view instead of reflowing as the outer size animates. Transitions are
-            suppressed mid-drag (chatPanelDragging) so resizing tracks 1:1. */}
-        {(sessionId || chatFallback) && (
-          <div
-            className={`${styles.chatPanel} ${!showChat ? styles.chatPanelCollapsed : ''} ${isResizing ? styles.chatPanelDragging : ''}`}
-            style={
-              isMobile
-                ? { flexBasis: showChat ? `${mobileChatRatio * 100}%` : '0%' }
-                : { width: showChat ? shownPanelWidth : 0 }
+            half-visible tab — the only re-open affordance. */}
+        <div
+          className={`${styles.resizeHandle} ${!showPanel ? styles.resizeHandleCollapsed : ''} ${isResizing ? styles.resizing : ''}`}
+          onPointerDown={handlePointerDown}
+          onKeyDown={e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              togglePanel()
             }
-            aria-hidden={!showChat}
+          }}
+          role="button"
+          tabIndex={0}
+          aria-expanded={showPanel}
+          aria-label={showPanel ? labels.hide : labels.show}
+          title={showPanel ? labels.hide : labels.show}
+        >
+          <span className={styles.resizeGrip} aria-hidden="true" />
+        </div>
+
+        {/* The panel. Kept mounted so collapse/expand can animate its
+            width/height to zero and back. The inner wrapper holds its open
+            size fixed, so its content slides out of view instead of reflowing
+            as the outer size animates. Transitions are suppressed mid-drag
+            (chatPanelDragging) so resizing tracks 1:1. */}
+        <div
+          className={`${styles.chatPanel} ${!showPanel ? styles.chatPanelCollapsed : ''} ${isResizing ? styles.chatPanelDragging : ''}`}
+          style={
+            isMobile
+              ? { flexBasis: showPanel ? `${mobileRatio * 100}%` : '0%' }
+              : { width: showPanel ? shownPanelWidth : 0 }
+          }
+          // Hidden, it is out of reach of the keyboard too.
+          {...(showPanel ? {} : { 'aria-hidden': true, inert: '' })}
+        >
+          <div
+            className={styles.chatPanelInner}
+            style={isMobile ? undefined : { width: shownPanelWidth }}
           >
-            <div
-              className={styles.chatPanelInner}
-              style={isMobile ? undefined : { width: shownPanelWidth }}
-            >
-              {sessionId ? <Chat
-                sessionId={sessionId}
-                placeholder={t('page.chatPlaceholder')}
-                panelLayout="stacked"
-                panelVisible={showChat}
-                showAgentApps={false}
-                emptyState={
-                  <div className={styles.chatEmpty}>
-                    <Box size={20} className={styles.chatEmptyIcon} aria-hidden="true" />
-                    <p className={styles.chatEmptyTitle}>{t('page.chatEmptyTitle')}</p>
-                    <p className={styles.chatEmptyBody}>{t('page.chatEmptyBody')}</p>
-                  </div>
-                }
-              /> : chatFallback}
-            </div>
+            {panel(showPanel)}
           </div>
-        )}
+        </div>
       </div>
 
       {/* Resize overlay — covers the Agent App iframe while dragging so the

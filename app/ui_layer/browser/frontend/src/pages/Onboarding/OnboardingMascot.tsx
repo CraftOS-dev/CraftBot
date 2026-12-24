@@ -13,8 +13,8 @@ interface Props {
   outroPhase?: OutroPhase
 }
 
-// A stationary companion for the onboarding wizard. Unlike the dashboard
-// mascot it never wanders, jumps, or floats (no useMascotBehavior) - it stays
+// A stationary companion for the onboarding wizard. Unlike the live mascots
+// it never wanders, jumps, or floats (no useMascotBehavior) - it stays
 // pinned, breathes/blinks, celebrates step changes, and its eyes follow the
 // user's cursor. During the finishing outro it slides to centre and launches.
 export function OnboardingMascot({ stepIndex, outroPhase = 'idle' }: Props) {

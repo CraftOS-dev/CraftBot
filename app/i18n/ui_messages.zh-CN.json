@@ -15,8 +15,9 @@
   "agentapp_installing_marketplace": "正在从市场安装…",
 
   "memory_disabled": "记忆已禁用。请先启用记忆模式。",
-  "memory_no_unprocessed_events": "没有可处理的未处理事件。",
-  "memory_processing_queued": "记忆处理运行已加入队列",
+  "memory_no_unprocessed_events": "没有等待处理的消息。",
+  "memory_processing_started": "记忆处理已开始",
+  "memory_processing_running": "记忆处理已在运行中。",
 
   "schedule_not_found": "未找到计划",
 

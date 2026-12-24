@@ -14,7 +14,7 @@ from agent_core import action
 @action(
     name="add_action_sets",
     description=(
-        "Get the schemas of action sets from the capability catalog that are "
+        "Get the schemas of action sets from the Action Set Catalog that are "
         "not in <actions> (e.g. document_processing, image, mini_browser for "
         "using websites, an integration). The schemas, plus workflow guidance "
         "for any integration among them, arrive in your event stream as an "
@@ -32,8 +32,8 @@ from agent_core import action
             "items": {"type": "string"},
             "example": ["mini_browser"],
             "description": (
-                "List of action set names, exactly as in the capability "
-                "catalog. Use 'list_action_sets' to see available options."
+                "List of action set names, exactly as in the Action Set "
+                "Catalog. Use 'list_action_sets' to see available options."
             ),
         },
     },
@@ -67,7 +67,6 @@ from agent_core import action
         "action_sets": ["file_operations"],
         "simulated_mode": True,
     },
-    display_param="action_sets",
     icon="PackagePlus",
 )
 def add_action_sets(input_data: dict) -> dict:
@@ -144,7 +143,6 @@ def add_action_sets(input_data: dict) -> dict:
     test_payload={
         "simulated_mode": True,
     },
-    display_param="sets",
     icon="Boxes",
 )
 def list_action_sets(input_data: dict) -> dict:

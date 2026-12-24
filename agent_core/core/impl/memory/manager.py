@@ -19,10 +19,11 @@ import hashlib
 import re
 import os as _os
 import sys
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import chromadb
 
@@ -310,6 +311,11 @@ class MemoryManager:
                 "embedding_model": MEMORY_EMBEDDING_MODEL,
             },
         )
+
+        # Serializes index mutations (update, index_all, clear), and lets a
+        # reader that must see the index settled (remove_stray_entities)
+        # read it while nothing changes it.
+        self._index_lock = threading.RLock()
 
         # In-memory cache of file indices
         self._file_index_cache: Dict[str, FileIndex] = {}
@@ -810,7 +816,15 @@ class MemoryManager:
         self._ensure_graph_built()
         if self._graph is None:
             return {"nodes": [], "edges": [], "stats": {}}
-        return self._graph.snapshot()
+        snapshot = self._graph.snapshot()
+        # The panel can hide the default files, with the memories they hold.
+        core = set(self.INDEX_TARGET_FILES)
+        for node in snapshot["nodes"]:
+            if node["kind"] == "file":
+                node["core"] = node["label"] in core
+            elif node.get("source") == "file":
+                node["core"] = node["file"] in core
+        return snapshot
 
     def entity_overview(self, name: str) -> Optional[Dict[str, Any]]:
         """Everything the memory graph knows about one entity, or None."""
@@ -1001,29 +1015,94 @@ class MemoryManager:
         Returns False when no ``## Entities`` line names it.
         """
         key = (name or "").strip().lower()
-        registry_path = self.agent_fs_path / ENTITY_REGISTRY_FILE
-        if not key or not registry_path.exists():
+        if not key or not self._remove_registry_entities({key}):
             return False
+        logger.info(f"[MEMORY] Entity deleted: {name}")
+        return True
+
+    def remove_stray_entities(self) -> List[str]:
+        """Delete the entities no memory links to any more.
+
+        An entity is stray when no memory has a confirmed or pending link to
+        it (no memory names it, or every link to it was rejected), usually
+        because the memories that named it were pruned or rewritten. Hub
+        entities (hidden from the graph for being linked to too many
+        memories) are linked, so they are never stray.
+
+        A memory missing from the index would make its entities look stray,
+        so this works only on a complete index: it holds the index lock (no
+        re-index is half done) and removes nothing unless every file that
+        links entities is indexed as it is on disk. Returns the removed
+        names.
+        """
+        with self._index_lock:
+            if not self._index_matches_disk():
+                logger.info(
+                    "[MEMORY] Stray entity cleanup skipped: the memory index "
+                    "is behind the files"
+                )
+                return []
+            registry_path = self.agent_fs_path / ENTITY_REGISTRY_FILE
+            if not registry_path.exists():
+                return []
+            registry = parse_entity_registry(registry_path.read_text(encoding="utf-8"))
+            graph = MemoryGraph.build(self._load_full_corpus(), registry)
+            stray = {
+                key
+                for key, entity in graph.entities.items()
+                if not entity.item_ids and not entity.pending_item_ids
+            }
+            removed = self._remove_registry_entities(stray)
+        if removed:
+            logger.info(
+                f"[MEMORY] Removed {len(removed)} stray entit"
+                f"{'y' if len(removed) == 1 else 'ies'}: {', '.join(removed)}"
+            )
+        return removed
+
+    def _index_matches_disk(self) -> bool:
+        """Whether every file whose memories link entities is indexed exactly
+        as it is on disk: no write is still waiting for the file watcher."""
+        for file_path in self._get_all_markdown_files():
+            rel_path = self._rel_path(file_path)
+            if rel_path in ENTITY_EXCLUDED_FILES or rel_path == ENTITY_REGISTRY_FILE:
+                continue
+            try:
+                content = extract_text(file_path)
+            except Exception:
+                return False
+            expected = [c.chunk_id for c in self._chunk_markdown(content, rel_path)]
+            cached = self._file_index_cache.get(rel_path)
+            if expected and (cached is None or cached.chunk_ids != expected):
+                return False
+        return True
+
+    def _remove_registry_entities(self, keys: Set[str]) -> List[str]:
+        """Delete the ``## Entities`` lines naming any of ``keys`` (entity
+        keys: stripped, lowercased names) and mark the graph dirty. Returns
+        the removed names; writes nothing when no line matches."""
+        registry_path = self.agent_fs_path / ENTITY_REGISTRY_FILE
+        if not keys or not registry_path.exists():
+            return []
         current = registry_path.read_text(encoding="utf-8")
 
         out: List[str] = []
-        removed = 0
+        removed: List[str] = []
         in_entities_section = False
         for line in current.splitlines():
             stripped = line.strip()
             if stripped.startswith("#"):
                 in_entities_section = stripped.lstrip("#").strip().lower() == "entities"
-            elif in_entities_section and stripped.lower() == key:
-                removed += 1
+            elif in_entities_section and stripped.lower() in keys:
+                removed.append(stripped)
                 continue
             out.append(line)
         if not removed:
-            return False
+            return []
 
         registry_path.write_text("\n".join(out).rstrip("\n") + "\n", encoding="utf-8")
         self._graph_dirty = True
-        logger.info(f"[MEMORY] Entity deleted: {name}")
-        return True
+        return removed
 
     # ───────────────────────── Hybrid retrieval helpers ─────────────────────────
 
@@ -1140,6 +1219,10 @@ class MemoryManager:
         Returns:
             Summary dict with counts of added, updated, and removed files
         """
+        with self._index_lock:
+            return self._update_index()
+
+    def _update_index(self) -> Dict[str, Any]:
         logger.info("Starting incremental memory update...")
 
         stats = {
@@ -1188,16 +1271,10 @@ class MemoryManager:
         # Re-index modified files
         for file_path in modified_files:
             full_path = self.agent_fs_path / file_path
-            # Remove old chunks first
-            old_index = self._file_index_cache.get(file_path)
-            if old_index:
-                stats["chunks_removed"] += len(old_index.chunk_ids)
-                self._remove_file_from_index(file_path)
-
-            # Re-index
-            chunks_added = self._index_file(full_path)
+            chunks_added, chunks_removed = self._reindex_file(full_path)
             stats["files_updated"] += 1
             stats["chunks_added"] += chunks_added
+            stats["chunks_removed"] += chunks_removed
 
         logger.info(f"Memory update complete: {stats}")
         return stats
@@ -1212,6 +1289,10 @@ class MemoryManager:
         Returns:
             Summary dict with indexing statistics
         """
+        with self._index_lock:
+            return self._index_all(force)
+
+    def _index_all(self, force: bool) -> Dict[str, Any]:
         logger.info(f"Starting full memory indexing (force={force})...")
 
         if force:
@@ -1239,7 +1320,10 @@ class MemoryManager:
                     stats["files_skipped"] += 1
                     continue
 
-            chunks_created = self._index_file(file_path)
+            if rel_path in self._file_index_cache:
+                chunks_created, _ = self._reindex_file(file_path)
+            else:
+                chunks_created = self._index_file(file_path)
             stats["files_processed"] += 1
             stats["chunks_created"] += chunks_created
 
@@ -1264,7 +1348,8 @@ class MemoryManager:
         """
         Clear all indexed memory.
         """
-        self._clear_index()
+        with self._index_lock:
+            self._clear_index()
         logger.info("Memory index cleared")
 
     # ───────────────────────────── Chunking Logic ─────────────────────────────
@@ -1699,31 +1784,12 @@ class MemoryManager:
             chunk.file_modified_at = file_modified
 
         # Add to ChromaDB
-        chunk_ids = []
-        documents = []
-        metadatas = []
-
-        for chunk in chunks:
-            chunk_ids.append(chunk.chunk_id)
-            documents.append(chunk.content)
-            metadatas.append(
-                {
-                    "file_path": chunk.file_path,
-                    "section_path": chunk.section_path,
-                    "title": chunk.title,
-                    "summary": chunk.summary,
-                    "content_hash": chunk.content_hash,
-                    "file_modified_at": chunk.file_modified_at,
-                    "indexed_at": chunk.indexed_at,
-                    **chunk.metadata,
-                }
-            )
-
+        chunk_ids = [chunk.chunk_id for chunk in chunks]
         try:
             self.collection.add(
                 ids=chunk_ids,
-                documents=documents,
-                metadatas=metadatas,
+                documents=[chunk.content for chunk in chunks],
+                metadatas=[self._chunk_metadata(chunk) for chunk in chunks],
             )
         except Exception as e:
             logger.error(f"Error adding chunks to ChromaDB: {e}")
@@ -1731,8 +1797,113 @@ class MemoryManager:
 
         self._bm25_dirty = True
         self._graph_dirty = True
+        self._cache_file_index(rel_path, file_hash, file_modified, chunk_ids)
 
-        # Update file index cache
+        logger.debug(f"Indexed {len(chunks)} chunks from {rel_path}")
+        return len(chunks)
+
+    def _reindex_file(self, file_path: Path) -> Tuple[int, int]:
+        """Re-index a changed file without its memories ever leaving the index.
+
+        Chunk ids derive from content, so an edit (a memory added, pruned or
+        marked superseded) changes only a few of them. New ids are embedded
+        and added first, a kept id whose text changed is rewritten in place,
+        the other kept ids only get fresh metadata (no embedding), and stale
+        ids are deleted last. A reader sees the old or the new version of
+        each memory, never the file missing; if a write fails, the old
+        entry stays and the next update retries. Returns (chunks added,
+        chunks removed).
+        """
+        rel_path = self._rel_path(file_path)
+        try:
+            content = extract_text(file_path)
+        except Exception as e:
+            logger.error(f"Error reading file {file_path}: {e}")
+            return 0, 0
+        file_hash = self._compute_file_hash(file_path)
+        file_modified = datetime.fromtimestamp(file_path.stat().st_mtime).isoformat()
+
+        chunks = self._chunk_markdown(content, rel_path)
+        old_ids = list(self._file_index_cache[rel_path].chunk_ids)
+        if not chunks:
+            self._remove_file_from_index(rel_path)
+            return 0, len(old_ids)
+        for chunk in chunks:
+            chunk.file_modified_at = file_modified
+
+        chunk_ids = [chunk.chunk_id for chunk in chunks]
+        new_ids = set(chunk_ids)
+        stale = [cid for cid in old_ids if cid not in new_ids]
+        try:
+            stored = self.collection.get(ids=chunk_ids, include=["metadatas"])
+            stored_hashes = {
+                cid: (meta or {}).get("content_hash")
+                for cid, meta in zip(
+                    stored.get("ids") or [], stored.get("metadatas") or []
+                )
+            }
+            added = [c for c in chunks if c.chunk_id not in stored_hashes]
+            rewritten = [
+                c
+                for c in chunks
+                if c.chunk_id in stored_hashes
+                and stored_hashes[c.chunk_id] != c.content_hash
+            ]
+            kept = [
+                c
+                for c in chunks
+                if c.chunk_id in stored_hashes
+                and stored_hashes[c.chunk_id] == c.content_hash
+            ]
+            if added:
+                self.collection.add(
+                    ids=[c.chunk_id for c in added],
+                    documents=[c.content for c in added],
+                    metadatas=[self._chunk_metadata(c) for c in added],
+                )
+            if rewritten:
+                self.collection.update(
+                    ids=[c.chunk_id for c in rewritten],
+                    documents=[c.content for c in rewritten],
+                    metadatas=[self._chunk_metadata(c) for c in rewritten],
+                )
+            if kept:
+                self.collection.update(
+                    ids=[c.chunk_id for c in kept],
+                    metadatas=[self._chunk_metadata(c) for c in kept],
+                )
+            if stale:
+                self.collection.delete(ids=stale)
+        except Exception as e:
+            logger.error(f"Error re-indexing {rel_path}: {e}")
+            return 0, 0
+
+        self._bm25_dirty = True
+        self._graph_dirty = True
+        self._cache_file_index(rel_path, file_hash, file_modified, chunk_ids)
+
+        logger.debug(
+            f"Re-indexed {rel_path}: {len(added)} added, {len(rewritten)} "
+            f"rewritten, {len(stale)} removed"
+        )
+        return len(added), len(stale)
+
+    @staticmethod
+    def _chunk_metadata(chunk: MemoryChunk) -> Dict[str, Any]:
+        return {
+            "file_path": chunk.file_path,
+            "section_path": chunk.section_path,
+            "title": chunk.title,
+            "summary": chunk.summary,
+            "content_hash": chunk.content_hash,
+            "file_modified_at": chunk.file_modified_at,
+            "indexed_at": chunk.indexed_at,
+            **chunk.metadata,
+        }
+
+    def _cache_file_index(
+        self, rel_path: str, file_hash: str, file_modified: str, chunk_ids: List[str]
+    ) -> None:
         file_index = FileIndex(
             file_path=rel_path,
             content_hash=file_hash,
@@ -1742,9 +1913,6 @@ class MemoryManager:
         )
         self._file_index_cache[rel_path] = file_index
         self._save_file_index(file_index)
-
-        logger.debug(f"Indexed {len(chunks)} chunks from {rel_path}")
-        return len(chunks)
 
     def _expected_chunk_ids(self, file_path: Path) -> List[str]:
         """Chunk ids the CURRENT chunker derives from the file's content.

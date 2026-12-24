@@ -7,14 +7,16 @@ import type { ActionItem } from '../../../browser/frontend/src/types'
 
 // The real catalog loads through the bundler; keys stand in for most labels.
 vi.mock('../../src/platform/i18n', () => {
-  const words: Record<string, (n: number) => string> = {
-    'tui:transcript.actions': n => `${n} actions`,
-    'tui:transcript.background': n => `${n} running in the background`,
+  type Opts = { count?: number; action?: string }
+  const words: Record<string, (o: Opts) => string> = {
+    'tui:transcript.actions': o => `${o.count} actions`,
+    'tui:transcript.background': o => `${o.count} running in the background`,
     'tui:transcript.backgroundDone': () => 'finished in the background',
     'tui:transcript.backgroundFailed': () => 'failed in the background',
+    'activity:row.with': o => `with ${o.action}`,
   }
   return {
-    default: { t: (key: string, opts?: { count?: number }) => words[key]?.(opts?.count ?? 0) ?? key, language: 'en' },
+    default: { t: (key: string, opts: Opts = {}) => words[key]?.(opts) ?? key, language: 'en' },
   }
 })
 
@@ -26,7 +28,7 @@ const act = (id: string, extra: Partial<ActionItem> = {}): ActionItem => ({
   sessionId: 's',
   createdAt: 1000,
   completedAt: 2100,
-  displayParam: 'command',
+  description: 'Ran the tests',
   ...extra,
 })
 
@@ -64,11 +66,16 @@ describe('background tasks', () => {
 
   it('prints the task\'s end as a line of its own', () => {
     const done = stripAnsi(renderBackgroundEnd(background('b', { status: 'completed', completedAt: 4000 }), 100))
-    expect(done).toBe('✓ Run shell · npm test · finished in the background · 3.0s\n')
+    expect(done).toBe('✓ Ran the tests · with run shell · finished in the background · 3.0s\n')
     const failed = stripAnsi(
       renderBackgroundEnd(background('b', { status: 'error', error: 'exit 1', completedAt: 4000 }), 100),
     )
-    expect(failed.startsWith('✗ Run shell · exit 1 · failed in the background')).toBe(true)
+    expect(failed.startsWith('✗ Ran the tests · with run shell · exit 1 · failed in the background')).toBe(true)
+    // A run the model said nothing about reads as its action's name.
+    const plain = stripAnsi(
+      renderBackgroundEnd(background('b', { status: 'completed', completedAt: 4000, description: null }), 100),
+    )
+    expect(plain).toBe('✓ Run shell · finished in the background · 3.0s\n')
   })
 
   it('shows what a task does now: its sub-agent\'s newest step, else its own line', () => {
@@ -77,9 +84,9 @@ describe('background tasks', () => {
       background: { taskId: 't1', childSessionId: 'sub_1', detail: 'Turn 2: web_search' },
     })
     const steps = {
-      sub_1: [act('s1', { name: 'web_search', sessionId: 'sub_1', displayParam: 'query', input: '{"query":"espresso"}' })],
+      sub_1: [act('s1', { name: 'web_search', sessionId: 'sub_1', description: 'Searched for espresso reviews', input: '{"query":"espresso"}' })],
     }
-    expect(backgroundDetail(sub, steps)).toBe('Web search · espresso')
+    expect(backgroundDetail(sub, steps)).toBe('Searched for espresso reviews')
     expect(backgroundDetail(sub, {})).toBe('Turn 2: web_search')
   })
 })

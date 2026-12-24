@@ -171,6 +171,16 @@ export const RESOURCES = {
     request: (send) => send({ type: 'reasoning_options_get' }),
   },
 
+  // ── Data & Statistics ──
+  /** Uptime and LLM usage per period. Usage grows as the agent works and
+   *  nothing announces it, so it is polled while shown. */
+  usageStats: {
+    key: 'usageStats',
+    resource: 'static',
+    pollWhileVisible: 10_000,
+    request: (send) => send({ type: 'usage_stats_get' }),
+  },
+
   // ── Mini Browser ──
   /** Saved logins (never passwords) for the Passwords dialog. The reply goes
    *  to the requesting tab only, so every open dialog asks for itself. */

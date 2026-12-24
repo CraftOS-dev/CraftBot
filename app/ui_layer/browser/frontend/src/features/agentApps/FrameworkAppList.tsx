@@ -9,8 +9,10 @@ import { frameworkAppKey, type FrameworkInstall } from '../../store/slices/agent
 import type { FrameworkRegistryApp, SessionInfo } from '../../types'
 import type { useSortableList } from '../../hooks'
 import { FrameworkAppControls } from './FrameworkAppControls'
-import { FrameworkAppDelete, FrameworkAppTheme } from './FrameworkAppDialogs'
-import { frameworkSessionIdentity } from './frameworkIdentity'
+import { FrameworkAppDelete } from './FrameworkAppDialogs'
+import { frameworkKey, frameworkRoute, sessionAppKey } from './frameworkIdentity'
+import type { AppPageState } from '../../pages/AgentApp/FrameworkAppPage'
+import { isAppBuild } from '../../store/selectors/sessions'
 import navStyles from '../../components/layout/NavBar.module.css'
 import styles from './FrameworkAppList.module.css'
 
@@ -20,10 +22,11 @@ export type SidebarAppEntry =
   | { kind: 'installing'; id: string; install: FrameworkInstall }
 
 /** Registry apps, pending builds and running installs share the existing sidebar layout. */
-export function FrameworkAppList({ entries, renderPending, renderSessionDot, sortable, onOpen, onMenuOpen, otherMenuOpen, flyout = false }: {
+export function FrameworkAppList({ entries, renderPending, renderBuildDot, sortable, onOpen, onMenuOpen, otherMenuOpen, flyout = false }: {
   entries: SidebarAppEntry[]
   renderPending?: (session: SessionInfo) => ReactNode
-  renderSessionDot?: (app: FrameworkRegistryApp) => ReactNode
+  /** The state of an app's build under way; an app's sessions show theirs in their own rows. */
+  renderBuildDot?: (app: FrameworkRegistryApp) => ReactNode
   sortable?: ReturnType<typeof useSortableList>
   onOpen?: () => void
   onMenuOpen?: () => void
@@ -35,13 +38,17 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
   const location = useLocation()
   const { requestAgentAppList } = useWebSocket()
   const selected = new URLSearchParams(location.search)
-  const viewedSession = useAppSelector(state => state.sessions.sessions.find(session => location.pathname === `/session/${session.id}`))
-  const viewedApp = frameworkSessionIdentity(viewedSession?.agentAppFrameworkKey)
+  // The app itself is open, or its build. A session that opens with the app is not the app.
+  const viewedBuild = useAppSelector(state => state.sessions.sessions.find(session => isAppBuild(session) && location.pathname === `/session/${session.id}`))
+  const viewedBuildApp = sessionAppKey(viewedBuild?.agentAppFrameworkKey)
+  // Its own page, or a new session in it.
+  const isOpen = (app: FrameworkRegistryApp) => ['/framework-app', '/session/new'].includes(location.pathname)
+    && selected.get('path') === app.path && selected.get('id') === app.id
   const snapshot = useAppSelector(state => state.agentApp.framework)
   const jobs = useAppSelector(state => state.agentApp.frameworkLifecycle)
   const connected = useAppSelector(state => state.connection.connected)
   const [menu, setMenu] = useState<{ key: string; anchor: DOMRect } | null>(null)
-  const [dialog, setDialog] = useState<{ kind: 'delete' | 'theme'; app: FrameworkRegistryApp } | null>(null)
+  const [deleting, setDeleting] = useState<FrameworkRegistryApp | null>(null)
   const menuButton = useRef<HTMLButtonElement | null>(null)
   const menuApp = snapshot.apps.find(app => frameworkAppKey(app.path, app.id) === menu?.key)
   useEffect(() => { if (otherMenuOpen) setMenu(null) }, [otherMenuOpen])
@@ -87,7 +94,7 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
   }, [menu])
 
   const hasApps = entries.length > 0
-  if (!hasApps && snapshot.status === 'success' && !dialog) return null
+  if (!hasApps && snapshot.status === 'success' && !deleting) return null
   const stale = !connected || snapshot.status !== 'success'
   const statusLabel = (status: FrameworkRegistryApp['status']) => {
     const label = t(`registry.status.${status}`)
@@ -121,8 +128,8 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
         const app = entry.app
         const key = frameworkAppKey(app.path, app.id)
         const busy = jobs[key]?.status === 'running'
-        const active = (location.pathname === '/framework-app' && selected.get('path') === app.path && selected.get('id') === app.id)
-          || (viewedApp?.path === app.path && viewedApp?.appId === app.id)
+        const active = isOpen(app)
+          || viewedBuildApp === frameworkKey(app.path, app.id)
         const dimmed = app.status !== 'running' && !busy
         return <li key={entry.id} ref={sortable?.rowRef(entry.id)} style={sortable?.rowStyle(entry.id)} className={sortable?.draggingId === entry.id ? navStyles.rowDragging : undefined}>
           <div className={`${navStyles.sessionRow} ${navStyles.agentAppRow} ${active ? navStyles.agentAppRowActive : ''} ${dimmed ? navStyles.agentAppRowDimmed : ''}`}>
@@ -135,14 +142,14 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
               {...sortable?.handleProps(entry.id)}
               onClick={() => {
                 setMenu(null)
-                navigate(`/framework-app?${new URLSearchParams({ path: app.path, id: app.id })}`)
+                navigate(frameworkRoute(app.path, app.id))
                 onOpen?.()
               }}>
               <span className={flyout ? navStyles.flyoutItemIcon : navStyles.agentAppTabIcon}>
                 {busy ? <Loader2 size={13} className={navStyles.spinner} /> : app.connection ? <Globe size={13} aria-hidden="true" /> : <Box size={13} aria-hidden="true" />}
               </span>
               <span className={flyout ? navStyles.flyoutItemLabel : navStyles.agentAppTabLabel}>{app.name}</span>
-              {renderSessionDot?.(app)}
+              {renderBuildDot?.(app)}
             </button>
             <button className={navStyles.sessionMenuButton}
               aria-label={`${t('nav:sessionMenu.options')}: ${app.name}`} title={t('nav:sessionMenu.options')}
@@ -162,20 +169,24 @@ export function FrameworkAppList({ entries, renderPending, renderSessionDot, sor
     {menu && menuApp && <SidebarPopover anchor={menu.anchor} className={navStyles.sessionMenu} role="menu">
       <FrameworkAppControls app={menuApp} menu />
       <button className={navStyles.sessionMenuItem} disabled={stale || menuApp.status === 'missing'}
-        onClick={() => { setDialog({ kind: 'theme', app: menuApp }); setMenu(null) }}>
+        onClick={() => {
+          // The app's panel, open at its theme.
+          setMenu(null)
+          navigate(frameworkRoute(menuApp.path, menuApp.id), { state: { openTheme: true } satisfies AppPageState })
+          onOpen?.()
+        }}>
         <Palette size={13} />{t('page.theme')}
       </button>
       <button className={`${navStyles.sessionMenuItem} ${navStyles.sessionMenuItemDanger}`}
         disabled={stale || jobs[frameworkAppKey(menuApp.path, menuApp.id)]?.status === 'running'}
-        onClick={() => { setDialog({ kind: 'delete', app: menuApp }); setMenu(null) }}>
+        onClick={() => { setDeleting(menuApp); setMenu(null) }}>
         <Trash2 size={13} />{menuApp.connection ? 'Disconnect' : t('common:actions.delete')}
       </button>
     </SidebarPopover>}
-    {dialog?.kind === 'theme' && <FrameworkAppTheme app={dialog.app} onClose={() => setDialog(null)} />}
-    {dialog?.kind === 'delete' && <FrameworkAppDelete app={dialog.app} onClose={() => setDialog(null)} onDeleted={() => {
-      setDialog(null)
+    {deleting && <FrameworkAppDelete app={deleting} onClose={() => setDeleting(null)} onDeleted={() => {
+      setDeleting(null)
       requestAgentAppList()
-      if (location.pathname === '/framework-app' && selected.get('path') === dialog.app.path && selected.get('id') === dialog.app.id) navigate('/')
+      if (isOpen(deleting)) navigate('/')
     }} />}
   </section>
 }

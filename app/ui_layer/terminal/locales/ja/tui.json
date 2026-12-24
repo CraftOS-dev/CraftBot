@@ -11,7 +11,8 @@
       "skills": "スキル",
       "integrations": "連携",
       "credentials": "認証情報",
-      "agentApps": "Agent App"
+      "agentApps": "Agent App",
+      "statistics": "データと統計"
     }
   },
   "actions": {
@@ -25,7 +26,6 @@
     "apps": "Agent App",
     "memory": "メモリー",
     "workspace": "ワークスペース",
-    "dashboard": "ダッシュボード",
     "browser": "ブラウザ",
     "settings": "設定",
     "transcript": "会話ログ",
@@ -41,7 +41,7 @@
     "placeholder": "何でも聞いてください · / コマンド · ? キー操作",
     "moreAbove": "↑ ほか {{count}} 行",
     "moreBelow": "↓ ほか {{count}} 行",
-    "leaderHint": "s セッション · a アプリ · m メモリー · w ワークスペース · d ダッシュボード · b ブラウザ · , 設定 · n 新規チャット",
+    "leaderHint": "s セッション · a アプリ · m メモリー · w ワークスペース · b ブラウザ · , 設定 · n 新規チャット",
     "invisibleRemoved_one": "メッセージから不可視文字を {{count}} 個削除しました",
     "invisibleRemoved_other": "メッセージから不可視文字を {{count}} 個削除しました",
     "sendFailed": "送信できませんでした: {{error}}",
@@ -56,7 +56,9 @@
     "attachTooLarge": "添付ファイルは合計 200 MB までです",
     "refChat": "チャット",
     "refApp": "Agent App",
-    "references": "添付：{{list}}（Backspace で最後を削除）"
+    "references": "添付：{{list}}（Backspace で最後を削除）",
+    "comments_one": "コメント {{count}} 件: {{newest}} · Backspace で取り消し",
+    "comments_other": "コメント {{count}} 件、最新: {{newest}} · Backspace で取り消し"
   },
   "connect": {
     "connecting": "CraftBot を起動中...",
@@ -66,7 +68,7 @@
     "seeLog": "ログ: {{path}}",
     "stopHint": "Ctrl+C で終了してから、次を実行してください: python craftbot.py stop",
     "legacyConsole": "これは従来の Windows コンソールです。CraftBot は Windows Terminal のほうが快適に動作します（再描画が滑らか、Shift+Enter、貼り付けに対応）。",
-    "wrongEdition": "CraftBot は {{edition}} エディションとして実行中です。ターミナル版で再起動してください: python craftbot.py restart --tui"
+    "sharedWithBrowser": "ブラウザーで使っている CraftBot に接続しました。チャットは両方に表示され、作成されたページはブラウザーにのみ表示されます。"
   },
   "working": {
     "label": "作業中",
@@ -177,7 +179,11 @@
     "lineEnds": "行頭と行末",
     "wordMove": "単語単位で移動",
     "deleteWord": "前の単語を削除",
-    "killLine": "行頭または行末まで削除"
+    "killLine": "行頭または行末まで削除",
+    "comment": "返信の一部にコメント",
+    "stopTask": "バックグラウンドタスクを停止 (Tab、次に x)",
+    "appNewSession": "セッションタブ: 新しいセッションを始める",
+    "appCheck": "情報タブ: 安全チェックを実行"
   },
   "hint": {
     "back": "戻る",
@@ -191,7 +197,9 @@
     "delete": "削除",
     "makeSkill": "スキルを作成",
     "confirm": "y 確定 · その他のキーでキャンセル",
-    "help": "ヘルプ"
+    "help": "ヘルプ",
+    "pin": "ピン留め",
+    "unpin": "ピン留めを解除"
   },
   "sessions": {
     "count_one": "{{count}} 件の会話",
@@ -199,7 +207,8 @@
     "mainNote": "メインには、自動的に発生することがすべて届きます: スケジュール、連携、お知らせ。",
     "confirmClear": "{{title}} のメッセージをすべてクリアしますか？",
     "confirmDelete": "{{title}} を完全に削除しますか？",
-    "skillRequested": "この会話をスキルに変換中..."
+    "skillRequested": "この会話をスキルに変換中...",
+    "pinned": "ピン留め"
   },
   "palette": {
     "placeholder": "入力して画面、チャット、アプリ、コマンドを検索",
@@ -246,6 +255,8 @@
   },
   "background": {
     "title_one": "バックグラウンドタスク {{count}} 件",
-    "title_other": "バックグラウンドタスク {{count}} 件"
+    "title_other": "バックグラウンドタスク {{count}} 件",
+    "hint": "Tab で選んで停止",
+    "pickedHint": "x で停止 · 矢印で選択 · Esc で入力に戻る"
   }
 }

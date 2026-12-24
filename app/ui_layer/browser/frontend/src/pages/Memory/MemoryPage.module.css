@@ -162,7 +162,8 @@
   gap: 6px;
   background: var(--bg-primary);
   border: 1px solid var(--border-primary);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   padding: 0 8px;
   color: var(--text-muted);
 }
@@ -297,7 +298,7 @@
 .modalOverlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -308,7 +309,8 @@
   width: min(440px, calc(100vw - 32px));
   background: var(--bg-secondary);
   border: 1px solid var(--border-primary);
-  border-radius: 12px;
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   overflow: hidden;
   animation: detailIn 0.16s ease;
 }
@@ -350,7 +352,8 @@
   width: 100%;
   background: var(--bg-primary);
   border: 1px solid var(--border-primary);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   color: var(--text-primary);
   font-size: var(--text-sm);
   padding: 8px 10px;
@@ -728,7 +731,8 @@
   padding: 8px 10px;
   background: var(--bg-secondary);
   border: 1px solid var(--border-primary);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   font-size: var(--text-xs);
   font-weight: 400;

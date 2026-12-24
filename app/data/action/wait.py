@@ -3,7 +3,7 @@ from agent_core import action
 
 @action(
     name="wait",
-    description="Pause execution for a specified duration. Useful for waiting for UI elements to load or introducing delays in workflows. It ends early when the user sends a message in the chat (read it before going on).",
+    description="Pause for a specified duration. Useful for waiting for UI elements to load or introducing delays in workflows. It runs in the background: the call returns a task_id at once and you are notified when the time is up. To pause until then, do what its handle says (end your turn, or task_output with block=true in a sub-agent). It ends early when the user sends a message in the chat (read it before going on).",
     mode="ALL",
     action_sets=["core"],
     parallelizable=False,
@@ -28,7 +28,7 @@ from agent_core import action
         },
     },
     test_payload={"seconds": 0.1, "simulated_mode": True},
-    display_param="seconds",
+    background="always",
     icon="Timer",
 )
 def wait(input_data: dict) -> dict:
@@ -63,14 +63,22 @@ def wait(input_data: dict) -> dict:
     if simulated_mode:
         return {"status": "success", "waited_seconds": seconds}
 
+    from agent_core.core.impl.action.background import current_task
     from app.internal_action_interface import InternalActionInterface
 
     # In short slices: a message the user sends in the chat ends the wait,
-    # so the agent reads it.
+    # so the agent reads it, and a stop of its background task (task_stop)
+    # frees its thread at once (the stop reports the end).
+    task = current_task()
     session_id = input_data.get("_session_id")
     started = time.monotonic()
     try:
         while True:
+            if task is not None and task.cancelled():
+                return {
+                    "status": "success",
+                    "waited_seconds": round(time.monotonic() - started, 2),
+                }
             if InternalActionInterface.user_message_waiting(session_id):
                 return {
                     "status": "success",

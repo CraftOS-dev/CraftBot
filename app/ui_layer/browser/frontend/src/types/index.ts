@@ -10,6 +10,9 @@ export interface Attachment {
   type: string
   size: number
   url: string
+  /** A picture's size in pixels, when the server could read it. */
+  width?: number
+  height?: number
 }
 
 export interface ChatMessageOption {
@@ -156,6 +159,12 @@ export interface SessionInfo {
   agentAppProjectId?: string | null
   agentAppFrameworkKey?: string | null
   agentAppFrameworkPending?: boolean
+  /** Whether it is its Agent App's main session, where the app's own requests go. */
+  agentAppMain?: boolean
+  /** The Agent App that opens beside this session. */
+  shownAppKey?: string | null
+  /** Every Agent App it has shown, latest first: their panels list it. */
+  linkedAppKeys?: string[]
   agentAppBuild?: { building: boolean; verifying?: boolean; todos: { id: string; content?: string; active_form?: string; status: 'pending' | 'in_progress' | 'completed' }[]; checkpoint?: BuildCheckpoint | null } | null
   /** Always set by the backend; null only on the client-side placeholder for
    *  the main session before the backend has sent it. */
@@ -220,12 +229,13 @@ export interface ActionItem {
   status: ActionStatus
   itemType: ItemType
   sessionId: string
-  /** The input the action's row shows (its declared display param); null:
-   *  the action shows none. Absent: an action the backend did not know. */
-  displayParam?: string | null
-  /** Lucide icon name shown before the name (an action of no integration). */
+  /** What the model said this run does: the row's line. Absent or null:
+   *  it said nothing, and the row shows the action's name. */
+  description?: string | null
+  /** Lucide icon name shown at the start of the row (an action of no
+   *  integration). */
   icon?: string
-  /** Integration id whose logo is shown before the name. */
+  /** Integration id whose logo is shown at the start of the row. */
   integration?: string
   /** Set when this run went on as a background task. */
   background?: BackgroundTaskInfo
@@ -268,7 +278,7 @@ export type WSMessageType =
   | 'action_add'
   | 'action_update'
   | 'action_remove'
-  // Sessions (creation is lazy: a "message" with sessionId "new" makes the
+  // Sessions (creation is lazy: a "message" from a draft makes the
   // backend create the session and broadcast session_created)
   | 'session_delete'
   | 'session_rename'
@@ -323,11 +333,7 @@ export type WSMessageType =
   | 'mini_browser_vault_list'
   | 'mini_browser_vault_result'
   | 'state_update'
-  | 'dashboard_metrics'
-  | 'dashboard_metrics_filter'
-  | 'dashboard_filtered_metrics'
-  | 'subscribe_dashboard_metrics'
-  | 'unsubscribe_dashboard_metrics'
+  | 'usage_stats_get'
   // File operations
   | 'file_list'
   | 'file_read'
@@ -400,7 +406,6 @@ export interface InitialState {
   /** Runs waiting for their background tasks: session id -> task ids. */
   waitingSessions?: Record<string, string[]>
   status: string
-  dashboardMetrics?: DashboardMetrics
   needsHardOnboarding?: boolean
   agentName?: string
 }
@@ -412,168 +417,28 @@ export interface SkillMeta {
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Dashboard Types
+// Usage Statistics (Settings > Data & Statistics)
 // ─────────────────────────────────────────────────────────────────────
 
-export interface TokenUsage {
+/** A window the statistics cover: the last hour, day, week or 30 days, or all time. */
+export type UsagePeriod = '1h' | '1d' | '1w' | '1m' | 'total'
+
+/** LLM requests and tokens within one period. */
+export interface UsagePeriodStats {
+  requests: number
+  /** Prompt tokens sent fresh, cache reads excluded. */
   inputTokens: number
   outputTokens: number
-  totalTokens: number
-  cost?: number
+  /** Prompt tokens read from the provider's cache. */
+  cachedTokens: number
+  /** Requests per hour of the day (24 entries, local time). */
+  hourly: number[]
 }
 
-export interface MCPServer {
-  name: string
-  status: 'connected' | 'disconnected' | 'error'
-  tools: string[]
-}
-
-export interface Skill {
-  name: string
-  description: string
-  enabled: boolean
-}
-
-export interface DashboardStats {
-  tasksCompleted: number
-  tasksFailed: number
-  actionsTotal: number
-  uptime: number
-  tokenUsage: TokenUsage
-  mcpServers: MCPServer[]
-  skills: Skill[]
-}
-
-// New Dashboard Metrics Types
-export interface CostMetrics {
-  perRequestAvg: number
-  perTaskAvg: number
-  today: number
-  thisWeek: number
-  thisMonth: number
-  total: number
-}
-
-export interface TaskMetrics {
-  total: number
-  completed: number
-  failed: number
-  running: number
-  successRate: number
-}
-
-export interface TokenMetrics {
-  input: number
-  output: number
-  cached: number
-  total: number
-}
-
-export interface SystemMetrics {
-  cpuPercent: number
-  memoryPercent: number
-  memoryUsedMb: number
-  memoryTotalMb: number
-  diskPercent: number
-  diskUsedGb: number
-  diskTotalGb: number
-  networkSentMb: number
-  networkRecvMb: number
-  networkSentRateKbps: number
-  networkRecvRateKbps: number
-}
-
-export interface ThreadPoolMetrics {
-  activeThreads: number
-  maxWorkers: number
-  pendingTasks: number
-  utilizationPercent: number
-}
-
-export interface UsageMetrics {
-  requestsLastHour: number
-  requestsToday: number
-  peakHour: number
-  peakHourRequests: number
-  hourlyDistribution: number[]
-}
-
-export interface UsageCount {
-  name: string
-  count: number
-}
-
-export interface MCPServerInfo {
-  name: string
-  status: 'connected' | 'disconnected' | 'error'
-  toolCount: number
-  transport: 'stdio' | 'sse' | 'websocket'
-  actionSet: string
-  tools: string[]
-}
-
-export interface MCPMetrics {
-  totalServers: number
-  connectedServers: number
-  totalTools: number
-  totalCalls: number
-  servers: MCPServerInfo[]
-  topTools: UsageCount[]
-}
-
-export interface SkillInfo {
-  name: string
-  enabled: boolean
-  description: string
-  userInvocable: boolean
-  actionSets: string[]
-}
-
-export interface SkillMetrics {
-  totalSkills: number
-  enabledSkills: number
-  totalInvocations: number
-  skills: SkillInfo[]
-  topSkills: UsageCount[]
-}
-
-export interface ModelMetrics {
-  provider: string
-  modelId: string
-  modelName: string
-}
-
-export interface IntegrationMetrics {
-  totalIntegrations: number
-  connectedIntegrations: number
-  totalCalls: number
-  topIntegrations: UsageCount[]
-}
-
-export interface DashboardMetrics {
+/** The reply to `usage_stats_get`. */
+export interface UsageStats {
   uptimeSeconds: number
-  timestamp: number
-  cost: CostMetrics
-  task: TaskMetrics
-  token: TokenMetrics
-  system: SystemMetrics
-  threadPool: ThreadPoolMetrics
-  usage: UsageMetrics
-  mcp: MCPMetrics
-  skill: SkillMetrics
-  integration: IntegrationMetrics
-  model: ModelMetrics
-}
-
-// Time period for filtered metrics
-export type MetricsTimePeriod = '1h' | '1d' | '1w' | '1m' | 'total'
-
-// Filtered metrics response for a specific time period
-export interface FilteredDashboardMetrics {
-  period: MetricsTimePeriod
-  token: TokenMetrics
-  task: TaskMetrics
-  usage: UsageMetrics
+  periods: Record<UsagePeriod, UsagePeriodStats>
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -774,7 +639,7 @@ export interface OpenFolderResponse {
 // Navigation
 // ─────────────────────────────────────────────────────────────────────
 
-export type NavTab = 'chat' | 'dashboard' | 'screen' | 'workspace' | 'settings' | 'agent-app'
+export type NavTab = 'chat' | 'screen' | 'workspace' | 'settings' | 'agent-app'
 
 // ─────────────────────────────────────────────────────────────────────
 // Onboarding Types
@@ -950,8 +815,12 @@ export interface FrameworkRegistryApp {
   port?: number
   /** The app's address; the list reports it only once the app answered as itself. */
   url?: string | null
+  /** Where CraftBot frames the app: its relay for it, on this machine. */
+  viewUrl?: string | null
   /** The app serves protocol pages at its port and its interface elsewhere (sidecar blueprint). */
   separateView?: boolean
+  /** The app's screenshot (thumbnail.png in its folder), when it has one. */
+  thumbnail?: string
   connection?: FrameworkConnectedApp
   marketplace?: { id: string; location: string; ref?: string; repository?: string; commit?: string; path?: string }
   uiTheme?: import('../pages/AgentApp/themeCatalog').AgentAppTheme | null

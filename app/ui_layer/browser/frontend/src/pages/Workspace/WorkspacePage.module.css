@@ -40,7 +40,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
+  height: 32px;
+  padding: 0 var(--space-1);
   background: var(--bg-tertiary);
   border-radius: var(--radius-md);
   min-width: 0;
@@ -67,6 +68,13 @@
 .breadcrumbItem:last-child {
   color: var(--text-primary);
   font-weight: var(--font-medium);
+}
+
+/* The root crumb doubles as the Home button. */
+.breadcrumbRoot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .separator {
@@ -125,6 +133,7 @@
 }
 
 .fileSearchBar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -134,12 +143,23 @@
   color: var(--text-secondary);
 }
 
+/* The magnifier sits inside the field. */
+.fileSearchBar > svg {
+  position: absolute;
+  left: calc(var(--space-4) + 9px);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+
 .fileSearchInput {
   flex: 1;
+  height: 28px;
   background: var(--bg-primary);
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-sm);
-  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-2) 0 30px;
   font-size: var(--text-sm);
   color: var(--text-primary);
   outline: none;
@@ -164,24 +184,33 @@
 .fileListHeader {
   display: flex;
   align-items: center;
-  padding: var(--space-2) var(--space-4);
+  height: 32px;
+  padding: 0 var(--space-4);
   border-bottom: 1px solid var(--border-primary);
-  background: var(--bg-tertiary);
   font-size: var(--text-xs);
-  font-weight: var(--font-semibold);
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-weight: var(--font-medium);
+  color: var(--text-tertiary);
 }
 
-.colCheckbox {
-  width: 32px;
+/* Checkbox cell, shared by the header and every row so the boxes line up:
+   a 14px box at the 16px content edge, a 22px hit area, 12px to the icon. */
+.colCheckbox,
+.fileCheckbox {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  padding: var(--space-1);
+  margin: 0 var(--space-2) 0 calc(-1 * var(--space-1));
+  cursor: pointer;
 }
 
-.colCheckbox input[type="checkbox"] {
+.colCheckbox input[type="checkbox"],
+.fileCheckbox input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  padding: 0;
   cursor: pointer;
   accent-color: var(--text-primary);
 }
@@ -197,7 +226,7 @@
 }
 
 .colModified {
-  width: 150px;
+  width: 110px;
   text-align: right;
 }
 
@@ -205,9 +234,12 @@
   width: 40px;
 }
 
+/* Rows are inset like the sidebar rows: 8px body padding + 8px row padding
+   keeps the columns aligned with the header's 16px. */
 .fileListBody {
   flex: 1;
   overflow-y: auto;
+  padding: var(--space-1) var(--space-2);
 }
 
 /* ─────────────────────────────────────────────────────────────────────
@@ -217,42 +249,36 @@
 .fileItem {
   display: flex;
   align-items: center;
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--border-primary);
+  height: 32px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
   cursor: pointer;
   transition: background var(--transition-fast);
   user-select: none;
 }
 
+/* Three distinct fills: hover < checked < open in the preview. */
 .fileItem:hover {
-  background: var(--bg-tertiary);
+  background: var(--bg-hover);
 }
 
 .fileItem.selected {
-  background: var(--color-primary-subtle);
+  background: var(--bg-selected);
 }
 
-.fileItem.focused {
-  background: var(--color-primary-light);
-}
-
+.fileItem.focused,
 .fileItem.selected.focused {
-  background: var(--color-primary-light);
+  background: var(--bg-selected-hover);
 }
 
-.fileCheckbox {
-  width: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: var(--space-1);
-  margin: calc(-1 * var(--space-1));
+/* Hidden (dot) entries are dimmed, as file managers show hidden files. */
+.fileItem.dotfile .fileIcon,
+.fileItem.dotfile .fileNameText {
+  color: var(--text-tertiary);
 }
 
+/* The cell's click handler toggles the box; the input only displays it. */
 .fileCheckbox input[type="checkbox"] {
-  cursor: pointer;
-  accent-color: var(--text-primary);
   pointer-events: none;
 }
 
@@ -298,10 +324,6 @@
   white-space: nowrap;
 }
 
-.dirSlash {
-  color: var(--text-muted);
-}
-
 .editInput {
   flex: 1;
   padding: var(--space-1) var(--space-2);
@@ -321,11 +343,15 @@
   font-family: var(--font-mono);
 }
 
+/* Date only, monospaced: every character takes the same width and every
+   date has the same length, so the column lines up. */
 .fileModified {
-  width: 150px;
+  width: 110px;
   text-align: right;
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .fileActions {
@@ -333,6 +359,22 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--space-1);
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.fileItem:hover .fileActions,
+.fileItem.focused .fileActions,
+.fileItem.menuOpen .fileActions,
+.fileActions:focus-within {
+  opacity: 1;
+}
+
+/* Touch screens have no hover: checkboxes and row actions stay visible. */
+@media (hover: none) {
+  .fileActions {
+    opacity: 1;
+  }
 }
 
 /* ─────────────────────────────────────────────────────────────────────
@@ -660,7 +702,7 @@
   gap: var(--space-1);
   padding: var(--space-2) var(--space-4);
   background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-primary);
 }
 
 .uploadProgressItem {
@@ -683,7 +725,7 @@
 .uploadProgressTrack {
   flex: 1;
   height: 4px;
-  background: var(--border-color);
+  background: var(--border-primary);
   border-radius: 2px;
   overflow: hidden;
   min-width: 60px;

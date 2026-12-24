@@ -113,7 +113,8 @@
   width: 32px;
   height: 32px;
   /* Square with the same fillet as the chat bubble */
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   object-fit: cover;
   flex-shrink: 0;
   background: var(--bg-tertiary);
@@ -123,7 +124,8 @@
 /* Messages */
 .message {
   padding: var(--space-3);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   background: var(--bg-tertiary);
   width: 100%;
   /* Never exceed the wrapper's clamped width. Without this the bubble grows
@@ -179,6 +181,17 @@
 .message.agent {
   background: var(--bg-tertiary);
   border: 1px solid var(--border-primary);
+}
+
+/* Markdown code uses --bg-tertiary, the agent bubble's own color, so code
+   needs its own surface here to stay visible. */
+.message.agent pre,
+.message.agent code {
+  background: var(--bg-primary);
+}
+
+.message.agent pre code {
+  background: transparent;
 }
 
 .message.system {
@@ -375,7 +388,8 @@
   overflow-y: auto;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: var(--text-sm);
@@ -534,7 +548,8 @@
 .previewModal {
   background: var(--bg-secondary);
   border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-xl);
+  border-radius: calc(var(--radius-xl) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   /* Size fits content — each body type controls its own dimensions */
   width: fit-content;
   min-width: 320px;
@@ -781,25 +796,30 @@
   opacity: 1;
 }
 
-/* Reply context callout - the quoted agent message shown above the
-   user's text inside a replying user bubble. */
-.replyContextCallout {
+/* What a message refers to, inside its bubble above its text: the message
+   it replied to, and any chat or Agent App it points at. */
+.messageReferences {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   margin-bottom: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  background: rgba(0, 0, 0, 0.05);
-  border-left: 3px solid rgba(0, 0, 0, 0.15);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-  color: inherit;
-  opacity: 0.85;
 }
 
-.replyContextCallout p {
-  margin: 0;
+/* With no text under them, nothing is left to keep a gap from. */
+.messageReferencesOnly {
+  margin-bottom: 0;
 }
 
-.replyContextCallout ul,
-.replyContextCallout ol {
-  margin: var(--space-1) 0;
+/* The message a reply's reference has just scrolled to: its border and
+   surface light up, then settle back. */
+.message.agent.pointedAt {
+  animation: messagePointedAt 1.6s ease-out;
+}
+
+@keyframes messagePointedAt {
+  0%, 55% {
+    border-color: var(--text-muted);
+    background-color: color-mix(in srgb, var(--text-primary) 9%, var(--bg-tertiary));
+  }
 }
 

@@ -4,9 +4,10 @@ Scheduler Manager
 
 Manages scheduled tasks with background asyncio loops, plus the runner for
 the cron jobs in PROACTIVE.md. Fires durable triggers when work is due:
-cron jobs and schedule_task jobs into the session that created them,
-memory, the heartbeat and the planners into the MAIN session. A task
-whose session was deleted is kept but skipped.
+cron jobs and schedule_task jobs into the session that created them, the
+heartbeat and the planners into the MAIN session. Memory processing starts a
+run in a memory session of its own (set_memory_starter). A task whose session
+was deleted is kept but skipped.
 """
 
 import asyncio
@@ -73,6 +74,7 @@ class SchedulerManager:
         self._wake_events: Dict[str, asyncio.Event] = {}
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._proactive_manager = None  # ProactiveManager, see set_proactive_manager
+        self._memory_starter = None  # see set_memory_starter
         # "job_id@slot_minute" keys this process already dispatched: a slot
         # never fires twice even if stamping PROACTIVE.md failed (file locked).
         self._dispatched_slots: set[str] = set()
@@ -357,6 +359,12 @@ class SchedulerManager:
         to it re-arms the cron-job runner."""
         self._proactive_manager = proactive_manager
         proactive_manager.set_change_listener(self.rearm_proactive)
+
+    def set_memory_starter(self, starter) -> None:
+        """Give the memory-processing schedule its run starter
+        (AgentBase.start_memory_run): each fire starts a run in a new memory
+        session of its own."""
+        self._memory_starter = starter
 
     def rearm_proactive(self) -> None:
         """Make the cron-job runner recompute its next wake now (thread-safe).
@@ -697,7 +705,8 @@ class SchedulerManager:
     async def _fire_schedule(self, schedule: ScheduledTask) -> None:
         """
         Fire a scheduled task trigger into its session (main for the
-        built-in schedules). The heartbeat's instruction carries its checklist.
+        built-in schedules), or start a memory run for memory processing.
+        The heartbeat's instruction carries its checklist.
         """
         if not self._trigger_service:
             logger.warning(
@@ -719,6 +728,16 @@ class SchedulerManager:
         # Update runtime state
         schedule.last_run = now
         schedule.run_count += 1
+
+        # Memory processing runs in a memory session of its own, which the
+        # starter creates; a fire while a run is going starts nothing.
+        if schedule.payload.get("type") == "memory_processing":
+            if self._memory_starter is None:
+                logger.warning("[SCHEDULER] No memory starter configured")
+                return
+            outcome = await self._memory_starter("schedule")
+            logger.info(f"[SCHEDULER] Fired schedule: {schedule.id} ({outcome})")
+            return
 
         # Build trigger payload. Preloaded skills/action sets ride as
         # workflow capabilities: loaded at run start, unloaded at run end.
@@ -797,7 +816,6 @@ class SchedulerManager:
         # type in their custom payload — promote it to the typed source so
         # react() runs the matching pre-check.
         payload_type_to_source = {
-            "memory_processing": TriggerSource.MEMORY,
             "proactive_heartbeat": TriggerSource.PROACTIVE_HEARTBEAT,
             "proactive_planner": TriggerSource.PROACTIVE_PLANNER,
         }

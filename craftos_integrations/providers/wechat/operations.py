@@ -65,7 +65,6 @@ def build_operations() -> List[Operation]:
                 },
                 "to_user_id": _TO_USER,
             },
-            display_param="text",
         ),
         client_op(
             "send_wechat_file",
@@ -100,7 +99,6 @@ def build_operations() -> List[Operation]:
                 },
                 "to_user_id": _TO_USER,
             },
-            display_param="file_path",
         ),
         client_op(
             "set_wechat_typing",
@@ -120,7 +118,6 @@ def build_operations() -> List[Operation]:
                 },
                 "to_user_id": _TO_USER,
             },
-            display_param="typing",
         ),
         # ── wechat_chats ────────────────────────────────────────────────
         client_op(
@@ -147,7 +144,6 @@ def build_operations() -> List[Operation]:
                     "example": "C:/Users/me/workspace/wechat",
                 },
             },
-            display_param="media_id",
         ),
         client_op(
             "list_wechat_messages",
@@ -173,7 +169,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="user_id",
         ),
         client_op(
             "get_wechat_message",
@@ -192,7 +187,6 @@ def build_operations() -> List[Operation]:
                     "example": "7448239188117020833",
                 },
             },
-            display_param="message_id",
         ),
         client_op(
             "list_wechat_contacts",
@@ -204,7 +198,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("wechat_chats", "wechat"),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "get_wechat_account_info",
@@ -217,6 +210,5 @@ def build_operations() -> List[Operation]:
             ),
             tags=("wechat_chats", "wechat"),
             input_schema={},
-            display_param=None,
         ),
     ]

@@ -3,7 +3,7 @@ import connectionReducer from './slices/connectionSlice'
 import messagesReducer from './slices/messagesSlice'
 import activityReducer from './slices/activitySlice'
 import sessionsReducer from './slices/sessionsSlice'
-import dashboardReducer from './slices/dashboardSlice'
+import usageStatsReducer from './slices/usageStatsSlice'
 import onboardingReducer from './slices/onboardingSlice'
 import localLlmReducer from './slices/localLlmSlice'
 import agentAppReducer from './slices/agentAppSlice'
@@ -36,7 +36,6 @@ const LARGE_STATE_PATHS = [
   'messages',
   'activity',
   'agentApp',
-  'dashboard',
   'memorySettings',
   'workspace',
   'ui',
@@ -48,7 +47,7 @@ export const store = configureStore({
     messages: messagesReducer,
     activity: activityReducer,
     sessions: sessionsReducer,
-    dashboard: dashboardReducer,
+    usageStats: usageStatsReducer,
     onboarding: onboardingReducer,
     localLlm: localLlmReducer,
     agentApp: agentAppReducer,

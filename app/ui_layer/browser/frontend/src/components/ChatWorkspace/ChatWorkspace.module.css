@@ -59,13 +59,13 @@
 .stacked.resizing { cursor: row-resize; }
 .resizing iframe { pointer-events: none; }
 
-.reference { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 14px; border: 1px solid var(--border-primary); border-radius: 12px; color: var(--text-primary); background: var(--bg-secondary); text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+.reference { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 14px; border: 1px solid var(--border-primary); border-radius: calc(12px * var(--corner-scale)); corner-shape: var(--corner-continuous); color: var(--text-primary); background: var(--bg-secondary); text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
 .reference:hover { border-color: var(--border-hover); background: var(--bg-hover); }
 .reference > svg { flex-shrink: 0; color: var(--text-tertiary); }
 /* A closed output: listed, nothing to open. */
 .referenceClosed { cursor: default; opacity: .7; }
 .referenceClosed:hover { border-color: var(--border-primary); background: var(--bg-secondary); }
-.referenceIcon { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 42px; border: 1px solid var(--border-primary); border-radius: 8px; background: var(--bg-primary); color: var(--text-secondary); }
+.referenceIcon { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 42px; border: 1px solid var(--border-primary); border-radius: calc(8px * var(--corner-scale)); corner-shape: var(--corner-continuous); background: var(--bg-primary); color: var(--text-secondary); }
 .referenceText { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; }
 .referenceText strong { font-size: 13px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
 .referenceText > span { color: var(--text-secondary); font-size: 11px; }

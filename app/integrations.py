@@ -60,6 +60,12 @@ _ATTACHMENT_HINTS: Dict[str, Any] = {
         if att.get("id")
         else ""
     ),
+    "messenger": lambda att: (
+        f"retrieve with download_messenger_attachment(message_id={att['id']!r}, "
+        f"index={att.get('extra', {}).get('index', 0)})"
+        if att.get("id") and att.get("kind") not in ("location", "embed")
+        else ""
+    ),
     "lark": lambda att: (
         f"retrieve with download_lark_message_resource("
         f"message_id={att.get('extra', {}).get('message_id', '')!r}, "

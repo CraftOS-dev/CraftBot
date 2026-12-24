@@ -1,0 +1,34 @@
+/* Skills tab: only what the shared SettingsLayout pieces do not cover. */
+
+/* Empty 32px slot where a row has no Remove button, so icons stay in columns. */
+.iconSlot {
+  width: 32px;
+  flex-shrink: 0;
+}
+
+/* A read-only value in a details row; long text wraps inside the control. */
+.detailValue {
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* A skill's description, under its label. */
+.detailText {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* The SKILL.md instructions preview keeps its line breaks. */
+.instructions {
+  margin: 0;
+}

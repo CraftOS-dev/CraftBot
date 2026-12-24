@@ -29,10 +29,6 @@
       "title": "导入",
       "description": "从 ZIP、文件夹或 git URL 引入现有的 Agent App。"
     },
-    "dashboard": {
-      "title": "CraftBot 仪表盘",
-      "description": "CraftBot 的实时控制中心，跟踪用量、活动和系统健康状况。"
-    },
     "memory": {
       "title": "CraftBot 记忆",
       "description": "CraftBot 了解到的关于你和你工作的一切，都以可浏览的记忆、实体和文件图谱形式存于此处。你使用 CraftBot 越多，它就越了解你。"

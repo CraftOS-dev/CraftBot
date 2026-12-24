@@ -483,16 +483,43 @@ def test_the_status_line_shows_only_once_complete():
     )
 
 
-def test_the_status_line_is_its_first_line_trimmed():
-    from agent_core.core.impl.action.reply_stream import status_line
+def test_a_chat_line_is_its_first_line_trimmed():
+    from agent_core.core.impl.action.reply_stream import chat_line
 
     assert (
-        status_line("  Writing the login form \n(then tests)")
-        == "Writing the login form"
+        chat_line("  Writing the login form \n(then tests)") == "Writing the login form"
     )
-    assert status_line("   ") is None
-    assert status_line(None) is None
-    assert status_line(["Searching"]) is None
+    assert chat_line("   ") is None
+    assert chat_line(None) is None
+    assert chat_line(["Searching"]) is None
+
+
+def test_an_action_description_shows_once_complete_before_its_parameters():
+    reply = json.dumps(
+        {
+            "reasoning": "r",
+            "actions": [
+                {
+                    "action_name": "write_file",
+                    "description": "Built the pricing table",
+                    "parameters": {"file_path": "a.html", "content": "x" * 200},
+                }
+            ],
+        }
+    )
+    parser = ReplyParser()
+    seen = []
+    for ch in reply:
+        parser.feed(ch)
+        if parser.actions:
+            view = parser.action_view(parser.actions[0])
+            seen.append((view["description"], view["done"]))
+    # Never a part of the line, and whole well before the action closes.
+    assert {description for description, _ in seen} == {
+        None,
+        "Built the pricing table",
+    }
+    assert ("Built the pricing table", False) in seen
 
 
 def test_the_parser_skips_a_fence_and_think_block_and_stops_at_the_first_object():
@@ -896,3 +923,28 @@ def test_every_decided_action_carries_the_reply_status_line(monkeypatch):
     router, _ = _router(monkeypatch, llm, {})
     decisions, _ = _select(router, [])
     assert llm.calls == 1 and decisions[0]["status"] is None
+
+
+def test_each_decided_action_keeps_its_own_description(monkeypatch):
+    reply = json.dumps(
+        {
+            "reasoning": "r",
+            "actions": [
+                {
+                    "action_name": "web_search",
+                    "description": "Searched for the venue",
+                    "parameters": {"query": "x"},
+                },
+                {"action_name": "web_fetch", "parameters": {"url": "y"}},
+            ],
+        }
+    )
+    llm = _StreamingLLM([(reply, None)])
+    router, _ = _router(monkeypatch, llm, {})
+    decisions, _ = _select(router, [])
+    # One without a description is no format error either.
+    assert llm.calls == 1
+    assert [d.get("description") for d in decisions] == [
+        "Searched for the venue",
+        None,
+    ]

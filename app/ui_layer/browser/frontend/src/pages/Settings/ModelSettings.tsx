@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import {
   Check,
+  Download,
+  ExternalLink,
   X,
   Loader2,
 } from 'lucide-react'
@@ -9,6 +11,19 @@ import { Button, Badge, ConfirmModal } from '../../components/ui'
 import { useToast } from '../../contexts/ToastContext'
 import { useConfirmModal, usePersistedState, useServerDraft } from '../../hooks'
 import styles from './SettingsPage.module.css'
+import modelStyles from './ModelSettings.module.css'
+import {
+  SettingsPanel,
+  SettingsSection,
+  SettingsRow,
+  SettingsBlock,
+  SettingsFooter,
+  SettingsSegmented,
+  SettingsEmpty,
+  SettingsToggle,
+  SettingsInput,
+  settingsLayoutStyles as layout,
+} from './SettingsLayout'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { RemoteChangeHint } from './RemoteChangeHint'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
@@ -105,7 +120,7 @@ export function ModelSettings() {
   // subtle "Use API key instead" toggle so it's clear only one method is
   // needed. This tracks per-provider user intent to expand it manually
   // (a persisted preference).
-  const [apiKeyExpandedByUser, setApiKeyExpandedByUser] = usePersistedState(UI_STATE.settings.modelApiKeyExpanded)
+  const [authViewByProvider, setAuthViewByProvider] = usePersistedState(UI_STATE.settings.modelAuthView)
   const isLoading = !hasLoadedProviders
   const isLoadingSlowMode = !hasLoadedSlowMode
 
@@ -290,6 +305,13 @@ export function ModelSettings() {
         const d = data as { provider?: string; success: boolean; message?: string; error?: string }
         if (d.provider === provider && !d.success) {
           showToast('error', d.message || d.error || t('settings:model.subscription.connectFailed'))
+        }
+      }),
+      onMessage('model_subscription_complete', (data: unknown) => {
+        // A rejected paste-back code: the field stays open for another try.
+        const d = data as { provider?: string; success: boolean; message?: string; error?: string }
+        if (d.provider === provider && !d.success) {
+          showToast('error', d.error || d.message || t('settings:model.subscription.connectFailed'))
         }
       }),
       onMessage('model_subscription_disconnect', (data: unknown) => {
@@ -604,37 +626,51 @@ export function ModelSettings() {
     return !!(status?.connected || status?.configured)
   }
 
-  // Saved key + Remove. The active model's only credential can't be removed
-  // (the backend refuses it too): the agent would be left without a model.
-  const renderStoredKey = (keyProvider: string) => {
+  // Saved key's Remove button. The active model's only credential can't be
+  // removed (the backend refuses it too): the agent would be left without a model.
+  const renderRemoveKey = (keyProvider: string) => {
     const locked = keyProvider === savedProvider && !subscriptionOwnsAuth(keyProvider)
     const providerName = providers.find(p => p.id === keyProvider)?.name || keyProvider
     return (
-      <div className={styles.storedKeyRow}>
-        <div className={styles.maskedKey}>{apiKeys[keyProvider].masked_key}</div>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={locked || removingKeyFor !== null}
-          title={locked ? t('settings:model.apiKey.removeLocked') : undefined}
-          onClick={() => confirm(
-            {
-              title: t('settings:model.apiKey.removeTitle'),
-              message: t('settings:model.apiKey.removeConfirm', { provider: providerName }),
-              confirmText: t('common:actions.remove'),
-              variant: 'danger',
-            },
-            () => {
-              setRemovingKeyFor(keyProvider)
-              send('model_api_key_remove', { provider: keyProvider })
-            },
-          )}
-        >
-          {removingKeyFor === keyProvider
-            ? <Loader2 size={14} className={styles.spinning} />
-            : t('common:actions.remove')}
-        </Button>
-      </div>
+      <Button
+        variant="secondary"
+        disabled={locked || removingKeyFor !== null}
+        title={locked ? t('settings:model.apiKey.removeLocked') : undefined}
+        icon={removingKeyFor === keyProvider ? <Loader2 size={14} className={styles.spinning} /> : undefined}
+        onClick={() => confirm(
+          {
+            title: t('settings:model.apiKey.removeTitle'),
+            message: t('settings:model.apiKey.removeConfirm', { provider: providerName }),
+            confirmText: t('common:actions.remove'),
+            variant: 'danger',
+          },
+          () => {
+            setRemovingKeyFor(keyProvider)
+            send('model_api_key_remove', { provider: keyProvider })
+          },
+        )}
+      >
+        {t('common:actions.remove')}
+      </Button>
+    )
+  }
+
+  // An API key field: a saved key shows masked as the placeholder (typing
+  // replaces it), with its Remove button beside the field.
+  const renderKeyField = (keyProvider: string, value: string, onChange: (value: string) => void) => {
+    const stored = apiKeys[keyProvider]?.has_key
+    return (
+      <>
+        <SettingsInput
+          type="password"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={stored ? apiKeys[keyProvider].masked_key : t('settings:model.apiKey.enterPlaceholder')}
+          aria-label={t('settings:model.apiKey.label')}
+          autoComplete="off"
+        />
+        {stored && renderRemoveKey(keyProvider)}
+      </>
     )
   }
 
@@ -654,35 +690,607 @@ export function ModelSettings() {
     send('local_llm_pull_model', { model: selectedPullModel, baseUrl: newBaseUrl || baseUrls['remote'] || undefined })
   }
 
-  return (
-    <div className={styles.settingsSection}>
-      <div className={styles.sectionHeader}>
-        <h3>{t('settings:model.title')}</h3>
-        <p>{t('settings:model.subtitle')}</p>
-      </div>
+  const spinner = <Loader2 size={14} className={styles.spinning} />
 
-      {isLoading ? (
-        <div className={styles.loadingState}>
-          <Loader2 size={20} className={styles.spinning} />
-          <span>{t('common:status.loading')}</span>
-        </div>
-      ) : (
-        <div className={styles.settingsForm}>
-          {/* Provider Selection */}
-          <div className={styles.formGroup}>
-            <label>{t('settings:model.provider')}</label>
+  // ── Ollama (provider 'remote'): install it, then download models ───────
+  const ollamaParts = provider === 'remote' && currentProvider && (
+    <>
+      {!ollamaModelsLoading && ollamaAvailable === false && ollamaInstallPhase === 'idle' && (
+        <SettingsRow label={t('settings:model.ollama.notDetected')} warning={t('settings:model.ollama.notDetectedDesc')}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setOllamaModelsLoading(true)
+              dispatch(setOllamaModels({ models: [], available: false }))
+              send('ollama_models_get', { baseUrl: newBaseUrl || baseUrls['remote'] || undefined })
+            }}
+          >
+            {t('common:actions.retry')}
+          </Button>
+          <Button
+            variant="primary"
+            icon={<Download size={14} />}
+            onClick={() => {
+              setOllamaInstallPhase('installing')
+              setOllamaInstallLog([])
+              send('local_llm_install')
+            }}
+          >
+            {t('settings:model.ollama.install')}
+          </Button>
+        </SettingsRow>
+      )}
+
+      {!ollamaModelsLoading && ollamaAvailable === false && ollamaInstallPhase === 'installing' && (() => {
+        const pct = getOllamaInstallPercent(ollamaInstallLog)
+        return (
+          <>
+            <SettingsRow label={t('settings:model.ollama.installing')}>
+              <span className={`${layout.meta} ${modelStyles.loading}`}>{spinner}{pct}%</span>
+            </SettingsRow>
+            <SettingsBlock>
+              <div className={modelStyles.progress}>
+                <div className={modelStyles.progressFill} style={{ width: `${pct}%` }} />
+              </div>
+              <div className={layout.log}>
+                {ollamaInstallLog.length === 0 ? t('settings:model.ollama.starting') : ollamaInstallLog.join('\n')}
+              </div>
+            </SettingsBlock>
+          </>
+        )
+      })()}
+
+      {!ollamaModelsLoading && ollamaAvailable === false && ollamaInstallPhase === 'error' && (
+        <SettingsRow label={t('settings:model.ollama.installFailed')} warning={ollamaInstallError}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setOllamaInstallPhase('idle')
+              setOllamaInstallError('')
+            }}
+          >
+            {t('settings:model.ollama.back')}
+          </Button>
+        </SettingsRow>
+      )}
+
+      {/* Model download: only while Ollama is running */}
+      {ollamaAvailable === true && pullPhase === 'idle' && (
+        <SettingsRow label={t('settings:model.ollama.downloadLabel')}>
+          <Button variant="secondary" icon={<Download size={14} />} onClick={handleDownloadModelClick}>
+            {t('common:actions.download')}
+          </Button>
+        </SettingsRow>
+      )}
+
+      {pullPhase === 'selecting' && (
+        <>
+          <SettingsRow label={t('settings:model.ollama.selectModel')}>
+            <Button variant="secondary" onClick={() => setPullPhase('idle')}>
+              {t('common:actions.cancel')}
+            </Button>
+            <Button variant="primary" icon={<Download size={14} />} onClick={handleStartPull} disabled={!selectedPullModel}>
+              {t('settings:model.ollama.download')}
+            </Button>
+          </SettingsRow>
+          <SettingsBlock>
+            <SettingsInput
+              wide
+              type="text"
+              placeholder={t('settings:model.ollama.searchModels')}
+              value={modelSearch}
+              onChange={e => setModelSearch(e.target.value)}
+              aria-label={t('settings:model.ollama.searchModels')}
+            />
+            <div className={modelStyles.list}>
+              {suggestedModels
+                .filter(m =>
+                  m.name.toLowerCase().includes(modelSearch.toLowerCase()) ||
+                  m.label.toLowerCase().includes(modelSearch.toLowerCase())
+                )
+                .map(m => (
+                  <label
+                    key={m.name}
+                    className={`${modelStyles.pullItem} ${selectedPullModel === m.name ? modelStyles.pullItemSelected : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      checked={selectedPullModel === m.name}
+                      onChange={() => setSelectedPullModel(m.name)}
+                    />
+                    <span className={modelStyles.pullName}>{m.label}</span>
+                    <span className={modelStyles.pullSize}>{m.size}</span>
+                    {m.recommended && <Badge variant="primary">{t('settings:model.ollama.recommended')}</Badge>}
+                  </label>
+                ))}
+            </div>
+          </SettingsBlock>
+        </>
+      )}
+
+      {pullPhase === 'pulling' && (
+        <>
+          <SettingsRow label={t('settings:model.ollama.downloading', { model: selectedPullModel })}>
+            <span className={`${layout.meta} ${modelStyles.loading}`}>
+              {spinner}{pullBytes && pullBytes.total > 0 ? `${pullBytes.percent}%` : null}
+            </span>
+          </SettingsRow>
+          <SettingsBlock>
+            <div className={modelStyles.progress}>
+              <div
+                className={modelStyles.progressFill}
+                style={{ width: `${pullBytes && pullBytes.total > 0 ? pullBytes.percent : 0}%` }}
+              />
+            </div>
+            <div className={modelStyles.progressInfo}>
+              <span>{pullStatus || t('settings:model.ollama.startingShort')}</span>
+              {pullBytes && pullBytes.total > 0 && (
+                <span>{fmtBytes(pullBytes.completed)} / {fmtBytes(pullBytes.total)}</span>
+              )}
+            </div>
+          </SettingsBlock>
+        </>
+      )}
+    </>
+  )
+
+  // ── Connection: subscription sign-in, API key, AWS, server URL ─────────
+  // Either a subscription or an API key authorizes the provider; with
+  // both saved, the subscription is used and the key row says so.
+  const supportsSub = !!currentProvider?.supports_subscription_oauth
+  const subStatus = subscriptionOauth[provider]
+  const isSubConnected = !!subStatus?.connected
+  const isSubPending = !!subscriptionPending[provider]
+  const pb = subscriptionPasteback[provider]
+  const codeValue = pastebackInput[provider] || ''
+  const hasStoredKey = !!apiKeys[provider]?.has_key
+  const requiresKey = !!currentProvider?.requires_api_key
+  // Providers that take either a subscription or an API key: one is
+  // enough. A saved subscription is used whenever it exists (the model
+  // factory prefers it); the key is used only without one.
+  const offersBoth = supportsSub && requiresKey
+  const authInUse: 'subscription' | 'apiKey' | null =
+    supportsSub && subscriptionOwnsAuth(provider) ? 'subscription' : hasStoredKey ? 'apiKey' : null
+  // A saved key the subscription overrides.
+  const subscriptionInUse = authInUse === 'subscription' && hasStoredKey
+  // The method shown: the user's pick, else the one in use.
+  const authView = authViewByProvider[provider] ?? authInUse ?? 'subscription'
+
+  // Acting on the subscription keeps its view open, so the sign-in button
+  // stays put after a disconnect while the in-use dot moves to the key.
+  const keepSubscriptionView = () => {
+    if (offersBoth) setAuthViewByProvider({ ...authViewByProvider, [provider]: 'subscription' })
+  }
+
+  const disconnectSubscription = () => {
+    keepSubscriptionView()
+    dispatch(setSubscriptionPending({ provider, pending: true }))
+    send('model_subscription_disconnect', { provider })
+  }
+
+  const subscriptionWarnings: string[] = []
+  if (subStatus?.setup) {
+    subscriptionWarnings.push(
+      subStatus.setup.action === 'install'
+        ? t('settings:model.subscription.claudeCodeMissing')
+        : subStatus.setup.version
+          ? t('settings:model.subscription.claudeCodeOutdated', { version: subStatus.setup.version })
+          : t('settings:model.subscription.claudeCodeOutdatedUnknown'),
+    )
+  }
+  if (!isSubConnected && subStatus?.configured) {
+    subscriptionWarnings.push(t('settings:model.subscription.recoveryHint'))
+  }
+  if (subStatus?.error && !subStatus.setup) subscriptionWarnings.push(subStatus.error)
+
+  // A saved sign-in that still owns routing: Disconnect it to use a key.
+  const staleDisconnect = !isSubConnected && subStatus?.configured && (
+    <Button variant="secondary" disabled={isSubPending} onClick={disconnectSubscription}>
+      {t('common:actions.disconnect')}
+    </Button>
+  )
+
+  const identity = [subStatus?.email, subStatus?.plan].filter(Boolean).join(' · ')
+
+  const subscriptionRows = supportsSub && (
+    <>
+      <SettingsRow
+        label={t('settings:model.subscription.label')}
+        tip={provider === 'anthropic' ? t('settings:model.subscription.claudeProfileNote') : undefined}
+        warning={subscriptionWarnings.length > 0 ? subscriptionWarnings : undefined}
+      >
+        {isSubConnected ? (
+          <>
+            {identity && (
+              <span className={`${layout.meta} ${modelStyles.identity}`} title={identity}>{identity}</span>
+            )}
+            <Button
+              variant="secondary"
+              disabled={isSubPending}
+              icon={isSubPending ? spinner : undefined}
+              onClick={disconnectSubscription}
+            >
+              {t('common:actions.disconnect')}
+            </Button>
+          </>
+        ) : pb?.awaiting ? (
+          <>
+            {staleDisconnect}
+            {pb.authUrl && (
+              <Button
+                variant="secondary"
+                icon={<ExternalLink size={14} />}
+                onClick={() => window.open(pb.authUrl, '_blank', 'noreferrer')}
+              >
+                {t('settings:model.subscription.reopenSignIn')}
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              disabled={isSubPending}
+              onClick={() => {
+                dispatch(clearSubscriptionPasteback(provider))
+                setPastebackInput({ ...pastebackInput, [provider]: '' })
+              }}
+            >
+              {t('common:actions.cancel')}
+            </Button>
+          </>
+        ) : subStatus?.setup ? (
+          // Claude Code is missing or too old to sign in: offer to set it
+          // up instead of a sign-in that cannot open a browser.
+          <>
+            {staleDisconnect}
+            <Button
+              variant="primary"
+              disabled={isSubPending}
+              icon={isSubPending ? spinner : undefined}
+              onClick={() => {
+                dispatch(setSubscriptionPending({ provider, pending: true }))
+                send('model_subscription_setup', { provider })
+              }}
+            >
+              {subStatus.setup.action === 'install'
+                ? (isSubPending
+                  ? t('settings:model.subscription.installingClaudeCode')
+                  : t('settings:model.subscription.installClaudeCode'))
+                : (isSubPending
+                  ? t('settings:model.subscription.updatingClaudeCode')
+                  : t('settings:model.subscription.updateClaudeCode'))}
+            </Button>
+          </>
+        ) : (
+          <>
+            {staleDisconnect}
+            <Button
+              variant="primary"
+              disabled={isSubPending}
+              icon={isSubPending ? spinner : undefined}
+              onClick={() => {
+                keepSubscriptionView()
+                dispatch(setSubscriptionPending({ provider, pending: true }))
+                // OpenAI's OAuth uses a proper loopback callback
+                // (http://localhost:1455/auth/callback): the browser
+                // redirects back automatically, no paste needed.
+                // xAI/Grok's flow ends on a "copy this code" page in
+                // most browser contexts, so it goes through the
+                // paste-back flow instead.
+                // Claude Code manages its own browser callback too.
+                const useLoopback = provider === 'openai' || provider === 'anthropic'
+                send(
+                  useLoopback ? 'model_subscription_connect' : 'model_subscription_prepare',
+                  { provider },
+                )
+                showToast(
+                  'success',
+                  t('settings:model.toast.openingBrowser', { provider: currentProvider?.name || provider }),
+                )
+              }}
+            >
+              {isSubPending
+                ? t('settings:model.subscription.openingBrowser')
+                : (currentProvider?.subscription_label || t('settings:model.subscription.signInWith', { provider: currentProvider?.name || provider }))}
+            </Button>
+          </>
+        )}
+      </SettingsRow>
+
+      {/* Paste-back sign-in: the code shown on the provider's page */}
+      {!isSubConnected && pb?.awaiting && (
+        <SettingsBlock>
+          <div className={modelStyles.inline}>
+            <SettingsInput
+              wide
+              type="text"
+              placeholder={t('settings:model.subscription.pastePlaceholder')}
+              value={codeValue}
+              onChange={(e) => setPastebackInput({ ...pastebackInput, [provider]: e.target.value })}
+              disabled={isSubPending}
+              aria-label={t('settings:model.subscription.pastePlaceholder')}
+            />
+            <Button
+              variant="primary"
+              disabled={isSubPending || !codeValue.trim()}
+              icon={isSubPending ? spinner : undefined}
+              onClick={() => {
+                dispatch(setSubscriptionPending({ provider, pending: true }))
+                send('model_subscription_complete', {
+                  provider,
+                  code: codeValue.trim(),
+                  attemptId: pb.attemptId,
+                })
+              }}
+            >
+              {t('settings:model.subscription.submitCode')}
+            </Button>
+          </div>
+        </SettingsBlock>
+      )}
+    </>
+  )
+
+  const apiKeyTip = [
+    ...(subscriptionInUse ? [t('settings:model.notInUse')] : []),
+    ...(currentProvider?.openrouter_proxy
+      ? [apiKeys['openrouter']?.has_key
+        ? t('settings:model.apiKey.proxyConfigured')
+        : t('settings:model.apiKey.proxyFallback')]
+      : []),
+  ]
+
+  const apiKeyRow = requiresKey && (
+    <SettingsRow
+      label={t('settings:model.apiKey.label')}
+      tip={apiKeyTip.length > 0 ? apiKeyTip : undefined}
+      warning={!hasStoredKey && !isSubConnected && !offersBoth ? t('settings:model.apiKey.required') : undefined}
+      muted={subscriptionInUse}
+    >
+      {renderKeyField(provider, newApiKey, (value) => { setNewApiKey(value); setHasChanges(true) })}
+    </SettingsRow>
+  )
+
+  // Subscription or API key: one choice, the one in use marked by a dot.
+  const authRow = offersBoth && (
+    <SettingsRow
+      label={t('settings:model.auth.label')}
+      tip={t('settings:model.auth.onlyOne')}
+      warning={authInUse === null ? t('settings:model.auth.required') : undefined}
+    >
+      <SettingsSegmented
+        label={t('settings:model.auth.label')}
+        value={authView}
+        onChange={(view) => setAuthViewByProvider({ ...authViewByProvider, [provider]: view })}
+        options={[
+          {
+            value: 'subscription',
+            label: t('settings:model.subscription.label'),
+            dot: authInUse === 'subscription' ? (isSubConnected ? 'on' : 'warn') : undefined,
+            dotLabel: t('settings:model.auth.inUse'),
+          },
+          {
+            value: 'apiKey',
+            label: t('settings:model.apiKey.label'),
+            dot: authInUse === 'apiKey' ? 'on' : undefined,
+            dotLabel: t('settings:model.auth.inUse'),
+          },
+        ]}
+      />
+    </SettingsRow>
+  )
+
+  const bedrockRows = currentProvider?.is_bedrock && (
+    <>
+      <SettingsRow label={t('settings:model.bedrock.accessKeyId')} tip={t('settings:model.bedrock.accessKeyIdNote')}>
+        <SettingsInput
+          type="text"
+          value={newAwsAccessKeyId}
+          onChange={(e) => { setNewAwsAccessKeyId(e.target.value); setHasChanges(true) }}
+          placeholder={
+            awsCredentialsStatus?.has_access_key_id
+              ? awsCredentialsStatus.masked_access_key_id || t('settings:model.bedrock.accessKeyIdReplace')
+              : 'AKIA...'
+          }
+          aria-label={t('settings:model.bedrock.accessKeyId')}
+          autoComplete="off"
+        />
+      </SettingsRow>
+      <SettingsRow label={t('settings:model.bedrock.secretAccessKey')}>
+        <SettingsInput
+          type="password"
+          value={newAwsSecretAccessKey}
+          onChange={(e) => { setNewAwsSecretAccessKey(e.target.value); setHasChanges(true) }}
+          placeholder={
+            awsCredentialsStatus?.has_secret_access_key
+              ? t('settings:model.bedrock.secretReplace')
+              : t('settings:model.bedrock.secretEnter')
+          }
+          aria-label={t('settings:model.bedrock.secretAccessKey')}
+          autoComplete="off"
+        />
+      </SettingsRow>
+      <SettingsRow label={t('settings:model.bedrock.sessionToken')} tip={t('settings:model.bedrock.sessionTokenPlaceholder')}>
+        <SettingsInput
+          type="password"
+          value={newAwsSessionToken}
+          onChange={(e) => { setNewAwsSessionToken(e.target.value); setHasChanges(true) }}
+          aria-label={t('settings:model.bedrock.sessionToken')}
+          autoComplete="off"
+        />
+      </SettingsRow>
+      <SettingsRow label={t('settings:model.bedrock.region')} tip={t('settings:model.bedrock.regionNote')}>
+        <SettingsInput
+          type="text"
+          value={newAwsRegion || awsCredentialsStatus?.region || baseUrls['bedrock'] || ''}
+          onChange={(e) => { setNewAwsRegion(e.target.value); setHasChanges(true) }}
+          placeholder="us-east-1"
+          aria-label={t('settings:model.bedrock.region')}
+        />
+      </SettingsRow>
+    </>
+  )
+
+  // Base URL: suppressed for bedrock, whose region is in the AWS rows.
+  const serverUrlRow = currentProvider?.base_url_env && provider !== 'bedrock' && (
+    <SettingsRow label={t('settings:model.serverUrl')}>
+      <SettingsInput
+        type="text"
+        value={newBaseUrl || baseUrls[provider] || ''}
+        onChange={(e) => { setNewBaseUrl(e.target.value); setHasChanges(true) }}
+        placeholder={currentProvider?.default_base_url || t('settings:model.enterBaseUrl')}
+        aria-label={t('settings:model.serverUrl')}
+      />
+    </SettingsRow>
+  )
+
+  // ── Image / video generation: provider, key, model, own Save ──────────
+  const renderGenSection = (opts: {
+    title: string
+    providers: typeof providers
+    effectiveProvider: string
+    onProviderChange: (id: string) => void
+    apiKeyValue: string
+    onApiKeyChange: (value: string) => void
+    modelValue: string
+    onModelChange: (value: string) => void
+    modelOptions: string[]
+    modelPlaceholder: string
+    onSave: () => void
+    saving: boolean
+    hasChanges: boolean
+  }) => {
+    const info = opts.providers.find(p => p.id === opts.effectiveProvider)
+    return (
+      <SettingsSection title={opts.title}>
+        <SettingsRow label={t('settings:model.provider')}>
+          <div className={modelStyles.picker}>
             <ProviderSelect
-              value={provider}
-              options={providers}
-              onChange={handleProviderChange}
+              value={opts.effectiveProvider}
+              options={opts.providers}
               ariaLabel={t('settings:model.provider')}
+              onChange={opts.onProviderChange}
             />
           </div>
+        </SettingsRow>
+        {info?.requires_api_key && (
+          <SettingsRow
+            label={t('settings:model.apiKey.label')}
+            warning={!apiKeys[opts.effectiveProvider]?.has_key ? t('settings:model.apiKey.required') : undefined}
+          >
+            {renderKeyField(opts.effectiveProvider, opts.apiKeyValue, opts.onApiKeyChange)}
+          </SettingsRow>
+        )}
+        <SettingsRow label={t('settings:model.modelLabel')}>
+          <div className={modelStyles.picker}>
+            <ModelCombobox
+              value={opts.modelValue}
+              onChange={opts.onModelChange}
+              options={opts.modelOptions}
+              ariaLabel={t('settings:model.modelLabel')}
+              placeholder={opts.modelPlaceholder}
+            />
+          </div>
+        </SettingsRow>
+        <SettingsFooter>
+          <Button
+            variant="primary"
+            onClick={opts.onSave}
+            disabled={opts.saving || !opts.hasChanges}
+            icon={opts.saving ? spinner : undefined}
+          >
+            {opts.saving ? t('common:status.saving') : t('common:actions.save')}
+          </Button>
+        </SettingsFooter>
+      </SettingsSection>
+    )
+  }
 
-          {/* Model Configuration */}
-          {currentProvider && (
-            <>
-              {currentProvider.supports_catalog ? (
+  const imageGenProviders = providers.filter(p => p.has_image_gen)
+  const effectiveImgProvider = newImageGenProvider || imageGenProvider
+  const imgProviderInfo = imageGenProviders.find(p => p.id === effectiveImgProvider)
+  const videoGenProviders = providers.filter(p => p.has_video_gen)
+  const effectiveVidProvider = newVideoGenProvider || videoGenProvider
+  const vidProviderInfo = videoGenProviders.find(p => p.id === effectiveVidProvider)
+
+  // Ollama filters its installed list to vision-tagged names; other
+  // providers expose opaque ids, so they get their vision suggestions
+  // plus the live list.
+  const visionKeywords = ['llava', 'vision', 'moondream', 'bakllava', 'vl']
+  const vlmOptions = provider === 'remote'
+    ? (() => {
+        const vm = ollamaModels.filter(m =>
+          visionKeywords.some(kw => m.toLowerCase().includes(kw)))
+        return vm.length > 0 ? vm : ollamaModels
+      })()
+    : suggestionsFor(currentProvider?.suggested_models?.vlm)
+
+  return (
+    <SettingsPanel title={t('settings:nav.model')}>
+      {isLoading ? (
+        <SettingsSection title={t('settings:model.sections.agent')}>
+          <SettingsEmpty>
+            <span className={modelStyles.loading}>{spinner}{t('common:status.loading')}</span>
+          </SettingsEmpty>
+        </SettingsSection>
+      ) : (
+        <>
+          {/* The provider, then everything that belongs to it: its sign-in or
+              key, its endpoint, and its models. */}
+          <SettingsSection title={t('settings:model.sections.agent')}>
+            <SettingsRow label={t('settings:model.provider')}>
+              <div className={modelStyles.picker}>
+                <ProviderSelect
+                  value={provider}
+                  options={providers}
+                  onChange={handleProviderChange}
+                  ariaLabel={t('settings:model.provider')}
+                />
+              </div>
+            </SettingsRow>
+            {authRow}
+            {(!offersBoth || authView === 'subscription') && subscriptionRows}
+            {(!offersBoth || authView === 'apiKey') && apiKeyRow}
+            {/* OpenRouter credits (catalog providers only) */}
+            {currentProvider?.supports_catalog && (
+              <OpenRouterCreditsBanner
+                send={send}
+                onMessage={onMessage}
+                isConnected={isConnected}
+                hasApiKey={!!apiKeys[provider]?.has_key}
+              />
+            )}
+            {bedrockRows}
+            {serverUrlRow}
+            {currentProvider && !currentProvider.supports_catalog && (
+              <SettingsRow label={t('settings:model.llmModel')}>
+                <div className={modelStyles.picker}>
+                  <ModelCombobox
+                    value={llmModel}
+                    onChange={setLlmModel}
+                    options={llmOptions}
+                    loading={modelsLoading}
+                    ariaLabel={t('settings:model.llmModel')}
+                    placeholder={currentLlmModel || t('settings:model.enterLlmModel')}
+                  />
+                </div>
+              </SettingsRow>
+            )}
+            {currentProvider?.has_vlm && !currentProvider.supports_catalog && (
+              <SettingsRow label={t('settings:model.vlmModel')}>
+                <div className={modelStyles.picker}>
+                  <ModelCombobox
+                    value={vlmModel}
+                    onChange={setVlmModel}
+                    options={vlmOptions}
+                    loading={modelsLoading}
+                    ariaLabel={t('settings:model.vlmModel')}
+                    placeholder={currentVlmModel || t('settings:model.enterVlmModel')}
+                  />
+                </div>
+              </SettingsRow>
+            )}
+            {ollamaParts}
+            {currentProvider?.supports_catalog && (
+              <>
                 <OpenRouterModelPicker
                   models={orCatalog.models}
                   loading={orCatalog.loading}
@@ -693,183 +1301,7 @@ export function ModelSettings() {
                   value={llmModel}
                   onChange={(v) => setLlmModel(v)}
                 />
-              ) : (
-                <div className={styles.formGroup}>
-                  <label>{t('settings:model.llmModel')}</label>
-                  <ModelCombobox
-                    value={llmModel}
-                    onChange={setLlmModel}
-                    options={llmOptions}
-                    loading={modelsLoading}
-                    ariaLabel={t('settings:model.llmModel')}
-                    placeholder={currentLlmModel || t('settings:model.enterLlmModel')}
-                  />
-                </div>
-              )}
-
-              {/* Download new Ollama model / Install Ollama */}
-              {provider === 'remote' && (
-                <div className={styles.ollamaDownloadSection}>
-                  {/* Ollama not detected — show install flow */}
-                  {!ollamaModelsLoading && ollamaAvailable === false && (
-                    <div className={styles.ollamaInstallBanner}>
-                      {/* idle: prompt to install */}
-                      {ollamaInstallPhase === 'idle' && (
-                        <>
-                          <div className={styles.ollamaInstallText}>
-                            <strong>{t('settings:model.ollama.notDetected')}</strong>
-                            <span>{t('settings:model.ollama.notDetectedDesc')}</span>
-                          </div>
-                          <div className={styles.ollamaInstallActions}>
-                            <button
-                              className={styles.installOllamaBtn}
-                              onClick={() => {
-                                setOllamaInstallPhase('installing')
-                                setOllamaInstallLog([])
-                                send('local_llm_install')
-                              }}
-                            >
-                              {t('settings:model.ollama.install')}
-                            </button>
-                            <button
-                              className={styles.retryOllamaBtn}
-                              onClick={() => {
-                                setOllamaModelsLoading(true)
-                                dispatch(setOllamaModels({ models: [], available: false }))
-                                send('ollama_models_get', { baseUrl: newBaseUrl || baseUrls['remote'] || undefined })
-                              }}
-                            >
-                              {t('common:actions.retry')}
-                            </button>
-                          </div>
-                        </>
-                      )}
-
-                      {/* installing: progress bar + live log */}
-                      {ollamaInstallPhase === 'installing' && (() => {
-                        const pct = getOllamaInstallPercent(ollamaInstallLog)
-                        return (
-                          <div className={styles.ollamaInstallProgress}>
-                            <div className={styles.ollamaInstallProgressHeader}>
-                              <Loader2 size={14} className={styles.spinning} />
-                              <strong>{t('settings:model.ollama.installing')}</strong>
-                              <span className={styles.ollamaInstallPct}>{pct}%</span>
-                            </div>
-                            <div className={styles.ollamaInstallProgressBar}>
-                              <div className={styles.ollamaInstallProgressFill} style={{ width: `${pct}%` }} />
-                            </div>
-                            <div className={styles.ollamaInstallLog}>
-                              {ollamaInstallLog.length === 0
-                                ? <span className={styles.ollamaInstallLogLine}>{t('settings:model.ollama.starting')}</span>
-                                : ollamaInstallLog.map((line, i) => (
-                                    <span key={i} className={styles.ollamaInstallLogLine}>{line}</span>
-                                  ))
-                              }
-                            </div>
-                          </div>
-                        )
-                      })()}
-
-                      {/* error: show message + back button */}
-                      {ollamaInstallPhase === 'error' && (
-                        <>
-                          <div className={styles.ollamaInstallText}>
-                            <strong>{t('settings:model.ollama.installFailed')}</strong>
-                            <span>{ollamaInstallError}</span>
-                          </div>
-                          <button
-                            className={styles.retryOllamaBtn}
-                            onClick={() => {
-                              setOllamaInstallPhase('idle')
-                              setOllamaInstallError('')
-                            }}
-                          >
-                            {t('settings:model.ollama.back')}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Model download — only shown when Ollama is running */}
-                  {ollamaAvailable === true && pullPhase === 'idle' && (
-                    <button className={styles.downloadModelBtn} onClick={handleDownloadModelClick}>
-                      {t('settings:model.ollama.downloadNew')}
-                    </button>
-                  )}
-
-                  {pullPhase === 'selecting' && (
-                    <div className={styles.pullModelPanel}>
-                      <div className={styles.pullPanelHeader}>
-                        <span>{t('settings:model.ollama.selectModel')}</span>
-                        <button onClick={() => setPullPhase('idle')}>&#x2715;</button>
-                      </div>
-                      <input
-                        className={styles.pullModelSearch}
-                        placeholder={t('settings:model.ollama.searchModels')}
-                        value={modelSearch}
-                        onChange={e => setModelSearch(e.target.value)}
-                      />
-                      <div className={styles.pullModelList}>
-                        {suggestedModels
-                          .filter(m =>
-                            m.name.toLowerCase().includes(modelSearch.toLowerCase()) ||
-                            m.label.toLowerCase().includes(modelSearch.toLowerCase())
-                          )
-                          .map(m => (
-                            <label
-                              key={m.name}
-                              className={`${styles.pullModelItem} ${selectedPullModel === m.name ? styles.pullModelItemSelected : ''}`}
-                            >
-                              <input
-                                type="radio"
-                                checked={selectedPullModel === m.name}
-                                onChange={() => setSelectedPullModel(m.name)}
-                              />
-                              <span className={styles.pullModelName}>{m.label}</span>
-                              <span className={styles.pullModelSize}>{m.size}</span>
-                              {m.recommended && <span className={styles.pullModelBadge}>{t('settings:model.ollama.recommended')}</span>}
-                            </label>
-                          ))}
-                      </div>
-                      <div className={styles.pullPanelFooter}>
-                        <button
-                          className={styles.pullStartBtn}
-                          onClick={handleStartPull}
-                          disabled={!selectedPullModel}
-                        >
-                          {t('settings:model.ollama.download')}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {pullPhase === 'pulling' && (
-                    <div className={styles.pullProgressPanel}>
-                      <span>{t('settings:model.ollama.downloading', { model: selectedPullModel })}</span>
-                      {pullBytes && pullBytes.total > 0 ? (
-                        <>
-                          <div className={styles.pullProgressBar}>
-                            <div className={styles.pullProgressFill} style={{ width: `${pullBytes.percent}%` }} />
-                          </div>
-                          <div className={styles.pullProgressInfo}>
-                            <span>{fmtBytes(pullBytes.completed)} / {fmtBytes(pullBytes.total)}</span>
-                            <span>{pullBytes.percent}%</span>
-                          </div>
-                        </>
-                      ) : (
-                        <div className={styles.pullProgressBar}>
-                          <div className={styles.pullProgressFill} style={{ width: '0%' }} />
-                        </div>
-                      )}
-                      <p className={styles.pullStatusText}>{pullStatus || t('settings:model.ollama.startingShort')}</p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {currentProvider.has_vlm && (
-                currentProvider.supports_catalog ? (
+                {currentProvider.has_vlm && (
                   <OpenRouterModelPicker
                     models={orCatalog.models}
                     loading={orCatalog.loading}
@@ -881,656 +1313,117 @@ export function ModelSettings() {
                     value={vlmModel}
                     onChange={(v) => setVlmModel(v)}
                   />
-                ) : (
-                <div className={styles.formGroup}>
-                  <label>{t('settings:model.vlmModel')}</label>
-                  {(() => {
-                    // Ollama filters its installed list to vision-tagged
-                    // names; other providers expose opaque ids, so they get
-                    // their vision suggestions plus the live list.
-                    const visionKeywords = ['llava', 'vision', 'moondream', 'bakllava', 'vl']
-                    const vlmOptions = provider === 'remote'
-                      ? (() => {
-                          const vm = ollamaModels.filter(m =>
-                            visionKeywords.some(kw => m.toLowerCase().includes(kw)))
-                          return vm.length > 0 ? vm : ollamaModels
-                        })()
-                      : suggestionsFor(currentProvider.suggested_models?.vlm)
-                    return (
-                      <ModelCombobox
-                        value={vlmModel}
-                        onChange={setVlmModel}
-                        options={vlmOptions}
-                        loading={modelsLoading}
-                        ariaLabel={t('settings:model.vlmModel')}
-                        placeholder={currentVlmModel || t('settings:model.enterVlmModel')}
-                      />
-                    )
-                  })()}
-                </div>
-                )
-              )}
-            </>
-          )}
-
-          {/* Auth (Subscription OAuth + API Key) — either method authorizes
-              the provider. When the provider supports both, the subscription
-              block sits above an "or" divider and the API-key block sits
-              below; whichever is configured wins. When only API-key auth is
-              available (most providers), the subscription block is skipped
-              and the API key section renders as usual. Element vocabulary
-              is intentionally the same as the IntegrationsSettings "OAuth
-              or Token" pattern: connectFormDivider between choices,
-              standard formGroup / formInput / Button elements throughout. */}
-          {(() => {
-            const supportsSub = !!currentProvider?.supports_subscription_oauth
-            const subStatus = subscriptionOauth[provider]
-            const isSubConnected = !!subStatus?.connected
-            const isSubPending = !!subscriptionPending[provider]
-            const pb = subscriptionPasteback[provider]
-            const codeValue = pastebackInput[provider] || ''
-            const hasStoredKey = !!apiKeys[provider]?.has_key
-            const requiresKey = !!currentProvider?.requires_api_key
-            // With both a sign-in and a saved key, say which one is used.
-            const subscriptionInUse = supportsSub && hasStoredKey && subscriptionOwnsAuth(provider)
-            // When the subscription is connected, the API-key block collapses
-            // by default under a subtle toggle. The user can still expand it
-            // to change / clear a stored key without disconnecting first.
-            const apiKeyExpanded =
-              apiKeyExpandedByUser[provider] ?? (!isSubConnected || hasStoredKey)
-
-            const subscriptionBlock = supportsSub && (
-              <div className={styles.formGroup}>
-                {provider === 'anthropic' && (
-                  <p className={styles.hint}>{t('settings:model.subscription.claudeProfileNote')}</p>
                 )}
-                <label>
-                  {t('settings:model.subscription.label')}
-                  {isSubConnected ? (
-                    <Badge variant="success" style={{ marginLeft: 8 }}>{t('common:status.connected')}</Badge>
-                  ) : pb?.awaiting ? (
-                    <Badge variant="default" style={{ marginLeft: 8 }}>{t('settings:model.subscription.awaitingCode')}</Badge>
-                  ) : null}
-                  {subscriptionInUse && (
-                    <Badge variant="primary" style={{ marginLeft: 8 }}>{t('settings:model.inUse')}</Badge>
-                  )}
-                </label>
-
-                {isSubConnected ? (
-                  <>
-                    {(subStatus?.email || subStatus?.plan) && (
-                      <span className={styles.subscriptionIdentity}>
-                        {[subStatus?.email, subStatus?.plan].filter(Boolean).join(' · ')}
-                      </span>
-                    )}
-                    <div className={styles.subscriptionButtonRow}>
-                      <Button
-                        variant="secondary"
-                        disabled={isSubPending}
-                        onClick={() => {
-                          dispatch(setSubscriptionPending({ provider, pending: true }))
-                          send('model_subscription_disconnect', { provider })
-                        }}
-                      >
-                        {isSubPending ? <Loader2 size={14} className={styles.spinning} /> : t('common:actions.disconnect')}
-                      </Button>
-                    </div>
-                  </>
-                ) : pb?.awaiting ? (
-                  <>
-                    <input
-                      type="text"
-                      placeholder={t('settings:model.subscription.pastePlaceholder')}
-                      value={codeValue}
-                      onChange={(e) => setPastebackInput({ ...pastebackInput, [provider]: e.target.value })}
-                      disabled={isSubPending}
-                    />
-                    <div className={styles.subscriptionButtonRow}>
-                      <Button
-                        variant="primary"
-                        disabled={isSubPending || !codeValue.trim()}
-                        onClick={() => {
-                          dispatch(setSubscriptionPending({ provider, pending: true }))
-                          send('model_subscription_complete', {
-                            provider,
-                            code: codeValue.trim(),
-                            attemptId: pb.attemptId,
-                          })
-                        }}
-                      >
-                        {isSubPending ? <Loader2 size={14} className={styles.spinning} /> : t('settings:model.subscription.submitCode')}
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={isSubPending}
-                        onClick={() => {
-                          dispatch(clearSubscriptionPasteback(provider))
-                          setPastebackInput({ ...pastebackInput, [provider]: '' })
-                        }}
-                      >
-                        {t('common:actions.cancel')}
-                      </Button>
-                      {pb.authUrl && (
-                        <a
-                          href={pb.authUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className={styles.subscriptionInlineLink}
-                        >
-                          {t('settings:model.subscription.reopenSignIn')}
-                        </a>
-                      )}
-                    </div>
-                    {pb.errorMessage && (
-                      <div className={styles.formError}>{pb.errorMessage}</div>
-                    )}
-                  </>
-                ) : subStatus?.setup ? (
-                  // Claude Code is missing or too old to sign in: offer to set
-                  // it up instead of a sign-in that cannot open a browser.
-                  <>
-                    <p className={styles.hint}>
-                      {subStatus.setup.action === 'install'
-                        ? t('settings:model.subscription.claudeCodeMissing')
-                        : subStatus.setup.version
-                          ? t('settings:model.subscription.claudeCodeOutdated', { version: subStatus.setup.version })
-                          : t('settings:model.subscription.claudeCodeOutdatedUnknown')}
-                    </p>
-                    <div className={styles.subscriptionButtonRow}>
-                      <Button
-                        variant="primary"
-                        disabled={isSubPending}
-                        onClick={() => {
-                          dispatch(setSubscriptionPending({ provider, pending: true }))
-                          send('model_subscription_setup', { provider })
-                        }}
-                      >
-                        {subStatus.setup.action === 'install'
-                          ? (isSubPending
-                            ? <><Loader2 size={14} className={styles.spinning} /> {t('settings:model.subscription.installingClaudeCode')}</>
-                            : t('settings:model.subscription.installClaudeCode'))
-                          : (isSubPending
-                            ? <><Loader2 size={14} className={styles.spinning} /> {t('settings:model.subscription.updatingClaudeCode')}</>
-                            : t('settings:model.subscription.updateClaudeCode'))}
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <div className={styles.subscriptionButtonRow}>
-                    <Button
-                      variant="primary"
-                      disabled={isSubPending}
-                      onClick={() => {
-                        dispatch(setSubscriptionPending({ provider, pending: true }))
-                        // OpenAI's OAuth uses a proper loopback callback
-                        // (http://localhost:1455/auth/callback) — the browser
-                        // redirects back automatically, no paste needed.
-                        // xAI/Grok's flow ends on a "copy this code" page in
-                        // most browser contexts, so it goes through the
-                        // paste-back flow instead.
-                        // Claude Code manages its own browser callback too.
-                        const useLoopback = provider === 'openai' || provider === 'anthropic'
-                        send(
-                          useLoopback ? 'model_subscription_connect' : 'model_subscription_prepare',
-                          { provider },
-                        )
-                        showToast(
-                          'success',
-                          t('settings:model.toast.openingBrowser', { provider: currentProvider?.name || provider }),
-                        )
-                      }}
-                    >
-                      {isSubPending
-                        ? <><Loader2 size={14} className={styles.spinning} /> {t('settings:model.subscription.openingBrowser')}</>
-                        : (currentProvider?.subscription_label || t('settings:model.subscription.signInWith', { provider: currentProvider?.name || provider }))}
-                    </Button>
-                  </div>
-                )}
-                {!isSubConnected && subStatus?.configured && (
-                  <>
-                    <p className={styles.hint}>{t('settings:model.subscription.recoveryHint')}</p>
-                    <Button
-                      variant="secondary"
-                      disabled={isSubPending}
-                      onClick={() => {
-                        dispatch(setSubscriptionPending({ provider, pending: true }))
-                        send('model_subscription_disconnect', { provider })
-                      }}
-                    >
-                      {t('common:actions.disconnect')}
-                    </Button>
-                  </>
-                )}
-                {subStatus?.error && !subStatus.setup && (
-                  <p role="alert" className={styles.hint}>{subStatus.error}</p>
-                )}
-              </div>
-            )
-
-            // Compact "Use API key instead" toggle when subscription owns
-            // auth. Clicking expands the full API-key formGroup below the
-            // divider, so the user can still add/replace a key without
-            // disconnecting the subscription first.
-            const apiKeyCollapsedToggle = supportsSub && isSubConnected && !apiKeyExpanded && (
-              <button
-                type="button"
-                className={styles.subscriptionSecondaryLink}
-                onClick={() => setApiKeyExpandedByUser({ ...apiKeyExpandedByUser, [provider]: true })}
-              >
-                {t('settings:model.subscription.useApiKeyInstead')}
-              </button>
-            )
-
-            const apiKeyBlock = requiresKey && (
-              <div className={styles.formGroup}>
-                <label>
-                  {t('settings:model.apiKey.label')}
-                  {subscriptionInUse ? (
-                    <Badge variant="default" style={{ marginLeft: 8 }}>{t('settings:model.notInUse')}</Badge>
-                  ) : hasStoredKey ? (
-                    <Badge variant="success" style={{ marginLeft: 8 }}>{t('settings:model.apiKey.configured')}</Badge>
-                  ) : isSubConnected ? (
-                    <Badge variant="default" style={{ marginLeft: 8 }}>{t('settings:model.apiKey.optional')}</Badge>
-                  ) : (
-                    <Badge variant="warning" style={{ marginLeft: 8 }}>{t('settings:model.apiKey.required')}</Badge>
-                  )}
-                </label>
-                {hasStoredKey && renderStoredKey(provider)}
-                <input
-                  type="password"
-                  value={newApiKey}
-                  onChange={(e) => { setNewApiKey(e.target.value); setHasChanges(true) }}
-                  placeholder={hasStoredKey ? t('settings:model.apiKey.replacePlaceholder') : t('settings:model.apiKey.enterPlaceholder')}
-                />
-                {currentProvider?.openrouter_proxy && (
-                  <p style={{ fontSize: '0.78rem', color: 'var(--text-muted, #888)', marginTop: 6, lineHeight: 1.4 }}>
-                    {apiKeys['openrouter']?.has_key
-                      ? t('settings:model.apiKey.proxyConfigured')
-                      : t('settings:model.apiKey.proxyFallback')}
-                  </p>
-                )}
-              </div>
-            )
-
-            // If the provider doesn't support subscription auth, only the
-            // API-key block renders — no divider, no wrapper.
-            if (!supportsSub) return apiKeyBlock
-
-            return (
-              <>
-                {subscriptionBlock}
-                {requiresKey && (
-                  <div className={styles.connectFormDivider}>{t('settings:model.or')}</div>
-                )}
-                {apiKeyCollapsedToggle}
-                {(apiKeyExpanded || !isSubConnected) && apiKeyBlock}
               </>
-            )
-          })()}
-
-          {/* OpenRouter credits (catalog providers only — OR today) */}
-          {currentProvider?.supports_catalog && (
-            <OpenRouterCreditsBanner
-              send={send}
-              onMessage={onMessage}
-              isConnected={isConnected}
-              hasApiKey={!!apiKeys[provider]?.has_key}
-            />
-          )}
-
-          {/* AWS Bedrock credentials */}
-          {currentProvider?.is_bedrock && (
-            <>
-              <div className={styles.formGroup}>
-                <label>
-                  {t('settings:model.bedrock.accessKeyId')}
-                  {awsCredentialsStatus?.has_access_key_id ? (
-                    <Badge variant="success" style={{ marginLeft: 8 }}>{t('settings:model.apiKey.configured')}</Badge>
-                  ) : (
-                    <Badge variant="warning" style={{ marginLeft: 8 }}>{t('settings:model.apiKey.optional')}</Badge>
-                  )}
-                </label>
-                {awsCredentialsStatus?.has_access_key_id && (
-                  <div className={styles.maskedKey}>{awsCredentialsStatus.masked_access_key_id}</div>
-                )}
-                <input
-                  type="text"
-                  value={newAwsAccessKeyId}
-                  onChange={(e) => { setNewAwsAccessKeyId(e.target.value); setHasChanges(true) }}
-                  placeholder={
-                    awsCredentialsStatus?.has_access_key_id
-                      ? t('settings:model.bedrock.accessKeyIdReplace')
-                      : 'AKIA...'
-                  }
-                  autoComplete="off"
-                />
-                <p style={{ fontSize: '0.78rem', color: 'var(--text-muted, #888)', marginTop: 6, lineHeight: 1.4 }}>
-                  {t('settings:model.bedrock.accessKeyIdNote')}
-                </p>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>
-                  {t('settings:model.bedrock.secretAccessKey')}
-                  {awsCredentialsStatus?.has_secret_access_key && (
-                    <Badge variant="success" style={{ marginLeft: 8 }}>{t('settings:model.apiKey.configured')}</Badge>
-                  )}
-                </label>
-                <input
-                  type="password"
-                  value={newAwsSecretAccessKey}
-                  onChange={(e) => { setNewAwsSecretAccessKey(e.target.value); setHasChanges(true) }}
-                  placeholder={
-                    awsCredentialsStatus?.has_secret_access_key
-                      ? t('settings:model.bedrock.secretReplace')
-                      : t('settings:model.bedrock.secretEnter')
-                  }
-                  autoComplete="off"
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>
-                  {t('settings:model.bedrock.sessionToken')} <span style={{ color: 'var(--text-muted, #888)' }}>{t('settings:model.bedrock.optionalSuffix')}</span>
-                </label>
-                <input
-                  type="password"
-                  value={newAwsSessionToken}
-                  onChange={(e) => { setNewAwsSessionToken(e.target.value); setHasChanges(true) }}
-                  placeholder={t('settings:model.bedrock.sessionTokenPlaceholder')}
-                  autoComplete="off"
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>{t('settings:model.bedrock.region')}</label>
-                <input
-                  type="text"
-                  value={newAwsRegion || awsCredentialsStatus?.region || baseUrls['bedrock'] || ''}
-                  onChange={(e) => { setNewAwsRegion(e.target.value); setHasChanges(true) }}
-                  placeholder="us-east-1"
-                />
-                <p style={{ fontSize: '0.78rem', color: 'var(--text-muted, #888)', marginTop: 6, lineHeight: 1.4 }}>
-                  {t('settings:model.bedrock.regionNote')}
-                </p>
-              </div>
-            </>
-          )}
-
-          {/* Base URL — suppressed for bedrock since region lives in the AWS block above */}
-          {currentProvider?.base_url_env && provider !== 'bedrock' && (
-            <div className={styles.formGroup}>
-              <label>{t('settings:model.serverUrl')}</label>
-              <input
-                type="text"
-                value={newBaseUrl || baseUrls[provider] || ''}
-                onChange={(e) => { setNewBaseUrl(e.target.value); setHasChanges(true) }}
-                placeholder={currentProvider?.default_base_url || t('settings:model.enterBaseUrl')}
-              />
-            </div>
-          )}
-
-          {/* Actions */}
-          <div className={styles.sectionFooter} style={{ borderTop: 'none', paddingTop: 0 }}>
-            <Button
-              variant="secondary"
-              onClick={handleTestConnection}
-              disabled={
-                isTesting || testRequiresKey
-              }
-              title={
-                testRequiresKey
-                  ? t('settings:model.actions.testRequiresKey')
-                  : ''
-              }
-            >
-              {isTesting ? (
-                <>
-                  <Loader2 size={14} className={styles.spinning} />
-                  {t('settings:model.actions.testing')}
-                </>
-              ) : (
-                t('settings:model.actions.testConnection')
-              )}
-            </Button>
-            <Button
-              variant="primary"
-              onClick={handleSave}
-              disabled={
-                isSaving ||
-                isTesting ||
-                !(hasChanges || providerDraft.isDirty || llmModelDraft.isDirty || vlmModelDraft.isDirty)
-              }
-            >
-              {isSaving ? (
-                <>
-                  <Loader2 size={14} className={styles.spinning} />
-                  {t('common:status.saving')}
-                </>
-              ) : isTesting && testBeforeSave ? (
-                <>
-                  <Loader2 size={14} className={styles.spinning} />
-                  {t('settings:model.actions.testingConnection')}
-                </>
-              ) : (
-                t('common:actions.save')
-              )}
-            </Button>
-            {(providerDraft.remoteChanged || llmModelDraft.remoteChanged || vlmModelDraft.remoteChanged) && (
-              <RemoteChangeHint
-                onLoadLatest={() => {
-                  providerDraft.acceptRemote()
-                  llmModelDraft.acceptRemote()
-                  vlmModelDraft.acceptRemote()
-                }}
-              />
             )}
-          </div>
+            <SettingsFooter>
+              {(providerDraft.remoteChanged || llmModelDraft.remoteChanged || vlmModelDraft.remoteChanged) && (
+                <RemoteChangeHint
+                  onLoadLatest={() => {
+                    providerDraft.acceptRemote()
+                    llmModelDraft.acceptRemote()
+                    vlmModelDraft.acceptRemote()
+                  }}
+                />
+              )}
+              <Button
+                variant="secondary"
+                onClick={handleTestConnection}
+                disabled={isTesting || testRequiresKey}
+                title={testRequiresKey ? t('settings:model.actions.testRequiresKey') : ''}
+                icon={isTesting ? spinner : undefined}
+              >
+                {isTesting ? t('settings:model.actions.testing') : t('settings:model.actions.testConnection')}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={handleSave}
+                disabled={
+                  isSaving ||
+                  isTesting ||
+                  !(hasChanges || providerDraft.isDirty || llmModelDraft.isDirty || vlmModelDraft.isDirty)
+                }
+                icon={isSaving || (isTesting && testBeforeSave) ? spinner : undefined}
+              >
+                {isSaving
+                  ? t('common:status.saving')
+                  : isTesting && testBeforeSave
+                    ? t('settings:model.actions.testingConnection')
+                    : t('common:actions.save')}
+              </Button>
+            </SettingsFooter>
+          </SettingsSection>
 
-          {/* Image Generation */}
-          <hr style={{ border: 'none', borderTop: '1px solid var(--border-primary)', margin: 'var(--space-4) 0' }} />
-          <div className={styles.sectionHeader} style={{ marginBottom: 'var(--space-3)' }}>
-            <h3>{t('settings:model.imageGen.title')}</h3>
-            <p>{t('settings:model.imageGen.subtitle')}</p>
-          </div>
-          {(() => {
-            const imageGenProviders = providers.filter(p => p.has_image_gen)
-            const effectiveImgProvider = newImageGenProvider || imageGenProvider
-            const imgProviderInfo = imageGenProviders.find(p => p.id === effectiveImgProvider)
-            return (
-              <div className={styles.settingsForm} style={{ paddingTop: 0 }}>
-                <div className={styles.formGroup}>
-                  <label>{t('settings:model.provider')}</label>
-                  <ProviderSelect
-                    value={effectiveImgProvider}
-                    options={imageGenProviders}
-                    ariaLabel={t('settings:model.provider')}
-                    onChange={(id) => {
-                      const sel = imageGenProviders.find(p => p.id === id)
-                      setNewImageGenProvider(id)
-                      setNewImageGenModel(sel?.image_gen_model || '')
-                      setNewImageGenApiKey('')
-                      setImageGenHasChanges(true)
-                    }}
-                  />
-                </div>
+          {renderGenSection({
+            title: t('settings:model.imageGen.title'),
+            providers: imageGenProviders,
+            effectiveProvider: effectiveImgProvider,
+            onProviderChange: (id) => {
+              const sel = imageGenProviders.find(p => p.id === id)
+              setNewImageGenProvider(id)
+              setNewImageGenModel(sel?.image_gen_model || '')
+              setNewImageGenApiKey('')
+              setImageGenHasChanges(true)
+            },
+            apiKeyValue: newImageGenApiKey,
+            onApiKeyChange: (value) => { setNewImageGenApiKey(value); setImageGenHasChanges(true) },
+            modelValue: newImageGenModel || currentImageGenModel || '',
+            onModelChange: (v) => { setNewImageGenModel(v); setImageGenHasChanges(true) },
+            modelOptions: imgProviderInfo?.suggested_models?.image_gen ?? [],
+            modelPlaceholder: imgProviderInfo?.image_gen_model || t('settings:model.imageGen.defaultModel'),
+            onSave: handleImageGenSave,
+            saving: isImageGenSaving,
+            hasChanges: imageGenHasChanges,
+          })}
 
-                {/* API Key for image gen provider */}
-                {imgProviderInfo?.requires_api_key && (
-                  <div className={styles.formGroup}>
-                    <label>
-                      {t('settings:model.apiKey.label')}
-                      {apiKeys[effectiveImgProvider]?.has_key ? (
-                        <Badge variant="success" style={{ marginLeft: 8 }}>{t('settings:model.apiKey.configured')}</Badge>
-                      ) : (
-                        <Badge variant="warning" style={{ marginLeft: 8 }}>{t('settings:model.apiKey.required')}</Badge>
-                      )}
-                    </label>
-                    {apiKeys[effectiveImgProvider]?.has_key && renderStoredKey(effectiveImgProvider)}
-                    <input
-                      type="password"
-                      value={newImageGenApiKey}
-                      onChange={(e) => { setNewImageGenApiKey(e.target.value); setImageGenHasChanges(true) }}
-                      placeholder={apiKeys[effectiveImgProvider]?.has_key ? t('settings:model.apiKey.replacePlaceholder') : t('settings:model.apiKey.enterPlaceholder')}
-                    />
-                  </div>
-                )}
+          {renderGenSection({
+            title: t('settings:model.videoGen.title'),
+            providers: videoGenProviders,
+            effectiveProvider: effectiveVidProvider,
+            onProviderChange: (id) => {
+              const sel = videoGenProviders.find(p => p.id === id)
+              setNewVideoGenProvider(id)
+              setNewVideoGenModel(sel?.video_gen_model || '')
+              setNewVideoGenApiKey('')
+              setVideoGenHasChanges(true)
+            },
+            apiKeyValue: newVideoGenApiKey,
+            onApiKeyChange: (value) => { setNewVideoGenApiKey(value); setVideoGenHasChanges(true) },
+            modelValue: newVideoGenModel || currentVideoGenModel || '',
+            onModelChange: (v) => { setNewVideoGenModel(v); setVideoGenHasChanges(true) },
+            modelOptions: vidProviderInfo?.suggested_models?.video_gen ?? [],
+            modelPlaceholder: vidProviderInfo?.video_gen_model || t('settings:model.imageGen.defaultModel'),
+            onSave: handleVideoGenSave,
+            saving: isVideoGenSaving,
+            hasChanges: videoGenHasChanges,
+          })}
 
-                {/* Model override */}
-                <div className={styles.formGroup}>
-                  <label>{t('settings:model.modelLabel')}</label>
-                  <ModelCombobox
-                    value={newImageGenModel || currentImageGenModel || ''}
-                    onChange={(v) => { setNewImageGenModel(v); setImageGenHasChanges(true) }}
-                    options={imgProviderInfo?.suggested_models?.image_gen ?? []}
-                    ariaLabel={t('settings:model.modelLabel')}
-                    placeholder={imgProviderInfo?.image_gen_model || t('settings:model.imageGen.defaultModel')}
-                  />
-                </div>
-
-                <div className={styles.sectionFooter} style={{ borderTop: 'none', paddingTop: 0 }}>
-                  <Button
-                    variant="primary"
-                    onClick={handleImageGenSave}
-                    disabled={isImageGenSaving || !imageGenHasChanges}
-                  >
-                    {isImageGenSaving ? (
-                      <>
-                        <Loader2 size={14} className={styles.spinning} />
-                        {t('common:status.saving')}
-                      </>
-                    ) : (
-                      t('common:actions.save')
-                    )}
-                  </Button>
-                </div>
-              </div>
-            )
-          })()}
-
-          {/* Video Generation */}
-          <hr style={{ border: 'none', borderTop: '1px solid var(--border-primary)', margin: 'var(--space-4) 0' }} />
-          <div className={styles.sectionHeader} style={{ marginBottom: 'var(--space-3)' }}>
-            <h3>{t('settings:model.videoGen.title')}</h3>
-            <p>{t('settings:model.videoGen.subtitle')}</p>
-          </div>
-          {(() => {
-            const videoGenProviders = providers.filter(p => p.has_video_gen)
-            const effectiveVidProvider = newVideoGenProvider || videoGenProvider
-            const vidProviderInfo = videoGenProviders.find(p => p.id === effectiveVidProvider)
-            return (
-              <div className={styles.settingsForm} style={{ paddingTop: 0 }}>
-                <div className={styles.formGroup}>
-                  <label>{t('settings:model.provider')}</label>
-                  <ProviderSelect
-                    value={effectiveVidProvider}
-                    options={videoGenProviders}
-                    ariaLabel={t('settings:model.provider')}
-                    onChange={(id) => {
-                      const sel = videoGenProviders.find(p => p.id === id)
-                      setNewVideoGenProvider(id)
-                      setNewVideoGenModel(sel?.video_gen_model || '')
-                      setNewVideoGenApiKey('')
-                      setVideoGenHasChanges(true)
-                    }}
-                  />
-                </div>
-
-                {/* API Key for video gen provider */}
-                {vidProviderInfo?.requires_api_key && (
-                  <div className={styles.formGroup}>
-                    <label>
-                      {t('settings:model.apiKey.label')}
-                      {apiKeys[effectiveVidProvider]?.has_key ? (
-                        <Badge variant="success" style={{ marginLeft: 8 }}>{t('settings:model.apiKey.configured')}</Badge>
-                      ) : (
-                        <Badge variant="warning" style={{ marginLeft: 8 }}>{t('settings:model.apiKey.required')}</Badge>
-                      )}
-                    </label>
-                    {apiKeys[effectiveVidProvider]?.has_key && renderStoredKey(effectiveVidProvider)}
-                    <input
-                      type="password"
-                      value={newVideoGenApiKey}
-                      onChange={(e) => { setNewVideoGenApiKey(e.target.value); setVideoGenHasChanges(true) }}
-                      placeholder={apiKeys[effectiveVidProvider]?.has_key ? t('settings:model.apiKey.replacePlaceholder') : t('settings:model.apiKey.enterPlaceholder')}
-                    />
-                  </div>
-                )}
-
-                {/* Model override */}
-                <div className={styles.formGroup}>
-                  <label>{t('settings:model.modelLabel')}</label>
-                  <ModelCombobox
-                    value={newVideoGenModel || currentVideoGenModel || ''}
-                    onChange={(v) => { setNewVideoGenModel(v); setVideoGenHasChanges(true) }}
-                    options={vidProviderInfo?.suggested_models?.video_gen ?? []}
-                    ariaLabel={t('settings:model.modelLabel')}
-                    placeholder={vidProviderInfo?.video_gen_model || t('settings:model.imageGen.defaultModel')}
-                  />
-                </div>
-
-                <div className={styles.sectionFooter} style={{ borderTop: 'none', paddingTop: 0 }}>
-                  <Button
-                    variant="primary"
-                    onClick={handleVideoGenSave}
-                    disabled={isVideoGenSaving || !videoGenHasChanges}
-                  >
-                    {isVideoGenSaving ? (
-                      <>
-                        <Loader2 size={14} className={styles.spinning} />
-                        {t('common:status.saving')}
-                      </>
-                    ) : (
-                      t('common:actions.save')
-                    )}
-                  </Button>
-                </div>
-              </div>
-            )
-          })()}
-
-          <hr style={{ border: 'none', borderTop: '1px solid var(--border-primary)', margin: 'var(--space-4) 0' }} />
-
-          {/* Step Reasoning: the setting of the provider chosen above */}
-          <div className={styles.toggleGroup}>
-            <div className={styles.toggleInfo}>
-              <span className={styles.toggleLabel}>{t('settings:model.decisionReasoning.label')}</span>
-              <span className={styles.toggleDesc}>
-                {t('settings:model.decisionReasoning.desc')}
-              </span>
-            </div>
-            <input
-              type="checkbox"
-              className={styles.toggle}
-              checked={decisionReasoning[provider] ?? false}
-              onChange={(e) => {
-                dispatch(setDecisionReasoningFor({ provider, enabled: e.target.checked }))
-                send('decision_reasoning_set', { provider, enabled: e.target.checked })
-              }}
-              disabled={!hasLoadedDecisionReasoning || !(provider in decisionReasoning)}
-            />
-          </div>
-
-          {/* Slow Mode */}
-          <div className={styles.toggleGroup}>
-            <div className={styles.toggleInfo}>
-              <span className={styles.toggleLabel}>{t('settings:model.slowMode.label')}</span>
-              <span className={styles.toggleDesc}>
-                {t('settings:model.slowMode.desc')}
-              </span>
-            </div>
-            <input
-              type="checkbox"
-              className={styles.toggle}
-              checked={slowModeEnabled}
-              onChange={(e) => {
-                dispatch(setSlowModeEnabled(e.target.checked))
-                send('slow_mode_set', { enabled: e.target.checked })
-              }}
-              disabled={isLoadingSlowMode}
-            />
-          </div>
-        </div>
+          <SettingsSection title={t('settings:model.sections.behavior')}>
+            {/* Step Reasoning: the setting of the provider chosen above */}
+            <SettingsRow label={t('settings:model.decisionReasoning.label')} tip={t('settings:model.decisionReasoning.desc')}>
+              <SettingsToggle
+                checked={decisionReasoning[provider] ?? false}
+                onChange={(enabled) => {
+                  dispatch(setDecisionReasoningFor({ provider, enabled }))
+                  send('decision_reasoning_set', { provider, enabled })
+                }}
+                disabled={!hasLoadedDecisionReasoning || !(provider in decisionReasoning)}
+                label={t('settings:model.decisionReasoning.label')}
+              />
+            </SettingsRow>
+            <SettingsRow label={t('settings:model.slowMode.label')} tip={t('settings:model.slowMode.desc')}>
+              <SettingsToggle
+                checked={slowModeEnabled}
+                onChange={(enabled) => {
+                  dispatch(setSlowModeEnabled(enabled))
+                  send('slow_mode_set', { enabled })
+                }}
+                disabled={isLoadingSlowMode}
+                label={t('settings:model.slowMode.label')}
+              />
+            </SettingsRow>
+          </SettingsSection>
+        </>
       )}
 
       {/* Connection Test Result Modal */}
@@ -1552,7 +1445,7 @@ export function ModelSettings() {
                 testBeforeSave ? (
                   <span style={{ textAlign: 'center', display: 'block' }}>
                     <span>{testResult.message}</span>
-                    <span style={{ marginTop: 12, fontWeight: 600, color: '#10b981', display: 'block' }}>
+                    <span style={{ marginTop: 12, fontWeight: 600, color: 'var(--color-success)', display: 'block' }}>
                       &#x2713; {t('settings:model.testResult.configSaved')}
                     </span>
                   </span>
@@ -1597,6 +1490,6 @@ export function ModelSettings() {
       )}
 
       <ConfirmModal {...confirmModalProps} />
-    </div>
+    </SettingsPanel>
   )
 }

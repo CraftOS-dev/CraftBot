@@ -5,16 +5,27 @@ import {
   Plus,
   Trash2,
   RotateCcw,
-  X,
   Wrench,
   Play,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Button, Badge, ConfirmModal } from '../../components/ui'
+import { Button, IconButton, ConfirmModal, Modal, ModalBody, ModalFooter } from '../../components/ui'
 import { useToast } from '../../contexts/ToastContext'
 import { useConfirmModal, usePersistedState } from '../../hooks'
-import { formatNumber, localeCompare } from '../../i18n/format'
+import { formatList, formatNumber, localeCompare } from '../../i18n/format'
 import styles from './SettingsPage.module.css'
+import tabStyles from './SkillsSettings.module.css'
+import {
+  SettingsPanel,
+  SettingsSearch,
+  SettingsSection,
+  SettingsRow,
+  SettingsField,
+  SettingsEmpty,
+  SettingsToggle,
+  SettingsInput,
+  settingsLayoutStyles as layout,
+} from './SettingsLayout'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import {
@@ -58,7 +69,6 @@ export function SkillsSettings() {
   const [showInstallModal, setShowInstallModal] = useState(false)
   const [installSource, setInstallSource] = useState('')
   const [isInstalling, setIsInstalling] = useState(false)
-  const [installError, setInstallError] = useState('')
 
   // Create modal state
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -66,7 +76,6 @@ export function SkillsSettings() {
   const [newSkillDesc, setNewSkillDesc] = useState('')
   const [newSkillContent, setNewSkillContent] = useState('')
   const [isCreating, setIsCreating] = useState(false)
-  const [createError, setCreateError] = useState('')
 
   // Info modal state
   const [viewingSkill, setViewingSkill] = useState<SkillInfo | null>(null)
@@ -109,9 +118,8 @@ export function SkillsSettings() {
           showToast('success', d.message || t('settings:skills.toast.installed'))
           setShowInstallModal(false)
           setInstallSource('')
-          setInstallError('')
         } else {
-          setInstallError(d.error || t('settings:skills.toast.installFailed'))
+          showToast('error', d.error || t('settings:skills.toast.installFailed'))
         }
       }),
       onMessage('skill_create', (data: unknown) => {
@@ -123,9 +131,8 @@ export function SkillsSettings() {
           setNewSkillName('')
           setNewSkillDesc('')
           setNewSkillContent('')
-          setCreateError('')
         } else {
-          setCreateError(d.error || t('settings:skills.toast.createFailed'))
+          showToast('error', d.error || t('settings:skills.toast.createFailed'))
         }
       }),
       onMessage('skill_template', (data: unknown) => {
@@ -209,20 +216,18 @@ export function SkillsSettings() {
   const handleInstallSkill = () => {
     const source = installSource.trim()
     if (!source) {
-      setInstallError(t('settings:skills.installValidation'))
+      showToast('error', t('settings:skills.installValidation'))
       return
     }
-    setInstallError('')
     setIsInstalling(true)
     send('skill_install', { source })
   }
 
   const handleCreateSkill = () => {
     if (!newSkillName.trim()) {
-      setCreateError(t('settings:skills.createValidation'))
+      showToast('error', t('settings:skills.createValidation'))
       return
     }
-    setCreateError('')
     setIsCreating(true)
     send('skill_create', {
       name: newSkillName.trim(),
@@ -236,7 +241,6 @@ export function SkillsSettings() {
     setNewSkillName('')
     setNewSkillDesc('')
     setNewSkillContent('')
-    setCreateError('')
     send('skill_template', { name: 'my-skill', description: '' })
   }
 
@@ -254,311 +258,238 @@ export function SkillsSettings() {
     .sort((a, b) => localeCompare(a.name, b.name))
 
   return (
-    <div className={styles.settingsSection}>
-      <div className={styles.sectionHeader}>
-        <div className={styles.sectionTitleRow}>
-          <h3>{t('settings:skills.title')}</h3>
-          <Badge variant={enabledSkills > 0 ? 'success' : 'default'}>
-            {formatNumber(enabledSkills)}/{formatNumber(totalSkills)}
-          </Badge>
-        </div>
-        <p>{t('settings:skills.subtitle')}</p>
-      </div>
+    <SettingsPanel
+      title={t('settings:nav.skills')}
+      count={`${formatNumber(enabledSkills)} / ${formatNumber(totalSkills)}`}
+      actions={
+        <>
+          <Button
+            variant="secondary"
+            onClick={handleReloadSkills}
+            disabled={isReloading}
+            icon={isReloading ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
+          >
+            {t('settings:skills.reload')}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => setShowInstallModal(true)}
+            icon={<Plus size={14} />}
+          >
+            {t('settings:skills.installSkill')}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={handleOpenCreateModal}
+            icon={<Plus size={14} />}
+          >
+            {t('settings:skills.createSkill')}
+          </Button>
+        </>
+      }
+    >
+      <SettingsSearch
+        value={searchQuery}
+        onChange={setSearchQuery}
+        placeholder={t('settings:skills.search')}
+      />
 
-      {/* Toolbar */}
-      <div className={styles.skillsToolbar}>
-        <div className={styles.skillsSearch}>
-          <input
-            type="text"
-            placeholder={t('settings:skills.search')}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className={styles.searchInput}
-          />
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={handleReloadSkills}
-          disabled={isReloading}
-          icon={isReloading ? <Loader2 size={14} className={styles.spinning} /> : <RotateCcw size={14} />}
-        >
-          {t('settings:skills.reload')}
-        </Button>
-      </div>
-
-      {/* Skills List */}
-      {isLoading ? (
-        <div className={styles.loadingState}>
-          <Loader2 size={20} className={styles.spinning} />
-          <span>{t('settings:skills.loading')}</span>
-        </div>
-      ) : sortedSkills.length === 0 ? (
-        <div className={styles.emptyState}>
-          {searchQuery ? (
-            <p>{t('settings:skills.noMatch')}</p>
-          ) : (
-            <>
-              <p>{t('settings:skills.noneDiscovered')}</p>
-              <p className={styles.emptyHint}>{t('settings:skills.installHint')}</p>
-            </>
-          )}
-        </div>
-      ) : (
-        <div className={styles.skillsList}>
-          {sortedSkills.map(skill => (
-            <div
+      <SettingsSection>
+        {isLoading ? (
+          <SettingsEmpty>{t('settings:skills.loading')}</SettingsEmpty>
+        ) : sortedSkills.length === 0 ? (
+          <SettingsEmpty>
+            {searchQuery ? t('settings:skills.noMatch') : t('settings:skills.noneDiscovered')}
+          </SettingsEmpty>
+        ) : (
+          sortedSkills.map(skill => (
+            <SettingsRow
               key={skill.name}
-              className={`${styles.skillItem} ${!skill.enabled ? styles.skillItemDisabled : ''}`}
+              label={skill.name}
+              tip={skill.is_system ? t('settings:skills.systemLocked') : undefined}
+              muted={!skill.enabled}
             >
-              <div className={styles.skillItemMain}>
-                <div className={styles.skillItemHeader}>
-                  <span className={styles.skillItemName}>{skill.name}</span>
-                  <Badge variant={skill.enabled ? 'success' : 'default'}>
-                    {skill.enabled ? t('common:status.enabled') : t('common:status.disabled')}
-                  </Badge>
-                  {skill.is_system && (
-                    <Badge variant="warning">{t('settings:skills.systemBadge')}</Badge>
-                  )}
-                  {skill.user_invocable && (
-                    <Badge variant="info">/{skill.name}</Badge>
-                  )}
-                </div>
-                <p className={styles.skillItemDesc}>{skill.description || t('settings:skills.noDescription')}</p>
-                {skill.action_sets && skill.action_sets.length > 0 && (
-                  <div className={styles.skillItemMeta}>
-                    <span className={styles.metaLabel}>{t('settings:skills.actionsLabel')}</span>
-                    {skill.action_sets.slice(0, 3).map(action => (
-                      <Badge key={action} variant="default">{action}</Badge>
-                    ))}
-                    {skill.action_sets.length > 3 && (
-                      <span className={styles.metaMore}>+{skill.action_sets.length - 3}</span>
-                    )}
-                  </div>
-                )}
-              </div>
-              <div className={styles.skillItemActions}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleViewSkill(skill.name)}
-                  icon={<Wrench size={14} />}
-                  title={t('settings:skills.viewDetails')}
+              <IconButton
+                icon={<Wrench size={16} />}
+                tooltip={t('settings:skills.viewDetails')}
+                onClick={() => handleViewSkill(skill.name)}
+              />
+              {skill.is_system ? (
+                // Keeps the icon column aligned with rows that can be removed.
+                <span className={tabStyles.iconSlot} aria-hidden="true" />
+              ) : (
+                <IconButton
+                  icon={<Trash2 size={16} />}
+                  tooltip={t('settings:skills.remove')}
+                  onClick={() => handleRemoveSkill(skill.name)}
                 />
-                {!skill.is_system && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleRemoveSkill(skill.name)}
-                    icon={<Trash2 size={14} />}
-                    title={t('settings:skills.remove')}
-                  />
-                )}
-                <input
-                  type="checkbox"
-                  className={styles.toggle}
-                  checked={skill.enabled}
-                  disabled={skill.is_system}
-                  onChange={(e) => handleToggleSkill(skill.name, e.target.checked)}
-                  title={skill.is_system
-                    ? t('settings:skills.systemLocked')
-                    : skill.enabled ? t('common:actions.disable') : t('common:actions.enable')}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Add Skills Section */}
-      <div className={styles.skillsAddSection}>
-        <Button
-          variant="secondary"
-          onClick={() => setShowInstallModal(true)}
-          icon={<Plus size={14} />}
-        >
-          {t('settings:skills.installSkill')}
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={handleOpenCreateModal}
-          icon={<Plus size={14} />}
-        >
-          {t('settings:skills.createSkill')}
-        </Button>
-        <span className={styles.hint}>{t('settings:skills.addHint')}</span>
-      </div>
+              )}
+              <SettingsToggle
+                checked={skill.enabled}
+                disabled={skill.is_system}
+                label={skill.name}
+                onChange={(checked) => handleToggleSkill(skill.name, checked)}
+              />
+            </SettingsRow>
+          ))
+        )}
+      </SettingsSection>
 
       {/* Install Skill Modal */}
-      {showInstallModal && (
-        <div className={styles.modalOverlay} onClick={() => { setShowInstallModal(false); setInstallError('') }}>
-          <div className={styles.modalContent} onClick={e => e.stopPropagation()}>
-            <div className={styles.modalHeader}>
-              <h3>{t('settings:skills.install.title')}</h3>
-              <button className={styles.modalClose} onClick={() => { setShowInstallModal(false); setInstallError('') }}>
-                <X size={18} />
-              </button>
-            </div>
-            <div className={styles.modalBody}>
-              <p className={styles.hint}>
-                {t('settings:skills.install.desc')}
-              </p>
-              <div className={styles.formGroup}>
-                <label>{t('settings:skills.install.label')}</label>
-                <input
-                  type="text"
-                  value={installSource}
-                  onChange={(e) => setInstallSource(e.target.value)}
-                  placeholder={t('settings:skills.install.placeholder')}
-                />
-                <span className={styles.hint}>
-                  {t('settings:skills.install.hint')}
-                </span>
-              </div>
-              {installError && (
-                <div className={styles.errorText}>{installError}</div>
-              )}
-            </div>
-            <div className={styles.modalFooter}>
-              <Button variant="secondary" onClick={() => { setShowInstallModal(false); setInstallError('') }}>
-                {t('common:actions.cancel')}
-              </Button>
-              <Button
-                variant="primary"
-                onClick={handleInstallSkill}
-                disabled={isInstalling || !installSource.trim()}
-              >
-                {isInstalling ? t('common:status.installing') : t('common:actions.install')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={showInstallModal}
+        onClose={() => setShowInstallModal(false)}
+        size="md"
+        title={t('settings:skills.install.title')}
+      >
+        <ModalBody className={layout.inModal}>
+          <SettingsSection>
+            <SettingsRow label={t('settings:skills.install.label')} tip={t('settings:skills.install.hint')}>
+              <SettingsInput
+                type="text"
+                aria-label={t('settings:skills.install.label')}
+                value={installSource}
+                onChange={(e) => setInstallSource(e.target.value)}
+                placeholder={t('settings:skills.install.placeholder')}
+              />
+            </SettingsRow>
+          </SettingsSection>
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="secondary" onClick={() => setShowInstallModal(false)}>
+            {t('common:actions.cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={handleInstallSkill}
+            disabled={isInstalling || !installSource.trim()}
+          >
+            {isInstalling ? t('common:status.installing') : t('common:actions.install')}
+          </Button>
+        </ModalFooter>
+      </Modal>
 
       {/* Create Skill Modal */}
-      {showCreateModal && (
-        <div className={styles.modalOverlay} onClick={() => { setShowCreateModal(false); setCreateError('') }}>
-          <div className={`${styles.modalContent} ${styles.createSkillModal}`} onClick={e => e.stopPropagation()}>
-            <div className={styles.modalHeader}>
-              <h3>{t('settings:skills.create.title')}</h3>
-              <button className={styles.modalClose} onClick={() => { setShowCreateModal(false); setCreateError('') }}>
-                <X size={18} />
-              </button>
-            </div>
-            <div className={styles.modalBody}>
-              <div className={styles.formGroup}>
-                <label>{t('settings:skills.create.name')}</label>
-                <input
-                  type="text"
-                  value={newSkillName}
-                  onChange={(e) => {
-                    setNewSkillName(e.target.value)
-                    if (e.target.value.trim()) {
-                      send('skill_template', { name: e.target.value.trim(), description: newSkillDesc })
-                    }
-                  }}
-                  placeholder={t('settings:skills.create.namePlaceholder')}
-                />
-                <span className={styles.hint}>
-                  {t('settings:skills.create.nameHint')}
-                </span>
-              </div>
-              <div className={styles.formGroup}>
-                <label>{t('settings:skills.create.content')}</label>
-                <textarea
-                  className={styles.skillContentEditor}
-                  value={newSkillContent}
-                  onChange={(e) => setNewSkillContent(e.target.value)}
-                  placeholder={t('settings:skills.create.contentPlaceholder')}
-                  rows={16}
-                />
-                <span className={styles.hint}>
-                  {t('settings:skills.create.contentHint')}
-                </span>
-              </div>
-              {createError && (
-                <div className={styles.errorText}>{createError}</div>
-              )}
-            </div>
-            <div className={styles.modalFooter}>
-              <Button variant="secondary" onClick={() => { setShowCreateModal(false); setCreateError('') }}>
-                {t('common:actions.cancel')}
-              </Button>
-              <Button
-                variant="primary"
-                onClick={handleCreateSkill}
-                disabled={isCreating || !newSkillName.trim()}
-              >
-                {isCreating ? t('settings:skills.create.creating') : t('common:actions.create')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        size="md"
+        title={t('settings:skills.create.title')}
+      >
+        <ModalBody className={layout.inModal}>
+          <SettingsSection>
+            <SettingsRow label={t('settings:skills.create.name')} tip={t('settings:skills.create.nameHint')}>
+              <SettingsInput
+                type="text"
+                aria-label={t('settings:skills.create.name')}
+                value={newSkillName}
+                onChange={(e) => {
+                  setNewSkillName(e.target.value)
+                  if (e.target.value.trim()) {
+                    send('skill_template', { name: e.target.value.trim(), description: newSkillDesc })
+                  }
+                }}
+                placeholder={t('settings:skills.create.namePlaceholder')}
+              />
+            </SettingsRow>
+            <SettingsField label={t('settings:skills.create.content')} tip={t('settings:skills.create.contentHint')}>
+              <textarea
+                className={layout.textarea}
+                aria-label={t('settings:skills.create.content')}
+                value={newSkillContent}
+                onChange={(e) => setNewSkillContent(e.target.value)}
+                placeholder={t('settings:skills.create.contentPlaceholder')}
+                rows={16}
+                spellCheck={false}
+              />
+            </SettingsField>
+          </SettingsSection>
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="secondary" onClick={() => setShowCreateModal(false)}>
+            {t('common:actions.cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={handleCreateSkill}
+            disabled={isCreating || !newSkillName.trim()}
+          >
+            {isCreating ? t('settings:skills.create.creating') : t('common:actions.create')}
+          </Button>
+        </ModalFooter>
+      </Modal>
 
-      {/* Skill Info Modal */}
-      {viewingSkill && (
-        <div className={styles.modalOverlay} onClick={() => setViewingSkill(null)}>
-          <div className={`${styles.modalContent} ${styles.skillInfoModal}`} onClick={e => e.stopPropagation()}>
-            <div className={styles.modalHeader}>
-              <h3>{viewingSkill.name}</h3>
-              <button className={styles.modalClose} onClick={() => setViewingSkill(null)}>
-                <X size={18} />
-              </button>
-            </div>
-            <div className={styles.modalBody}>
-              <div className={styles.skillInfoGrid}>
-                <div className={styles.skillInfoRow}>
-                  <span className={styles.skillInfoLabel}>{t('settings:skills.info.description')}</span>
-                  <span className={styles.skillInfoValue}>{viewingSkill.description || t('settings:skills.noDescription')}</span>
-                </div>
-                <div className={styles.skillInfoRow}>
-                  <span className={styles.skillInfoLabel}>{t('settings:skills.info.status')}</span>
-                  <Badge variant={viewingSkill.enabled ? 'success' : 'default'}>
-                    {viewingSkill.enabled ? t('common:status.enabled') : t('common:status.disabled')}
-                  </Badge>
-                </div>
-                <div className={styles.skillInfoRow}>
-                  <span className={styles.skillInfoLabel}>{t('settings:skills.info.userInvocable')}</span>
-                  <span className={styles.skillInfoValue}>
-                    {viewingSkill.user_invocable ? t('settings:skills.info.userInvocableYes', { name: viewingSkill.name }) : t('settings:skills.info.userInvocableNo')}
+      {/* Skill Info Modal: what the skill does, its properties (with its
+          on/off switch), then its instructions; Close and Run in the footer. */}
+      <Modal
+        isOpen={viewingSkill !== null}
+        onClose={() => setViewingSkill(null)}
+        size="md"
+        title={viewingSkill?.name}
+      >
+        {viewingSkill && (
+          <>
+            <ModalBody className={layout.inModal}>
+              <SettingsSection>
+                <SettingsField label={t('settings:skills.info.description')}>
+                  <p className={tabStyles.detailText}>
+                    {viewingSkill.description || t('settings:skills.noDescription')}
+                  </p>
+                </SettingsField>
+              </SettingsSection>
+              <SettingsSection>
+                <SettingsRow label={t('settings:skills.info.status')}>
+                  {viewingSkill.is_system ? (
+                    <span className={tabStyles.detailValue}>
+                      {viewingSkill.enabled ? t('common:status.enabled') : t('common:status.disabled')}
+                    </span>
+                  ) : (
+                    <SettingsToggle
+                      label={t('settings:skills.info.status')}
+                      checked={viewingSkill.enabled}
+                      onChange={(checked) => {
+                        handleToggleSkill(viewingSkill.name, checked)
+                        setViewingSkill({ ...viewingSkill, enabled: checked })
+                      }}
+                    />
+                  )}
+                </SettingsRow>
+                <SettingsRow label={t('settings:skills.info.userInvocable')}>
+                  <span className={tabStyles.detailValue}>
+                    {viewingSkill.user_invocable
+                      ? t('settings:skills.info.userInvocableYes', { name: viewingSkill.name })
+                      : t('settings:skills.info.userInvocableNo')}
                   </span>
-                </div>
+                </SettingsRow>
                 {viewingSkill.argument_hint && (
-                  <div className={styles.skillInfoRow}>
-                    <span className={styles.skillInfoLabel}>{t('settings:skills.info.usage')}</span>
-                    <code className={styles.skillInfoCode}>/{viewingSkill.name} {viewingSkill.argument_hint}</code>
-                  </div>
+                  <SettingsRow label={t('settings:skills.info.usage')}>
+                    <code className={`${tabStyles.detailValue} ${tabStyles.mono}`}>
+                      /{viewingSkill.name} {viewingSkill.argument_hint}
+                    </code>
+                  </SettingsRow>
                 )}
                 {viewingSkill.action_sets && viewingSkill.action_sets.length > 0 && (
-                  <div className={styles.skillInfoRow}>
-                    <span className={styles.skillInfoLabel}>{t('settings:skills.info.actionSets')}</span>
-                    <div className={styles.skillInfoBadges}>
-                      {viewingSkill.action_sets.map(action => (
-                        <Badge key={action} variant="default">{action}</Badge>
-                      ))}
-                    </div>
-                  </div>
+                  <SettingsRow label={t('settings:skills.info.actionSets')}>
+                    <span className={tabStyles.detailValue}>{formatList(viewingSkill.action_sets)}</span>
+                  </SettingsRow>
                 )}
-                <div className={styles.skillInfoRow}>
-                  <span className={styles.skillInfoLabel}>{t('settings:skills.info.source')}</span>
-                  <span className={styles.skillInfoValue} style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>
-                    {viewingSkill.source}
-                  </span>
-                </div>
-              </div>
+                <SettingsRow label={t('settings:skills.info.source')}>
+                  <span className={`${tabStyles.detailValue} ${tabStyles.mono}`}>{viewingSkill.source}</span>
+                </SettingsRow>
+              </SettingsSection>
               {viewingSkill.instructions && (
-                <div className={styles.skillInstructions}>
-                  <h4>{t('settings:skills.info.instructions')}</h4>
-                  <pre className={styles.skillInstructionsContent}>
-                    {viewingSkill.instructions.length > 1000
-                      ? viewingSkill.instructions.slice(0, 1000) + '...'
-                      : viewingSkill.instructions}
-                  </pre>
-                </div>
+                <SettingsSection>
+                  <SettingsField label={t('settings:skills.info.instructions')}>
+                    <pre className={`${layout.log} ${tabStyles.instructions}`}>
+                      {viewingSkill.instructions.length > 1000
+                        ? viewingSkill.instructions.slice(0, 1000) + '...'
+                        : viewingSkill.instructions}
+                    </pre>
+                  </SettingsField>
+                </SettingsSection>
               )}
-            </div>
-            <div className={styles.modalFooter}>
+            </ModalBody>
+            <ModalFooter>
               <Button variant="secondary" onClick={() => setViewingSkill(null)}>
                 {t('common:actions.close')}
               </Button>
@@ -571,24 +502,13 @@ export function SkillsSettings() {
                   {t('settings:skills.info.runSkill')}
                 </Button>
               )}
-              {!viewingSkill.is_system && (
-                <Button
-                  variant={viewingSkill.enabled ? 'danger' : 'primary'}
-                  onClick={() => {
-                    handleToggleSkill(viewingSkill.name, !viewingSkill.enabled)
-                    setViewingSkill({ ...viewingSkill, enabled: !viewingSkill.enabled })
-                  }}
-                >
-                  {viewingSkill.enabled ? t('common:actions.disable') : t('common:actions.enable')}
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+            </ModalFooter>
+          </>
+        )}
+      </Modal>
 
       {/* Confirm Modal */}
       <ConfirmModal {...confirmModalProps} />
-    </div>
+    </SettingsPanel>
   )
 }

@@ -284,20 +284,13 @@ export function MemoryPage() {
   // documentation files (AGENT.md, PROACTIVE.md) that get hidden.
   const displayGraph = useMemo(() => {
     if (!graph || !hideCoreFiles) return graph
-    const exempt = new Set(['MEMORY.md', 'USER.md', 'ENTITIES.md'])
-    const hiddenFiles = new Set(
-      indexedFiles.filter(f => f.core && !exempt.has(f.path)).map(f => f.path),
-    )
-    if (hiddenFiles.size === 0) return graph
-    const nodes = graph.nodes.filter(n => {
-      if (n.kind === 'file' && hiddenFiles.has(n.label)) return false
-      if (n.kind === 'item' && n.source === 'file' && hiddenFiles.has(n.file || '')) return false
-      return true
-    })
+    const exempt = ['MEMORY.md', 'USER.md', 'ENTITIES.md']
+    const nodes = graph.nodes.filter(n => !n.core || exempt.includes((n.kind === 'file' ? n.label : n.file) ?? ''))
+    if (nodes.length === graph.nodes.length) return graph
     const kept = new Set(nodes.map(n => n.id))
     const edges = graph.edges.filter(e => kept.has(e.source) && kept.has(e.target))
     return { ...graph, nodes, edges }
-  }, [graph, hideCoreFiles, indexedFiles])
+  }, [graph, hideCoreFiles])
 
   // A node hidden by the filter cannot stay selected.
   useEffect(() => {

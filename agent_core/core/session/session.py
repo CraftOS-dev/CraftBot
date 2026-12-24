@@ -15,6 +15,7 @@ Sessions exist until the user deletes them (main is permanent).
 from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
+import json
 from typing import List, Dict, Any, Optional, Tuple
 
 from agent_core.core.models.reasoning import ReasoningChoice
@@ -27,8 +28,11 @@ class SessionType:
     MAIN = "main"
     CHAT = "chat"
     AGENT_APP = "agent_app"
+    # One memory-processing run: created when the run starts, deleted when
+    # it ends. Never listed in the sidebar; Settings > Memory shows the run.
+    MEMORY = "memory"
 
-    ALL = (MAIN, CHAT, AGENT_APP)
+    ALL = (MAIN, CHAT, AGENT_APP, MEMORY)
 
     # Action sets whose schemas every session of a type prints in <actions>,
     # on top of the always-present "core". This is the whole list: nothing a
@@ -39,6 +43,7 @@ class SessionType:
         MAIN: (),
         CHAT: (),
         AGENT_APP: ("file_operations", "code_execution", "a2app"),
+        MEMORY: (),
     }
 
 
@@ -61,7 +66,7 @@ class Session:
 
     Attributes:
         id: Unique identifier (``main`` for the main session).
-        type: One of SessionType.ALL — main | chat | agent_app.
+        type: One of SessionType.ALL — main | chat | agent_app | memory.
         title: Human-readable title shown in the sidebar (auto-generated
             for chat sessions after the first exchange, renamable).
         created_at: ISO timestamp when the session was created.
@@ -74,8 +79,14 @@ class Session:
         todos: Current todo list for the active run.
         workspace_dir: Persistent scratch directory for this session.
         agent_app_project_id: Historical identity retained for older saved conversations.
-        agent_app_framework_key: Registry identity for a framework app's dedicated
-            session, separate from the legacy project id.
+        agent_app_framework_key: Registry identity of the Agent App this session
+            works in, separate from the legacy project id. An app can have any
+            number of sessions.
+        agent_app_main: Whether this is its app's main session: where the
+            app's own requests go, like Main for the agent. Each app has one.
+        shown_app_key: The Agent App that opens beside this session, or None.
+        linked_app_keys: Every Agent App this session has shown, latest first.
+            It lists the session in those apps' panels.
         gui_mode: Whether this session drives the GUI action space.
         reasoning_effort: The session's reasoning choice (a ReasoningChoice
             value, picked in the chat input). None while the user has never
@@ -104,8 +115,9 @@ class Session:
     agent_app_project_id: Optional[str] = None
     agent_app_framework_key: Optional[str] = None
     agent_app_framework_pending: bool = False
-    isolated_app_task: bool = False
-    app_task_actions: List[str] = field(default_factory=list)
+    agent_app_main: bool = False
+    shown_app_key: Optional[str] = None
+    linked_app_keys: List[str] = field(default_factory=list)
     gui_mode: bool = False
     reasoning_effort: Optional[str] = None
     # Per-run usage counters
@@ -119,9 +131,40 @@ class Session:
     total_cache_tokens: int = 0
 
     @property
+    def agent_app(self) -> Optional[Tuple[str, str]]:
+        """(location, id) of the Agent App this session belongs to, from its
+        registry identity: a JSON list ending in the app's location (its
+        directory, or its URL when it is connected by one) and its id."""
+        try:
+            _, location, app_id = json.loads(self.agent_app_framework_key or "")
+        except (TypeError, ValueError):
+            return None
+        if not all(isinstance(part, str) and part for part in (location, app_id)):
+            return None
+        return location, app_id
+
+    def show_app(self, key: Optional[str]) -> None:
+        """Open an Agent App beside this session (None: no app). An app it has
+        shown keeps the session in its list."""
+        self.shown_app_key = key
+        if key:
+            self.linked_app_keys = [
+                key,
+                *(linked for linked in self.linked_app_keys if linked != key),
+            ]
+
+    @property
     def base_action_sets(self) -> List[str]:
         """The action sets this session prints in <actions> (besides core)."""
         return list(SessionType.BASE_ACTION_SETS[self.type])
+
+    @property
+    def titled_by_request(self) -> bool:
+        """Whether the user's first request names this session. Main, an app's
+        build and an app's main session have a name from the start."""
+        if self.agent_app_main or self.agent_app_framework_pending:
+            return False
+        return self.type in (SessionType.CHAT, SessionType.AGENT_APP)
 
     def touch(self) -> None:
         """Update last_active_at to now."""
@@ -169,8 +212,9 @@ class Session:
             "agent_app_project_id": self.agent_app_project_id,
             "agent_app_framework_key": self.agent_app_framework_key,
             "agent_app_framework_pending": self.agent_app_framework_pending,
-            "isolated_app_task": self.isolated_app_task,
-            "app_task_actions": self.app_task_actions,
+            "agent_app_main": self.agent_app_main,
+            "shown_app_key": self.shown_app_key,
+            "linked_app_keys": self.linked_app_keys,
             "gui_mode": self.gui_mode,
             "reasoning_effort": self.reasoning_effort,
             "input_tokens": self.input_tokens,
@@ -185,6 +229,7 @@ class Session:
     def from_dict(cls, data: Dict[str, Any]) -> "Session":
         """Create a Session from a dictionary."""
         todos = [TodoItem.from_dict(t) for t in data.get("todos", [])]
+        app_key = data.get("agent_app_framework_key")
         return cls(
             id=data["id"],
             type=data.get("type", SessionType.CHAT),
@@ -196,14 +241,13 @@ class Session:
             todos=todos,
             workspace_dir=data.get("workspace_dir"),
             agent_app_project_id=data.get("agent_app_project_id"),
-            agent_app_framework_key=data.get("agent_app_framework_key"),
+            agent_app_framework_key=app_key,
             agent_app_framework_pending=data.get("agent_app_framework_pending", False),
-            isolated_app_task=data.get("isolated_app_task") is True,
-            app_task_actions=[
-                name
-                for name in data.get("app_task_actions", [])
-                if isinstance(name, str)
-            ],
+            agent_app_main=data.get("agent_app_main", bool(app_key)),
+            shown_app_key=data.get("shown_app_key", app_key),
+            linked_app_keys=list(
+                data.get("linked_app_keys", [app_key] if app_key else [])
+            ),
             gui_mode=data.get("gui_mode", False),
             reasoning_effort=_stored_reasoning_effort(data.get("reasoning_effort")),
             input_tokens=data.get("input_tokens", 0),

@@ -161,7 +161,9 @@ def test_registry_marketplace_identity_uses_matching_upstream_provenance(
         ok=True,
         json=lambda: {"ok": True, "apps": [row], "connected": []},
     )
-    cli = SimpleNamespace(package_dir=tmp_path, run=AsyncMock(return_value=result))
+    cli = SimpleNamespace(
+        package_dir=tmp_path, home=tmp_path, run=AsyncMock(return_value=result)
+    )
     response = asyncio.run(_list_apps(cli))
     assert response["status"] == "success"
     assert response["data"]["apps"][0]["id"] == "native-id"

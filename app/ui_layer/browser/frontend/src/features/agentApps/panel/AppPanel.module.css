@@ -1,0 +1,129 @@
+/* The panel beside an app (AppPanel.tsx). Its rows and controls are the
+   Settings layout's, without cards: sections set apart by a line.
+   One left and one right edge, the input box's (Chat.module.css .inputArea):
+   everything starts and ends there, the background under a pointed-at row
+   too. A row holds its own content in from that edge. */
+
+.panel { --edge: var(--space-3); display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; }
+
+.head { position: relative; display: flex; flex-shrink: 0; align-items: center; gap: var(--space-2); height: 56px; padding: 0 var(--edge); }
+.mark { display: flex; flex-shrink: 0; color: var(--text-secondary); }
+.name { min-width: 0; overflow: hidden; color: var(--text-primary); font-size: var(--text-base); font-weight: var(--font-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.state { display: flex; flex-shrink: 0; align-items: center; gap: 6px; margin-left: var(--space-1); color: var(--text-secondary); font-size: var(--text-sm); }
+.warning { color: var(--color-warning); }
+.gap { flex: 1; }
+.head button { flex-shrink: 0; }
+
+.tabs { display: flex; flex-shrink: 0; height: 36px; margin: 0 var(--edge) 2px; }
+.tabs > button { flex: 1; justify-content: center; min-width: 0; }
+
+.body { flex: 1; min-height: 0; overflow-y: auto; -webkit-mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 16px), transparent); }
+/* The search field sticks to the top edge here. */
+.bodyInfo { -webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent); mask-image: linear-gradient(#000 calc(100% - 16px), transparent); }
+
+.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); height: 100%; padding: 24px; color: var(--text-tertiary); text-align: center; }
+.empty p { margin: 0; color: var(--text-secondary); font-size: var(--text-sm); }
+
+/* ─── Sessions ────────────────────────────────────────────────────── */
+
+.list { display: flex; flex-direction: column; gap: 2px; min-height: 100%; padding: 10px var(--edge) 16px; }
+.row { display: flex; flex-shrink: 0; gap: 10px; width: 100%; min-height: 56px; padding: 9px 8px; border: none; border-radius: var(--radius-lg); background: transparent; text-align: left; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 56px; }
+.row:hover { background: var(--bg-tertiary); }
+/* Like New Task in the sidebar. */
+.newSession { align-items: center; min-height: 36px; padding: 8px; }
+.newSession .title { color: var(--text-secondary); }
+.newSession:hover .title, .newSession:hover .rowIcon { color: var(--text-primary); }
+.list > .empty { flex: 1; height: auto; }
+.rowIcon { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 16px; height: 20px; color: var(--text-secondary); }
+.rowText { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
+.line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.title, .last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title { color: var(--text-primary); font-size: var(--text-sm); font-weight: var(--font-medium); line-height: 20px; }
+.last { flex: 1; color: var(--text-secondary); font-size: var(--text-xs); line-height: 18px; }
+.when { flex-shrink: 0; margin-left: auto; padding-left: 4px; color: var(--text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.requests { flex-shrink: 0; color: var(--text-secondary); font-size: var(--text-xs); }
+.unread { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--color-success); }
+
+/* ─── Settings and Info ───────────────────────────────────────────── */
+
+.panel .sections { padding: 10px var(--edge) 24px; }
+/* The line between sections still runs across the whole panel. */
+.panel .sections > section { margin: 0 calc(-1 * var(--edge)); padding-right: var(--edge); padding-left: var(--edge); }
+/* Narrower than a dialog: menus and fields take only what they need. */
+.sections select { min-width: 148px; max-width: 200px; }
+.sections input[type=number] { width: 72px; }
+.about { margin: 0; color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.5; }
+.value, .mono { min-width: 0; overflow: hidden; color: var(--text-secondary); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
+.mono { font-family: var(--font-mono); font-size: var(--text-xs); }
+/* Where something still on its way will show. */
+.pending { display: inline-block; width: 72px; max-width: 100%; height: 10px; border-radius: 5px; background: var(--bg-tertiary); animation: panelPending 1.4s ease-in-out infinite; }
+.pendingWide { width: 65%; }
+.about .pending { display: block; width: 100%; margin: 5px 0 10px; }
+.about .pending + .pending { width: 60%; margin-bottom: 5px; }
+@keyframes panelPending { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .pending { animation: none; } }
+.chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 6px 0; }
+.chip { padding: 2px 8px; border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text-secondary); font-size: var(--text-xs); white-space: nowrap; }
+.good { color: var(--color-success); }
+.bad { color: var(--color-error); }
+.detail { display: block; max-height: 160px; overflow-y: auto; margin-top: 4px; color: var(--text-tertiary); font-family: var(--font-mono); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.failure { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; color: var(--text-secondary); font-size: var(--text-sm); overflow-wrap: anywhere; }
+
+/* ─── Capabilities ────────────────────────────────────────────────── */
+
+/* One of the panel's sections (SettingsLayout .inModal). */
+.capabilities { padding-top: 16px; padding-bottom: 12px; border-top: 1px solid var(--border-primary); }
+.capabilities:first-child { padding-top: 0; border-top: none; }
+.capabilities + * { border-top: 1px solid var(--border-primary); }
+.sectionTitle { display: flex; align-items: center; min-height: 24px; color: var(--text-secondary); font-size: var(--text-sm); font-weight: var(--font-medium); }
+.capabilitiesTop { position: sticky; top: 0; z-index: 3; margin: 0 calc(-1 * var(--edge)); padding: 8px var(--edge); background: var(--bg-primary); }
+.find { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--border-primary); border-radius: var(--radius-lg); background: var(--bg-secondary); color: var(--text-tertiary); }
+.find:focus-within { border-color: var(--border-hover); }
+.find input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: var(--text-primary); font-size: var(--text-sm); }
+.kinds { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 8px; }
+.kind { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px; border: none; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); font-size: var(--text-xs); white-space: nowrap; cursor: pointer; }
+.kind:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+.kindOn, .kindOn:hover { background: var(--bg-selected); color: var(--text-primary); }
+.kindCount { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.subheading { margin: 0 0 4px; color: var(--text-secondary); font-size: var(--text-sm); font-weight: var(--font-medium); }
+.sharedHeading { padding-top: 12px; }
+.note { margin: 0; padding: 8px 0; color: var(--text-secondary); font-size: var(--text-xs); }
+
+.area { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 8px; border: none; border-radius: var(--radius-lg); background: transparent; text-align: left; cursor: pointer; }
+.area:hover { background: var(--bg-tertiary); }
+.areaIcon { display: grid; flex-shrink: 0; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-lg); background: var(--bg-tertiary); color: var(--text-secondary); }
+.area:hover .areaIcon { background: var(--bg-primary); }
+.areaPending { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 8px; }
+.areaPending .areaText { gap: 7px; }
+.areaText { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.4; }
+.areaName { color: var(--text-primary); font-size: var(--text-sm); font-weight: var(--font-medium); }
+.areaSummary { overflow: hidden; color: var(--text-secondary); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
+.count { flex-shrink: 0; color: var(--text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.chevron { flex-shrink: 0; color: var(--text-tertiary); transition: transform var(--transition-fast); }
+.chevronOpen { transform: rotate(90deg); }
+/* The line runs down from the middle of the area's icon. */
+.areaCommands { margin: 0 0 8px 23px; padding-left: 12px; border-left: 1px solid var(--border-primary); }
+
+.command { border-radius: var(--radius-lg); }
+.commandOpen { background: var(--bg-tertiary); }
+.commandButton { display: flex; gap: 10px; width: 100%; padding: 7px 8px; border: none; border-radius: var(--radius-lg); background: transparent; text-align: left; cursor: pointer; }
+.commandButton:hover { background: var(--bg-tertiary); }
+.commandKind { display: flex; flex-shrink: 0; align-items: center; height: 18px; color: var(--text-tertiary); }
+.commandText { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.commandName { overflow: hidden; color: var(--text-primary); font: 500 12.5px/18px var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+.commandDescription { overflow: hidden; color: var(--text-secondary); font-size: var(--text-xs); line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.commandOpen .commandName, .commandOpen .commandDescription { overflow-wrap: anywhere; white-space: normal; }
+.commandMore { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 8px 32px; }
+.params { display: flex; flex-wrap: wrap; gap: 4px; }
+.param { padding: 1px 6px; border: 1px solid var(--border-hover); border-radius: 5px; color: var(--text-secondary); font: 11px/17px var(--font-mono); cursor: help; }
+.paramRequired { border-color: var(--text-secondary); color: var(--text-primary); font-weight: 600; }
+.cli { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; border-radius: var(--radius-md); background: var(--bg-primary); }
+.cli code { display: flex; flex: 1; flex-wrap: wrap; gap: 0 .6em; min-width: 0; padding: 0; background: none; color: var(--text-primary); font-size: var(--text-xs); line-height: 17px; overflow-wrap: anywhere; }
+.cli code > span { max-width: 100%; }
+.commandFoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.35; }
+.commandFoot > button { flex-shrink: 0; }
+/* The button itself is the sidebar's (NavBar.module.css .showMoreRow). */
+.showMore { display: flex; justify-content: center; padding-top: 4px; }
+
+.spinner { animation: panelSpin 900ms linear infinite; }
+@keyframes panelSpin { to { transform: rotate(360deg); } }

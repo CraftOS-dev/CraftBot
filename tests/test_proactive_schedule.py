@@ -605,12 +605,19 @@ class TestHeartbeat:
 
 
 class TestRouting:
-    def test_memory_runs_in_main(self, monkeypatch):
+    def test_memory_starts_a_memory_run_off_main(self, monkeypatch):
         import app.ui_layer.settings.memory_settings as memory_settings
 
         monkeypatch.setattr(memory_settings, "memory_scheduled_run_due", lambda: True)
         sm = SchedulerManager()
         sm._trigger_service = _FakeTriggerService()
+        origins = []
+
+        async def starter(origin):
+            origins.append(origin)
+            return "started"
+
+        sm.set_memory_starter(starter)
         task = ScheduledTask(
             id="memory-processing",
             name="Daily Memory Processing",
@@ -619,8 +626,9 @@ class TestRouting:
             payload={"type": "memory_processing"},
         )
         asyncio.run(sm._fire_schedule(task))
-        (spec,) = sm._trigger_service.specs
-        assert spec.session_id == MAIN_SESSION_ID
+        assert origins == ["schedule"]
+        # The starter queues the run in its own session: nothing goes to main.
+        assert sm._trigger_service.specs == []
 
     def test_user_schedule_runs_in_main(self):
         sm = SchedulerManager()

@@ -11,7 +11,7 @@ import connectionReducer from '../../../browser/frontend/src/store/slices/connec
 import messagesReducer from '../../../browser/frontend/src/store/slices/messagesSlice'
 import activityReducer from '../../../browser/frontend/src/store/slices/activitySlice'
 import sessionsReducer from '../../../browser/frontend/src/store/slices/sessionsSlice'
-import dashboardReducer from '../../../browser/frontend/src/store/slices/dashboardSlice'
+import usageStatsReducer from '../../../browser/frontend/src/store/slices/usageStatsSlice'
 import onboardingReducer from '../../../browser/frontend/src/store/slices/onboardingSlice'
 import localLlmReducer from '../../../browser/frontend/src/store/slices/localLlmSlice'
 import agentAppReducer from '../../../browser/frontend/src/store/slices/agentAppSlice'
@@ -46,7 +46,7 @@ export const store = configureStore({
     messages: messagesReducer,
     activity: activityReducer,
     sessions: sessionsReducer,
-    dashboard: dashboardReducer,
+    usageStats: usageStatsReducer,
     onboarding: onboardingReducer,
     localLlm: localLlmReducer,
     agentApp: agentAppReducer,

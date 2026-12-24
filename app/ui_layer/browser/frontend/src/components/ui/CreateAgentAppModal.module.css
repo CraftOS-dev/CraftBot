@@ -178,7 +178,8 @@
   aspect-ratio: 16 / 9;
   background: var(--bg-secondary);
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
 }
 
 /* Screenshots are mostly white, so the default light-mode line is too faint */
@@ -487,7 +488,8 @@
 
 .dropZone {
   border: 2px dashed var(--border-primary);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
   padding: var(--space-6) var(--space-4);
   text-align: center;
   cursor: pointer;

@@ -29,9 +29,9 @@ export function frameworkRequest<T = unknown>(data: Record<string, unknown>, tim
   })
 }
 
-export interface FrameworkAttachment { key: string; path: string; appId: string; name: string; sessionId: string; tasksAllowed?: boolean; ownerToolsAllowed?: boolean; bridgeError?: string; autoStart?: boolean; startError?: string; logCleanup?: boolean; backupsEnabled?: boolean; backupInterval?: 'hourly' | '6h' | 'daily' | 'weekly'; backupKeep?: number; uiTheme?: import('../../pages/AgentApp/themeCatalog').AgentAppTheme }
+export interface FrameworkAttachment { key: string; path: string; appId: string; name: string; tasksAllowed?: boolean; ownerToolsAllowed?: boolean; bridgeError?: string; autoStart?: boolean; startError?: string; logCleanup?: boolean; backupsEnabled?: boolean; backupInterval?: 'hourly' | '6h' | 'daily' | 'weekly'; backupKeep?: number; /** Epoch seconds of the next scheduled backup. */ nextBackupAt?: number; uiTheme?: import('../../pages/AgentApp/themeCatalog').AgentAppTheme }
 export interface FrameworkInstallJob {
-  id: string; status: string; request: { id?: string; from?: string }; error?: string; stderr?: string; sessionId?: string; linkError?: string
+  id: string; status: string; request: { id?: string; from?: string }; error?: string; stderr?: string; linkError?: string
   steps: { step: string; status: string; error?: string }[]
   result?: { dir?: string; id?: string; served?: boolean; trust?: string; next?: string[]; gate?: unknown }
 }

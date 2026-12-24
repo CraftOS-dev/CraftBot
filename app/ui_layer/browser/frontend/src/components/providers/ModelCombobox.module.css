@@ -7,8 +7,9 @@
 
 .field .input {
   width: 100%;
+  height: 32px;
   box-sizing: border-box;
-  padding: var(--space-2) var(--space-3);
+  padding: 0 var(--space-3);
   background: var(--bg-tertiary);
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-md);

@@ -15,7 +15,7 @@ halves of account selection are handled centrally:
 ``BRIDGED_ACTION_DIRS`` maps an action directory name under
 ``app/data/action/integrations/`` to its platform: the display label used
 in the injected description and the provider(s) its actions belong to
-(the capability catalog and integration guidance read those). Add a
+(the Action Set Catalog and integration guidance read those). Add a
 directory here when its platform(s) get a provider.
 """
 

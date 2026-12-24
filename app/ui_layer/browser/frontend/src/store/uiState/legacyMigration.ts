@@ -52,8 +52,6 @@ const LEGACY_RULES: LegacyRule[] = [
   // Only the collapsed state used to be stored ('1'); expanded meant "no key".
   exactKey('sidebarGroupCollapsed.chats', UI_STATE.nav.chatsExpanded, raw => raw !== '1'),
   exactKey('sidebarGroupCollapsed.agentapp', UI_STATE.nav.agentAppExpanded, raw => raw !== '1'),
-  exactKey('craftbot.dashboard.layouts', UI_STATE.dashboard.layouts, json),
-  exactKey('craftbot.dashboard.activeLayoutId', UI_STATE.dashboard.activeLayoutId, asIs),
   keyPrefix('craftbot.tour.completed.', UI_STATE.tour.completed, flag),
   exactKey('lastSeenMessageIdBySession', UI_STATE.chat.lastSeenMessageIds, json),
 ]

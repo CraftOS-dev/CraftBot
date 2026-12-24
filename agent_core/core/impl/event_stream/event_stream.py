@@ -419,10 +419,12 @@ class EventStream:
         action_display_name: str | None = None,
         action_id: str | None = None,
         action_input: Optional[dict] = None,
+        action_description: Optional[str] = None,
         action_output: Optional[dict] = None,
         platform: Optional[str] = None,
         continue_work: Optional[bool] = None,
         questions: Optional[List[dict]] = None,
+        attachments: Optional[List[str]] = None,
         ui_artifact: Optional[dict] = None,
         schema_actions: Optional[List[str]] = None,
         skill_name: Optional[str] = None,
@@ -456,6 +458,9 @@ class EventStream:
                 of the same action fire within the same second. Set by
                 ``ActionManager`` (which generates it as ``run_id`` internally).
             action_input: Structured input dict for ACTION_START events.
+            action_description: For ACTION_START events: what the model said
+                the call does, the action's line in the chat (never rendered
+                into a prompt).
             action_output: Structured output dict for ACTION_END events.
             platform: Originating/destination platform for chat messages.
             continue_work: For AGENT_MESSAGE events: True when this is a
@@ -464,6 +469,8 @@ class EventStream:
             questions: For AGENT_MESSAGE events: the set of questions the
                 message asks (``[{"question", "options", "allowFreeText"}]``),
                 shown as a question card under the message.
+            attachments: For AGENT_MESSAGE events: the paths of the files the
+                message sends, shown under the message.
             schema_actions: For ACTION_SCHEMAS events: the action names whose
                 schemas ``message`` carries (drives the fold rule).
             action_status: For ACTION_END events: how the run ended
@@ -503,10 +510,12 @@ class EventStream:
             action_display_name=action_display_name,
             action_id=action_id,
             action_input=action_input,
+            action_description=action_description,
             action_output=action_output,
             platform=platform,
             continue_work=continue_work,
             questions=questions,
+            attachments=attachments,
             ui_artifact=ui_artifact,
             schema_actions=schema_actions,
             skill_name=skill_name,

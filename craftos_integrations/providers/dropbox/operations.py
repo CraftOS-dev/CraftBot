@@ -145,7 +145,6 @@ def build_operations() -> List[Operation]:
                 },
                 "cursor": _CURSOR,
             },
-            display_param="path",
         ),
         client_op(
             "get_dropbox_metadata",
@@ -153,7 +152,6 @@ def build_operations() -> List[Operation]:
             description="Get one file's or folder's details: type, size, modified time, revision, id, sharing.",
             tags=("dropbox_files", "dropbox"),
             input_schema={"path": _PATH},
-            display_param="path",
         ),
         client_op(
             "search_dropbox",
@@ -197,7 +195,6 @@ def build_operations() -> List[Operation]:
                 },
                 "cursor": _CURSOR,
             },
-            display_param="query",
         ),
         # ── dropbox_files: read and write content ───────────────────────
         client_op(
@@ -206,7 +203,6 @@ def build_operations() -> List[Operation]:
             description="Download a Dropbox file to the local machine. Returns where it was saved.",
             tags=("dropbox_files", "dropbox"),
             input_schema={"path": _PATH, "dest_path": _LOCAL_DEST},
-            display_param="path",
         ),
         client_op(
             "read_dropbox_text_file",
@@ -226,7 +222,6 @@ def build_operations() -> List[Operation]:
                     "example": 100000,
                 },
             },
-            display_param="path",
         ),
         client_op(
             "upload_dropbox_file",
@@ -254,7 +249,6 @@ def build_operations() -> List[Operation]:
                 "mode": _MODE,
                 "autorename": _AUTORENAME,
             },
-            display_param="local_path",
         ),
         client_op(
             "write_dropbox_text_file",
@@ -277,7 +271,6 @@ def build_operations() -> List[Operation]:
                 "mode": _MODE,
                 "autorename": _AUTORENAME,
             },
-            display_param="path",
         ),
         client_op(
             "download_dropbox_folder_zip",
@@ -285,7 +278,6 @@ def build_operations() -> List[Operation]:
             description="Download a whole Dropbox folder as one zip (folder under 20 GB and 10,000 files).",
             tags=("dropbox_files",),
             input_schema={"path": _FOLDER, "dest_path": _LOCAL_DEST},
-            display_param="path",
         ),
         client_op(
             "export_dropbox_file",
@@ -306,7 +298,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="path",
         ),
         client_op(
             "get_dropbox_temporary_link",
@@ -314,7 +305,6 @@ def build_operations() -> List[Operation]:
             description="Get a direct download link for a file that works for 4 hours, without sharing it.",
             tags=("dropbox_files", "dropbox"),
             input_schema={"path": _PATH},
-            display_param="path",
         ),
         client_op(
             "get_dropbox_thumbnail",
@@ -337,7 +327,6 @@ def build_operations() -> List[Operation]:
                     "example": "jpeg",
                 },
             },
-            display_param="path",
         ),
         client_op(
             "save_url_to_dropbox",
@@ -358,7 +347,6 @@ def build_operations() -> List[Operation]:
                     "example": "https://example.com/paper.pdf",
                 },
             },
-            display_param="url",
         ),
         # ── dropbox_files: organize ─────────────────────────────────────
         client_op(
@@ -375,7 +363,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="path",
         ),
         client_op(
             "move_dropbox_item",
@@ -388,7 +375,6 @@ def build_operations() -> List[Operation]:
                 "to_path": {**_PATH, "example": "/Archive/plan.pdf"},
                 "autorename": {**_AUTORENAME, "example": False},
             },
-            display_param="from_path",
         ),
         client_op(
             "copy_dropbox_item",
@@ -401,7 +387,6 @@ def build_operations() -> List[Operation]:
                 "to_path": {**_PATH, "example": "/Backup/plan.pdf"},
                 "autorename": {**_AUTORENAME, "example": False},
             },
-            display_param="from_path",
         ),
         client_op(
             "delete_dropbox_item",
@@ -415,7 +400,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("dropbox_files", "dropbox"),
             input_schema={"path": _PATH},
-            display_param="path",
         ),
         # ── dropbox_files: history ──────────────────────────────────────
         client_op(
@@ -432,7 +416,6 @@ def build_operations() -> List[Operation]:
                     "example": 10,
                 },
             },
-            display_param="path",
         ),
         client_op(
             "restore_dropbox_file",
@@ -449,7 +432,6 @@ def build_operations() -> List[Operation]:
                     "example": "a1c10ce0dd78",
                 },
             },
-            display_param="path",
         ),
         # ── dropbox_files: account ──────────────────────────────────────
         client_op(
@@ -458,7 +440,6 @@ def build_operations() -> List[Operation]:
             description="Get the connected Dropbox account: name, email, plan type and team.",
             tags=("dropbox_files", "dropbox"),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "get_dropbox_space_usage",
@@ -466,7 +447,6 @@ def build_operations() -> List[Operation]:
             description="Get how much Dropbox storage is used and free.",
             tags=("dropbox_files", "dropbox"),
             input_schema={},
-            display_param=None,
         ),
         # ── dropbox_batch ───────────────────────────────────────────────
         client_op(
@@ -485,7 +465,6 @@ def build_operations() -> List[Operation]:
                     "example": ["/Old/a.txt", "/Old/b.txt"],
                 },
             },
-            display_param="paths",
         ),
         client_op(
             "move_dropbox_items",
@@ -505,7 +484,6 @@ def build_operations() -> List[Operation]:
                 },
                 "autorename": {**_AUTORENAME, "example": False},
             },
-            display_param="entries",
         ),
         client_op(
             "copy_dropbox_items",
@@ -528,7 +506,6 @@ def build_operations() -> List[Operation]:
                 },
                 "autorename": {**_AUTORENAME, "example": False},
             },
-            display_param="entries",
         ),
         client_op(
             "check_dropbox_job_status",
@@ -552,7 +529,6 @@ def build_operations() -> List[Operation]:
                     "example": "move_batch",
                 },
             },
-            display_param="job_type",
         ),
         # ── dropbox_tags ────────────────────────────────────────────────
         client_op(
@@ -570,7 +546,6 @@ def build_operations() -> List[Operation]:
                     "example": "invoice",
                 },
             },
-            display_param="tag",
         ),
         client_op(
             "get_dropbox_tags",
@@ -586,7 +561,6 @@ def build_operations() -> List[Operation]:
                     "example": ["/Invoices/a.pdf"],
                 }
             },
-            display_param="paths",
         ),
         client_op(
             "remove_dropbox_tag",
@@ -604,7 +578,6 @@ def build_operations() -> List[Operation]:
                     "example": "invoice",
                 },
             },
-            display_param="tag",
         ),
         # ── dropbox_sharing: links ──────────────────────────────────────
         client_op(
@@ -618,7 +591,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("dropbox_sharing", "dropbox"),
             input_schema={"path": _PATH, **_LINK_SETTINGS},
-            display_param="path",
         ),
         client_op(
             "list_dropbox_shared_links",
@@ -635,7 +607,6 @@ def build_operations() -> List[Operation]:
                 },
                 "cursor": _CURSOR,
             },
-            display_param="path",
         ),
         client_op(
             "update_dropbox_shared_link",
@@ -658,7 +629,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="url",
         ),
         client_op(
             "revoke_dropbox_shared_link",
@@ -675,7 +645,6 @@ def build_operations() -> List[Operation]:
                     "example": "https://www.dropbox.com/scl/fi/...",
                 }
             },
-            display_param="url",
         ),
         # ── dropbox_sharing: folders and members ────────────────────────
         client_op(
@@ -705,7 +674,6 @@ def build_operations() -> List[Operation]:
                     "example": "anyone",
                 },
             },
-            display_param="path",
         ),
         client_op(
             "list_dropbox_shared_folders",
@@ -721,7 +689,6 @@ def build_operations() -> List[Operation]:
                 },
                 "cursor": _CURSOR,
             },
-            display_param=None,
         ),
         client_op(
             "list_dropbox_folder_members",
@@ -729,7 +696,6 @@ def build_operations() -> List[Operation]:
             description="List who has access to a shared folder, with their access level (including pending invites).",
             tags=("dropbox_sharing",),
             input_schema={"folder": _SHARED_FOLDER},
-            display_param="folder",
         ),
         client_op(
             "add_dropbox_folder_member",
@@ -759,7 +725,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="emails",
         ),
         client_op(
             "update_dropbox_folder_member",
@@ -782,7 +747,6 @@ def build_operations() -> List[Operation]:
                     "example": "viewer",
                 },
             },
-            display_param="email",
         ),
         client_op(
             "remove_dropbox_folder_member",
@@ -806,7 +770,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="email",
         ),
         client_op(
             "unshare_dropbox_folder",
@@ -824,7 +787,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="folder",
         ),
         client_op(
             "add_dropbox_file_member",
@@ -854,7 +816,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="emails",
         ),
         client_op(
             "list_dropbox_file_members",
@@ -862,7 +823,6 @@ def build_operations() -> List[Operation]:
             description="List who a single file is shared with.",
             tags=("dropbox_sharing",),
             input_schema={"path": _PATH},
-            display_param="path",
         ),
         client_op(
             "remove_dropbox_file_member",
@@ -880,7 +840,6 @@ def build_operations() -> List[Operation]:
                     "example": "alex@example.com",
                 },
             },
-            display_param="email",
         ),
         # ── dropbox_file_requests ───────────────────────────────────────
         client_op(
@@ -923,7 +882,6 @@ def build_operations() -> List[Operation]:
                     "example": True,
                 },
             },
-            display_param="title",
         ),
         client_op(
             "list_dropbox_file_requests",
@@ -939,7 +897,6 @@ def build_operations() -> List[Operation]:
                 },
                 "cursor": _CURSOR,
             },
-            display_param=None,
         ),
         client_op(
             "get_dropbox_file_request",
@@ -954,7 +911,6 @@ def build_operations() -> List[Operation]:
                     "example": "oaCAVmEyrqYnkZX9955Y",
                 }
             },
-            display_param="id",
         ),
         client_op(
             "update_dropbox_file_request",
@@ -1006,7 +962,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="id",
         ),
         client_op(
             "delete_dropbox_file_requests",
@@ -1024,7 +979,6 @@ def build_operations() -> List[Operation]:
                     "example": ["oaCAVmEyrqYnkZX9955Y"],
                 }
             },
-            display_param="ids",
         ),
         client_op(
             "delete_closed_dropbox_file_requests",
@@ -1034,6 +988,5 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("dropbox_file_requests",),
             input_schema={},
-            display_param=None,
         ),
     ]

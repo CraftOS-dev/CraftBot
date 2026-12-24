@@ -76,9 +76,19 @@
       "noExpiry": "Tanpa batas waktu tetap"
     }
   },
-  "reply": {
-    "replyingTo": "Membalas: <1>{{name}}</1>",
-    "cancel": "Batalkan balasan"
+  "quote": {
+    "add": "Tambahkan ke obrolan",
+    "label": "Teks kutipan",
+    "remove": "Hapus kutipan",
+    "commentLabel": "Komentari teks yang dipilih",
+    "commentPlaceholder": "Tambahkan komentar…",
+    "addComment": "Tambahkan komentar",
+    "commentsLabel": "Komentar yang akan dikirim",
+    "commentItem": "Komentar",
+    "removeComment": "Hapus komentar",
+    "comments_one": "{{count}} komentar",
+    "comments_other": "{{count}} komentar",
+    "clearAll": "Hapus semua"
   },
   "scrollToLatest": "Gulir ke pesan terbaru",
   "dismiss": "Tutup",
@@ -143,15 +153,8 @@
     "session": "Obrolan",
     "agent_app": "Agent App",
     "noMatches": "Tidak ada yang cocok",
-    "done": "Selesai",
-    "preview": "Pratinjau referensi",
     "remove": "Hapus referensi: {{name}}",
-    "captured": "Diambil: {{time}}",
-    "truncated": "Kutipan ini menghilangkan sebagian isi sumber. Agen dapat membaca lebih lanjut dengan read_reference.",
-    "captureOnSend": "Konteks akan diambil saat pesan ini dikirim.",
-    "retention": "Kutipan yang diambil tetap ada di obrolan ini meskipun sumbernya dihapus.",
     "unavailable": "Sumber tidak tersedia",
-    "openSource": "Buka sumber",
     "limit": "Pilih paling banyak 8 referensi.",
     "retry": "Kirim ulang pesan",
     "edit": "Edit pesan",
@@ -166,7 +169,6 @@
     "viewTimeout": "Aplikasi memerlukan waktu lebih lama untuk dimuat. Coba lagi atau buka aplikasi penuh.",
     "viewUnavailable": "Tampilan aplikasi tidak tersedia atau sudah terbuka di tempat lain.",
     "retry": "Coba lagi",
-    "openPanel": "Buka di panel",
     "show": "Tampilkan Agent App",
     "title": "Agent App",
     "noInstalled": "Tidak ada aplikasi terpasang.",
