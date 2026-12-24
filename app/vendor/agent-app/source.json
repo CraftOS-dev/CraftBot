@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/CraftOS-dev/Agent-App",
-  "revision": "347d4b11bb5ce12efae6ccc550e4db5b7c09eb1c",
-  "version": "0.2.5",
+  "revision": "af30682a6afbecf5e6d5a183eae28bdba1cf805b",
+  "version": "0.2.8",
   "packageManager": "pnpm@9.15.0",
-  "sha256": "e03cc0da2942aad8f69c793d02df269bcdaadba1e531cd85ffd3fb903f98a954"
+  "sha256": "c74cbda499dbdb032570f5c5732fcc2d5bbf96215ee41430a958600c9e164405"
 }
