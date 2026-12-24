@@ -37,10 +37,12 @@ import {
 } from './SettingsLayout'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { FigmaCanvasSettings } from './FigmaCanvasSettings'
+import { ComposioApps } from './ComposioApps'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import {
   setDisconnected,
   type Integration,
+  type ManagedListAccount,
   type ConfigField,
 } from '../../store/slices/integrationsSettingsSlice'
 import type {
@@ -258,6 +260,11 @@ export function IntegrationsSettings() {
     selectedIntegrationRef.current = selectedIntegration
   }, [selectedIntegration])
 
+  // The Composio page (its own list of apps) in place of the integrations.
+  // A new Composio sign-in opens it, or starts it over when it is open.
+  const [showComposioApps, setShowComposioApps] = useState(false)
+  const [composioSignIns, setComposioSignIns] = useState(0)
+
   // Manage modal state. The modal opens with the integration_info snapshot,
   // then reads the integration from the slice by id, so a refreshed list
   // (another tab, the agent) keeps it current instead of a stale copy.
@@ -456,6 +463,10 @@ export function IntegrationsSettings() {
           setShowConnectModal(false)
           setCredentials({})
           const just = selectedIntegrationRef.current
+          if (d.id === 'composio' && just?.id === 'composio') {
+            setShowComposioApps(true)
+            setComposioSignIns(n => n + 1)
+          }
           if (just && just.has_config && (just.config_fields?.length ?? 0) > 0) {
             // Deliberate modal open: follow-up to the user's own connect.
             manageRequestedRef.current = true
@@ -973,6 +984,11 @@ export function IntegrationsSettings() {
     >
       {integration.connected ? (
         <>
+          {integration.id === 'composio' && (
+            <Button variant="secondary" onClick={() => setShowComposioApps(true)}>
+              {t('settings:integrations.composio.apps')}
+            </Button>
+          )}
           <IconButton
             icon={<Wrench size={16} />}
             tooltip={t('settings:integrations.manageAccounts')}
@@ -1009,41 +1025,54 @@ export function IntegrationsSettings() {
 
   const spinner = (busy: boolean) => (busy ? <Loader2 size={14} className={styles.spinning} /> : undefined)
 
-  return (
-    <SettingsPanel
-      title={t('settings:nav.integrations')}
-      count={isLoading ? undefined : `${formatNumber(connectedCount)} / ${formatNumber(totalIntegrations)}`}
-      actions={
-        <Button
-          variant="secondary"
-          onClick={handleReload}
-          disabled={isReloading}
-          icon={<RotateCcw size={14} className={isReloading ? styles.spinning : ''} />}
-        >
-          {t('settings:integrations.reload')}
-        </Button>
-      }
-    >
-      <SettingsSearch
-        value={searchQuery}
-        onChange={setSearchQuery}
-        placeholder={t('settings:integrations.search')}
-      />
+  const composio = integrations.find(i => i.id === 'composio')
 
-      {isLoading ? (
-        <SettingsSection>
-          <SettingsEmpty>{t('settings:integrations.loading')}</SettingsEmpty>
-        </SettingsSection>
-      ) : filteredIntegrations.length === 0 ? (
-        <SettingsSection>
-          <SettingsEmpty>
-            {searchQuery ? t('settings:integrations.noMatch') : t('settings:integrations.noneAvailable')}
-          </SettingsEmpty>
-        </SettingsSection>
+  return (
+    <>
+      {showComposioApps && composio?.connected ? (
+        <ComposioApps
+          key={composioSignIns}
+          accounts={composio.accounts as ManagedListAccount[]}
+          onBack={() => setShowComposioApps(false)}
+          onSignIn={() => handleOpenConnect(composio)}
+        />
       ) : (
-        <SettingsSection>
-          {filteredIntegrations.map(integrationRow)}
-        </SettingsSection>
+        <SettingsPanel
+          title={t('settings:nav.integrations')}
+          count={isLoading ? undefined : `${formatNumber(connectedCount)} / ${formatNumber(totalIntegrations)}`}
+          actions={
+            <Button
+              variant="secondary"
+              onClick={handleReload}
+              disabled={isReloading}
+              icon={<RotateCcw size={14} className={isReloading ? styles.spinning : ''} />}
+            >
+              {t('settings:integrations.reload')}
+            </Button>
+          }
+        >
+          <SettingsSearch
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder={t('settings:integrations.search')}
+          />
+
+          {isLoading ? (
+            <SettingsSection>
+              <SettingsEmpty>{t('settings:integrations.loading')}</SettingsEmpty>
+            </SettingsSection>
+          ) : filteredIntegrations.length === 0 ? (
+            <SettingsSection>
+              <SettingsEmpty>
+                {searchQuery ? t('settings:integrations.noMatch') : t('settings:integrations.noneAvailable')}
+              </SettingsEmpty>
+            </SettingsSection>
+          ) : (
+            <SettingsSection>
+              {filteredIntegrations.map(integrationRow)}
+            </SettingsSection>
+          )}
+        </SettingsPanel>
       )}
 
       {/* Connect Modal */}
@@ -1064,6 +1093,9 @@ export function IntegrationsSettings() {
         ))
         const qrInProgress = qrStatus === 'loading' || qrStatus === 'qr_ready' || qrStatus === 'signing_in'
           || qrStatus === 'scanned' || qrStatus === 'code_required'
+        // Composio's browser sign-in leads; its key is the way in for a
+        // machine whose browser can't come back to CraftBot.
+        const signInFirst = selectedIntegration.auth_type === 'oauth' || selectedIntegration.id === 'composio'
         // The dialog's one action (or the QR flow's Cancel) sits in its footer.
         const connectFooter =
           selectedIntegration.auth_type === 'token' ? (
@@ -1074,6 +1106,14 @@ export function IntegrationsSettings() {
               icon={spinner(isConnecting)}
             >
               {isConnecting ? t('common:status.connecting') : t('settings:integrations.connect.connect')}
+            </Button>
+          ) : selectedIntegration.id === 'composio' ? (
+            <Button
+              variant="secondary"
+              onClick={handleConnectToken}
+              disabled={isConnecting || !credentials.api_key?.trim()}
+            >
+              {t('settings:integrations.composio.connectWithKey')}
             </Button>
           ) : selectedIntegration.auth_type === 'both' ? (
             <>
@@ -1132,8 +1172,8 @@ export function IntegrationsSettings() {
                 </SettingsSection>
               )}
 
-              {/* OAuth-only integrations */}
-              {selectedIntegration.auth_type === 'oauth' && (
+              {/* OAuth-only integrations, and Composio */}
+              {signInFirst && (
                 <SettingsSection>
                   <SettingsRow
                     label={selectedIntegration.name}
@@ -1161,7 +1201,9 @@ export function IntegrationsSettings() {
 
               {/* Both OAuth and Token integrations */}
               {selectedIntegration.auth_type === 'both' && (
-                <SettingsSection>{credentialRows}</SettingsSection>
+                <SettingsSection title={signInFirst ? t('settings:integrations.composio.orKey') : undefined}>
+                  {credentialRows}
+                </SettingsSection>
               )}
 
               {/* Token + Interactive QR integrations (Telegram) */}
@@ -1687,6 +1729,6 @@ export function IntegrationsSettings() {
 
       {/* Confirm Modal */}
       <ConfirmModal {...confirmModalProps} />
-    </SettingsPanel>
+    </>
   )
 }
