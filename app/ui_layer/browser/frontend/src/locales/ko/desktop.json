@@ -1,0 +1,55 @@
+{
+  "close": "닫기",
+  "reply": "답장",
+  "openChat": "채팅 열기",
+  "modelSettings": "모델 설정",
+  "works": "작업 중",
+  "severalWork": "채팅 {{number}}개 작업 중",
+  "waiting": "{{number}}개 대기 중",
+  "hint": "{{name}}. 클릭하면 질문, 마우스를 올리면 메뉴",
+  "bye": "안녕히 계세요. 설정에서 다시 켤 수 있어요.",
+  "menu": {
+    "ask": "질문",
+    "chats": "채팅",
+    "apps": "앱",
+    "hide": "숨기기",
+    "settings": "설정",
+    "quiet": "조용히"
+  },
+  "ask": {
+    "to": "받는 곳",
+    "main": "메인",
+    "newChat": "새 채팅",
+    "placeholder": "무엇을 도와드릴까요?",
+    "part": "화면 일부 보여주기",
+    "partName": "화면 일부"
+  },
+  "chats": {
+    "working": "작업 중",
+    "needsYou": "답변 필요",
+    "stop": "중지",
+    "empty": "아직 메시지가 없습니다"
+  },
+  "apps": {
+    "running": "실행 중",
+    "stopped": "중지됨",
+    "empty": "아직 Agent App이 없습니다"
+  },
+  "quiet": {
+    "hour": "1시간 동안",
+    "tomorrow": "내일까지",
+    "end": "직접 끝낼 때까지",
+    "off": "조용히 모드 끝내기"
+  },
+  "settings": {
+    "size": "크기",
+    "small": "작게",
+    "medium": "보통",
+    "large": "크게",
+    "walks": "돌아다니기",
+    "all": "모든 설정"
+  },
+  "allow": {
+    "title": "{{app}}이(가) 작업을 맡기려고 합니다"
+  }
+}

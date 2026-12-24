@@ -1,0 +1,55 @@
+{
+  "close": "Tutup",
+  "reply": "Balas",
+  "openChat": "Buka obrolan",
+  "modelSettings": "Pengaturan model",
+  "works": "Bekerja",
+  "severalWork": "{{number}} obrolan berjalan",
+  "waiting": "{{number}} menunggu",
+  "hint": "{{name}}. Klik untuk bertanya, arahkan kursor untuk menu",
+  "bye": "Sampai jumpa. Anda bisa menyalakan saya lagi di Pengaturan.",
+  "menu": {
+    "ask": "Tanya",
+    "chats": "Obrolan",
+    "apps": "Aplikasi",
+    "hide": "Sembunyi",
+    "settings": "Setelan",
+    "quiet": "Senyap"
+  },
+  "ask": {
+    "to": "Ke",
+    "main": "Utama",
+    "newChat": "Obrolan baru",
+    "placeholder": "Apa yang bisa saya bantu?",
+    "part": "Tunjukkan sebagian layar",
+    "partName": "Bagian layar"
+  },
+  "chats": {
+    "working": "bekerja",
+    "needsYou": "perlu Anda",
+    "stop": "Hentikan",
+    "empty": "Belum ada pesan"
+  },
+  "apps": {
+    "running": "berjalan",
+    "stopped": "berhenti",
+    "empty": "Belum ada Agent App"
+  },
+  "quiet": {
+    "hour": "Selama 1 jam",
+    "tomorrow": "Sampai besok",
+    "end": "Sampai saya akhiri",
+    "off": "Akhiri mode senyap"
+  },
+  "settings": {
+    "size": "Ukuran",
+    "small": "Kecil",
+    "medium": "Sedang",
+    "large": "Besar",
+    "walks": "Berjalan-jalan",
+    "all": "Semua pengaturan"
+  },
+  "allow": {
+    "title": "{{app}} ingin memberi saya tugas"
+  }
+}

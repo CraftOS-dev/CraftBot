@@ -6,13 +6,56 @@
   "general": {
     "title": "一般設定",
     "subtitle": "設定代理的基本設定與偏好",
-    "avatar": {
-      "label": "頭像",
-      "alt": "代理頭像",
-      "hint": "顯示在對話中代理訊息旁邊。支援 PNG／JPG／WEBP／GIF，上限 5 MB。"
+    "mascot": {
+      "label": "外觀",
+      "customize": "自訂",
+      "body": "身體",
+      "accent": "天線和眼睛",
+      "original": "恢復原色",
+      "anyColor": "自選顏色",
+      "colors": {
+        "white": "白色",
+        "cream": "奶油色",
+        "peach": "桃色",
+        "lilac": "淡紫色",
+        "sky": "天藍色",
+        "mint": "薄荷色",
+        "gray": "灰色",
+        "black": "黑色",
+        "orange": "橘色",
+        "gold": "金色",
+        "green": "綠色",
+        "blue": "藍色",
+        "purple": "紫色",
+        "pink": "粉紅色"
+      }
+    },
+    "desktop": {
+      "show": "顯示在桌面上",
+      "size": "大小",
+      "speaks": "主動說話",
+      "speaksNeed": "需要我時",
+      "speaksDone": "完成時也說",
+      "speaksNews": "有新消息時也說",
+      "walks": "四處走動",
+      "fullScreen": "全螢幕時離開",
+      "private": "分享螢幕時隱藏",
+      "shortcut": "提問快速鍵",
+      "noShortcut": "無",
+      "pressKeys": "按下按鍵",
+      "shortcutTaken": "其他程式正在使用這個快速鍵",
+      "starting": "正在啟動...",
+      "failed": {
+        "no_screen": "這台電腦沒有螢幕。",
+        "wayland": "這個桌面（Wayland）不允許應用保持在其他視窗之上。",
+        "no_program": "此版本還沒有適用於這台電腦的桌面吉祥物。",
+        "download": "下載失敗。重新開啟即可重試。",
+        "start": "無法啟動。記錄在 launcher.log 中。",
+        "ended": "它被關閉了。重新開啟即可恢復。"
+      }
     },
     "agentName": {
-      "label": "代理名稱",
+      "label": "名稱",
       "placeholder": "輸入代理名稱",
       "hint": "在對話中顯示的名稱"
     },

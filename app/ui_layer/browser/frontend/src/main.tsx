@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { Provider as ReduxProvider } from 'react-redux'
 import App from './App'
+import { MascotColorsOnPage } from './features/mascot'
 import { WebSocketProvider } from './contexts/WebSocketContext'
 import { WorkspaceProvider } from './contexts/WorkspaceContext'
 import { ThemeProvider } from './contexts/ThemeContext'
@@ -22,6 +23,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ToastProvider>
             <WebSocketProvider>
               <WorkspaceProvider>
+                <MascotColorsOnPage />
                 <App />
               </WorkspaceProvider>
             </WebSocketProvider>

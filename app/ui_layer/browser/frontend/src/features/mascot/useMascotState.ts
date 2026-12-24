@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MascotState, MascotStateSnapshot } from '@mascot'
 import { useAppSelector } from '../../store/hooks'
 import { selectActivityOverview } from '../../store/selectors/activity'
+import { selectAgentName } from '../../store/selectors/agent'
 import { selectConnected } from '../../store/selectors/connection'
 import { selectLatestMessage } from '../../store/selectors/messages'
 import { useDerivedAgentState } from '../../hooks/useDerivedAgentState'
@@ -26,6 +27,7 @@ export function useMascotState(): MascotStateSnapshot {
   const lastMessage = useAppSelector(selectLatestMessage)
   const connected = useAppSelector(selectConnected)
   const agentState = useDerivedAgentState({ activity, lastMessage, connected })
+  const name = useAppSelector(selectAgentName)
 
   // Compute the "raw" snapshot — the state the agent's signals point to,
   // before the sleep-delay rule kicks in. If raw state is 'idle', the
@@ -131,10 +133,11 @@ export function useMascotState(): MascotStateSnapshot {
   // Memoized: the snapshot is a context value, and a fresh object on every
   // render would re-render every mascot even when nothing changed.
   return useMemo(() => ({
+    name,
     state,
     completedCount: raw.completedCount,
     successTaskCount,
     abortedTaskCount: raw.abortedTaskCount,
     resetIdleTimer,
-  }), [state, raw.completedCount, successTaskCount, raw.abortedTaskCount, resetIdleTimer])
+  }), [name, state, raw.completedCount, successTaskCount, raw.abortedTaskCount, resetIdleTimer])
 }

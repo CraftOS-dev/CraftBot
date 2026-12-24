@@ -1,0 +1,55 @@
+{
+  "close": "Cerrar",
+  "reply": "Responder",
+  "openChat": "Abrir el chat",
+  "modelSettings": "Ajustes del modelo",
+  "works": "Trabajando",
+  "severalWork": "{{number}} chats en marcha",
+  "waiting": "{{number}} en espera",
+  "hint": "{{name}}. Haz clic para preguntar, pasa el cursor para ver el menú",
+  "bye": "Adiós. Puedes volver a activarme en Ajustes.",
+  "menu": {
+    "ask": "Preguntar",
+    "chats": "Chats",
+    "apps": "Apps",
+    "hide": "Ocultar",
+    "settings": "Ajustes",
+    "quiet": "Silencio"
+  },
+  "ask": {
+    "to": "Para",
+    "main": "Principal",
+    "newChat": "Chat nuevo",
+    "placeholder": "¿Qué puedo hacer por ti?",
+    "part": "Mostrar una parte de la pantalla",
+    "partName": "Parte de la pantalla"
+  },
+  "chats": {
+    "working": "trabajando",
+    "needsYou": "te necesita",
+    "stop": "Detener",
+    "empty": "Aún no hay mensajes"
+  },
+  "apps": {
+    "running": "en marcha",
+    "stopped": "detenida",
+    "empty": "Aún no hay Agent Apps"
+  },
+  "quiet": {
+    "hour": "Durante 1 hora",
+    "tomorrow": "Hasta mañana",
+    "end": "Hasta que yo lo termine",
+    "off": "Terminar el silencio"
+  },
+  "settings": {
+    "size": "Tamaño",
+    "small": "Pequeño",
+    "medium": "Mediano",
+    "large": "Grande",
+    "walks": "Pasea",
+    "all": "Todos los ajustes"
+  },
+  "allow": {
+    "title": "{{app}} quiere darme una tarea"
+  }
+}

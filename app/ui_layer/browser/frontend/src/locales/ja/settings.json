@@ -6,13 +6,56 @@
   "general": {
     "title": "一般設定",
     "subtitle": "エージェントの基本設定と環境設定を構成します",
-    "avatar": {
-      "label": "アバター",
-      "alt": "エージェントのアバター",
-      "hint": "チャットのエージェントメッセージの横に表示されます。PNG/JPG/WEBP/GIF、最大 5 MB。"
+    "mascot": {
+      "label": "見た目",
+      "customize": "カスタマイズ",
+      "body": "ボディ",
+      "accent": "アンテナと目",
+      "original": "元の色に戻す",
+      "anyColor": "好きな色",
+      "colors": {
+        "white": "白",
+        "cream": "クリーム",
+        "peach": "ピーチ",
+        "lilac": "ライラック",
+        "sky": "スカイブルー",
+        "mint": "ミント",
+        "gray": "グレー",
+        "black": "黒",
+        "orange": "オレンジ",
+        "gold": "ゴールド",
+        "green": "緑",
+        "blue": "青",
+        "purple": "紫",
+        "pink": "ピンク"
+      }
+    },
+    "desktop": {
+      "show": "デスクトップに表示",
+      "size": "大きさ",
+      "speaks": "話しかけるとき",
+      "speaksNeed": "返事が必要なとき",
+      "speaksDone": "終わったときも",
+      "speaksNews": "お知らせも",
+      "walks": "歩き回る",
+      "fullScreen": "全画面のときは隠れる",
+      "private": "画面共有では見せない",
+      "shortcut": "質問のショートカット",
+      "noShortcut": "なし",
+      "pressKeys": "キーを押してください",
+      "shortcutTaken": "ほかのアプリが使っているショートカットです",
+      "starting": "起動中...",
+      "failed": {
+        "no_screen": "このコンピューターには画面がありません。",
+        "wayland": "このデスクトップ（Wayland）では、アプリをほかのウィンドウの上に表示し続けられません。",
+        "no_program": "このバージョンには、このコンピューター向けのデスクトップマスコットがまだありません。",
+        "download": "ダウンロードできませんでした。もう一度オンにすると再試行します。",
+        "start": "起動できませんでした。ログは launcher.log にあります。",
+        "ended": "閉じられました。もう一度オンにすると戻ってきます。"
+      }
     },
     "agentName": {
-      "label": "エージェント名",
+      "label": "名前",
       "placeholder": "エージェント名を入力",
       "hint": "会話で表示される名前"
     },

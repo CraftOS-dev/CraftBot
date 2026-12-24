@@ -1645,6 +1645,15 @@ class AgentBase:
         if old != new:
             self._notify_mini_browser("reload_settings")
 
+    def _reload_desktop_mascot(self, new_settings: object, old: object) -> None:
+        """settings.json hot-reload callback for its ``desktop_mascot``."""
+        section = "desktop_mascot"
+        before = old.get(section) if isinstance(old, dict) else None
+        now = new_settings.get(section) if isinstance(new_settings, dict) else None
+        mascot = getattr(self.ui_controller, "desktop_mascot", None)
+        if now != before and mascot is not None:
+            mascot.apply()
+
     def _on_stream_removed(self, session_id: str, _stream: object) -> None:
         """Event-stream removal listener: a sub-agent finished (its Mini
         Browser tabs close) or a session was deleted (every path that deletes
@@ -4625,6 +4634,9 @@ class AgentBase:
             settings_manager.register_reload_callback(
                 self._reload_mini_browser_settings
             )
+
+            # The mascot on the desktop: the same for "desktop_mascot".
+            settings_manager.register_reload_callback(self._reload_desktop_mascot)
 
             # Get event loop for async callbacks
             event_loop = asyncio.get_event_loop()

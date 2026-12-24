@@ -1,0 +1,55 @@
+{
+  "close": "閉じる",
+  "reply": "返信",
+  "openChat": "チャットを開く",
+  "modelSettings": "モデルの設定",
+  "works": "作業中",
+  "severalWork": "{{number}} 件のチャットで作業中",
+  "waiting": "{{number}} 件待っています",
+  "hint": "{{name}}。クリックで質問、カーソルを合わせるとメニュー",
+  "bye": "またね。設定からいつでも呼び戻せます。",
+  "menu": {
+    "ask": "質問",
+    "chats": "チャット",
+    "apps": "アプリ",
+    "hide": "隠す",
+    "settings": "設定",
+    "quiet": "静かに"
+  },
+  "ask": {
+    "to": "宛先",
+    "main": "メイン",
+    "newChat": "新しいチャット",
+    "placeholder": "何をしましょうか？",
+    "part": "画面の一部を見せる",
+    "partName": "画面の一部"
+  },
+  "chats": {
+    "working": "作業中",
+    "needsYou": "返答待ち",
+    "stop": "停止",
+    "empty": "まだメッセージはありません"
+  },
+  "apps": {
+    "running": "実行中",
+    "stopped": "停止中",
+    "empty": "Agent App はまだありません"
+  },
+  "quiet": {
+    "hour": "1 時間",
+    "tomorrow": "明日まで",
+    "end": "自分で終えるまで",
+    "off": "静かにするのを終える"
+  },
+  "settings": {
+    "size": "大きさ",
+    "small": "小",
+    "medium": "中",
+    "large": "大",
+    "walks": "歩き回る",
+    "all": "すべての設定"
+  },
+  "allow": {
+    "title": "{{app}} がタスクを頼みたいそうです"
+  }
+}

@@ -1,11 +1,10 @@
 /* Timeline blocks for inline activity (reasoning + compact action rows)
    rendered in the session chat timeline. */
 
-/* Timeline row: icon gutter + content column. Each new item fades in so
-   streaming additions don't pop abruptly.
-   Geometry: 32px gutter + 8px gap = text left edge at 40px, matching the
-   agent chat bubble (32px avatar + --space-2 gap). Icons center under the
-   avatar's center line. */
+/* Geometry: every row starts on the conversation's left line (--chat-line,
+   Chat.module.css), as the agent's bubbles do: a 14px icon, a gap, then the
+   text. The mascot stands outside the line. */
+
 /* The reply as it is written (StreamLiveRow): its rows keep the 10px rhythm
    consecutive activity rows have in the timeline. */
 .streamLive {
@@ -14,11 +13,13 @@
   gap: 10px;
 }
 
+/* Each new item fades in so streaming additions don't pop abruptly. */
 .transcriptItem {
   position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
+  margin-left: var(--chat-line);
   scroll-margin-top: var(--space-3);
   animation: transcriptItemAppear 180ms ease-out;
 }
@@ -41,7 +42,7 @@
 }
 
 .gutter {
-  width: 32px; /* matches the agent avatar width */
+  width: 14px;
   flex-shrink: 0;
   display: flex;
   justify-content: center;
@@ -56,7 +57,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
+  width: 14px;
   height: 22px;
 }
 
@@ -88,14 +89,13 @@
 
 /* ── Compact action row (Claude-Code-style tool line) ──────────────────
    The ENTIRE rendering of an action item: a plain, non-interactive row.
-   The status icon sits in a 32px slot matching the reasoning gutter (and
-   the agent avatar) so every item type shares the chat bubble's left edge. */
+   The status icon's slot matches the reasoning gutter. */
 .actionRow {
   position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  width: 100%;
+  margin-left: var(--chat-line);
   padding: 3px var(--space-1) 3px 0;
   color: var(--text-secondary);
   font-size: var(--text-sm);
@@ -103,9 +103,9 @@
   animation: transcriptItemAppear 180ms ease-out;
 }
 
-/* 32px status slot — same width as .gutter so text edges align. */
+/* Status slot — same width as .gutter so text edges align. */
 .actionRowStatus {
-  width: 32px;
+  width: 14px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -137,13 +137,13 @@
 
 /* ── Rail ───────────────────────────────────────────────────────────────
    The line joining the status icons of an open work block, centered in
-   the 32px status column. A row draws from its top to just above its icon
+   the status column. A row draws from its top to just above its icon
    (up) and from just below its icon through the 10px gap to the next row
    (down); a 2px break keeps the line off each icon. Action rows center
    their icon vertically; a reasoning row's circle sits 11px from its top. */
 .rail {
   position: absolute;
-  left: 15.5px;
+  left: 6.5px;
   width: 1px;
   background: var(--border-primary);
   pointer-events: none;
@@ -209,8 +209,8 @@
 
 /* ── "Working…" row (TypingIndicatorRow) ───────────────────────────────
    Last timeline row while the agent is busy but no action is running:
-   the action spinner + the current step's status line ("Working" until
-   one comes) with dots cycling 1 → 2 → 3. */
+   the current step's status line ("Working" until one comes) with dots
+   cycling 1 → 2 → 3, and the mascot beside it. */
 .workingLabel {
   display: inline-flex;
   min-width: 0;
@@ -253,14 +253,14 @@
 
 /* ── Chunk header row ─────────────────────────────────────────────────
    Clickable stand-in for a collapsed reasoning+actions block. Same
-   geometry as .actionRow (32px icon slot + 8px gap) so its text shares
-   the 40px left edge. */
+   geometry as .actionRow. */
 .chunkHeader {
   position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  width: 100%;
+  width: calc(100% - var(--chat-line));
+  margin-left: var(--chat-line);
   padding: 3px var(--space-1) 3px 0;
   background: transparent;
   border: none;

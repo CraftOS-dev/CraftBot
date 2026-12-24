@@ -1,13 +1,12 @@
 /**
  * Settings > General, as the browser's General tab: the agent's name, the UI
- * language (applied live and saved), the avatar, the agent's own files
+ * language (applied live and saved), the agent's own files
  * (USER.md, SOUL.md, AGENT.md, edited in $EDITOR), version and updates,
  * profile export and import, and reset. The theme is a browser preference
  * and has no row here.
  */
 import { useEffect, useRef, useState } from 'react'
-import { readFileSync, statSync } from 'node:fs'
-import { basename, extname, sep } from 'node:path'
+import { sep } from 'node:path'
 import { useTranslation } from 'react-i18next'
 import { useAppDispatch, useAppSelector, send } from '../../../state/hooks'
 import { RESOURCES, useResource } from '../../../../../browser/frontend/src/store/resources'
@@ -25,7 +24,7 @@ import {
   selectUpdateChecked,
   selectUserMd,
 } from '../../../../../browser/frontend/src/store/selectors/generalSettings'
-import { selectAgentName, selectAgentProfilePictureHasCustom } from '../../../../../browser/frontend/src/store/selectors/agent'
+import { selectAgentName } from '../../../../../browser/frontend/src/store/selectors/agent'
 import { selectVersion } from '../../../../../browser/frontend/src/store/selectors/connection'
 import { SUPPORTED_LANGUAGES, resolveSupportedLanguage } from '../../../../../browser/frontend/src/i18n/languages'
 import { setUiLanguage } from '../../../platform/i18n'
@@ -58,14 +57,6 @@ const RESET_ITEMS: { id: string; destructive?: boolean }[] = [
   { id: 'agentapp', destructive: true },
 ]
 
-const AVATAR_TYPES: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-}
-
 type ImportState =
   | { phase: 'path' }
   | { phase: 'reading'; path: string }
@@ -85,7 +76,6 @@ export function GeneralTab() {
   const connected = useAppSelector(s => s.connection.connected)
   const saved = useAppSelector(selectGeneralSettingsValues)
   const agentName = useAppSelector(selectAgentName)
-  const hasCustomAvatar = useAppSelector(selectAgentProfilePictureHasCustom)
   const version = useAppSelector(selectVersion)
   const updateChecked = useAppSelector(selectUpdateChecked)
   const updateAvailable = useAppSelector(selectUpdateAvailable)
@@ -112,8 +102,6 @@ export function GeneralTab() {
   const [resetOpen, setResetOpen] = useState(false)
   const [resetChoice, setResetChoice] = useState<string[]>(RESET_ITEMS.filter(i => !i.destructive).map(i => i.id))
   const [resetting, setResetting] = useState(false)
-  const [avatarOpen, setAvatarOpen] = useState(false)
-  const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [busyFile, setBusyFile] = useState<AgentFile | null>(null)
   // This tab's own requests in flight; replies to other clients' requests
   // only update data.
@@ -152,15 +140,6 @@ export function GeneralTab() {
     if (d.success) say(t('general.reset.done'), 'success')
     else say(d.error || t('general.reset.failed'), 'error', null)
   })
-  useInbound(['agent_profile_picture_upload', 'agent_profile_picture_remove'], (data, type) => {
-    const d = data as { success: boolean; error?: string }
-    if (type === 'agent_profile_picture_upload') {
-      if (!uploadingAvatar) return
-      setUploadingAvatar(false)
-    }
-    if (d.success) say(type === 'agent_profile_picture_upload' ? t('general.avatar.uploaded') : t('general.avatar.removed'), 'success')
-    else say(t('general.avatar.failed', { error: d.error ?? '' }), 'error')
-  })
   useInbound('agent_file_write', data => {
     const d = data as { filename: string; success: boolean; error?: string }
     const pending = savingFile.current
@@ -190,29 +169,6 @@ export function GeneralTab() {
     setUiLanguage(code)
     savingSettings.current = 'language'
     send('settings_update', { settings: { language: code } })
-  }
-
-  const uploadAvatar = (input: string) => {
-    setAvatarOpen(false)
-    const path = cleanPath(input)
-    if (!path) return
-    const type = AVATAR_TYPES[extname(path).toLowerCase()]
-    if (!type) {
-      say(t('general.avatar.badType'), 'error')
-      return
-    }
-    try {
-      if (statSync(path).size > 5 * 1024 * 1024) {
-        say(t('general.avatar.tooBig'), 'error')
-        return
-      }
-      const content = readFileSync(path).toString('base64')
-      setUploadingAvatar(true)
-      send('agent_profile_picture_upload', { name: basename(path), mimeType: type, content })
-      say(t('general.avatar.uploading'), 'muted', null)
-    } catch (err) {
-      say(t('general.avatar.unreadable', { error: err instanceof Error ? err.message : String(err) }), 'error')
-    }
   }
 
   const write = (file: AgentFile, content: string) => {
@@ -365,33 +321,6 @@ export function GeneralTab() {
       pickerTitle: t('general.languagePicker'),
       onChange: chooseLanguage,
     },
-    avatarOpen
-      ? {
-          kind: 'text',
-          id: 'avatar',
-          label: t('general.avatar.label'),
-          value: '',
-          placeholder: t('general.avatar.pathPlaceholder'),
-          onSubmit: uploadAvatar,
-          onCancel: () => setAvatarOpen(false),
-        }
-      : {
-          kind: 'action',
-          id: 'avatar',
-          label: t('general.avatar.action'),
-          detail: uploadingAvatar ? t('general.avatar.uploading') : hasCustomAvatar ? t('general.avatar.custom') : t('general.avatar.default'),
-          disabled: uploadingAvatar,
-          onRun: () => {
-            setAvatarOpen(true)
-            form.startEdit('avatar', '')
-          },
-          onKey: (input: string) => {
-            if (input !== 'x' || !hasCustomAvatar) return false
-            form.confirm(t('general.avatar.removeConfirm'), () => send('agent_profile_picture_remove'))
-            return true
-          },
-          hints: hasCustomAvatar ? [{ keys: 'x', label: t('hint.remove') }] : [],
-        },
 
     { kind: 'heading', text: t('general.files.title'), aside: t('general.files.aside') },
     ...AGENT_FILES.map(({ name: file, badge }): FormRow => {

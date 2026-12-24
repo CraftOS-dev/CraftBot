@@ -28,6 +28,17 @@ test('the agent name step offers Personalize and Finish, and Finish launches the
   await expect(page.getByText('CraftBot', { exact: false }).first()).toBeVisible()
 })
 
+test('the agent name step colors the mascot beside it, and has no colors where the mascot is hidden', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 680 })
+  await open(page)
+  const body = page.locator('path[class*="_body_"]')
+  await expect(body).toHaveCSS('fill', 'rgb(255, 254, 254)')
+  await choice(page, 'Mint').click()
+  await expect(body).toHaveCSS('fill', 'rgb(191, 239, 203)')
+  await page.setViewportSize({ width: 390, height: 780 })
+  await expect(choice(page, 'Mint')).toBeHidden()
+})
+
 test('Personalize asks what to help with and what matters most, then shows the recommended role', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 680 })
   await open(page)

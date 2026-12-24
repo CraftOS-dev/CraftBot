@@ -6,13 +6,56 @@
   "general": {
     "title": "常规设置",
     "subtitle": "配置智能体的基本设置和偏好",
-    "avatar": {
-      "label": "头像",
-      "alt": "智能体头像",
-      "hint": "显示在对话中智能体消息旁。支持 PNG/JPG/WEBP/GIF，最大 5 MB。"
+    "mascot": {
+      "label": "外观",
+      "customize": "自定义",
+      "body": "身体",
+      "accent": "天线和眼睛",
+      "original": "恢复原色",
+      "anyColor": "自选颜色",
+      "colors": {
+        "white": "白色",
+        "cream": "奶油色",
+        "peach": "桃色",
+        "lilac": "淡紫色",
+        "sky": "天蓝色",
+        "mint": "薄荷色",
+        "gray": "灰色",
+        "black": "黑色",
+        "orange": "橙色",
+        "gold": "金色",
+        "green": "绿色",
+        "blue": "蓝色",
+        "purple": "紫色",
+        "pink": "粉色"
+      }
+    },
+    "desktop": {
+      "show": "显示在桌面上",
+      "size": "大小",
+      "speaks": "主动说话",
+      "speaksNeed": "需要我时",
+      "speaksDone": "完成时也说",
+      "speaksNews": "有新消息时也说",
+      "walks": "四处走动",
+      "fullScreen": "全屏时离开",
+      "private": "共享屏幕时隐藏",
+      "shortcut": "提问快捷键",
+      "noShortcut": "无",
+      "pressKeys": "按下按键",
+      "shortcutTaken": "其他程序正在使用这个快捷键",
+      "starting": "正在启动...",
+      "failed": {
+        "no_screen": "这台电脑没有屏幕。",
+        "wayland": "这个桌面（Wayland）不允许应用保持在其他窗口之上。",
+        "no_program": "此版本还没有适用于这台电脑的桌面吉祥物。",
+        "download": "下载失败。重新打开即可重试。",
+        "start": "无法启动。日志在 launcher.log 中。",
+        "ended": "它被关闭了。重新打开即可恢复。"
+      }
     },
     "agentName": {
-      "label": "智能体名称",
+      "label": "名称",
       "placeholder": "输入智能体名称",
       "hint": "在对话中显示的名称"
     },

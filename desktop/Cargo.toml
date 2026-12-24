@@ -1,3 +1,7 @@
+# craftbot-mascot (mascot/): the mascot on the desktop, a program of its own.
+[workspace]
+members = ["mascot"]
+
 [package]
 name = "craftbot-desktop"
 version = "0.1.0"

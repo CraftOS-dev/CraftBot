@@ -6,13 +6,56 @@
   "general": {
     "title": "General Settings",
     "subtitle": "Configure basic agent settings and preferences",
-    "avatar": {
-      "label": "Avatar",
-      "alt": "Agent avatar",
-      "hint": "Shown next to agent messages in chat. PNG/JPG/WEBP/GIF, max 5 MB."
+    "mascot": {
+      "label": "Look",
+      "customize": "Customize",
+      "body": "Body",
+      "accent": "Antenna and eyes",
+      "original": "Original colors",
+      "anyColor": "Any color",
+      "colors": {
+        "white": "White",
+        "cream": "Cream",
+        "peach": "Peach",
+        "lilac": "Lilac",
+        "sky": "Sky blue",
+        "mint": "Mint",
+        "gray": "Gray",
+        "black": "Black",
+        "orange": "Orange",
+        "gold": "Gold",
+        "green": "Green",
+        "blue": "Blue",
+        "purple": "Purple",
+        "pink": "Pink"
+      }
+    },
+    "desktop": {
+      "show": "Show on the desktop",
+      "size": "Size",
+      "speaks": "Speaks up",
+      "speaksNeed": "When it needs me",
+      "speaksDone": "Also when it finishes",
+      "speaksNews": "Also with news",
+      "walks": "Walks around",
+      "fullScreen": "Goes away in full screen",
+      "private": "Hidden when I share my screen",
+      "shortcut": "Shortcut to ask",
+      "noShortcut": "None",
+      "pressKeys": "Press the keys",
+      "shortcutTaken": "Another program uses this shortcut",
+      "starting": "Starting...",
+      "failed": {
+        "no_screen": "This computer has no screen.",
+        "wayland": "This desktop (Wayland) does not let an app stay above other windows.",
+        "no_program": "This version has no desktop mascot for this computer yet.",
+        "download": "The download did not work. Turn it on again to retry.",
+        "start": "It could not start. The log is in launcher.log.",
+        "ended": "It was closed. Turn it on again to bring it back."
+      }
     },
     "agentName": {
-      "label": "Agent Name",
+      "label": "Name",
       "placeholder": "Enter agent name",
       "hint": "The name displayed in conversations"
     },

@@ -339,14 +339,12 @@ class OnboardingFlowController:
 
         write_profile_to_user_md(user_profile)
 
-        # Mark hard onboarding complete. The profile picture is already
-        # persisted via the immediate-upload websocket handler; the
-        # authoritative value is onboarding_manager.state.agent_profile_picture.
+        # Mark hard onboarding complete. The mascot's colors are saved the
+        # moment the user picks them, like every other setting.
         user_name = user_profile.get("user_name") or None
         success = onboarding_manager.mark_hard_complete(
             user_name=user_name,
             agent_name=agent_name,
-            agent_profile_picture=onboarding_manager.state.agent_profile_picture,
         )
         if not success:
             logger.error(

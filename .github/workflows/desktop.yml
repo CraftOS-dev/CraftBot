@@ -1,7 +1,10 @@
 name: Desktop app
 
 # The CraftBot desktop app in desktop/ (Rust + Tauri), built on the
-# launcher's core (launcher/core/).
+# launcher's core (launcher/core/), and the mascot on the desktop
+# (desktop/mascot): one small program per computer, with its digest, which
+# CraftBot downloads when the user turns the mascot on (app/desktop_mascot.py
+# names the files).
 #
 # Runs only on a v* tag, like the Release workflow: test the app, build the
 # installers on every platform it ships for, sign them where the signing
@@ -65,8 +68,8 @@ jobs:
       - name: Lint
         working-directory: desktop
         run: |
-          cargo fmt -- --check
-          cargo clippy --release --all-targets -- -D warnings
+          cargo fmt --all -- --check
+          cargo clippy --workspace --release --all-targets -- -D warnings
 
       - name: Set up Node (Tauri CLI)
         uses: actions/setup-node@v4
@@ -75,7 +78,7 @@ jobs:
 
       - name: Test
         working-directory: desktop
-        run: cargo test --release
+        run: cargo test --workspace --release
 
       - name: Build
         working-directory: desktop
@@ -84,6 +87,7 @@ jobs:
           version="${CRAFTBOT_VERSION#v}"
           config="{\"version\":\"${version:-0.1.0}\"}"
           npx --yes "$TAURI_CLI" build --bundles deb rpm appimage --config "$config"
+          cargo build --release -p craftbot-mascot
 
       - name: Package
         run: |
@@ -93,6 +97,8 @@ jobs:
           cp "$b"/deb/*.deb "dist/CraftBot-linux-${{ matrix.arch }}.deb"
           cp "$b"/rpm/*.rpm "dist/CraftBot-linux-${{ matrix.arch }}.rpm"
           cp "$b"/appimage/*.AppImage "dist/CraftBot-linux-${{ matrix.arch }}.AppImage"
+          cp desktop/target/release/craftbot-mascot "dist/CraftBotMascot-linux-${{ matrix.arch }}"
+          (cd dist && sha256sum "CraftBotMascot-linux-${{ matrix.arch }}" > "CraftBotMascot-linux-${{ matrix.arch }}.sha256")
           ls -la dist/
 
       - name: Upload
@@ -131,7 +137,7 @@ jobs:
 
       - name: Test
         working-directory: desktop
-        run: cargo test --release
+        run: cargo test --workspace --release
 
       - name: Version
         run: |
@@ -142,7 +148,9 @@ jobs:
       # installer after: Smart App Control checks both.
       - name: Build
         working-directory: desktop
-        run: npx --yes "$TAURI_CLI" build --no-bundle --config "$APP_CONFIG"
+        run: |
+          npx --yes "$TAURI_CLI" build --no-bundle --config "$APP_CONFIG"
+          cargo build --release -p craftbot-mascot
 
       - name: Sign the app
         if: env.HAS_SIGNING == 'true' && startsWith(github.ref, 'refs/tags/v')
@@ -154,7 +162,9 @@ jobs:
           endpoint: ${{ secrets.TRUSTED_SIGNING_ENDPOINT }}
           signing-account-name: ${{ secrets.TRUSTED_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ secrets.TRUSTED_SIGNING_PROFILE }}
-          files: ${{ github.workspace }}\desktop\target\release\craftbot-desktop.exe
+          files: |
+            ${{ github.workspace }}\desktop\target\release\craftbot-desktop.exe
+            ${{ github.workspace }}\desktop\target\release\craftbot-mascot.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -171,6 +181,8 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           cp desktop/target/release/bundle/nsis/*-setup.exe dist/CraftBot-windows-setup.exe
+          cp desktop/target/release/craftbot-mascot.exe dist/CraftBotMascot-windows.exe
+          (cd dist && sha256sum --text CraftBotMascot-windows.exe > CraftBotMascot-windows.exe.sha256)
           ls -la dist/
 
       - name: Sign the installer
@@ -233,7 +245,7 @@ jobs:
 
       - name: Test
         working-directory: desktop
-        run: cargo test --release
+        run: cargo test --workspace --release
 
       - name: Import the Developer ID certificate
         if: env.HAS_CERT == 'true' && startsWith(github.ref, 'refs/tags/v')
@@ -281,6 +293,13 @@ jobs:
           version="${CRAFTBOT_VERSION#v}"
           npx --yes "$TAURI_CLI" build --target universal-apple-darwin --bundles app dmg \
             --config "{\"version\":\"${version:-0.1.0}\"}"
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release -p craftbot-mascot --target "$target"
+          done
+          lipo -create -output target/craftbot-mascot \
+            target/{aarch64,x86_64}-apple-darwin/release/craftbot-mascot
+          codesign --force --options runtime --timestamp=none \
+            --sign "$APPLE_SIGNING_IDENTITY" target/craftbot-mascot
 
       - name: Record notarization state
         id: notarize-state
@@ -296,6 +315,8 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           cp desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg dist/CraftBot-macos.dmg
+          cp desktop/target/craftbot-mascot dist/CraftBotMascot-macos
+          (cd dist && shasum -a 256 CraftBotMascot-macos > CraftBotMascot-macos.sha256)
           ls -la dist/
 
       - name: Remove the signing keychain

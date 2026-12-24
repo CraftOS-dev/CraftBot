@@ -20,7 +20,6 @@ def seed_runtime(code: Path, home: Path) -> None:
         "app/data/action",
         "app/data/agent_app_template",
         "app/data/agent_file_system_template",
-        "app/data/agent_profile",
         "app/data/playbooks",
         "app/data/task_document",
         "skills",

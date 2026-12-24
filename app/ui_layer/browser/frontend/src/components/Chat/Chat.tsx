@@ -47,6 +47,7 @@ import {
 } from '../../store/slices/chatInputSlice'
 import { RESOURCES, useResource } from '../../store/resources'
 import { DraftMascot, DRAFT_MASCOT_EXIT_MS } from '@mascot'
+import { ChatMascot } from '../../features/mascot'
 import { CommentsButton, QuoteCard, SelectionComment, withComments } from '../../features/quote'
 import {
   selectSessionMessages,
@@ -705,12 +706,23 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     (waitingForTasks || !tailIsFinalAgentBubble) &&
     (!tailChunk || tailChunk.expanded)
   const rowCount = displayRows.length + (showLiveRowEffective ? 1 : 0)
+  // The mascot is beside the row of the running work, else beside the agent's
+  // latest message, an error it ended with too (features/mascot/ChatMascot).
+  const runHasMascot = showLiveRowEffective || (showLiveRow && !!tailChunk && !tailChunk.expanded)
+  const mascotMessageId = useMemo(() => {
+    if (runHasMascot) return null
+    for (let i = displayRows.length - 1; i >= 0; i--) {
+      const row = displayRows[i]
+      if (row.kind === 'message' && (row.message.style === 'agent' || row.message.style === 'error')) return row.message.messageId
+    }
+    return null
+  }, [runHasMascot, displayRows])
 
   // Fresh draft: the input floats at the vertical center of the panel
   // (hero layout). The first send adds the optimistic message row, which
   // flips this off and the animated bottom spacer eases the input down to
-  // its docked position.
-  const centered = sessionId === 'new' && rowCount === 0
+  // its docked position. The input alone (composerOnly) has no hero.
+  const centered = !composerOnly && sessionId === 'new' && rowCount === 0
 
   // Draft mascot lifecycle: shown while centered; on the first send it
   // plays its exit dive (into the input box) and unmounts after the
@@ -1639,6 +1651,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
               <Loader2 size={14} style={{ display: 'inline', animation: 'spin 1s linear infinite' }} /> {t('chat:history.loadingOlder')}
             </div>
           )}
+          <ChatMascot sessionId={sessionId} messageId={mascotMessageId}>
           {rowCount === 0 ? (
             emptyState && historyReady ? <div className={styles.emptyState}>{emptyState}</div> : null
           ) : (
@@ -1795,6 +1808,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
               <DraftWidthGate drafts={waitingDrafts} onSettled={settleDraft} />
             </div>
           )}
+          </ChatMascot>
         </div>
         <SelectionComment root={parentRef} onAdd={handleAddComment} />
         {/* Draft hero: the lightweight mascot wanders just above the
@@ -1820,8 +1834,9 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
 
       {/* Input area: one self-contained shell — textarea on top, controls
           row inside it ("+" menu on the left, mic/lang + send on the
-          right). The area is width-capped and centered like the timeline. */}
-      <div className={styles.inputArea}>
+          right). The area is width-capped and centered like the timeline, and
+          under a conversation it starts on the same line. */}
+      <div className={`${styles.inputArea}${!composerOnly && !(rowCount === 0 && (centered || historyReady)) ? ` ${styles.inputAreaDocked}` : ''}`}>
         <input ref={fileInputRef} type="file" multiple className={styles.hiddenFileInput} onChange={handleFileSelect} />
         <div
           ref={inputShellRef}

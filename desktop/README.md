@@ -88,6 +88,49 @@ runtime, once its port is known (`src/shell.rs`). It cannot call the app's
 own commands, open URLs or files, or reach any other plugin. Agent Apps, on
 other origins, get nothing.
 
+## The mascot on the desktop
+
+`mascot/` is a second, separate program, `craftbot-mascot`: one see-through
+window above the others, with the CraftBot mascot in it. CraftBot starts it
+when the user turns on **Show on the desktop** in Settings > General and ends
+it when they turn it off (`app/desktop_mascot.py`); nobody installs it, and it
+needs no desktop app. It has no settings: everything it shows is the page
+`/desktop.html` CraftBot serves (`src/desktop/` in the UI), over the same
+connection as the browser UI.
+
+- The window is always 960 x 1200 with the mascot's feet at one point in it,
+  so nothing jumps when a bubble or the menu opens. The page says which parts
+  it draws; a thread compares them with the cursor, and everywhere else clicks
+  go through to what is under the window.
+- It never takes the keyboard. It gets it when the user clicks in one of its
+  text boxes, and gives it back to the window they worked in. On Windows the
+  window's properties are set directly for this (`mascot/src/system.rs`): tao
+  shows the window again after every change of one, and that activates it.
+- It knows where the cursor is, whether the window in front fills the screen
+  and how long keyboard and mouse have been idle. It reads no keys, no window
+  contents and no titles, and it sees the screen only when the user marks a
+  part of it with the system's own tool.
+- Only CraftBot's own origin may use the window (`mascot/src/window.rs`), and
+  only one mascot runs: a second start hands over its CraftBot and exits, or
+  takes over when it is another build (CraftBot was updated).
+- Dragged, the window eases under the hand and follows it
+  (`mascot/src/motion.rs`), and the page swings the mascot by the speeds it is
+  told (`src/desktop/swing.ts` in the UI). Let go, it stays there.
+- Where the mascot stands is kept in `mascot.json` in CraftBot's state root,
+  as a share of the screen, so it survives another resolution.
+
+A release has one file per computer (`CraftBotMascot-windows.exe`,
+`CraftBotMascot-macos`, `CraftBotMascot-linux-x86_64`, `-aarch64`), each with
+its SHA-256. In a checkout CraftBot uses the one built there:
+
+```bash
+cd desktop
+cargo build --release -p craftbot-mascot
+```
+
+`CRAFTBOT_MASCOT_PROGRAM` names another one. On Linux it needs X11: Wayland
+does not let a program place its window or keep it above others.
+
 ## Known limits
 
 - Dictation in the chat box uses the Web Speech API, which WebKitGTK and
@@ -153,4 +196,11 @@ desktop/
   src/tray.rs              the tray menu
   src/login.rs             Open at Login
   src/setup.rs             commands for the app's page
+  mascot/                  craftbot-mascot, the mascot on the desktop
+    src/main.rs            which CraftBot; ends with it
+    src/window.rs          the window, the page's commands, the cursor
+    src/place.rs           where it stands, on any screen
+    src/motion.rs          the hand that drags it
+    src/system.rs          cursor, full screen, idle time, the keyboard
+    src/snip.rs            a part of the screen, marked by the user
 ```

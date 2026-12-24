@@ -107,10 +107,14 @@ def test_bind_host_defaults_to_loopback(monkeypatch):
     assert instance.display_url(7927) == "http://localhost:7927"
 
 
-def test_runtime_config_is_injected_before_the_bundle_runs():
+def test_runtime_config_is_injected_before_the_bundle_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr(instance, "ONBOARDING_FILE", tmp_path / "none.json")
     html = b'<!doctype html><html><head><script type="module" src="/a.js"></script></head></html>'
     out = instance.inject_runtime_config(html, 8123)
-    script = b'<script>window.__CRAFTBOT__={"backendPort":8123}</script>'
+    script = (
+        b"<script>window.__CRAFTBOT__="
+        b'{"backendPort": 8123, "mascotColors": null}</script>'
+    )
     assert out.index(script) < out.index(b'<script type="module"')
     assert out.replace(script, b"") == html
 

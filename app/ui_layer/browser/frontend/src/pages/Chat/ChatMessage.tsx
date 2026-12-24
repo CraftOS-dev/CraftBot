@@ -8,8 +8,7 @@ import { MarkdownContent, AttachmentDisplay, AttachmentPreviewModal, IconButton 
 import type { AttachmentPreviewItem } from '../../components/ui/AttachmentPreviewModal'
 import type { ChatMessage as ChatMessageType, QuestionAnswer } from '../../types'
 import { usePersistedState } from '../../hooks'
-import { useAppSelector } from '../../store/hooks'
-import { selectAgentProfilePictureUrl } from '../../store/selectors/agent'
+import { MessageMascot } from '../../features/mascot'
 import { UI_STATE } from '../../store/uiState'
 import { getErrorCategoryStyle } from '../../constants/errorCategories'
 import { formatTime } from '../../i18n/format'
@@ -85,7 +84,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   useEffect(() => {
     dispatchLockRef.current = !!selected
   }, [selected])
-  const agentProfilePictureUrl = useAppSelector(selectAgentProfilePictureUrl)
 
   const canCopy = message.style === 'user' || message.style === 'agent'
 
@@ -125,6 +123,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   const bubbleContainer = (
     <div className={styles.messageBubbleContainer}>
+      {(isAgent || message.style === 'error') && <MessageMascot messageId={message.messageId} />}
       <div className={`${styles.message} ${styles[message.style]} ${message.pending ? styles.pending : ''} ${message.streaming ? styles.streaming : ''} ${highlighted ? styles.pointedAt : ''}`}>
         <div className={styles.messageHeader}>
           <span className={styles.sender}>
@@ -253,18 +252,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {isAgent ? (
-        <div className={styles.agentContentRow}>
-          <img
-            className={styles.agentAvatar}
-            src={agentProfilePictureUrl}
-            alt=""
-          />
-          {bubbleContainer}
-        </div>
-      ) : (
-        bubbleContainer
-      )}
+      {bubbleContainer}
       <AttachmentPreviewModal
         isOpen={previewAttachment !== null}
         attachment={previewAttachment}

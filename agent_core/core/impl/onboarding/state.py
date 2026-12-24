@@ -5,7 +5,7 @@ Onboarding state persistence and management.
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Dict, Optional
 import json
 
 from agent_core.core.impl.onboarding.config import get_onboarding_config_file
@@ -24,8 +24,8 @@ class OnboardingState:
         soft_completed_at: ISO timestamp when soft onboarding completed
         user_name: User's name collected during onboarding
         agent_name: Agent's name configured during onboarding
-        agent_profile_picture: Extension of the user-uploaded agent profile
-            picture (e.g. "png", "jpg"). None means the bundled default is used.
+        mascot_colors: The colors the user gave the CraftBot mascot,
+            {"body", "accent"} as "#RRGGBB". None means the original ones.
     """
 
     hard_completed: bool = False
@@ -34,7 +34,7 @@ class OnboardingState:
     soft_completed_at: Optional[str] = None
     user_name: Optional[str] = None
     agent_name: Optional[str] = None
-    agent_profile_picture: Optional[str] = None
+    mascot_colors: Optional[Dict[str, str]] = None
 
     @property
     def is_complete(self) -> bool:
@@ -60,7 +60,7 @@ class OnboardingState:
             "soft_completed_at": self.soft_completed_at,
             "user_name": self.user_name,
             "agent_name": self.agent_name,
-            "agent_profile_picture": self.agent_profile_picture,
+            "mascot_colors": self.mascot_colors,
         }
 
     @classmethod
@@ -73,7 +73,7 @@ class OnboardingState:
             soft_completed_at=data.get("soft_completed_at"),
             user_name=data.get("user_name"),
             agent_name=data.get("agent_name"),
-            agent_profile_picture=data.get("agent_profile_picture"),
+            mascot_colors=data.get("mascot_colors"),
         )
 
 

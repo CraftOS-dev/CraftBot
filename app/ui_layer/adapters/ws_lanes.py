@@ -50,6 +50,8 @@ _TYPE_LANES = {
     "open_file": "os",
     "open_folder": "os",
     "command_list": "skills",
+    "desktop_open": "os",
+    "desktop_shortcut": "settings",
     "create_skill_from_session": "skills",
     "reset": "reset",
     "usage_stats_get": "usage_stats",
@@ -88,7 +90,6 @@ _PREFIX_LANES = (
     ("onboarding_", "onboarding"),
     ("settings_", "settings"),
     ("agent_file_", "settings"),
-    ("agent_profile_picture_", "settings"),
     # The password vault before the general Mini Browser prefix.
     ("mini_browser_vault_", "mini_browser_vault"),
     ("mini_browser_", "mini_browser"),

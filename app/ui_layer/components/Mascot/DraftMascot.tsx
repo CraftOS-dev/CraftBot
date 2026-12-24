@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { CraftBotMascot } from './CraftBotMascot'
 import { useMascot } from './useMascot'
 import { useStageMeasure } from './useStageMeasure'
-import { LEAVE_DURATION_MS, computeMaxAmplitude } from './mascotEngine'
+import { LEAVE_DURATION_MS, computeMaxAmplitude, prefersReducedMotion } from './mascotEngine'
 import styles from './Mascot.module.css'
 
 // Lightweight mascot for the New Chat hero and the Agent App build view: no
@@ -21,11 +21,6 @@ interface Props {
  *  long after setting `leaving`. */
 export const DRAFT_MASCOT_EXIT_MS = LEAVE_DURATION_MS
 
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
 export function DraftMascot({ size = 88, leaving = false }: Props) {
   const stageRef = useRef<HTMLDivElement>(null)
   // The strip has no padding, so its content box is its full width.
@@ -33,7 +28,7 @@ export function DraftMascot({ size = 88, leaving = false }: Props) {
   // Reduced motion keeps this mascot's body still (read once on mount).
   const [still] = useState(prefersReducedMotion)
 
-  const { wanderRef, handleClick, mascotProps } = useMascot({
+  const { wanderRef, handleClick, mascotProps, name } = useMascot({
     maxAmplitude: computeMaxAmplitude(stage.width, size),
     leaving,
     still,
@@ -45,7 +40,7 @@ export function DraftMascot({ size = 88, leaving = false }: Props) {
         ref={wanderRef}
         className={styles.draftBody}
         onClick={handleClick}
-        title="CraftBot"
+        title={name}
       >
         <CraftBotMascot size={size} {...mascotProps} />
       </div>

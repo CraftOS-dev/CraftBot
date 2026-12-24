@@ -44,21 +44,6 @@
     "languagePicker": "介面語言",
     "languageSaved": "語言已儲存",
     "saveFailed": "無法儲存：{{error}}",
-    "avatar": {
-      "label": "頭像檔案",
-      "action": "更換頭像",
-      "custom": "自訂圖片 · x 移除",
-      "default": "預設圖片",
-      "pathPlaceholder": "PNG、JPG、WEBP 或 GIF 檔案的路徑（最大 5 MB）",
-      "badType": "頭像必須是 PNG、JPG、WEBP 或 GIF 檔案",
-      "tooBig": "頭像檔案超過 5 MB",
-      "unreadable": "無法讀取檔案：{{error}}",
-      "uploading": "上傳中...",
-      "uploaded": "頭像已更新",
-      "removed": "頭像已移除",
-      "removeConfirm": "要移除自訂頭像嗎？",
-      "failed": "更換頭像失敗：{{error}}"
-    },
     "files": {
       "title": "代理檔案",
       "aside": "Enter 在編輯器中開啟",

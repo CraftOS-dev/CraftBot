@@ -661,16 +661,6 @@ div.inModal {
   overflow-wrap: anywhere;
 }
 
-/* Small square image in a row (agent avatar). */
-.thumb {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-primary);
-  object-fit: cover;
-  background: var(--bg-tertiary);
-}
-
 /* Muted inline figure in a row control (counts, versions). */
 .meta {
   font-size: var(--text-sm);

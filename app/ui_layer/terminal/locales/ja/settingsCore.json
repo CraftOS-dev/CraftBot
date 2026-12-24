@@ -44,21 +44,6 @@
     "languagePicker": "表示言語",
     "languageSaved": "言語を保存しました",
     "saveFailed": "保存できませんでした: {{error}}",
-    "avatar": {
-      "label": "アバターファイル",
-      "action": "アバターを変更",
-      "custom": "カスタム画像 · x で削除",
-      "default": "デフォルト画像",
-      "pathPlaceholder": "PNG、JPG、WEBP、GIF ファイルのパス（最大 5 MB）",
-      "badType": "アバターには PNG、JPG、WEBP、GIF ファイルを使ってください",
-      "tooBig": "アバターファイルが 5 MB を超えています",
-      "unreadable": "ファイルを読み込めませんでした: {{error}}",
-      "uploading": "アップロード中...",
-      "uploaded": "アバターを更新しました",
-      "removed": "アバターを削除しました",
-      "removeConfirm": "カスタムアバターを削除しますか？",
-      "failed": "アバターを変更できませんでした: {{error}}"
-    },
     "files": {
       "title": "エージェントファイル",
       "aside": "Enter でエディターを開く",

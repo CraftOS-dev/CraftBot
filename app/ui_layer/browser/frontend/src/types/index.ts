@@ -381,8 +381,6 @@ export type WSMessageType =
   | 'do_update'
   | 'update_progress'
   // Agent profile picture
-  | 'agent_profile_picture_upload'
-  | 'agent_profile_picture_remove'
   // Agent App operations
   | 'agent_app_list'
   | 'agent_app_framework_list'

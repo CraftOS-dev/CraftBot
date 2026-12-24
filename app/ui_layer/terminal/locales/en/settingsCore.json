@@ -44,21 +44,6 @@
     "languagePicker": "Interface language",
     "languageSaved": "Language saved",
     "saveFailed": "Could not save: {{error}}",
-    "avatar": {
-      "label": "Avatar file",
-      "action": "Change avatar",
-      "custom": "Custom picture · x removes it",
-      "default": "Default picture",
-      "pathPlaceholder": "Path to a PNG, JPG, WEBP or GIF (max 5 MB)",
-      "badType": "The avatar must be a PNG, JPG, WEBP or GIF file",
-      "tooBig": "The avatar file is larger than 5 MB",
-      "unreadable": "Could not read the file: {{error}}",
-      "uploading": "Uploading...",
-      "uploaded": "Avatar updated",
-      "removed": "Avatar removed",
-      "removeConfirm": "Remove the custom avatar?",
-      "failed": "Avatar change failed: {{error}}"
-    },
     "files": {
       "title": "Agent files",
       "aside": "Enter opens your editor",
