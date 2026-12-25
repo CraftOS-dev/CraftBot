@@ -23,6 +23,7 @@ def default_providers() -> List[Provider]:
     from .figma import FigmaProvider
     from .github import GitHubProvider
     from .gmail import GmailProvider
+    from .google_analytics import GoogleAnalyticsProvider
     from .google_calendar import GoogleCalendarProvider
     from .google_docs import GoogleDocsProvider
     from .google_drive import GoogleDriveProvider
@@ -57,6 +58,7 @@ def default_providers() -> List[Provider]:
         EvernoteProvider(),
         FigmaProvider(),
         GmailProvider(),
+        GoogleAnalyticsProvider(),
         GoogleCalendarProvider(),
         GoogleDocsProvider(),
         GoogleDriveProvider(),
