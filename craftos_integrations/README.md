@@ -204,9 +204,9 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | wechat            | interactive | (none — QR scan with WeChat; Tencent iLink bot API)                      |
 | messenger         | interactive | (none: Facebook sign-in window; personal account via fbchat-v2)           |
 | dropbox           | token → oauth | `DROPBOX_SHARED_APP_KEY` (one-click; PKCE, no secret). Until set, users enter their own Dropbox app's App key |
-| elevenlabs        | token       | (none: users paste their own ElevenLabs API key; generation bills their credits) |
 | evernote          | oauth       | (none: each install registers its own client with Evernote; PKCE, no secret; paid Evernote plans only) |
 | higgsfield        | oauth       | (none: each install registers its own client with Higgsfield; PKCE, no secret; bills the account's plan credits) |
+| elevenlabs        | token       | (none: users paste their own ElevenLabs API key; generation bills their credits) |
 | monday            | token → both | `MONDAY_SHARED_CLIENT_ID`, `MONDAY_SHARED_CLIENT_SECRET` (one-click OAuth 2.1 + PKCE once set). Until then users paste their personal API token |
 | obsidian          | token       | (none: a local vault; the field takes a vault name or folder, empty = the vault opened last) |
 | gmail / google_* | oauth+PKCE  | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (shared across all five Google integrations) |
