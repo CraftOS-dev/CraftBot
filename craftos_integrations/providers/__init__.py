@@ -17,11 +17,11 @@ from ..contracts import Provider
 
 
 def default_providers() -> List[Provider]:
-    from .cloudflare import CloudflareProvider
     from .discord import DiscordProvider
     from .dropbox import DropboxProvider
     from .evernote import EvernoteProvider
     from .figma import FigmaProvider
+    from .cloudflare import CloudflareProvider
     from .github import GitHubProvider
     from .gmail import GmailProvider
     from .google_calendar import GoogleCalendarProvider
@@ -54,10 +54,10 @@ def default_providers() -> List[Provider]:
 
     return [
         # Full ports — operations generated from the provider.
-        CloudflareProvider(),
         DropboxProvider(),
         EvernoteProvider(),
         FigmaProvider(),
+        CloudflareProvider(),
         GmailProvider(),
         GoogleCalendarProvider(),
         GoogleDocsProvider(),
