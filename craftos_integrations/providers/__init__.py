@@ -19,6 +19,7 @@ from ..contracts import Provider
 def default_providers() -> List[Provider]:
     from .discord import DiscordProvider
     from .dropbox import DropboxProvider
+    from .elevenlabs import ElevenLabsProvider
     from .evernote import EvernoteProvider
     from .figma import FigmaProvider
     from .github import GitHubProvider
@@ -54,6 +55,7 @@ def default_providers() -> List[Provider]:
     return [
         # Full ports — operations generated from the provider.
         DropboxProvider(),
+        ElevenLabsProvider(),
         EvernoteProvider(),
         FigmaProvider(),
         GmailProvider(),
