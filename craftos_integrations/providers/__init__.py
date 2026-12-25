@@ -18,6 +18,7 @@ from ..contracts import Provider
 
 def default_providers() -> List[Provider]:
     from .discord import DiscordProvider
+    from .apollo import ApolloProvider
     from .dropbox import DropboxProvider
     from .evernote import EvernoteProvider
     from .figma import FigmaProvider
@@ -81,6 +82,7 @@ def default_providers() -> List[Provider]:
         JiraProvider(),
         LineProvider(),
         StripeProvider(),
+        ApolloProvider(),
         WhatsAppBusinessProvider(),
         # Wave 2 (lark siblings share family="lark" aliases):
         DiscordProvider(),

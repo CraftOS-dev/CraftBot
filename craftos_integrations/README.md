@@ -192,6 +192,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | Integration       | Auth type   | Required keys                                                            |
 |-------------------|-------------|--------------------------------------------------------------------------|
 | github            | token       | (none — user pastes a personal access token)                             |
+| apollo            | token       | (none: users paste their own Apollo.io API key; enrichment uses their credits) |
 | jira              | token       | (none — user supplies domain + email + API token)                        |
 | twitter           | token       | (none — user supplies 4 OAuth1 keys)                                     |
 | discord           | token       | (none — user pastes a bot token)                                         |
