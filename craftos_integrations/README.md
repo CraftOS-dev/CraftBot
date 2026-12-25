@@ -193,6 +193,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 |-------------------|-------------|--------------------------------------------------------------------------|
 | github            | token       | (none — user pastes a personal access token)                             |
 | jira              | token       | (none — user supplies domain + email + API token)                        |
+| cloudflare        | both        | (none: each install registers its own client with Cloudflare; PKCE, no secret. Or users paste an API token) |
 | twitter           | token       | (none — user supplies 4 OAuth1 keys)                                     |
 | discord           | token       | (none — user pastes a bot token)                                         |
 | whatsapp_business | token       | (none — user supplies access token + phone_number_id)                    |
