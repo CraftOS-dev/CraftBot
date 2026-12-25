@@ -25,6 +25,7 @@ def default_providers() -> List[Provider]:
     from .gmail import GmailProvider
     from .google_calendar import GoogleCalendarProvider
     from .google_docs import GoogleDocsProvider
+    from .google_search_console import GoogleSearchConsoleProvider
     from .google_drive import GoogleDriveProvider
     from .google_youtube import GoogleYoutubeProvider
     from .higgsfield import HiggsfieldProvider
@@ -59,6 +60,7 @@ def default_providers() -> List[Provider]:
         GmailProvider(),
         GoogleCalendarProvider(),
         GoogleDocsProvider(),
+        GoogleSearchConsoleProvider(),
         GoogleDriveProvider(),
         GoogleYoutubeProvider(),
         HiggsfieldProvider(),
