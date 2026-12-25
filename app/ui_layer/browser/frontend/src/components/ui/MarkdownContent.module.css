@@ -140,25 +140,59 @@
   border-top: 1px solid var(--border-primary);
 }
 
-/* Tables */
+/* Tables: a table wider than the message scrolls sideways instead of
+   squeezing its columns. The greys are translucent so they show on every
+   bubble (agent or user) in light and dark themes. */
+.tableScroll {
+  max-width: 100%;
+  margin-bottom: var(--space-3);
+  overflow-x: auto;
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  border-radius: var(--radius-md);
+}
+
+.tableScroll:last-child {
+  margin-bottom: 0;
+}
+
 .markdown table {
   width: 100%;
-  margin-bottom: var(--space-3);
   border-collapse: collapse;
   font-size: var(--text-xs);
   color: inherit;
 }
 
+/* Cells break lines between words only (the text around a table keeps
+   break-word). GFM column alignment is an inline style, so it wins over
+   text-align here. */
 .markdown th,
 .markdown td {
-  padding: var(--space-2);
-  border: 1px solid rgba(128, 128, 128, 0.3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid rgba(128, 128, 128, 0.3);
   text-align: left;
+  vertical-align: top;
+  word-break: normal;
   color: inherit;
+}
+
+.markdown tr:last-child td {
+  border-bottom: none;
 }
 
 .markdown th {
   font-weight: var(--font-semibold);
+  background: rgba(128, 128, 128, 0.12);
+}
+
+/* Short cells (16 characters or fewer) stay on one line. Longer cells keep
+   room for their text, and a long word or URL still wraps. */
+.markdown .shortCell {
+  white-space: nowrap;
+}
+
+.markdown .longCell {
+  min-width: 110px;
+  overflow-wrap: anywhere;
 }
 
 /* Images */
