@@ -22,6 +22,7 @@ def default_providers() -> List[Provider]:
     from .elevenlabs import ElevenLabsProvider
     from .evernote import EvernoteProvider
     from .figma import FigmaProvider
+    from .cloudflare import CloudflareProvider
     from .github import GitHubProvider
     from .gmail import GmailProvider
     from .google_calendar import GoogleCalendarProvider
@@ -59,6 +60,7 @@ def default_providers() -> List[Provider]:
         ElevenLabsProvider(),
         EvernoteProvider(),
         FigmaProvider(),
+        CloudflareProvider(),
         GmailProvider(),
         GoogleCalendarProvider(),
         GoogleDocsProvider(),
