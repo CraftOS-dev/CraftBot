@@ -34,6 +34,7 @@ def default_providers() -> List[Provider]:
     from .google_drive import GoogleDriveProvider
     from .google_sheets import GoogleSheetsProvider
     from .google_youtube import GoogleYoutubeProvider
+    from .google_slides import GoogleSlidesProvider
     from .higgsfield import HiggsfieldProvider
     from .hubspot import HubSpotProvider
     from .jira import JiraProvider
@@ -75,6 +76,7 @@ def default_providers() -> List[Provider]:
         GoogleDriveProvider(),
         GoogleSheetsProvider(),
         GoogleYoutubeProvider(),
+        GoogleSlidesProvider(),
         HiggsfieldProvider(),
         HubSpotProvider(),
         LinkedInProvider(),
