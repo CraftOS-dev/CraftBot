@@ -210,7 +210,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | elevenlabs        | token       | (none: users paste their own ElevenLabs API key; generation bills their credits) |
 | monday            | token → both | `MONDAY_SHARED_CLIENT_ID`, `MONDAY_SHARED_CLIENT_SECRET` (one-click OAuth 2.1 + PKCE once set). Until then users paste their personal API token |
 | obsidian          | token       | (none: a local vault; the field takes a vault name or folder, empty = the vault opened last) |
-| gmail / google_* | oauth+PKCE  | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (shared across all five Google integrations) |
+| gmail / google_* | oauth+PKCE  | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (shared across all Google integrations) |
 | outlook           | oauth+PKCE  | `OUTLOOK_CLIENT_ID`                                                      |
 | linkedin          | oauth       | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`                           |
 | notion            | both        | `NOTION_SHARED_CLIENT_ID`, `NOTION_SHARED_CLIENT_SECRET` (only for `invite`) |

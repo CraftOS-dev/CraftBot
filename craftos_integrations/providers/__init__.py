@@ -25,6 +25,7 @@ def default_providers() -> List[Provider]:
     from .cloudflare import CloudflareProvider
     from .github import GitHubProvider
     from .gmail import GmailProvider
+    from .google_analytics import GoogleAnalyticsProvider
     from .google_calendar import GoogleCalendarProvider
     from .google_docs import GoogleDocsProvider
     from .google_drive import GoogleDriveProvider
@@ -62,6 +63,7 @@ def default_providers() -> List[Provider]:
         FigmaProvider(),
         CloudflareProvider(),
         GmailProvider(),
+        GoogleAnalyticsProvider(),
         GoogleCalendarProvider(),
         GoogleDocsProvider(),
         GoogleDriveProvider(),
