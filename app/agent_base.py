@@ -39,7 +39,7 @@ from agent_core.core.impl.action import AgentStep
 from agent_core.core.impl.action.reply_stream import chat_line
 from agent_core import settings_manager, config_watcher
 
-from app import supervisor
+from app import supervisor, updater
 from app.config import (
     AGENT_FILE_SYSTEM_PATH,
     AGENT_FILE_SYSTEM_TEMPLATE_PATH,
@@ -5175,8 +5175,8 @@ class AgentBase:
                 self.framework_host.startup()
             )
 
-        # After a crash the interface says so itself, in one message.
-        if requeued and not supervisor.new_reports():
+        # After a crash or an update the interface says so itself, in one message.
+        if requeued and not (supervisor.new_reports() or updater.was_updated()):
             try:
                 await self.trigger_service.emit(
                     TriggerSpec(

@@ -2514,12 +2514,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         except UpdateCancelled:
             pass
         except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "update_progress",
-                    "data": {"message": tui("update_failed", error=str(e))},
-                }
-            )
+            logger.error(f"[UPDATE] Not started: {e}", exc_info=True)
+            await progress(tui("update_failed"))
 
     @staticmethod
     def _handle_update_choice(*, now: bool) -> None:
@@ -2542,22 +2538,20 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
     async def _report_update(self) -> None:
         """Tell the user, in the main chat, how the last update ended."""
+        from app.onboarding import onboarding_manager
         from app.updater import take_update_result
 
         result = await asyncio.to_thread(take_update_result)
         if result is None:
             return
-        failed = result.get("status") != "updated"
+        done = result.get("status") == "updated"
         await self._display_chat_message(
-            "Error" if failed else "System",
+            onboarding_manager.state.agent_name or "Agent",
             tui(
-                "update_rolled_back" if failed else "update_done",
-                version=result.get("to"),
-                current=result.get("from"),
-                reason=result.get("reason"),
-                log=result.get("log"),
+                "update_done" if done else "update_rolled_back",
+                version=result.get("version"),
             ),
-            "error" if failed else "system",
+            "agent",
         )
 
     async def _handle_usage_stats_get(self, ws) -> None:

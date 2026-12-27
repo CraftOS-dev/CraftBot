@@ -158,7 +158,7 @@ export function GeneralSettings() {
   const isCheckingUpdate = !updateCheckDone
   const updatePhase = useAppSelector(selectUpdatePhase)
   const updateSessions = useAppSelector(selectUpdateSessions)
-  const [updateMessages, setUpdateMessages] = useState<string[]>([])
+  const [updateMessage, setUpdateMessage] = useState('')
 
   // Confirm modal
   const { modalProps: confirmModalProps, confirm } = useConfirmModal()
@@ -211,7 +211,7 @@ export function GeneralSettings() {
       // update_check_result is handled by generalSettingsSlice via the registry.
       onMessage('update_progress', (data: unknown) => {
         const d = data as { message: string }
-        setUpdateMessages(prev => [...prev, d.message])
+        setUpdateMessage(d.message)
       }),
     ]
 
@@ -292,7 +292,7 @@ export function GeneralSettings() {
 
   const handleCheckUpdate = () => {
     dispatch(resetUpdateCheck())
-    setUpdateMessages([])
+    setUpdateMessage('')
     send('check_update')
   }
 
@@ -305,7 +305,7 @@ export function GeneralSettings() {
       confirmText: t('settings:general.update.confirmButton'),
       variant: 'danger',
     }, () => {
-      setUpdateMessages([])
+      setUpdateMessage('')
       send('do_update')
     })
   }
@@ -571,12 +571,12 @@ export function GeneralSettings() {
         <SettingsRow label={t('settings:general.update.currentVersion', { version })} tip={updateTip}>
           {updateControl}
         </SettingsRow>
-        {(updateMessages.length > 0 || updatePhase === 'waiting') && (
+        {(updateMessage || updatePhase === 'waiting') && (
           <SettingsBlock>
             <div className={layout.log}>
               {updatePhase === 'waiting'
                 ? t('settings:general.update.waiting', { count: updateSessions })
-                : updateMessages.join('\n')}
+                : updateMessage}
             </div>
           </SettingsBlock>
         )}

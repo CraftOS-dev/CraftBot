@@ -65,8 +65,8 @@ GIT_PROBE_TIMEOUT = 15
 REMOTE_VERSION_SOURCES = ("VERSION", "app/config/settings.default.json")
 
 
-#: Why perform_update refuses outside a git checkout (shown by the UI and
-#: the /update command through their "update failed" message).
+#: Why perform_update refuses outside a git checkout. check_for_update offers
+#: no update there.
 NOT_SELF_UPDATABLE = (
     "This copy of CraftBot was not installed from a git checkout, so it "
     "cannot update itself. Install the new version the same way you "
@@ -333,9 +333,8 @@ class UpdateRun:
         await self.wait_for_work()
         self.phase = "installing"
         _changed()
-        await progress(tui("update_launching", branch=UPDATE_BRANCH))
         _launch_updater(Path(__file__).resolve().parent.parent)
-        await progress(tui("update_shutting_down"))
+        await progress(tui("update_restarting"))
         await asyncio.sleep(1)  # let the UI show the message
         self._shutdown()
 
@@ -477,11 +476,21 @@ def _launch_updater(root: Path) -> None:
     )
 
 
-def take_update_result() -> Optional[dict]:
-    """The outcome of the last update, once: scripts/updater.py saved it."""
+def _result_file() -> Path:
+    """Where scripts/updater.py saves the outcome of an update."""
     from app import paths
 
-    path = paths.STATE_ROOT / "update_result.json"
+    return paths.STATE_ROOT / "update_result.json"
+
+
+def was_updated() -> bool:
+    """This start follows an update, and the user was not told yet."""
+    return _result_file().is_file()
+
+
+def take_update_result() -> Optional[dict]:
+    """The outcome of the last update, once."""
+    path = _result_file()
     try:
         result = json.loads(path.read_text(encoding="utf-8"))
         path.unlink()

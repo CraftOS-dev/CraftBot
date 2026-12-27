@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import asyncio
+import json
 from pathlib import Path
 
 import pytest
@@ -433,3 +434,31 @@ def test_perform_update_refuses_without_git_and_keeps_running(update_run, monkey
 
 def test_can_self_update_needs_a_git_work_tree(tmp_path):
     assert updater.can_self_update(tmp_path) is False
+
+
+@pytest.mark.parametrize("status", ["updated", "failed"])
+def test_the_outcome_is_one_short_message(monkeypatch, tmp_path, status):
+    from types import SimpleNamespace
+
+    from app import paths
+    from app.ui_layer.adapters.browser_adapter import BrowserAdapter
+
+    shown = []
+
+    async def display(*message):
+        shown.append(message)
+
+    named = SimpleNamespace(state=SimpleNamespace(agent_name="Sage"))
+    monkeypatch.setattr("app.onboarding.onboarding_manager", named)
+    monkeypatch.setattr(paths, "STATE_ROOT", tmp_path)
+    (tmp_path / "update_result.json").write_text(
+        json.dumps({"status": status, "version": "1.5.1"})
+    )
+    assert updater.was_updated()
+    adapter = SimpleNamespace(_display_chat_message=display)
+    for _start in range(2):
+        run(BrowserAdapter._report_update(adapter))
+    ((sender, message, style),) = shown
+    assert (sender, style) == ("Sage", "agent")
+    assert "1.5.1" in message and "\n" not in message
+    assert not updater.was_updated()

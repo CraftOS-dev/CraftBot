@@ -13,8 +13,8 @@ no child of the CraftBot it may have to end, and then:
 
 A step that fails puts the checkout and its dependencies back to the commit
 it came from and starts that version, so an update never leaves the user
-without CraftBot. The outcome is in ``STATE_ROOT/update_result.json``, which
-the next start shows in the main chat; every step is in ``updater.log``.
+without CraftBot. The outcome is in ``STATE_ROOT/update_result.json``: the next
+start says it in the main chat. Why a step failed is only in ``updater.log``.
 
 Standard library only: it runs while the dependencies change.
 """
@@ -39,7 +39,7 @@ INSTALL_TIMEOUT_S = 3600
 
 
 class UpdateFailed(Exception):
-    """A step failed; the message is for the user."""
+    """A step failed; the message is for the log."""
 
 
 def _alive(pid: int) -> bool:
@@ -149,17 +149,10 @@ class Updater:
         except (OSError, ValueError, KeyError):
             return "?"
 
-    def _save_result(self, status: str, old: str, new: str, reason: str = "") -> None:
+    def _save_result(self, status: str) -> None:
+        """``version`` is the one that starts next."""
         (self.state / "update_result.json").write_text(
-            json.dumps(
-                {
-                    "status": status,
-                    "from": old,
-                    "to": new,
-                    "reason": reason,
-                    "log": str(self.log_file),
-                }
-            ),
+            json.dumps({"status": status, "version": self._version()}),
             encoding="utf-8",
         )
 
@@ -176,8 +169,21 @@ class Updater:
             time.sleep(0.5)
 
     def install(self) -> None:
-        if (self.root / "install.py").is_file():
-            self._run([self.python, "install.py"], INSTALL_TIMEOUT_S)
+        if not (self.root / "install.py").is_file():
+            return
+        # Without --no-launch, install.py starts CraftBot itself and waits for
+        # it to end. Without --conda, it moves a conda installation to pip.
+        options = ["--no-launch", *(["--conda"] if self._uses_conda() else [])]
+        self._run([self.python, "install.py", *options], INSTALL_TIMEOUT_S)
+
+    def _uses_conda(self) -> bool:
+        if "--conda" in self.start_command or "--no-conda" in self.start_command:
+            return "--conda" in self.start_command
+        try:
+            config = json.loads((self.root / "config.json").read_text(encoding="utf-8"))
+            return config.get("use_conda") is True
+        except (OSError, ValueError, AttributeError):
+            return False
 
     def start(self) -> Optional[subprocess.Popen]:
         self.log("> " + " ".join(self.start_command))
@@ -221,7 +227,6 @@ class Updater:
         """Do the update. Returns the status it saved."""
         self.log("=" * 60)
         self.wait_for_stop()
-        old_version = self._version()
         before = None
         try:
             before = self._git("rev-parse", "HEAD")
@@ -229,7 +234,7 @@ class Updater:
             self._git("merge", "--ff-only", "FETCH_HEAD")
             self.install()
             # Saved before the start, so the new version finds it.
-            self._save_result("updated", old_version, self._version())
+            self._save_result("updated")
             process = self.start()
             try:
                 self.wait_until_ready(process)
@@ -240,9 +245,8 @@ class Updater:
             return "updated"
         except UpdateFailed as failure:
             self.log(f"UPDATE FAILED: {failure}")
-            new_version = self._version()
             self.go_back(before)
-            self._save_result("failed", old_version, new_version, str(failure))
+            self._save_result("failed")
             self.start()
             return "failed"
 

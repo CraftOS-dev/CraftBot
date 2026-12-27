@@ -6,6 +6,7 @@ import asyncio
 from typing import List
 
 from app.i18n import tui
+from app.logger import logger
 from app.ui_layer.commands.base import Command, CommandResult
 
 
@@ -137,6 +138,5 @@ fails returns to the current version."""
         except UpdateCancelled:
             self.emit_message(tui("update_cancelled"), "system", session_id=session_id)
         except Exception as e:
-            self.emit_message(
-                tui("update_failed", error=str(e)), "error", session_id=session_id
-            )
+            logger.error(f"[UPDATE] Not started: {e}", exc_info=True)
+            self.emit_message(tui("update_failed"), "system", session_id=session_id)

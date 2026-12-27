@@ -129,9 +129,13 @@ export function GeneralTab() {
     if (savedLanguage) setUiLanguage(savedLanguage)
   }, [savedLanguage])
 
-  // Check for updates once per launch, as the browser does on first open.
+  // Check for updates once per launch, as the browser does on first open,
+  // and again when CraftBot is back from an update.
   useEffect(() => {
-    if (connected && !updateChecked) send('check_update')
+    if (!connected || (updateChecked && !updateLines.length)) return
+    setUpdateLines([])
+    dispatch(resetUpdateCheck())
+    send('check_update')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected])
 

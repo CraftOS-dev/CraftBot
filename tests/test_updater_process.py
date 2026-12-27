@@ -31,8 +31,10 @@ if pathlib.Path("BROKEN_START").exists():
 (state / ".agent-ready").write_text("1")
 time.sleep(1)
 """
+# The real one starts CraftBot at its end, and saves "no conda", unless told.
 INSTALL_PY = """
 import pathlib, sys
+pathlib.Path("install_options.txt").write_text(" ".join(sys.argv[1:]))
 if pathlib.Path("BROKEN_INSTALL").exists():
     print("No matching distribution found for nothing==9.9")
     sys.exit(1)
@@ -62,7 +64,7 @@ def world(tmp_path):
         "run.py": textwrap.dedent(RUN_PY),
         "install.py": textwrap.dedent(INSTALL_PY),
         "SOUL.md": "shipped",
-        ".gitignore": "installed.txt\nupdater.log\n",
+        ".gitignore": "installed.txt\ninstall_options.txt\nconfig.json\nupdater.log\n",
     }
 
     class World:
@@ -104,6 +106,10 @@ def world(tmp_path):
         def result(self):
             return json.loads((state / "update_result.json").read_text())
 
+        @property
+        def log(self):
+            return (root / "updater.log").read_text(encoding="utf-8")
+
         def version(self):
             return (root / "VERSION").read_text()
 
@@ -127,7 +133,17 @@ def test_an_update_installs_and_starts_the_new_version(world):
     assert world.version() == "2.0.0"
     assert (world.root / "installed.txt").read_text() == "2.0.0"
     assert world.starts == ["2.0.0"]
-    assert world.result["from"] == "1.0.0" and world.result["to"] == "2.0.0"
+    assert world.result == {"status": "updated", "version": "2.0.0"}
+
+
+@pytest.mark.parametrize("conda", [True, False])
+def test_the_installer_keeps_the_kind_of_installation(world, conda):
+    """It must not start CraftBot itself: it would wait for its end."""
+    (world.root / "config.json").write_text(json.dumps({"use_conda": conda}))
+    world.release(VERSION="2.0.0")
+    assert world.update() == "updated"
+    options = (world.root / "install_options.txt").read_text().split()
+    assert options == ["--no-launch", *(["--conda"] if conda else [])]
 
 
 def test_a_failed_install_goes_back(world):
@@ -137,8 +153,9 @@ def test_a_failed_install_goes_back(world):
     assert git(world.root, "rev-parse", "HEAD") == before
     assert (world.root / "installed.txt").read_text() == "1.0.0"
     assert wait_for_starts(world, 1) == ["1.0.0"]
-    assert world.result["status"] == "failed"
-    assert "No matching distribution" in world.result["reason"]
+    # The user hears the outcome; why it failed is for the log.
+    assert world.result == {"status": "failed", "version": "1.0.0"}
+    assert "No matching distribution" in world.log
 
 
 def test_a_version_that_does_not_start_goes_back(world):
@@ -146,14 +163,14 @@ def test_a_version_that_does_not_start_goes_back(world):
     assert world.update() == "failed"
     assert world.version() == "1.0.0"
     assert wait_for_starts(world, 2) == ["2.0.0", "1.0.0"]
-    assert "exit code 3" in world.result["reason"]
+    assert "exit code 3" in world.log
 
 
 def test_without_a_network_the_old_version_starts_again(world):
     git(world.root, "remote", "set-url", "origin", str(world.root / "missing"))
     assert world.update() == "failed"
     assert wait_for_starts(world, 1) == ["1.0.0"]
-    assert world.result["reason"].startswith("git fetch failed")
+    assert "UPDATE FAILED: git fetch failed" in world.log
 
 
 def test_a_file_the_user_changed_is_kept(world):
