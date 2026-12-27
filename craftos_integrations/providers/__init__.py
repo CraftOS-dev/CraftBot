@@ -17,6 +17,7 @@ from ..contracts import Provider
 
 
 def default_providers() -> List[Provider]:
+    from .composio import ComposioProvider
     from .discord import DiscordProvider
     from .apollo import ApolloProvider
     from .dropbox import DropboxProvider
@@ -62,6 +63,7 @@ def default_providers() -> List[Provider]:
 
     return [
         # Full ports — operations generated from the provider.
+        ComposioProvider(),
         DropboxProvider(),
         ElevenLabsProvider(),
         EvernoteProvider(),

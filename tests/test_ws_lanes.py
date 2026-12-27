@@ -113,3 +113,12 @@ def test_mini_browser_controls_never_wait_behind_input():
         )
     ]
     assert len(set(lanes)) == len(lanes)
+
+
+def test_a_composio_sign_in_check_never_waits_behind_another_app():
+    def lane(action, app=""):
+        return message_lane({"type": "composio_apps", "action": action, "app": app})
+
+    assert lane("connect", "gmail") != lane("connect", "slack")
+    assert lane("sign_in_state", "gmail") != lane("status")
+    assert lane("status") != GENERAL_LANE

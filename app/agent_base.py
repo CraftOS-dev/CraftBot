@@ -1531,6 +1531,14 @@ class AgentBase:
                 if not plat:
                     continue
                 who = (entry.get("contact_name") or "").strip()
+                if entry.get("app_event"):
+                    lines.append(
+                        (
+                            f"📩 {who}: {entry['app_event']}",
+                            (entry.get("message_body") or "").strip(),
+                        )
+                    )
+                    continue
                 suffix = f" from {who}" if who else ""
                 lines.append(
                     (
@@ -3228,6 +3236,7 @@ class AgentBase:
                 queued_entry["platform"] = platform
                 queued_entry["contact_name"] = payload.get("contact_name", "")
                 queued_entry["message_body"] = payload.get("message_body", "")
+                queued_entry["app_event"] = payload.get("app_event", "")
             trigger_payload = {
                 "platform": platform,
                 "user_message": stream_content,
@@ -3263,7 +3272,12 @@ class AgentBase:
             # message pattern-matches the previous "reply on <platform>"
             # instruction and the reply leaks to that platform (observed
             # live 2026-08-12: web-chat message answered on WhatsApp).
-            if platform and platform.lower() != "craftbot interface":
+            if payload.get("app_event"):
+                platform_hint = (
+                    " from a trigger the user set up (its INSTRUCTIONS say what "
+                    "to do; the user is reached with send_message)"
+                )
+            elif platform and platform.lower() != "craftbot interface":
                 platform_hint = (
                     f" from {platform} (reply on {platform}, NOT send_message)"
                 )
@@ -3272,7 +3286,7 @@ class AgentBase:
                     " typed in the CraftBot chat interface (reply with "
                     "send_message, NOT a platform send action)"
                 )
-            if is_third_party:
+            if is_third_party and not payload.get("app_event"):
                 if payload.get("auto_reply_allowed") is True:
                     platform_hint += (
                         " — the owner authorized a conversational auto-reply to "
@@ -3502,7 +3516,17 @@ class AgentBase:
                     f"above.{fetch_hint}]\n"
                 )
 
-            if owner_authenticated:
+            # A trigger the user set up fired: nobody wrote a message, and what
+            # to do is in the user's own saved trigger settings.
+            app_event = payload.get("app_event")
+
+            if isinstance(app_event, dict):
+                from app.integrations import format_app_event
+
+                event_content = format_app_event(
+                    app_event, contact_name, message_body, account, truncated
+                )
+            elif owner_authenticated:
                 event_content = (
                     f"[AUTHENTICATED OWNER MESSAGE via {source}]\n"
                     f"From: {contact_name} ({contact_id})\n"
@@ -3598,6 +3622,11 @@ class AgentBase:
                     # Raw body (no instruction wrapper) — surfaced as the
                     # expandable details on the "📩 Incoming …" chat stub.
                     "message_body": f"{reply_context}{message_body}",
+                    "app_event": (
+                        str(app_event.get("name") or "")
+                        if isinstance(app_event, dict)
+                        else ""
+                    ),
                 }
             )
 
