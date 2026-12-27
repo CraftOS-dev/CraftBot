@@ -15,7 +15,6 @@
   "agentapp_installing_marketplace": "正在从市场安装…",
 
   "session_fork_title": "{title}（分叉）",
-  "session_fork_unavailable": "此聊天或消息已不可用。",
 
   "memory_disabled": "记忆已禁用。请先启用记忆模式。",
   "memory_no_unprocessed_events": "没有等待处理的消息。",

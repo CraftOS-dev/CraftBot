@@ -136,7 +136,7 @@
     "selectResponse": "请选择一个回复以继续：",
     "replyTooltip": "回复此消息",
     "forkTooltip": "从此消息分叉聊天",
-    "forkFailed": "无法分叉聊天：{{error}}",
+    "forkFailed": "无法分叉聊天。",
     "copyTooltip": "复制消息",
     "copiedTooltip": "已复制！"
   },

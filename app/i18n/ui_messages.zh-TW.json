@@ -15,7 +15,6 @@
   "agentapp_installing_marketplace": "正在從市集安裝…",
 
   "session_fork_title": "{title}（分支）",
-  "session_fork_unavailable": "此聊天或訊息已無法使用。",
 
   "memory_disabled": "記憶已停用。請先啟用記憶模式。",
   "memory_no_unprocessed_events": "沒有等待處理的訊息。",

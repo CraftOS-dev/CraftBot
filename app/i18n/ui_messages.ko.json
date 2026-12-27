@@ -15,7 +15,6 @@
   "agentapp_installing_marketplace": "마켓플레이스에서 설치하는 중...",
 
   "session_fork_title": "{title} (분기)",
-  "session_fork_unavailable": "이 채팅 또는 메시지를 더 이상 사용할 수 없습니다.",
 
   "memory_disabled": "메모리가 비활성화되어 있습니다. 먼저 메모리 모드를 활성화하세요.",
   "memory_no_unprocessed_events": "처리를 기다리는 메시지가 없습니다.",

@@ -3964,21 +3964,16 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         action). The client that asked opens the copy."""
         session_id = (data.get("sessionId") or "").strip()
         client_id = data.get("clientId")
-        error = None
         try:
-            if not await self.fork_session(
+            forked = await self.fork_session(
                 session_id, data.get("messageId"), client_id
-            ):
-                error = tui("session_fork_unavailable")
+            )
         except Exception as e:
             logger.error(f"[SESSION] Fork failed for {session_id}: {e}", exc_info=True)
-            error = str(e)
-        if error is not None:
+            forked = None
+        if not forked:
             await self._broadcast(
-                {
-                    "type": "session_fork_failed",
-                    "data": {"clientId": client_id, "error": error},
-                }
+                {"type": "session_fork_failed", "data": {"clientId": client_id}}
             )
 
     async def fork_session(

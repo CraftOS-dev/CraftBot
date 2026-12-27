@@ -289,9 +289,9 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
       }
 
       case 'session_fork_failed': {
-        const { clientId, error } = msg.data as { clientId: string; error: string }
+        const { clientId } = msg.data as { clientId: string }
         if (pendingForksRef.current.delete(clientId)) {
-          showToast('error', i18n.t('chat:message.forkFailed', { error }))
+          showToast('error', i18n.t('chat:message.forkFailed'))
         }
         break
       }

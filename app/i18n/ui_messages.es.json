@@ -15,7 +15,6 @@
   "agentapp_installing_marketplace": "Instalando desde el marketplace...",
 
   "session_fork_title": "{title} (bifurcación)",
-  "session_fork_unavailable": "Este chat o mensaje ya no está disponible.",
 
   "memory_disabled": "La memoria está desactivada. Activa primero el modo de memoria.",
   "memory_no_unprocessed_events": "No hay mensajes pendientes de procesar.",

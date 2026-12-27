@@ -15,7 +15,6 @@
   "agentapp_installing_marketplace": "マーケットプレイスからインストール中...",
 
   "session_fork_title": "{title}（分岐）",
-  "session_fork_unavailable": "このチャットまたはメッセージは利用できません。",
 
   "memory_disabled": "メモリーが無効です。まずメモリーモードを有効にしてください。",
   "memory_no_unprocessed_events": "処理を待っているメッセージはありません。",

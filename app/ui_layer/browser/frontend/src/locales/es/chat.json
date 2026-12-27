@@ -136,7 +136,7 @@
     "selectResponse": "Selecciona una respuesta para continuar:",
     "replyTooltip": "Responder a este mensaje",
     "forkTooltip": "Bifurcar el chat desde este mensaje",
-    "forkFailed": "No se pudo bifurcar el chat: {{error}}",
+    "forkFailed": "No se pudo bifurcar el chat.",
     "copyTooltip": "Copiar mensaje",
     "copiedTooltip": "¡Copiado!"
   },

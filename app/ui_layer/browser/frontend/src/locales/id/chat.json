@@ -136,7 +136,7 @@
     "selectResponse": "Silakan pilih respons untuk melanjutkan:",
     "replyTooltip": "Balas pesan ini",
     "forkTooltip": "Cabangkan obrolan dari pesan ini",
-    "forkFailed": "Obrolan tidak dapat dicabangkan: {{error}}",
+    "forkFailed": "Obrolan tidak dapat dicabangkan.",
     "copyTooltip": "Salin pesan",
     "copiedTooltip": "Tersalin!"
   },

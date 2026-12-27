@@ -170,7 +170,7 @@
     "selectResponse": "Please select a response to continue:",
     "replyTooltip": "Reply to this message",
     "forkTooltip": "Fork the chat from this message",
-    "forkFailed": "The chat could not be forked: {{error}}",
+    "forkFailed": "The chat could not be forked.",
     "copyTooltip": "Copy message",
     "copiedTooltip": "Copied!"
   },
