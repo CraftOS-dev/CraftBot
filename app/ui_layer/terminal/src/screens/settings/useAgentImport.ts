@@ -48,7 +48,7 @@ export function useAgentImport(form: FormController, say: Say): FormRow[] {
 
   const failed = (reply: Reply, back: State) => {
     if (reply.success) return false
-    say(reply.error || t('common:status.saveFailed'), 'error', 10000)
+    say(reply.error || text('problem'), 'error', 10000)
     setState(back)
     return true
   }

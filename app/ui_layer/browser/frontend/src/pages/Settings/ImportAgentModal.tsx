@@ -60,7 +60,7 @@ export function ImportAgentModal({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     const failed = (reply: Reply, back: Step) => {
-      setError(reply.success ? '' : reply.error || t('common:status.saveFailed'))
+      setError(reply.success ? '' : reply.error || t('settings:agentImport.problem'))
       if (!reply.success) setStep(back)
       return !reply.success
     }

@@ -132,7 +132,7 @@
     "memory_other": "{{count}} memori",
     "memoryTo": "CraftBot memprosesnya menjadi memorinya sendiri tepat setelah impor",
     "memoryOff": "Memori nonaktif. Aktifkan dahulu di Pengaturan > Memori.",
-    "memoryPart": "Memori",
+    "problem": "Ini tidak berhasil. Coba lagi.",
     "notes_other": "{{count}} catatan harian",
     "notesTo": "Dari 30 hari terakhir yang tercatat. Banyak catatan memakai banyak token.",
     "skills_other": "{{count}} keahlian",

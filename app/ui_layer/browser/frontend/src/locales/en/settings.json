@@ -133,7 +133,7 @@
     "memory_other": "{{count}} memories",
     "memoryTo": "CraftBot processes them into its own memory right after the import",
     "memoryOff": "Memory is off. Turn it on in Settings > Memory first.",
-    "memoryPart": "Memory",
+    "problem": "This did not work. Try again.",
     "notes_one": "{{count}} daily note",
     "notes_other": "{{count}} daily notes",
     "notesTo": "From the last 30 days on record. Many notes use many tokens.",

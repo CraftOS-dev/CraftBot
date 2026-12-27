@@ -262,7 +262,7 @@ class AgentImport:
                     logger.warning(
                         f"[AGENT IMPORT] {part} failed: {exc}", exc_info=True
                     )
-                    result["errors"].append({"part": part, "reason": str(exc)})
+                    result["errors"].append(part)
 
             attempt(
                 "persona",
@@ -353,7 +353,7 @@ class AgentImport:
                 if result["success"]:
                     added.append(key[0])
                 else:
-                    failed.append({"name": key[0], "reason": result["error"]})
+                    failed.append(_not_imported(key[0], result["error"]))
         return {"added": added, "failed": failed}
 
 
@@ -400,6 +400,12 @@ def _put_section(path: Path, title: str, text: str) -> None:
 
 
 # ── Skills, schedules and tools ─────────────────────────────────────────
+
+
+def _not_imported(name: str, reason: Any) -> str:
+    """The user reads the name; the reason is for the log."""
+    logger.warning(f"[AGENT IMPORT] {name} was not imported: {reason}")
+    return name
 
 
 def _new_and_known(notes: List[str], known: set) -> Dict[str, int]:
@@ -487,7 +493,7 @@ def _import_skills(
             if done:
                 added.append(name)
             else:
-                failed.append({"name": name, "reason": message})
+                failed.append(_not_imported(name, message))
     return {"added": added, "failed": failed}
 
 
@@ -502,5 +508,5 @@ def _import_tools(content: AgentContent, chosen: List[str]) -> Dict[str, List[An
         if done:
             added.append({"name": tool.name, "needs": tool.needs})
         else:
-            failed.append({"name": tool.name, "reason": message})
+            failed.append(_not_imported(tool.name, message))
     return {"added": added, "failed": failed}

@@ -60,7 +60,8 @@ export type ImportChoice = Record<FlagPart, boolean> & Record<ListPart, string[]
 
 interface Outcome<T> {
   added: T[]
-  failed: { name: string; reason: string }[]
+  /** Names. */
+  failed: string[]
 }
 
 export interface ImportResult {
@@ -71,7 +72,8 @@ export interface ImportResult {
   skills?: Outcome<string>
   schedules?: Outcome<string>
   tools?: Outcome<{ name: string; needs: string[] }>
-  errors: { part: string; reason: string }[]
+  /** Whole parts that failed. */
+  errors: ('persona' | 'about' | 'memory' | ListPart)[]
 }
 
 /** The interfaces' own `t`, for keys that are put together here. */
@@ -136,7 +138,16 @@ export function staysLines(plan: ImportPlan, t: Translate): string[] {
   return [...lines, t(key('stays.always'))]
 }
 
-/** What an import did: `done` and `failed` lines. */
+const PART_NAMES = {
+  persona: key('persona'),
+  about: key('about'),
+  memory: 'settings:nav.memory',
+  skills: 'settings:nav.skills',
+  schedules: 'settings:proactive.cronJobs.title',
+  tools: 'settings:nav.mcps',
+}
+
+/** What an import did: `done` lines, and the names of what `failed`. */
 export function resultLines(result: ImportResult, t: Translate): { done: string[]; failed: string[] } {
   const done: string[] = []
   if (result.persona) done.push(t(key('done.persona')))
@@ -146,10 +157,6 @@ export function resultLines(result: ImportResult, t: Translate): { done: string[
   if (result.skills?.added.length) done.push(t(key('done.skills'), { names: formatList(result.skills.added) }))
   if (result.schedules?.added.length) done.push(t(key('done.schedules'), { names: formatList(result.schedules.added) }))
   if (result.tools?.added.length) done.push(t(key('done.tools'), { names: formatList(result.tools.added.map(tool => tool.name)) }))
-  const failed = LIST_PARTS.flatMap(part => result[part]?.failed.map(item => `${item.name}: ${item.reason}`) ?? [])
-  for (const error of result.errors) {
-    const part = error.part === 'memory' ? t(key('memoryPart')) : t(key(error.part), { count: 2 })
-    failed.push(`${part}: ${error.reason}`)
-  }
-  return { done, failed }
+  const failed = LIST_PARTS.flatMap(part => result[part]?.failed ?? [])
+  return { done, failed: [...failed, ...result.errors.map(part => t(PART_NAMES[part]))] }
 }

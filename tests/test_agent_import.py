@@ -588,7 +588,7 @@ def test_memory_that_is_off_is_said(craftbot):
     craftbot.memory.on = False
     assert craftbot.plan("Molty")["memoryEnabled"] is False
     result = craftbot.bring("Molty")
-    assert [error["part"] for error in result["errors"]] == ["memory"]
+    assert result["errors"] == ["memory"]
     assert craftbot.plan("Molty")["memory"]["new"] == 2
 
 
@@ -598,7 +598,7 @@ def test_one_failing_part_does_not_stop_the_others(craftbot, monkeypatch):
 
     monkeypatch.setattr(service, "_import_skills", fail)
     result = craftbot.bring("Molty")
-    assert result["errors"] == [{"part": "skills", "reason": "disk full"}]
+    assert result["errors"] == ["skills"]
     assert result["about"] and len(result["schedules"]["added"]) == 2
 
 

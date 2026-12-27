@@ -132,7 +132,7 @@
     "memory_other": "메모리 {{count}}개",
     "memoryTo": "가져온 직후 CraftBot의 메모리로 처리됩니다",
     "memoryOff": "메모리가 꺼져 있습니다. 먼저 설정 > 메모리에서 켜세요.",
-    "memoryPart": "메모리",
+    "problem": "작업을 완료하지 못했습니다. 다시 시도하세요.",
     "notes_other": "일일 노트 {{count}}개",
     "notesTo": "최근 30일간의 기록입니다. 노트가 많으면 토큰을 많이 사용합니다.",
     "skills_other": "스킬 {{count}}개",

@@ -83,10 +83,10 @@ describe('what is said', () => {
 
   it('tells what was done and what was not', () => {
     const { done, failed } = resultLines(
-      { persona: true, skills: { added: ['invoice'], failed: [{ name: 'x', reason: 'blocked' }] }, errors: [{ part: 'memory', reason: 'off' }] },
+      { persona: true, skills: { added: ['invoice'], failed: ['x'] }, errors: ['memory', 'skills'] },
       t,
     )
     expect(done).toEqual(['done.persona', 'done.skills {"names":"invoice"}'])
-    expect(failed).toEqual(['x: blocked', 'memoryPart: off'])
+    expect(failed).toEqual(['x', 'settings:nav.memory', 'settings:nav.skills'])
   })
 })

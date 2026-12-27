@@ -132,7 +132,7 @@
     "memory_other": "メモリー {{count}} 件",
     "memoryTo": "インポート後すぐに CraftBot のメモリーとして処理されます",
     "memoryOff": "メモリーがオフです。先に「設定 > メモリー」でオンにしてください。",
-    "memoryPart": "メモリー",
+    "problem": "うまくいきませんでした。もう一度お試しください。",
     "notes_other": "日々のメモ {{count}} 件",
     "notesTo": "記録のある直近 30 日分です。件数が多いと多くのトークンを使用します。",
     "skills_other": "スキル {{count}} 個",

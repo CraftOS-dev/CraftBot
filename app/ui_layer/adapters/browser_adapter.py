@@ -4247,7 +4247,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             reply = {"success": False, "error": str(e)}
         except Exception as e:
             logger.error(f"[AGENT IMPORT] {msg_type} failed: {e}", exc_info=True)
-            reply = {"success": False, "error": str(e)}
+            reply = {"success": False}
         await self._send_to(ws, {"type": msg_type, "data": reply})
 
     async def _after_agent_import(self, result: Dict[str, Any]) -> None:

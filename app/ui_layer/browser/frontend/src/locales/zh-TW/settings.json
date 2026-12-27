@@ -132,7 +132,7 @@
     "memory_other": "{{count}} 則記憶",
     "memoryTo": "匯入後 CraftBot 會立即將其處理為自己的記憶",
     "memoryOff": "記憶已關閉。請先在「設定 > 記憶」中開啟。",
-    "memoryPart": "記憶",
+    "problem": "操作未成功。請再試一次。",
     "notes_other": "{{count}} 則每日筆記",
     "notesTo": "來自最近 30 天的紀錄。筆記較多時會使用較多權杖。",
     "skills_other": "{{count}} 個技能",

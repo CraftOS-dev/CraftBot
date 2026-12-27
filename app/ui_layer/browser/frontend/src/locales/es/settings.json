@@ -133,7 +133,7 @@
     "memory_other": "{{count}} recuerdos",
     "memoryTo": "CraftBot los procesa en su propia memoria justo después de importar",
     "memoryOff": "La memoria está desactivada. Actívala primero en Ajustes > Memoria.",
-    "memoryPart": "Memoria",
+    "problem": "No ha funcionado. Inténtalo de nuevo.",
     "notes_one": "{{count}} nota diaria",
     "notes_other": "{{count}} notas diarias",
     "notesTo": "De los últimos 30 días registrados. Muchas notas consumen muchos tokens.",
