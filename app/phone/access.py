@@ -23,7 +23,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, Optional, Set
 from urllib.parse import urlsplit
 
-from app.agent_app.sharing import ShareError, TunnelChannel
+from app.agent_app.sharing import TunnelChannel
 from app.i18n import tui
 from app.logger import logger
 from app.phone import push
@@ -121,7 +121,6 @@ class PhoneAccess:
         self._run: Optional[asyncio.Task] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self.status = OFF
-        self.error = ""
         # Where each phone finds this computer after its address changed.
         self._entries: Dict[str, str] = {}
 
@@ -142,7 +141,6 @@ class PhoneAccess:
         return {
             "enabled": self.store.enabled,
             "status": self.status,
-            "error": self.error,
             "url": self.origin,
             "ownAddress": self.store.address,
             "port": self.store.port,
@@ -158,9 +156,9 @@ class PhoneAccess:
             ],
         }
 
-    def _set_status(self, status: str, error: str = "") -> None:
-        if (status, error) != (self.status, self.error):
-            self.status, self.error = status, error
+    def _set_status(self, status: str) -> None:
+        if status != self.status:
+            self.status = status
             self._changed()
 
     # ── On and off ──────────────────────────────────────────────────────
@@ -229,10 +227,8 @@ class PhoneAccess:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                logger.warning(f"[PHONE] Phone access did not start: {exc}")
-                self._set_status(
-                    FAILED, str(exc) if isinstance(exc, ShareError) else repr(exc)
-                )
+                logger.warning(f"[PHONE] Phone access did not start: {exc!r}")
+                self._set_status(FAILED)
             if self._relay is not None:
                 self._relay.origin = ""
             await self._tunnel._disconnect(self._project)

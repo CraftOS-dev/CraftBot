@@ -183,7 +183,7 @@ async function turnOn() {
   try {
     if (await Notification.requestPermission() === 'granted') { await subscribe(); show('done') }
     else show(Notification.permission === 'denied' ? 'blocked' : 'ask')
-  } catch (error) { $('problem').textContent = data.failed + ' ' + error.message }
+  } catch (error) { console.error(error); $('problem').textContent = data.failed }
   $('on').disabled = false
 }
 $('on').onclick = turnOn

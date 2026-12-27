@@ -13,7 +13,6 @@ import { setPhoneAccess, type PhoneAccessState } from '../../../browser/frontend
 const ON: PhoneAccessState = {
   enabled: true,
   status: 'on',
-  error: '',
   url: 'https://one.example',
   ownAddress: '',
   port: 7931,

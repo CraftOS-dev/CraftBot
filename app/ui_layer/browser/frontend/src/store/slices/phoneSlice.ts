@@ -16,7 +16,6 @@ export interface PhoneDevice {
 export interface PhoneAccessState {
   enabled: boolean
   status: 'off' | 'starting' | 'on' | 'error'
-  error: string
   /** The address phones use; empty until it is open. */
   url: string
   /** The user's own https address; empty for the automatic one. */
@@ -40,7 +39,6 @@ const initialState: PhoneAccessState & { hasLoaded: boolean } = {
   hasLoaded: false,
   enabled: false,
   status: 'off',
-  error: '',
   url: '',
   ownAddress: '',
   port: 0,

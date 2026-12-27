@@ -1224,7 +1224,7 @@
       "label": "Acceso desde el teléfono",
       "tip": "Abre CraftBot en tu teléfono desde cualquier red. La conexión está cifrada y solo pueden usarla los teléfonos que conectes aquí. El ordenador debe estar encendido.",
       "starting": "El acceso desde el teléfono se está iniciando",
-      "failed": "El acceso desde el teléfono no se ha iniciado: {{error}}"
+      "failed": "El acceso desde el teléfono no puede iniciarse ahora. CraftBot lo sigue intentando."
     },
     "connect": {
       "title": "Conectar un teléfono",

@@ -1263,7 +1263,7 @@
       "label": "Phone access",
       "tip": "Opens CraftBot on your phone, on any network. The connection is encrypted, and only phones that you connect here can use it. The computer must be on.",
       "starting": "Phone access is starting",
-      "failed": "Phone access did not start: {{error}}"
+      "failed": "Phone access cannot start now. CraftBot keeps trying."
     },
     "connect": {
       "title": "Connect a phone",

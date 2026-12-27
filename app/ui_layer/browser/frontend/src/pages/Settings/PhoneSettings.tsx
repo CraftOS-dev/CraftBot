@@ -129,7 +129,7 @@ function PhoneAccess() {
         <SettingsRow
           label={t('settings:phone.access.label')}
           tip={t('settings:phone.access.tip')}
-          warning={phone.status === 'error' ? t('settings:phone.access.failed', { error: phone.error }) : undefined}
+          warning={phone.status === 'error' ? t('settings:phone.access.failed') : undefined}
         >
           {phone.status === 'starting' && (
             <Loader2 size={16} className={styles.spinning} aria-label={t('settings:phone.access.starting')} />

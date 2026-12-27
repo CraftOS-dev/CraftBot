@@ -73,7 +73,7 @@ export function PhoneTab() {
     { kind: 'note', text: t('phone.access.tip') },
   ]
   if (phone.status === 'error') {
-    rows.push({ kind: 'note', id: 'error', text: t('phone.access.failed', { error: phone.error }), tone: 'error' })
+    rows.push({ kind: 'note', id: 'error', text: t('phone.access.failed'), tone: 'error' })
   }
   if (phone.enabled) {
     rows.push({ kind: 'heading', text: t('phone.devices.title') })

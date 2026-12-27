@@ -1224,7 +1224,7 @@
       "label": "Akses ponsel",
       "tip": "Membuka CraftBot di ponsel Anda dari jaringan mana pun. Koneksi terenkripsi, dan hanya ponsel yang Anda hubungkan di sini yang dapat memakainya. Komputer harus menyala.",
       "starting": "Akses ponsel sedang dimulai",
-      "failed": "Akses ponsel tidak dapat dimulai: {{error}}"
+      "failed": "Akses ponsel tidak dapat dimulai sekarang. CraftBot terus mencoba."
     },
     "connect": {
       "title": "Hubungkan ponsel",
