@@ -641,6 +641,11 @@
     "needsConfig": "Requiere configuración",
     "configure": "Configurar",
     "remove": "Quitar",
+    "signIn": "Iniciar sesión",
+    "cancelSignIn": "Cancelar el inicio de sesión",
+    "signOut": "Cerrar sesión",
+    "signedIn": "Sesión iniciada en {{name}}",
+    "signInFailed": "No se pudo iniciar sesión en {{name}}: {{error}}",
     "addServer": "Añadir servidor",
     "addHint": "Añade un nuevo servidor MCP con configuración JSON",
     "toast": {

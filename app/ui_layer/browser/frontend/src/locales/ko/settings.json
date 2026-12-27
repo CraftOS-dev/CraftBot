@@ -641,6 +641,11 @@
     "needsConfig": "구성 필요",
     "configure": "구성",
     "remove": "제거",
+    "signIn": "로그인",
+    "cancelSignIn": "로그인 취소",
+    "signOut": "로그아웃",
+    "signedIn": "{{name}}에 로그인했습니다",
+    "signInFailed": "{{name}} 로그인 실패: {{error}}",
     "addServer": "서버 추가",
     "addHint": "JSON 구성으로 새 MCP 서버를 추가합니다",
     "toast": {

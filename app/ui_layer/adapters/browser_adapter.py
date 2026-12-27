@@ -15,7 +15,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
 
 from aiohttp.client_exceptions import ClientConnectionResetError
 
@@ -1050,6 +1050,8 @@ class BrowserAdapter(InterfaceAdapter):
         # MCP reloads after a settings change, held until done so a task is
         # not garbage collected mid-run (_schedule_mcp_refresh).
         self._mcp_refresh_tasks: Set[asyncio.Task] = set()
+        # MCP server name -> its sign-in that waits for the user.
+        self._mcp_sign_ins: Dict[str, asyncio.Task] = {}
 
         from app.agent_app.framework_host import FrameworkHost
 
@@ -2179,6 +2181,16 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "mcp_enable":
             name = data.get("name", "")
             await self._handle_mcp_enable(name)
+
+        elif msg_type == "mcp_sign_in":
+            # It waits for the user in the browser: never in this lane.
+            asyncio.create_task(self._handle_mcp_sign_in(data.get("name", "")))
+
+        elif msg_type == "mcp_sign_in_cancel":
+            self._cancel_mcp_sign_in(data.get("name", ""))
+
+        elif msg_type == "mcp_sign_out":
+            await self._handle_mcp_sign_out(data.get("name", ""))
 
         elif msg_type == "mcp_disable":
             name = data.get("name", "")
@@ -6619,9 +6631,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
                 live = mcp_client.get_status().get("servers", {})
             except Exception:
-                live = {}
+                mcp_client, live = None, {}
             for server in servers:
                 state = live.get(server.get("name"))
+                server["sign_in"] = (
+                    mcp_client.sign_in_state(server.get("name"))
+                    if mcp_client is not None
+                    else "none"
+                )
                 server["status"] = (
                     {
                         "connected": bool(state.get("connected")),
@@ -6680,6 +6697,53 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
+
+    async def _handle_mcp_sign_in(self, name: str) -> None:
+        """Open a server's sign-in page and connect the server afterwards."""
+        success, error = await self.mcp_sign_in(name)
+        await self._broadcast(
+            {
+                "type": "mcp_sign_in",
+                "data": {"success": success, "name": name, "error": error},
+            }
+        )
+
+    async def mcp_sign_in(self, name: str) -> Tuple[bool, Optional[str]]:
+        """Sign the user in to an MCP server in the browser. Returns success
+        and the reason of a failure (None when it was cancelled). Asked again
+        for the same server, it starts over with a new page."""
+        from app.mcp import mcp_client
+
+        self._cancel_mcp_sign_in(name)
+        task = asyncio.create_task(mcp_client.sign_in(name))
+        self._mcp_sign_ins[name] = task
+        try:
+            await task
+        except asyncio.CancelledError:
+            return False, None
+        except Exception as e:
+            logger.warning(f"[MCP] Sign-in to '{name}' failed: {e}")
+            return False, str(e)
+        finally:
+            if self._mcp_sign_ins.get(name) is task:
+                del self._mcp_sign_ins[name]
+        self._schedule_mcp_refresh()
+        return True, None
+
+    def _cancel_mcp_sign_in(self, name: str) -> None:
+        task = self._mcp_sign_ins.pop(name, None)
+        if task is not None:
+            task.cancel()
+
+    async def _handle_mcp_sign_out(self, name: str) -> None:
+        """Forget a server's tokens; it then waits for a new sign-in."""
+        from app.mcp import mcp_client
+
+        try:
+            await mcp_client.sign_out(name)
+        except Exception as e:
+            logger.warning(f"[MCP] Sign-out of '{name}' failed: {e}")
+        self._schedule_mcp_refresh()
 
     async def _handle_mcp_disable(self, name: str) -> None:
         """Disable an MCP server."""

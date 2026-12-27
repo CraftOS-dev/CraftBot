@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import List, Optional
 
 from app.ui_layer.commands.base import Command, CommandResult
@@ -46,6 +47,8 @@ Subcommands:
   remove <name>                  - Remove server
   enable <name>                  - Enable server
   disable <name>                 - Disable server
+  login <name>                   - Sign in to a server in the browser
+  logout <name>                  - Sign out of a server
   env <name> <key> <value>       - Set environment variable
   header <name> <Header> <value> - Set an HTTP header (http servers)
   header <name> <Header> --remove - Remove an HTTP header
@@ -84,6 +87,8 @@ Examples:
             "remove": lambda: self._remove_server(sub_args),
             "enable": lambda: self._enable_server(sub_args),
             "disable": lambda: self._disable_server(sub_args),
+            "login": lambda: self._sign_in(sub_args, session_id),
+            "logout": lambda: self._sign_out(sub_args),
             "env": lambda: self._set_env(sub_args),
             "header": lambda: self._set_header(sub_args),
         }
@@ -259,6 +264,34 @@ Examples:
         name = args[0]
         success, message = disable_mcp_server(name)
         return CommandResult(success=success, message=message)
+
+    async def _sign_in(self, args: List[str], session_id: str | None) -> CommandResult:
+        """Sign in to a server in the browser; the result follows as a message."""
+        if not args:
+            return CommandResult(success=False, message="Usage: /mcp login <name>")
+        name = args[0]
+        adapter = self._controller.active_adapter
+
+        async def finish() -> None:
+            success, error = await adapter.mcp_sign_in(name)
+            if success:
+                self.emit_message(f"Signed in to {name}.", session_id=session_id)
+            elif error:
+                self.emit_message(
+                    f"Sign-in to {name} failed: {error}", "error", session_id=session_id
+                )
+
+        self._sign_in_task = asyncio.create_task(finish())
+        return CommandResult(
+            success=True, message=f"Finish signing in to {name} in your browser."
+        )
+
+    async def _sign_out(self, args: List[str]) -> CommandResult:
+        """Forget the sign-in of a server."""
+        if not args:
+            return CommandResult(success=False, message="Usage: /mcp logout <name>")
+        await self._controller.active_adapter._handle_mcp_sign_out(args[0])
+        return CommandResult(success=True, message=f"Signed out of {args[0]}.")
 
     async def _set_env(self, args: List[str]) -> CommandResult:
         """Set environment variable for an MCP server."""

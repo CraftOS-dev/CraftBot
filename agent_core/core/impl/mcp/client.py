@@ -15,7 +15,8 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 
 from agent_core.utils.logger import logger
 from agent_core.core.impl.mcp.config import MCPConfig, MCPServerConfig
-from agent_core.core.impl.mcp.server import MCPServerConnection, MCPTool
+from agent_core.core.impl.mcp.oauth import MCPAuth, OAuthError
+from agent_core.core.impl.mcp.server import MCPServerConnection, MCPTool, auth_for
 
 # How long a tool handler waits for a call when the server sets no longer
 # timeout; http servers get their own timeout plus HANDLER_MARGIN.
@@ -73,6 +74,9 @@ class MCPClient:
         self._event_loop: Optional[asyncio.AbstractEventLoop] = None
         # Why each enabled server that is not connected failed (safe text).
         self._last_errors: Dict[str, str] = {}
+        # Browser sign-in of each server as of its last connect: it knows
+        # what a server that refused the connection asked for.
+        self._auth: Dict[str, MCPAuth] = {}
         # Exact action names registered for each server.
         self._registered_actions: Dict[str, Set[str]] = {}
         # Serialises initialize/reload so two config writes cannot interleave.
@@ -98,6 +102,40 @@ class MCPClient:
     def last_errors(self) -> Dict[str, str]:
         """Why each enabled server that is not connected failed."""
         return dict(self._last_errors)
+
+    def sign_in_state(self, server_name: str) -> str:
+        """How a server stands with browser sign-in: "none" (it does not use
+        it, as far as known), "required" or "signed_in"."""
+        auth = self._auth_of(server_name)
+        if auth is None:
+            return "none"
+        if auth.sign_in_required:
+            return "required"
+        return "signed_in" if auth.signed_in else "none"
+
+    def _auth_of(self, server_name: str) -> Optional[MCPAuth]:
+        """None for a server that is reached with a key, or not at all."""
+        config = self._config.get_server_by_name(server_name) if self._config else None
+        if config is None:
+            return None
+        auth = self._auth.get(server_name)
+        return auth if auth and auth.url == config.url else auth_for(config)
+
+    async def sign_in(self, server_name: str) -> None:
+        """Sign the user in to a server in the browser. Raises OAuthError.
+        The caller connects the server afterwards (``reload``)."""
+        auth = self._auth_of(server_name)
+        if auth is None:
+            raise OAuthError(f"'{server_name}' does not use browser sign-in.")
+        await auth.sign_in()
+
+    async def sign_out(self, server_name: str) -> None:
+        """Forget a server's tokens and disconnect it."""
+        auth = self._auth_of(server_name)
+        if auth is not None:
+            auth.sign_out()
+        async with self._lock():
+            await self.disconnect_server(server_name)
 
     def _lock(self) -> asyncio.Lock:
         if self._lifecycle_lock is None:
@@ -231,6 +269,10 @@ class MCPClient:
 
         # Create and connect
         connection = MCPServerConnection(server_config)
+        if connection.auth is not None:
+            self._auth[server_name] = connection.auth
+        else:
+            self._auth.pop(server_name, None)
         if await connection.connect():
             self._servers[server_name] = connection
             self._last_errors.pop(server_name, None)

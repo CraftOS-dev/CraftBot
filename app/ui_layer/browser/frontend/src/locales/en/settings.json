@@ -641,6 +641,11 @@
     "needsConfig": "Needs Config",
     "configure": "Configure",
     "remove": "Remove",
+    "signIn": "Sign in",
+    "cancelSignIn": "Cancel sign-in",
+    "signOut": "Sign out",
+    "signedIn": "Signed in to {{name}}",
+    "signInFailed": "Sign-in to {{name}} failed: {{error}}",
     "addServer": "Add Server",
     "addHint": "Add a local (stdio) or remote (HTTP) MCP server",
     "toast": {
