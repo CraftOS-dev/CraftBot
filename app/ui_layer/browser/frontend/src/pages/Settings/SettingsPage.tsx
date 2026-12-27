@@ -23,6 +23,7 @@ import { IntegrationsSettings } from './IntegrationsSettings'
 import { AgentAppSettings } from './AgentAppSettings'
 import { CredentialsSettings } from './CredentialsSettings'
 import { SecuritySettings } from './SecuritySettings'
+import { StatisticsSettings } from './StatisticsSettings'
 
 export function SettingsPage() {
   const { t } = useTranslation(['settings', 'common'])
@@ -71,6 +72,8 @@ export function SettingsPage() {
         return <SecuritySettings />
       case 'agent_app':
         return <AgentAppSettings />
+      case 'statistics':
+        return <StatisticsSettings />
       default:
         return null
     }

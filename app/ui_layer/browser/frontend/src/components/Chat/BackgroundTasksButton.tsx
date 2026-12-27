@@ -5,25 +5,22 @@ import { StatusIndicator } from '../ui'
 import {
   ActionLogo,
   Elapsed,
+  actionText,
   displayActionName,
-  getActionPreview,
+  useActionVia,
   useBackgroundDetail,
 } from '../activity/ActivityBlocks'
-import { parseDict } from '../activity/parse'
 import { useAppSelector } from '../../store/hooks'
 import { sessionBackgroundTasks } from '../../store/selectors/activity'
 import type { ActionItem } from '../../types'
 import styles from './BackgroundTasksButton.module.css'
 
-/** Longest input a row's tooltip shows. */
-const TOOLTIP_MAX = 1000
-
 // The session's running background tasks (its sub-agents' included), in the
 // chat input right of the reasoning picker: a button with their count that
-// opens the list. Each task is one line: its action, what it is doing now (a
-// sub-agent's newest step, or its newest output line), how long it has run,
-// and a Stop control; the input it was started with shows on hover. Hidden
-// while the session has none.
+// opens the list. Each task is one line: what it does (as its chat row
+// says it), what it is doing now (a sub-agent's newest step, or its newest
+// output line), how long it has run, and a Stop control. Hidden while the
+// session has none.
 export function BackgroundTasksButton({
   sessionId,
   compact,
@@ -94,16 +91,6 @@ export function BackgroundTasksButton({
   )
 }
 
-// The input the task was started with (its action's display param), whole
-// rather than its first line, for the row's tooltip.
-function inputTooltip(item: ActionItem): string | undefined {
-  const input = parseDict(item.input)
-  const value = item.displayParam && input ? input[item.displayParam] : undefined
-  const text = typeof value === 'string' ? value.trim() : getActionPreview(item, input)
-  if (!text) return undefined
-  return text.length > TOOLTIP_MAX ? `${text.slice(0, TOOLTIP_MAX)}…` : text
-}
-
 function TaskRow({
   item,
   onStop,
@@ -113,16 +100,18 @@ function TaskRow({
 }) {
   const { t } = useTranslation(['chat'])
   const name = displayActionName(item.name)
-  const detail = useBackgroundDetail(item)
+  const line = actionText(item)
+  const via = useActionVia(item)
+  const detail = [via, useBackgroundDetail(item)].filter(Boolean).join(' · ')
   const taskId = item.background?.taskId
   const since = item.background?.startedAt ?? item.createdAt
   return (
-    <li className={styles.task} title={inputTooltip(item)}>
+    <li className={styles.task} title={[line, detail].filter(Boolean).join('  ')}>
       <span className={styles.taskStatus}>
         <StatusIndicator status="running" size="sm" />
       </span>
       <ActionLogo item={item} />
-      <span className={styles.taskName}>{name}</span>
+      <span className={styles.taskName}>{line}</span>
       {detail && <span className={styles.taskDetail}>{detail}</span>}
       {since != null && <Elapsed since={since} />}
       {taskId && (

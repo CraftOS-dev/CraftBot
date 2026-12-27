@@ -195,7 +195,7 @@ export function MemoryScreen() {
   )
 
   const toggles = { memories: showMemories, entities: showEntities, files: showFiles }
-  const displayGraph = useMemo(() => withoutCoreFiles(graph, indexedFiles, hideCore), [graph, indexedFiles, hideCore])
+  const displayGraph = useMemo(() => withoutCoreFiles(graph, hideCore), [graph, hideCore])
   const counts = useMemo(() => countKinds(displayGraph), [displayGraph])
   const nodesById = useMemo(() => new Map((displayGraph?.nodes ?? []).map(n => [n.id, n])), [displayGraph])
   const adj = useMemo(() => adjacency(displayGraph), [displayGraph])

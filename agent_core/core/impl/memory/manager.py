@@ -816,7 +816,15 @@ class MemoryManager:
         self._ensure_graph_built()
         if self._graph is None:
             return {"nodes": [], "edges": [], "stats": {}}
-        return self._graph.snapshot()
+        snapshot = self._graph.snapshot()
+        # The panel can hide the default files, with the memories they hold.
+        core = set(self.INDEX_TARGET_FILES)
+        for node in snapshot["nodes"]:
+            if node["kind"] == "file":
+                node["core"] = node["label"] in core
+            elif node.get("source") == "file":
+                node["core"] = node["file"] in core
+        return snapshot
 
     def entity_overview(self, name: str) -> Optional[Dict[str, Any]]:
         """Everything the memory graph knows about one entity, or None."""

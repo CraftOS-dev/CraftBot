@@ -69,7 +69,7 @@ export function useSessionLive(sessionId: string) {
           itemType: 'action',
           sessionId,
           input: a.input,
-          displayParam: a.displayParam,
+          description: a.description,
           icon: a.icon,
           integration: a.integration,
         }))

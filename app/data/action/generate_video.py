@@ -135,7 +135,6 @@ from agent_core import action
         "number_of_videos": 1,
         "simulated_mode": True,
     },
-    display_param="prompt",
     icon="Clapperboard",
 )
 def generate_video(input_data: dict) -> dict:

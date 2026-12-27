@@ -111,7 +111,8 @@
     "skills": "スキル",
     "integrations": "連携",
     "agent_app": "Agent App",
-    "security": "セキュリティ"
+    "security": "セキュリティ",
+    "statistics": "データと統計"
   },
   "model": {
     "title": "モデル設定",
@@ -708,6 +709,63 @@
       "qrExpired": "QR コードの有効期限が切れました — もう一度お試しください。",
       "sessionFailed": "セッションに失敗しました"
     },
+    "composio": {
+      "apps": "アプリ",
+      "search": "アプリを検索...",
+      "searchCount": "{{total}} 個のアプリを検索...",
+      "loading": "アプリを読み込み中...",
+      "noMatch": "検索に一致するアプリはありません",
+      "connected": "{{name}} を接続しました",
+      "disconnected": "{{name}} のアカウントを切断しました",
+      "noSignIn": "サインイン不要",
+      "ownApp": "Composio には {{name}} 用の共通サインインがありません。先に Composio のダッシュボードで自分の OAuth アプリを追加してください。",
+      "openSignIn": "サインインを開く",
+      "opening": "{{name}} のサインインを開いています…",
+      "signInRanOut": "{{name}} のサインインが完了しませんでした。もう一度お試しください。",
+      "expired": "サインインの有効期限が切れました。使い続けるにはアカウントを追加し直してください。",
+      "disconnectTitle": "{{name}} を切断",
+      "disconnectMessage": "Composio アカウントの {{name}} から {{account}} を削除しますか？この Composio を使う他のツールからも使えなくなります。",
+      "account": "Composio アカウント",
+      "signInAgain": "もう一度サインイン",
+      "noAnswer": "Composio から応答がありません。もう一度お試しください。",
+      "orKey": "またはコンシューマー API キーを使用",
+      "connectWithKey": "キーで接続",
+      "triggers": {
+        "title": "トリガー",
+        "tip": "新着メールなど、接続したアプリで何かが起きたときにエージェントを起動します。イベントごとにトークンを消費します。CraftBot の停止中に起きたイベントは届きません。",
+        "turnOn": "オンにする",
+        "turnOff": "オフにする",
+        "allowTitle": "Composio でトリガーを許可",
+        "allowMessage": "Composio にコードが表示されます。{{code}} と一致する場合だけ承認してください。CraftBot は Composio アカウント全体のキーを受け取り、トリガーをオフにするまでこのコンピューターに保存します。",
+        "openPage": "Composio を開く",
+        "waiting": "承認を待っています…",
+        "code": "コード: {{code}}",
+        "allowed": "トリガーをオンにしました",
+        "ranOut": "時間内にトリガーが承認されませんでした。もう一度お試しください。",
+        "turnOffTitle": "トリガーをオフにする",
+        "turnOffMessage": "CraftBot が作成したトリガーをすべて削除し、Composio アカウントのキーを取り消しますか？",
+        "turnedOff": "トリガーをオフにしました",
+        "lost": "Composio が承認を受け付けなくなりました。もう一度トリガーをオンにしてください。作成済みのトリガーは残っています。",
+        "listenOff": "イベントが届きません。この Composio アカウントの「{{setting}}」がオフです。「{{manage}}」でオンにしてください。",
+        "count_one": "トリガー {{count}} 件",
+        "count_other": "トリガー {{count}} 件",
+        "add": "トリガーを追加",
+        "loading": "イベントを読み込み中...",
+        "noEvents": "{{name}} には監視できるイベントがありません",
+        "event": "きっかけ",
+        "chooseEvent": "イベントを選択",
+        "appAccount": "アカウント",
+        "instructions": "エージェントがすること",
+        "instructionsPlaceholder": "空欄なら知らせるだけです",
+        "example": "例: {{value}}",
+        "tellsYou": "お知らせ",
+        "added": "トリガーを追加しました",
+        "restart": "もう一度オンにする",
+        "deleteTitle": "トリガーを削除",
+        "deleteMessage": "{{app}} の「{{name}}」への反応をやめますか？",
+        "deleted": "トリガーを削除しました"
+      }
+    },
     "connect": {
       "title": "{{name}} に接続",
       "helpTitle": "{{name}} の認証情報の入手先",
@@ -909,9 +967,8 @@
     "scheduledBackupsDesc": "このアプリのデータとファイルを自動的にバックアップします",
     "frequency": "頻度",
     "backupsToKeep": "保持するバックアップ数",
-    "backupsToKeepDesc": "この数を超えると、最も古いスケジュールバックアップが削除されます",
+    "backupsToKeepDesc": "消えるのは自動バックアップだけです。自分で取ったものは残ります",
     "lastBackupFailed": "前回のバックアップに失敗しました: {{error}}",
-    "lastBackupSummary": "前回のバックアップ {{when}} · {{value}} 件保持 · {{size}}",
     "noBackupsYet": "バックアップはまだありません",
     "backupNow": "今すぐバックアップ",
     "restoreThisBackup": "このバックアップを復元",
@@ -927,14 +984,67 @@
     "createTunnel": "トンネルを作成",
     "sections": {
       "details": "詳細",
-      "data": "データ"
+      "data": "データ",
+      "code": "コード"
     },
     "export": "エクスポート",
-    "openSettings": "{{name}} の設定"
+    "openSettings": "{{name}} の設定",
+    "ownerToolsLabel": "オーナーによるローカルツールの利用",
+    "ownerToolsDesc": "このアプリからのあなた自身のリクエストは、CraftBot の権限でローカルファイルの読み書きとコマンドの実行ができます",
+    "lockCodeLabel": "アプリのコードをロック",
+    "lockCodeDesc": "CraftBot は引き続きアプリを使えますが、仕組みは変えられません",
+    "exportHint": "アプリ本体の ZIP です。データ、アカウント、認証情報は含みません",
+    "deleteHint": "データとバックアップはこのパソコンに残ります",
+    "disconnectApp": "アプリの接続を解除",
+    "disconnectHint": "アプリとデータは接続先に残ります",
+    "nextBackup": "次回のバックアップ",
+    "backupsKept": "{{value}} 件保存、{{size}}",
+    "requestsDesc": "オンにすると、ここにある仕事のためにアプリがセッションを始められます",
+    "actionFailed": "この操作を完了できませんでした。",
+    "done": {
+      "backup": "バックアップを作成しました",
+      "export": "パッケージを書き出しました",
+      "restore": "バックアップから復元しました"
+    }
   },
   "credentials": {
     "sections": {
       "vault": "保管庫"
+    }
+  },
+  "statistics": {
+    "period": "期間",
+    "periods": {
+      "1h": "直近 1 時間",
+      "1d": "直近 24 時間",
+      "1w": "直近 7 日間",
+      "1m": "直近 30 日間",
+      "total": "全期間"
+    },
+    "loading": "統計を読み込み中...",
+    "usage": {
+      "title": "利用パターン",
+      "tip": "LLM へのリクエスト数を時間帯ごと（ローカル時刻）に表示します。",
+      "requests": "リクエスト",
+      "peakHour": "ピーク時間帯",
+      "peakCount": "ピーク時間帯のリクエスト",
+      "none": "なし",
+      "barTooltip_one": "{{time}}: {{count}} 件のリクエスト",
+      "barTooltip_other": "{{time}}: {{count}} 件のリクエスト"
+    },
+    "tokens": {
+      "title": "トークン使用量",
+      "tip": "入力は新たに送信したプロンプトのトークン、キャッシュはプロバイダーのキャッシュから読み込んだプロンプトのトークンです。",
+      "input": "入力",
+      "output": "出力",
+      "cached": "キャッシュ"
+    },
+    "uptime": {
+      "title": "稼働時間",
+      "sinceStart": "前回の起動から",
+      "dhm": "{{days}}日 {{hours}}時間 {{minutes}}分",
+      "hm": "{{hours}}時間 {{minutes}}分",
+      "m": "{{minutes}}分"
     }
   },
   "layout": {

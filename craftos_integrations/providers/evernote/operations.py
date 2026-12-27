@@ -202,7 +202,6 @@ def build_operations() -> List[Operation]:
                 },
                 "tag_ids": _TAG_IDS,
             },
-            display_param="title",
         ),
         client_op(
             "get_evernote_note",
@@ -218,7 +217,6 @@ def build_operations() -> List[Operation]:
                     "description": "Note GUID, or a note link the user pasted.",
                 }
             },
-            display_param="note_id",
         ),
         client_op(
             "read_evernote_note_text",
@@ -229,7 +227,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("evernote_notes", "evernote"),
             input_schema={"note_id": _NOTE_ID},
-            display_param="note_id",
         ),
         client_op(
             "append_to_evernote_note",
@@ -251,7 +248,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="note_id",
         ),
         client_op(
             "edit_evernote_note",
@@ -290,7 +286,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="note_id",
         ),
         client_op(
             "rename_evernote_note",
@@ -307,7 +302,6 @@ def build_operations() -> List[Operation]:
                     "example": "Q1 plan (final)",
                 },
             },
-            display_param="title",
         ),
         client_op(
             "delete_evernote_note",
@@ -320,7 +314,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("evernote_notes", "evernote"),
             input_schema={"note_id": _NOTE_ID},
-            display_param="note_id",
         ),
         client_op(
             "restore_evernote_note",
@@ -329,7 +322,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("evernote_notes",),
             input_schema={"note_id": _NOTE_ID},
-            display_param="note_id",
         ),
         client_op(
             "move_evernote_notes",
@@ -345,7 +337,6 @@ def build_operations() -> List[Operation]:
                 "notebook_id": {**_NOTEBOOK_ID, "required": False},
                 "space_id": {**_SPACE_ID, "required": False},
             },
-            display_param="note_ids",
         ),
         client_op(
             "update_evernote_note_tags",
@@ -361,7 +352,6 @@ def build_operations() -> List[Operation]:
                 "add_tag_ids": {**_TAG_IDS, "description": "Tag GUIDs to add."},
                 "remove_tag_ids": {**_TAG_IDS, "description": "Tag GUIDs to remove."},
             },
-            display_param="note_ids",
         ),
         client_op(
             "get_evernote_formatting_guide",
@@ -372,7 +362,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("evernote_notes",),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "get_evernote_account",
@@ -380,7 +369,6 @@ def build_operations() -> List[Operation]:
             description="The connected Evernote account: name, email and user id.",
             tags=("evernote_notes", "evernote"),
             input_schema={},
-            display_param=None,
         ),
         # ── evernote_search ─────────────────────────────────────────────
         client_op(
@@ -415,7 +403,6 @@ def build_operations() -> List[Operation]:
                 },
                 "extra_fields": _EXTRA,
             },
-            display_param="query",
         ),
         client_op(
             "semantic_search_evernote",
@@ -436,7 +423,6 @@ def build_operations() -> List[Operation]:
                 "limit": _LIMIT,
                 "extra_fields": _EXTRA,
             },
-            display_param="query",
         ),
         client_op(
             "list_evernote_trash",
@@ -452,7 +438,6 @@ def build_operations() -> List[Operation]:
                 },
                 "limit": _LIMIT,
             },
-            display_param="query",
         ),
         client_op(
             "list_recent_evernote_notes",
@@ -468,7 +453,6 @@ def build_operations() -> List[Operation]:
                 },
                 "limit": _LIMIT,
             },
-            display_param="days",
         ),
         # ── evernote_notebooks ──────────────────────────────────────────
         client_op(
@@ -480,7 +464,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("evernote_notebooks", "evernote"),
             input_schema={"query": _QUERY, "limit": _LIMIT},
-            display_param="query",
         ),
         client_op(
             "get_default_evernote_notebook",
@@ -488,7 +471,6 @@ def build_operations() -> List[Operation]:
             description="The default notebook new notes go to.",
             tags=("evernote_notebooks",),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "create_evernote_notebook",
@@ -510,7 +492,6 @@ def build_operations() -> List[Operation]:
                 },
                 "extra_fields": _EXTRA,
             },
-            display_param="name",
         ),
         client_op(
             "rename_evernote_notebook",
@@ -527,7 +508,6 @@ def build_operations() -> List[Operation]:
                     "example": "Recipes 2026",
                 },
             },
-            display_param="name",
         ),
         client_op(
             "move_evernote_notebook",
@@ -548,7 +528,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="notebook_id",
         ),
         # ── evernote_spaces ─────────────────────────────────────────────
         client_op(
@@ -557,7 +536,6 @@ def build_operations() -> List[Operation]:
             description="List the Spaces the user owns or belongs to, with their access level.",
             tags=("evernote_spaces",),
             input_schema={"query": _QUERY},
-            display_param="query",
         ),
         client_op(
             "get_evernote_space",
@@ -565,7 +543,6 @@ def build_operations() -> List[Operation]:
             description="Get a Space's details: name, description, type, members and dates.",
             tags=("evernote_spaces",),
             input_schema={"space_id": _SPACE_ID},
-            display_param="space_id",
         ),
         client_op(
             "create_evernote_space",
@@ -599,7 +576,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="name",
         ),
         # ── evernote_tags ───────────────────────────────────────────────
         client_op(
@@ -608,7 +584,6 @@ def build_operations() -> List[Operation]:
             description="List tags (or find them by name) with their ids.",
             tags=("evernote_tags", "evernote"),
             input_schema={"query": _QUERY},
-            display_param="query",
         ),
         client_op(
             "create_evernote_tag",
@@ -629,7 +604,6 @@ def build_operations() -> List[Operation]:
                     "description": "Nest under this tag.",
                 },
             },
-            display_param="name",
         ),
         client_op(
             "edit_evernote_tag",
@@ -657,7 +631,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="tag_id",
         ),
         # ── evernote_tasks ──────────────────────────────────────────────
         client_op(
@@ -688,7 +661,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="text",
         ),
         client_op(
             "search_evernote_assigned_tasks",
@@ -696,7 +668,6 @@ def build_operations() -> List[Operation]:
             description="Find tasks assigned to the user (Evernote business accounts).",
             tags=("evernote_tasks",),
             input_schema=dict(_TASK_FILTERS),
-            display_param="text",
         ),
         client_op(
             "create_evernote_task",
@@ -754,7 +725,6 @@ def build_operations() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="label",
         ),
         client_op(
             "get_evernote_task",
@@ -762,7 +732,6 @@ def build_operations() -> List[Operation]:
             description="Get a task in full: label, status, due date, priority, flag, description, assignee, note.",
             tags=("evernote_tasks",),
             input_schema={"task_id": _TASK_ID},
-            display_param="task_id",
         ),
         client_op(
             "update_evernote_task",
@@ -803,7 +772,6 @@ def build_operations() -> List[Operation]:
                 },
                 "extra_fields": _EXTRA,
             },
-            display_param="task_id",
         ),
         client_op(
             "complete_evernote_task",
@@ -823,7 +791,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="task_id",
         ),
         client_op(
             "delete_evernote_task",
@@ -833,7 +800,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("evernote_tasks", "evernote"),
             input_schema={"task_id": _TASK_ID},
-            display_param="task_id",
         ),
         # ── evernote_attachments ────────────────────────────────────────
         client_op(
@@ -842,7 +808,6 @@ def build_operations() -> List[Operation]:
             description="List a note's attached files: name, type, size and hash.",
             tags=("evernote_attachments",),
             input_schema={"note_id": _NOTE_ID},
-            display_param="note_id",
         ),
         client_op(
             "get_evernote_attachment_link",
@@ -858,7 +823,6 @@ def build_operations() -> List[Operation]:
                     "example": "5d41402abc4b2a76b9719d911017c592",
                 },
             },
-            display_param="hash",
         ),
         client_op(
             "download_evernote_attachment",
@@ -880,7 +844,6 @@ def build_operations() -> List[Operation]:
                     "example": "C:/Users/me/Downloads/",
                 },
             },
-            display_param="dest_path",
         ),
         client_op(
             "attach_file_to_evernote_note",
@@ -918,6 +881,5 @@ def build_operations() -> List[Operation]:
                     "example": "append",
                 },
             },
-            display_param="file_path",
         ),
     ]

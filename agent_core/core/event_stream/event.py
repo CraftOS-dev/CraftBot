@@ -171,6 +171,10 @@ class Event:
             internally) so multiple parallel calls of the same action
             can still be matched start↔end.
         action_input: Structured input payload at action_start.
+        action_description: At action_start, what the model said the call
+            does (its decision's "description"), shown as the action's line
+            in the chat. Never rendered into a prompt. None when the call
+            had none.
         action_output: Structured output payload at action_end.
         platform: Originating/destination platform for chat messages
             (e.g., ``"Telegram"``, ``"CraftBot Interface"``).
@@ -185,6 +189,9 @@ class Event:
             ``{"question": "Which plan?", "options": ["Starter", "Pro"],
             "allowFreeText": true}``. The chat shows them as a question card
             under the message. None for ordinary messages.
+        attachments: For AGENT_MESSAGE events only: the paths of the files
+            the message sends (send_message_with_attachment's file_paths).
+            The chat shows them under the message. None for ordinary messages.
         schema_actions: For ACTION_SCHEMAS events only: the names of the
             actions whose schemas the message carries. The event stream keeps
             the event across a fold while any of these actions appears in the
@@ -215,10 +222,12 @@ class Event:
     action_display_name: Optional[str] = None
     action_id: Optional[str] = None
     action_input: Optional[Dict[str, Any]] = None
+    action_description: Optional[str] = None
     action_output: Optional[Dict[str, Any]] = None
     platform: Optional[str] = None
     continue_work: Optional[bool] = None
     questions: Optional[List[Dict[str, Any]]] = None
+    attachments: Optional[List[str]] = None
     ui_artifact: Optional[Dict[str, Any]] = None
     schema_actions: Optional[List[str]] = None
     skill_name: Optional[str] = None
@@ -254,10 +263,12 @@ class Event:
             "action_display_name": self.action_display_name,
             "action_id": self.action_id,
             "action_input": self.action_input,
+            "action_description": self.action_description,
             "action_output": self.action_output,
             "platform": self.platform,
             "continue_work": self.continue_work,
             "questions": self.questions,
+            "attachments": self.attachments,
             "ui_artifact": self.ui_artifact,
             "schema_actions": self.schema_actions,
             "skill_name": self.skill_name,
@@ -300,10 +311,12 @@ class Event:
             action_display_name=data.get("action_display_name"),
             action_id=data.get("action_id"),
             action_input=data.get("action_input"),
+            action_description=data.get("action_description"),
             action_output=data.get("action_output"),
             platform=data.get("platform"),
             continue_work=data.get("continue_work"),
             questions=data.get("questions"),
+            attachments=data.get("attachments"),
             ui_artifact=data.get("ui_artifact"),
             schema_actions=data.get("schema_actions"),
             skill_name=data.get("skill_name"),

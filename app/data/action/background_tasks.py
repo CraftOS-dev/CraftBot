@@ -38,7 +38,6 @@ from agent_core import action
         },
     },
     test_payload={"simulated_mode": True},
-    display_param=None,
     icon="ListChecks",
 )
 def task_list(input_data: dict) -> dict:
@@ -91,7 +90,6 @@ def task_list(input_data: dict) -> dict:
         },
     },
     test_payload={"task_id": "00000000", "simulated_mode": True},
-    display_param="task_id",
     icon="ScrollText",
 )
 async def task_output(input_data: dict) -> dict:
@@ -162,7 +160,6 @@ async def task_output(input_data: dict) -> dict:
         "state": {"type": "string", "example": "stopped"},
     },
     test_payload={"task_id": "00000000", "simulated_mode": True},
-    display_param="task_id",
     icon="StopCircle",
 )
 async def task_stop(input_data: dict) -> dict:
@@ -219,7 +216,6 @@ async def task_stop(input_data: dict) -> dict:
         "status": {"type": "string", "example": "success"},
     },
     test_payload={"task_id": "00000000", "message": "status?", "simulated_mode": True},
-    display_param="message",
     icon="MessageSquare",
 )
 def task_message(input_data: dict) -> dict:

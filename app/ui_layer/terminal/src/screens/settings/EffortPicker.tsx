@@ -42,7 +42,7 @@ export function EffortPicker() {
   const options = useAppSelector(selectReasoningOptions)
   const sessionId = useAppSelector(s => s.tui.activeSessionId)
   const session = useAppSelector(s => selectSessionById(s, sessionId))
-  const draftChoice = useAppSelector(s => selectUiState(s, UI_STATE.chat.draftReasoningEffort)) as ReasoningChoice | null
+  const draftChoice = useAppSelector(s => selectUiState(s, UI_STATE.chat.draftReasoningEffort('new'))) as ReasoningChoice | null
   const g = glyphs()
 
   const stored: ReasoningChoice | null = sessionId === 'new' ? draftChoice : (session?.reasoningEffort ?? null)
@@ -67,7 +67,7 @@ export function EffortPicker() {
       : choiceLabel(value)
 
   const choose = (value: ReasoningChoice) => {
-    if (sessionId === 'new') dispatch(setUiState(UI_STATE.chat.draftReasoningEffort, value))
+    if (sessionId === 'new') dispatch(setUiState(UI_STATE.chat.draftReasoningEffort('new'), value))
     else {
       // Optimistic, as the browser: the server's session_updated is authoritative.
       if (session) dispatch(upsertSession({ ...session, reasoningEffort: value }))

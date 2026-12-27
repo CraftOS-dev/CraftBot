@@ -17,7 +17,7 @@ logger = logging.getLogger("ActionSetManager")
 # discovered from the registry; an integration's sets are described by its
 # provider and an MCP server's by its config (ActionSetManager.list_all_sets).
 # A set described nowhere is described by the actions it holds, and
-# tests/test_capability_catalog.py fails on any such set.
+# tests/test_action_set_catalog.py fails on any such set.
 DEFAULT_SET_DESCRIPTIONS: Dict[str, str] = {
     "agent_app": (
         "Build and evolve Agent Apps: setup wizard, create, modify, import, install, "
@@ -140,6 +140,14 @@ class ActionSetManager:
 
         platform = BRIDGED_ACTION_DIRS.get(integration)
         return platform.providers if platform else (integration,)
+
+    @classmethod
+    def integration_connected(cls, integration: str) -> bool:
+        """Whether an integration key (see integration_sets) has a connected
+        account on any of its providers. Its sets are loadable only then."""
+        from craftos_integrations import is_connected
+
+        return any(map(is_connected, cls.integration_providers(integration)))
 
     @classmethod
     def integration_description(cls, integration: str) -> Tuple[str, str]:
@@ -270,7 +278,11 @@ class ActionSetManager:
         Dynamically discover ALL action sets from the registry.
 
         This method scans all registered actions to find unique set names,
-        supporting custom action sets and MCP tools automatically.
+        supporting custom action sets and MCP tools automatically. An
+        integration's sets are left out while it has no connected account,
+        as an MCP server's set is while the server is not connected: the
+        Action Set Catalog, list_action_sets and add_action_sets all read
+        this list.
 
         Returns:
             Dictionary mapping set names to their descriptions: an
@@ -289,9 +301,15 @@ class ActionSetManager:
             for integration, sets in self.integration_sets().items()
             for set_name in sets
         }
+        connected = {
+            integration: self.integration_connected(integration)
+            for integration in set(owner.values())
+        }
         integrations: Dict[str, Tuple[str, str]] = {}
         discovered_sets: Dict[str, str] = {}
         for set_name, actions in members.items():
+            if set_name in owner and not connected[owner[set_name]]:
+                continue
             if set_name in DEFAULT_SET_DESCRIPTIONS:
                 description = DEFAULT_SET_DESCRIPTIONS[set_name]
             elif set_name in mcp:

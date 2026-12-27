@@ -20,15 +20,10 @@ const EXEMPT_CORE = new Set(['MEMORY.md', 'USER.md', 'ENTITIES.md'])
  * The graph without the default (core) indexed files and their sections,
  * except MEMORY.md, USER.md and ENTITIES.md, exactly as the browser hides them.
  */
-export function withoutCoreFiles(graph: MemoryGraph | null, files: IndexedFileInfo[], hide: boolean): MemoryGraph | null {
+export function withoutCoreFiles(graph: MemoryGraph | null, hide: boolean): MemoryGraph | null {
   if (!graph || !hide) return graph
-  const hidden = new Set(files.filter(f => f.core && !EXEMPT_CORE.has(f.path)).map(f => f.path))
-  if (hidden.size === 0) return graph
-  const nodes = graph.nodes.filter(n => {
-    if (n.kind === 'file' && hidden.has(n.label)) return false
-    if (n.kind === 'item' && n.source === 'file' && hidden.has(n.file || '')) return false
-    return true
-  })
+  const nodes = graph.nodes.filter(n => !n.core || EXEMPT_CORE.has((n.kind === 'file' ? n.label : n.file) ?? ''))
+  if (nodes.length === graph.nodes.length) return graph
   const kept = new Set(nodes.map(n => n.id))
   return { ...graph, nodes, edges: graph.edges.filter(e => kept.has(e.source) && kept.has(e.target)) }
 }

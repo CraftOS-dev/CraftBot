@@ -20,7 +20,9 @@
     "ops": "Operaciones",
     "records": "Registros",
     "requests": "Solicitudes",
-    "settings": "Ajustes"
+    "settings": "Ajustes",
+    "sessions": "Sesiones",
+    "info": "Información"
   },
   "hint": {
     "back": "volver",
@@ -39,7 +41,8 @@
     "stop": "detener",
     "launch": "iniciar",
     "allow": "permitir",
-    "decline": "no permitir"
+    "decline": "no permitir",
+    "newSession": "sesión nueva"
   },
   "fieldError": {
     "required": "obligatorio",

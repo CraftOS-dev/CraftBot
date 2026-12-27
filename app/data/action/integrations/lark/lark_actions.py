@@ -33,7 +33,6 @@ from agent_core import action
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="text",
     integration="lark",
     result_source="local",
 )
@@ -71,7 +70,6 @@ async def send_lark_message(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="text",
     integration="lark",
 )
 async def reply_lark_message(input_data: dict) -> dict:
@@ -125,7 +123,6 @@ async def reply_lark_message(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="content",
     integration="lark",
 )
 async def send_lark_rich_message(input_data: dict) -> dict:
@@ -170,7 +167,6 @@ async def send_lark_rich_message(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="receive_id",
     integration="lark",
 )
 async def send_lark_image(input_data: dict) -> dict:
@@ -213,7 +209,6 @@ async def send_lark_image(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="receive_id",
     integration="lark",
 )
 async def send_lark_file(input_data: dict) -> dict:
@@ -256,7 +251,6 @@ async def send_lark_file(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="card",
     integration="lark",
 )
 async def send_lark_card(input_data: dict) -> dict:
@@ -299,7 +293,6 @@ async def send_lark_card(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="post",
     integration="lark",
 )
 async def send_lark_post(input_data: dict) -> dict:
@@ -348,7 +341,6 @@ async def send_lark_post(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="content",
     integration="lark",
 )
 async def reply_lark_rich_message(input_data: dict) -> dict:
@@ -378,7 +370,6 @@ async def reply_lark_rich_message(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="message_id",
     integration="lark",
 )
 async def get_lark_message(input_data: dict) -> dict:
@@ -401,7 +392,6 @@ async def get_lark_message(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="message_id",
     integration="lark",
 )
 async def delete_lark_message(input_data: dict) -> dict:
@@ -438,7 +428,6 @@ async def delete_lark_message(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="content",
     integration="lark",
 )
 async def update_lark_message(input_data: dict) -> dict:
@@ -487,7 +476,6 @@ async def update_lark_message(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="receive_id",
     integration="lark",
 )
 async def forward_lark_message(input_data: dict) -> dict:
@@ -559,7 +547,6 @@ async def forward_lark_message(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="container_id",
     integration="lark",
 )
 async def list_lark_chat_messages(input_data: dict) -> dict:
@@ -651,7 +638,6 @@ async def list_lark_chat_messages(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="message_id",
     integration="lark",
 )
 async def list_lark_message_read_users(input_data: dict) -> dict:
@@ -687,7 +673,6 @@ async def list_lark_message_read_users(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="emoji_type",
     integration="lark",
 )
 async def add_lark_reaction(input_data: dict) -> dict:
@@ -721,7 +706,6 @@ async def add_lark_reaction(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="reaction_id",
     integration="lark",
 )
 async def remove_lark_reaction(input_data: dict) -> dict:
@@ -772,7 +756,6 @@ async def remove_lark_reaction(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="message_id",
     integration="lark",
 )
 async def list_lark_reactions(input_data: dict) -> dict:
@@ -803,7 +786,6 @@ async def list_lark_reactions(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="message_id",
     integration="lark",
 )
 async def pin_lark_message(input_data: dict) -> dict:
@@ -826,7 +808,6 @@ async def pin_lark_message(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="message_id",
     integration="lark",
 )
 async def unpin_lark_message(input_data: dict) -> dict:
@@ -862,7 +843,6 @@ async def unpin_lark_message(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="chat_id",
     integration="lark",
 )
 async def list_lark_pinned_messages(input_data: dict) -> dict:
@@ -910,7 +890,6 @@ async def list_lark_pinned_messages(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="message_id",
     integration="lark",
 )
 async def send_lark_urgent(input_data: dict) -> dict:
@@ -964,7 +943,6 @@ async def send_lark_urgent(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="content",
     integration="lark",
 )
 async def batch_send_lark_message(input_data: dict) -> dict:
@@ -1013,7 +991,6 @@ async def batch_send_lark_message(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="file_path",
     integration="lark",
     file_params=["file_path"],
 )
@@ -1060,7 +1037,6 @@ async def upload_lark_image(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="file_path",
     integration="lark",
     file_params=["file_path"],
 )
@@ -1110,7 +1086,6 @@ async def upload_lark_im_file(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="dest_path",
     integration="lark",
 )
 async def download_lark_message_resource(input_data: dict) -> dict:
@@ -1150,7 +1125,6 @@ async def download_lark_message_resource(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param=None,
     integration="lark",
 )
 async def list_lark_chats(input_data: dict) -> dict:
@@ -1234,7 +1208,6 @@ async def list_lark_chats(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="name",
     integration="lark",
 )
 async def create_lark_chat(input_data: dict) -> dict:
@@ -1273,7 +1246,6 @@ async def create_lark_chat(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="chat_id",
     integration="lark",
 )
 async def get_lark_chat(input_data: dict) -> dict:
@@ -1349,7 +1321,6 @@ async def get_lark_chat(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="name",
     integration="lark",
 )
 async def update_lark_chat(input_data: dict) -> dict:
@@ -1384,7 +1355,6 @@ async def update_lark_chat(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="chat_id",
     integration="lark",
 )
 async def dissolve_lark_chat(input_data: dict) -> dict:
@@ -1424,7 +1394,6 @@ async def dissolve_lark_chat(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="chat_id",
     integration="lark",
 )
 async def list_lark_chat_members(input_data: dict) -> dict:
@@ -1472,7 +1441,6 @@ async def list_lark_chat_members(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="chat_id",
     integration="lark",
 )
 async def add_lark_chat_members(input_data: dict) -> dict:
@@ -1514,7 +1482,6 @@ async def add_lark_chat_members(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="chat_id",
     integration="lark",
 )
 async def remove_lark_chat_members(input_data: dict) -> dict:
@@ -1560,7 +1527,6 @@ async def remove_lark_chat_members(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="query",
     integration="lark",
 )
 async def search_lark_chats(input_data: dict) -> dict:
@@ -1603,7 +1569,6 @@ async def search_lark_chats(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="chat_id",
     integration="lark",
 )
 async def get_lark_chat_announcement(input_data: dict) -> dict:
@@ -1640,7 +1605,6 @@ async def get_lark_chat_announcement(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="chat_id",
     integration="lark",
 )
 async def update_lark_chat_announcement(input_data: dict) -> dict:
@@ -1687,7 +1651,6 @@ async def update_lark_chat_announcement(input_data: dict) -> dict:
     },
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
-    display_param="moderation_setting",
     integration="lark",
 )
 async def set_lark_chat_moderation(input_data: dict) -> dict:
@@ -1739,7 +1702,6 @@ async def set_lark_chat_moderation(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="user_id",
     integration="lark",
 )
 async def get_lark_user(input_data: dict) -> dict:
@@ -1804,7 +1766,6 @@ async def get_lark_user(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="user_ids",
     integration="lark",
 )
 async def batch_get_lark_users(input_data: dict) -> dict:
@@ -1857,7 +1818,6 @@ async def batch_get_lark_users(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="email",
     integration="lark",
 )
 async def get_lark_user_by_email(input_data: dict) -> dict:
@@ -1891,7 +1851,6 @@ async def get_lark_user_by_email(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="emails",
     integration="lark",
 )
 async def batch_lookup_lark_users(input_data: dict) -> dict:
@@ -1937,7 +1896,6 @@ async def batch_lookup_lark_users(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="query",
     integration="lark",
 )
 async def search_lark_users_by_name(input_data: dict) -> dict:
@@ -2024,7 +1982,6 @@ async def search_lark_users_by_name(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="department_id",
     integration="lark",
 )
 async def list_lark_department_users(input_data: dict) -> dict:
@@ -2095,7 +2052,6 @@ async def list_lark_department_users(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="department_id",
     integration="lark",
 )
 async def get_lark_department(input_data: dict) -> dict:
@@ -2147,7 +2103,6 @@ async def get_lark_department(input_data: dict) -> dict:
         },
     },
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param="parent_department_id",
     integration="lark",
 )
 async def list_lark_department_children(input_data: dict) -> dict:
@@ -2175,7 +2130,6 @@ async def list_lark_department_children(input_data: dict) -> dict:
     action_sets=["lark"],
     input_schema={},
     output_schema={"status": {"type": "string", "example": "success"}},
-    display_param=None,
     integration="lark",
 )
 async def get_lark_bot_info(input_data: dict) -> dict:

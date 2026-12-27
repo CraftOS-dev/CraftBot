@@ -3,6 +3,8 @@
     "clickToPreview": "Click to preview",
     "openFile": "Open file",
     "openFolder": "Open folder",
+    "playVideo": "Play video",
+    "expandVideo": "Expand",
     "preview": "Preview",
     "source": "Source",
     "decodeFailed": "Failed to decode file.",

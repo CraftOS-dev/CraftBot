@@ -163,7 +163,9 @@ def _bridge(tmp_path):
         store=HostStore(tmp_path / "host.sqlite3"),
         closing=False,
         changed=changed,
-        agent=SimpleNamespace(trigger_service=SimpleNamespace(emit=emit)),
+        agent=SimpleNamespace(
+            trigger_service=SimpleNamespace(emit=emit), at_work=lambda session_id: False
+        ),
     )
     bridge = FrameworkBridge(host)
 
@@ -179,6 +181,9 @@ def _run(bridge, key, session="chat", queued=False):
         "key": key,
         "sessionId": session,
         "taskId": "tsk_" + key,
+        "name": "Notes",
+        "capability": "tidy_up",
+        "ask": None,
         "grantKey": "grant",
         "status": "working",
         "authority": TaskAuthority(
@@ -225,12 +230,12 @@ def test_a_request_that_ends_badly_frees_its_conversation(tmp_path):
     assert [spec.description for spec in emitted] == ["work b"]
 
 
-def test_stopping_the_conversation_starts_nothing_else(tmp_path):
+def test_stopping_a_request_starts_the_one_that_waits(tmp_path):
     bridge, emitted = _bridge(tmp_path)
     first = _run(bridge, "a")
     _run(bridge, "b", queued=True)
     asyncio.run(bridge.terminate(first, "user_stopped", settle=False, cancel=False))
-    assert emitted == []
+    assert [spec.description for spec in emitted] == ["work b"]
 
 
 def test_a_waiting_request_that_lost_its_claim_is_passed_over(tmp_path):

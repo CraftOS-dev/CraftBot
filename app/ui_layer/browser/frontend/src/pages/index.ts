@@ -1,6 +1,5 @@
 // Page exports
 export { ChatPage } from './Chat'
-export { DashboardPage } from './Dashboard'
 export { MemoryPage } from './Memory'
 export { ScreenPage } from './Screen'
 export { WorkspacePage } from './Workspace'

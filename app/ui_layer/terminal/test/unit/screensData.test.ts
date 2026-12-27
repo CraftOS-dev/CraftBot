@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { bars, compactNumber, meter, sparkline } from '../../src/ui/charts'
+import { bars, compactNumber, meter } from '../../src/ui/charts'
 import { width } from '../../src/text/width'
-import { fitRow, joinColumns, rowText, seg, stackSections } from '../../src/screens/dataRows'
-import { hourAxis, percent, recordTokens, splitTokens, startSeries, stepPeriod, uptimeParts } from '../../src/screens/dataDashboard'
+import { fitRow, rowText, seg } from '../../src/screens/dataRows'
 import {
   adjacency,
   buildFileTree,
@@ -18,33 +17,6 @@ import { formatSize, joinPath, parentPath, previewLines, renameCaret, resolveLoc
 import type { MemoryGraph, MemoryGraphNode, MemoryItem } from '../../../browser/frontend/src/store/slices/memorySettingsSlice'
 import { UI_STATE } from '../../../browser/frontend/src/store/uiState/catalog'
 import { resolveUiState } from '../../../browser/frontend/src/store/uiState/defineUiState'
-
-describe('charts.sparkline', () => {
-  it('draws one cell per value on a scale from zero', () => {
-    expect(sparkline([0, 4, 8], 10)).toBe('▁▅█')
-    expect(sparkline([5, 5, 5], 10)).toBe('███')
-  })
-
-  it('keeps zero distinct from a small value', () => {
-    const line = sparkline([0, 1, 1000], 10)
-    expect(line[0]).toBe('▁')
-    expect(line[1]).toBe('▂')
-  })
-
-  it('shows the newest values when there are more than the width', () => {
-    expect(sparkline([9, 9, 9, 0, 0], 2)).toBe('▁▁')
-  })
-
-  it('treats bad values as zero and honours a shared max', () => {
-    expect(sparkline([Number.NaN, -3, 2], 5, { max: 8 })).toBe('▁▁▃')
-    expect(sparkline([], 5)).toBe('')
-    expect(sparkline([1], 0)).toBe('')
-  })
-
-  it('falls back to ASCII marks', () => {
-    expect(sparkline([0, 8], 2, { ascii: true })).toBe('_#')
-  })
-})
 
 describe('charts.bars', () => {
   it('returns height rows of exactly width cells', () => {
@@ -126,64 +98,6 @@ describe('dataRows', () => {
     const row = fitRow([seg('日本語テキスト')], 7)
     expect(width(rowText(row))).toBe(7)
   })
-
-  it('lays two columns side by side', () => {
-    const rows = joinColumns([[seg('a')], [seg('b')]], [[seg('x')]], 3, 2, 3)
-    expect(rows.map(rowText)).toEqual(['a    x  ', 'b       '])
-  })
-
-  it('stacks sections with a blank row between them', () => {
-    const rows = stackSections([[[seg('one')]], [[seg('two')]]])
-    expect(rows.map(rowText)).toEqual(['one', '', 'two'])
-  })
-})
-
-describe('dataDashboard', () => {
-  it('cycles through the periods', () => {
-    expect(stepPeriod('total', 1)).toBe('1h')
-    expect(stepPeriod('1h', -1)).toBe('total')
-    expect(stepPeriod('1d', 1)).toBe('1w')
-  })
-
-  it('splits tokens like the browser widget', () => {
-    const split = splitTokens({ input: 100, output: 20, cached: 60, total: 120 })
-    expect(split).toEqual({ input: 40, output: 20, cached: 60, base: 120, total: 60 })
-    expect(percent(split.cached, split.base)).toBe(50)
-    expect(percent(1, 0)).toBe(0)
-  })
-
-  it('breaks uptime into parts', () => {
-    expect(uptimeParts(90061)).toEqual({ days: 1, hours: 1, minutes: 1 })
-    expect(uptimeParts(-5)).toEqual({ days: 0, hours: 0, minutes: 0 })
-  })
-
-  it('buckets the growth of cumulative token totals', () => {
-    let s = startSeries(10_000, 100_000)
-    s = recordTokens(s, 500, 101_000, 10)
-    expect(s.buckets).toEqual([0])
-    s = recordTokens(s, 800, 103_000, 10)
-    expect(s.buckets).toEqual([300])
-    s = recordTokens(s, 900, 125_000, 10)
-    expect(s.buckets).toEqual([300, 0, 100])
-    // A restarted backend starts a new baseline.
-    s = recordTokens(s, 50, 126_000, 10)
-    expect(s.buckets).toEqual([300, 0, 100])
-    expect(s.lastTotal).toBe(50)
-  })
-
-  it('keeps at most maxBuckets', () => {
-    let s = startSeries(1000, 0)
-    s = recordTokens(s, 0, 0, 3)
-    s = recordTokens(s, 10, 5500, 3)
-    expect(s.buckets).toEqual([0, 0, 10])
-    expect(s.start).toBe(3000)
-  })
-
-  it('labels the hours under the bars', () => {
-    expect(hourAxis(24)).toBe('0     6     12    18    ')
-    expect(hourAxis(48).startsWith('0           6')).toBe(true)
-    expect(width(hourAxis(30))).toBe(30)
-  })
 })
 
 const node = (n: Partial<MemoryGraphNode> & { id: string }): MemoryGraphNode => ({
@@ -195,12 +109,12 @@ const node = (n: Partial<MemoryGraphNode> & { id: string }): MemoryGraphNode => 
 
 const graph: MemoryGraph = {
   nodes: [
-    node({ id: 'i:1', label: 'likes tea', category: 'preference', timestamp: '2026-10-01', source: 'memory' }),
+    node({ id: 'i:1', label: 'likes tea', category: 'preference', timestamp: '2026-10-01', source: 'memory', file: 'MEMORY.md', core: true }),
     node({ id: 'i:2', label: 'met Bob', category: 'event', timestamp: '2026-10-05', source: 'memory' }),
     node({ id: 'e:bob', kind: 'entity', label: 'Bob', size: 2 }),
     node({ id: 'e:tea', kind: 'entity', label: 'Tea', size: 1 }),
-    node({ id: 'f:AGENT.md', kind: 'file', label: 'AGENT.md', size: 1 }),
-    node({ id: 'c:1', label: 'section text', source: 'file', file: 'AGENT.md', section: 'Intro' }),
+    node({ id: 'f:AGENT.md', kind: 'file', label: 'AGENT.md', size: 1, core: true }),
+    node({ id: 'c:1', label: 'section text', source: 'file', file: 'AGENT.md', section: 'Intro', core: true }),
   ],
   edges: [
     { source: 'i:2', target: 'e:bob', status: 'confirmed' },
@@ -217,23 +131,18 @@ describe('dataMemory', () => {
   })
 
   it('hides default files and their sections but keeps MEMORY.md', () => {
-    const files = [
-      { path: 'AGENT.md', core: true, exists: true, chunk_count: 1, indexed_at: '' },
-      { path: 'MEMORY.md', core: true, exists: true, chunk_count: 1, indexed_at: '' },
-    ]
-    const shown = withoutCoreFiles(graph, files, true)
+    const shown = withoutCoreFiles(graph, true)
     expect(shown?.nodes.map(n => n.id)).not.toContain('f:AGENT.md')
     expect(shown?.nodes.map(n => n.id)).not.toContain('c:1')
     expect(shown?.edges).toHaveLength(3)
-    expect(withoutCoreFiles(graph, files, false)).toBe(graph)
+    expect(withoutCoreFiles(graph, false)).toBe(graph)
     expect(countKinds(shown)).toEqual({ memories: 2, entities: 2, files: 0 })
   })
 
   it('hides default files until the user shows them (the preference defaults to on)', () => {
-    const files = [{ path: 'AGENT.md', core: true, exists: true, chunk_count: 1, indexed_at: '' }]
     const hide = resolveUiState(UI_STATE.memory.hideCoreFiles, undefined)
     expect(hide).toBe(true)
-    expect(withoutCoreFiles(graph, files, hide)?.nodes.map(n => n.id)).not.toContain('f:AGENT.md')
+    expect(withoutCoreFiles(graph, hide)?.nodes.map(n => n.id)).not.toContain('f:AGENT.md')
     expect(resolveUiState(UI_STATE.memory.hideCoreFiles, false)).toBe(false)
   })
 

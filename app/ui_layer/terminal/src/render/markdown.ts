@@ -13,10 +13,29 @@ import { hyperlink } from '../caps/terminal'
 import { glyphs, paint, tone } from '../theme/theme'
 import { padEnd, width, wrap } from '../text/width'
 import { stripEmoji } from '../text/emoji'
+import { remarkAutolinkUrlBoundary } from '../../../browser/frontend/src/components/ui/remarkAutolinkUrlBoundary'
 
 const lowlight = createLowlight(common)
 
 type Inline = Token[] | undefined
+
+const cutBareLinks = remarkAutolinkUrlBoundary()
+
+/**
+ * An address written without Markdown runs on over the text after it when no
+ * space follows (Japanese, Chinese). The browser's own rule says where it
+ * ends: the link and the text after it, as [text, address] pairs.
+ */
+export function bareLinkParts(link: Pick<Tokens.Link, 'text' | 'href'>): [string, string | null][] {
+  type Tree = Parameters<typeof cutBareLinks>[0]
+  const tree = {
+    type: 'root',
+    children: [{ type: 'paragraph', children: [{ type: 'link', url: link.href, children: [{ type: 'text', value: link.text }] }] }],
+  } as Tree
+  cutBareLinks(tree)
+  const [paragraph] = tree.children as { children: { type: string; url?: string; value?: string; children?: { value: string }[] }[] }[]
+  return paragraph.children.map(node => (node.type === 'link' ? [node.children![0].value, node.url!] : [node.value ?? '', null]))
+}
 
 function inline(tokens: Inline): string {
   if (!tokens) return ''
@@ -39,6 +58,9 @@ function inlineToken(token: Token): string {
       return '\n'
     case 'link': {
       const link = token as Tokens.Link
+      if (link.raw === link.text) {
+        return bareLinkParts(link).map(([text, url]) => (url === null ? text : tone.link(hyperlink(text, url)))).join('')
+      }
       const label = inline(link.tokens) || link.href
       const plain = link.text || link.href
       if (plain === link.href) return tone.link(hyperlink(link.href, link.href))

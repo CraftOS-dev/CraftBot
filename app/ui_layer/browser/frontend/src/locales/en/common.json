@@ -37,7 +37,6 @@
     "install": "Install",
     "connect": "Connect",
     "disconnect": "Disconnect",
-    "learnMore": "Learn more",
     "viewAll": "View all",
     "showMore": "Show more",
     "showLess": "Show less"
@@ -66,7 +65,6 @@
     "enabled": "Enabled",
     "disabled": "Disabled",
     "connected": "Connected",
-    "disconnected": "Disconnected",
     "comingSoon": "Coming soon"
   },
   "errorCategory": {

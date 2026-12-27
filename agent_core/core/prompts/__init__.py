@@ -119,7 +119,6 @@ from agent_core.core.prompts.context import (
     ENVIRONMENTAL_CONTEXT_PROMPT,
     CURRENT_DATETIME_PROMPT,
     AGENT_FILE_SYSTEM_CONTEXT_PROMPT,
-    LANGUAGE_INSTRUCTION,
 )
 
 # Reasoning prompts
@@ -160,7 +159,6 @@ __all__ = [
     "ENVIRONMENTAL_CONTEXT_PROMPT",
     "CURRENT_DATETIME_PROMPT",
     "AGENT_FILE_SYSTEM_CONTEXT_PROMPT",
-    "LANGUAGE_INSTRUCTION",
     # Reasoning prompts
     "PROMPT_ENHANCE_REASONING_PROMPT",
     # Entity-judge pipeline

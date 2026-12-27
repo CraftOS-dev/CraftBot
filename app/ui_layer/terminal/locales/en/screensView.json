@@ -43,8 +43,17 @@
       "editor": "editor",
       "back": "back",
       "keep": "keep",
-      "clear": "clear"
-    }
+      "clear": "clear",
+      "comment": "comment",
+      "writeComment": "write the comment",
+      "addComment": "add the comment",
+      "movePassage": "move",
+      "morePassage": "take more"
+    },
+    "commentOnlyAgent": "Only the agent's messages take a comment",
+    "commentAdded_one": "Comment added. It goes with your next message.",
+    "commentAdded_other": "{{count}} comments go with your next message.",
+    "commentLabel": "Comment"
   },
   "browser": {
     "title": "Browser · {{session}}",

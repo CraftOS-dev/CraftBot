@@ -9,12 +9,14 @@ import { renderChunk, renderUnit, renderWelcome } from '../../src/render/transcr
 
 // The real catalog loads through the bundler; keys stand in for most labels.
 vi.mock('../../src/platform/i18n', () => {
-  const words: Record<string, (n: number) => string> = {
-    'tui:transcript.actions': n => `${n} actions`,
-    'tui:transcript.failed': n => `${n} failed`,
+  type Opts = { count?: number; action?: string }
+  const words: Record<string, (o: Opts) => string> = {
+    'tui:transcript.actions': o => `${o.count} actions`,
+    'tui:transcript.failed': o => `${o.count} failed`,
+    'activity:row.with': o => `with ${o.action}`,
   }
   return {
-    default: { t: (key: string, opts?: { count?: number }) => words[key]?.(opts?.count ?? 0) ?? key, language: 'en' },
+    default: { t: (key: string, opts: Opts = {}) => words[key]?.(opts) ?? key, language: 'en' },
   }
 })
 
@@ -132,10 +134,13 @@ describe('scrollback blocks', () => {
   it('writes a group of actions as one line led by its outcome', () => {
     const ok = stripAnsi(renderChunk(chunk([action('web_search', 'completed', { input: '{"query":"sushi"}' }), action('web_search', 'completed'), action('run_shell', 'completed')]), 80)[0])
     expect(ok).toBe('✓ 3 actions · Web search (2), Run shell · 1.1s')
-    const failed = stripAnsi(renderChunk(chunk([action('read_file', 'completed'), action('send_email', 'error', { error: 'token expired' })]), 80)[0])
+    const failed = stripAnsi(renderChunk(chunk([action('read_file', 'completed'), action('send_email', 'error', { error: 'token expired', description: 'Emailed the venue' })]), 80)[0])
     expect(failed.startsWith('✗ 2 actions · ')).toBe(true)
-    expect(failed).toContain('Send email: token expired')
-    const one = stripAnsi(renderChunk(chunk([action('web_search', 'completed', { input: '{"query":"flights KUL to NRT"}' })]), 80)[0])
-    expect(one).toBe('✓ Web search · flights KUL to NRT · 1.1s')
+    expect(failed).toContain('Emailed the venue: token expired')
+    const one = stripAnsi(renderChunk(chunk([action('web_search', 'completed', { input: '{"query":"flights KUL to NRT"}', description: 'Searched for flights to Tokyo' })]), 80)[0])
+    expect(one).toBe('✓ Searched for flights to Tokyo · with web search · 1.1s')
+    // A run the model said nothing about reads as its action's name, alone.
+    const plain = stripAnsi(renderChunk(chunk([action('web_search', 'completed', { input: '{"query":"flights KUL to NRT"}' })]), 80)[0])
+    expect(plain).toBe('✓ Web search · 1.1s')
   })
 })

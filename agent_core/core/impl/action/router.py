@@ -1250,6 +1250,7 @@ class ActionRouter:
             f'  "actions": [\n'
             f"    {{\n"
             f'      "action_name": "<action from available actions>",\n'
+            f'      "description": "<what this action does, for the user>",\n'
             f'      "parameters": {{\n'
             f'        "<param_name>": <value>\n'
             f"      }}\n"
@@ -1295,10 +1296,11 @@ class ActionRouter:
         """
         Parse LLM response for parallel action format.
 
-        Expected format: {"reasoning": "...", "status": "...", "actions": [{"action_name": "...", "parameters": {...}}, ...]}
+        Expected format: {"reasoning": "...", "status": "...", "actions": [{"action_name": "...", "description": "...", "parameters": {...}}, ...]}
 
         Each action carries the reply's reasoning and its status line (what
-        the chat shows while the step runs; optional, never a format error).
+        the chat shows while the step runs; optional, never a format error),
+        and keeps its own "description" (its line in the chat; optional too).
 
         Returns:
             Tuple of (actions_list, format_error_message).

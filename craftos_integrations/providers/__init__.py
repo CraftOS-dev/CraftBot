@@ -17,16 +17,25 @@ from ..contracts import Provider
 
 
 def default_providers() -> List[Provider]:
+    from .composio import ComposioProvider
     from .discord import DiscordProvider
+    from .apollo import ApolloProvider
     from .dropbox import DropboxProvider
+    from .elevenlabs import ElevenLabsProvider
     from .evernote import EvernoteProvider
     from .figma import FigmaProvider
+    from .cloudflare import CloudflareProvider
     from .github import GitHubProvider
     from .gmail import GmailProvider
+    from .google_analytics import GoogleAnalyticsProvider
     from .google_calendar import GoogleCalendarProvider
+    from .google_ads import GoogleAdsProvider
     from .google_docs import GoogleDocsProvider
+    from .google_search_console import GoogleSearchConsoleProvider
     from .google_drive import GoogleDriveProvider
+    from .google_sheets import GoogleSheetsProvider
     from .google_youtube import GoogleYoutubeProvider
+    from .google_slides import GoogleSlidesProvider
     from .higgsfield import HiggsfieldProvider
     from .hubspot import HubSpotProvider
     from .jira import JiraProvider
@@ -47,20 +56,29 @@ def default_providers() -> List[Provider]:
     from .telegram_bot import TelegramBotProvider
     from .telegram_user import TelegramUserProvider
     from .twitter import TwitterProvider
+    from .vercel import VercelProvider
     from .wechat import WeChatProvider
     from .whatsapp_business import WhatsAppBusinessProvider
     from .whatsapp_web import WhatsAppWebProvider
 
     return [
         # Full ports — operations generated from the provider.
+        ComposioProvider(),
         DropboxProvider(),
+        ElevenLabsProvider(),
         EvernoteProvider(),
         FigmaProvider(),
+        CloudflareProvider(),
         GmailProvider(),
+        GoogleAnalyticsProvider(),
         GoogleCalendarProvider(),
+        GoogleAdsProvider(),
         GoogleDocsProvider(),
+        GoogleSearchConsoleProvider(),
         GoogleDriveProvider(),
+        GoogleSheetsProvider(),
         GoogleYoutubeProvider(),
+        GoogleSlidesProvider(),
         HiggsfieldProvider(),
         HubSpotProvider(),
         LinkedInProvider(),
@@ -72,6 +90,7 @@ def default_providers() -> List[Provider]:
         PostHogProvider(),
         SlackProvider(),
         SupabaseProvider(),
+        VercelProvider(),
         WeChatProvider(),
         # Auth-layer bridges — multi-account storage/UI/listeners; the
         # action surface stays, made account-aware centrally
@@ -81,6 +100,7 @@ def default_providers() -> List[Provider]:
         JiraProvider(),
         LineProvider(),
         StripeProvider(),
+        ApolloProvider(),
         WhatsAppBusinessProvider(),
         # Wave 2 (lark siblings share family="lark" aliases):
         DiscordProvider(),

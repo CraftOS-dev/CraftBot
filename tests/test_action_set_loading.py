@@ -245,19 +245,6 @@ def test_build_tools_load_separately_from_app_operation(loader):
     assert "agent_app_command" not in session.compiled_actions
 
 
-def test_restored_isolated_app_task_has_only_operating_tools(sessions):
-    session = Session.from_dict(
-        {
-            "id": "app-task",
-            "type": SessionType.AGENT_APP,
-            "isolated_app_task": True,
-            "compiled_actions": ["agent_app_framework_command", "agent_app_command"],
-        }
-    )
-    restored = sessions.restore_session(session)
-    assert restored.compiled_actions == ["a2app_command", "send_message", "end_turn"]
-
-
 @pytest.mark.parametrize(
     "name,surface",
     [

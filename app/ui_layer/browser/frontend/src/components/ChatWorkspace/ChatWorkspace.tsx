@@ -9,6 +9,7 @@ import { resetUiState } from '../../store/slices/uiSlice'
 import { UI_STATE } from '../../store/uiState'
 import { ChromeTabs } from '../ui/ChromeTabs'
 import { GenerativeUI, type OutputVersion } from '../GenerativeUI/GenerativeUI'
+import { APP_MIN_WIDTH, BESIDE_MAX_SHARE, BESIDE_MIN_SHARE, BESIDE_MIN_WIDTH, maxBesideWidth, useNarrowScreen } from '../../features/agentApps/appSplit'
 import { PanelAppContext } from '../../features/agentApps/PanelAppContext'
 import { AppPickerButton } from './AppPickerButton'
 import { OutputContext } from './OutputReference'
@@ -30,8 +31,8 @@ export interface AppsPanelMode {
   choices: { id: string; title: string; icon: ReactNode }[]
   /** False until the app catalog first arrives. */
   loaded: boolean
-  /** The app this chat shows, once picked (and while it still exists); its
-   *  icon is the apps button's. */
+  /** The app this chat opens with (while it still exists); its icon is the
+   *  apps button's. */
   selected: { id: string; title: string; icon: ReactNode } | null
   /** Make an app this chat's app. */
   select(projectId: string): void
@@ -43,8 +44,8 @@ export interface AppsPanelMode {
   render(projectId: string, moving: boolean, interactive: boolean): ReactNode
 }
 
-/** Where the panel sits: on the chat's left, or above it (an Agent App's
- *  narrow chat panel). A workspace too narrow for both side by side stacks
+/** Where the panel sits: on the chat's left, or above it (the narrow chat
+ *  beside an app being built). A workspace too narrow for both side by side stacks
  *  either way. */
 export type PanelLayout = 'side' | 'stacked'
 
@@ -53,12 +54,13 @@ type Exiting =
   | { sessionId: string; kind: 'apps'; projectId: string }
   | { sessionId: string; kind: 'browser' }
 
-// Side by side, the chat keeps its width (like an Agent App's chat panel)
-// and the panel takes the rest. Dragging the seam to within
+// Side by side, the chat keeps its width and the panel takes the rest. With
+// an Agent App in the panel, the sizes are the app page's (appSplit.ts). Dragging the seam to within
 // PANEL_COLLAPSE_WIDTH of the panel's far edge snaps the panel shut.
 const CHAT_MIN_WIDTH = 320
 const PANEL_MIN_WIDTH = 440
 const PANEL_COLLAPSE_WIDTH = 400
+const APP_COLLAPSE_WIDTH = APP_MIN_WIDTH - 40
 const SEAM_WIDTH = 1
 // Narrower than this, the panel stacks above the chat.
 const SIDE_BY_SIDE_MIN_WIDTH = 860
@@ -71,7 +73,7 @@ const STACKED_COLLAPSE_SHARE = 0.12
 const DRAG_THRESHOLD = 4
 const KEY_STEP_WIDTH = 32
 const KEY_STEP_SHARE = 0.04
-// Opening and closing use the Agent App page's chat panel transition
+// Opening and closing use the Agent App page's panel transition
 // (AgentAppPage.module.css .chatPanel), here ChatWorkspace.module.css
 // .paneMoving. A size change that animates nothing ends its motion after
 // this long without a transitionrun.
@@ -89,7 +91,7 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
  * panel on it; the chat's browser takes it over when the agent starts
  * browsing (set by the browser's owner through the same per-session panel
  * mode). The pane stays mounted and opening and closing animate its width
- * (stacked: height) with a CSS transition, as the Agent App page's chat panel
+ * (stacked: height) with a CSS transition, as the Agent App page's panel
  * does. The seam between panel and chat works like an Agent App's: drag it
  * to resize, drag it to the panel's edge or click it to close the panel.
  */
@@ -112,6 +114,10 @@ export function ChatWorkspace({ sessionId, messages, browser, apps, layout = 'si
   const [selection, setSelection] = usePersistedState(UI_STATE.chat.outputSelection(sessionId))
   const [chatWidth, setChatWidth] = usePersistedState(UI_STATE.chat.conversationWidth)
   const [stackedShare, setStackedShare] = usePersistedState(UI_STATE.chat.stackedPanelShare)
+  // The chat's size beside an app: the app page's panel has the same.
+  const [besideWidth, setBesideWidth] = usePersistedState(UI_STATE.agentApp.chatPanelWidth)
+  const [besideShare, setBesideShare] = usePersistedState(UI_STATE.agentApp.chatPanelMobileRatio)
+  const narrowScreen = useNarrowScreen()
   // While the seam is held: the size it shows, uncommitted (the chat's width
   // side by side, the panel's share stacked).
   const [resizing, setResizing] = useState(false)
@@ -163,11 +169,11 @@ export function ChatWorkspace({ sessionId, messages, browser, apps, layout = 'si
   // cleared the chat's app); otherwise the chat's app.
   const shownAppId = exiting?.kind === 'apps' ? exiting.projectId : apps?.selected?.id
   const showBrowser = !!browser && (exiting ? exiting.kind === 'browser' : mode === 'browser')
-  const showApps = !showBrowser && !!shownAppId && (exiting ? exiting.kind === 'apps' : mode === 'apps')
+  const showApps = !showBrowser && !!shownAppId && (exiting ? exiting.kind === 'apps' : mode === 'apps' || mode === 'auto')
   const showOutput = !showBrowser && !showApps && !!selected
     && (exiting ? exiting.kind === 'output' : mode === 'output' || mode === 'auto')
   const isOpen = showBrowser || showApps || showOutput
-  const stacked = layout === 'stacked' || (workspaceWidth > 0 && workspaceWidth < SIDE_BY_SIDE_MIN_WIDTH)
+  const stacked = layout === 'stacked' || (showApps ? narrowScreen : workspaceWidth > 0 && workspaceWidth < SIDE_BY_SIDE_MIN_WIDTH)
   const expanded = isOpen && !exiting
   // The pane's transition is on only while it opens or closes (whatever
   // opened it: a button, a new output, the agent starting to browse), so
@@ -251,26 +257,36 @@ export function ChatWorkspace({ sessionId, messages, browser, apps, layout = 'si
   }, [exiting, motion.moving])
 
   // Side by side: the chat's width, leaving the panel its minimum.
-  const chatMaxWidth = Math.max(CHAT_MIN_WIDTH, workspaceWidth - PANEL_MIN_WIDTH - SEAM_WIDTH)
-  const conversationWidth = clamp(stacked ? chatWidth : dragSize ?? chatWidth, CHAT_MIN_WIDTH, chatMaxWidth)
-  const panelShare = clamp(stacked ? dragSize ?? stackedShare : stackedShare, STACKED_MIN_SHARE, STACKED_MAX_SHARE)
+  const maxChatWidth = (width: number) => (showApps ? maxBesideWidth(width) : Math.max(CHAT_MIN_WIDTH, width - PANEL_MIN_WIDTH - SEAM_WIDTH))
+  const chatMinWidth = showApps ? BESIDE_MIN_WIDTH : CHAT_MIN_WIDTH
+  const chatMaxWidth = maxChatWidth(workspaceWidth)
+  const minShare = showApps ? 1 - BESIDE_MAX_SHARE : STACKED_MIN_SHARE
+  const maxShare = showApps ? 1 - BESIDE_MIN_SHARE : STACKED_MAX_SHARE
+  const savedWidth = showApps ? besideWidth : chatWidth
+  const savedShare = showApps ? 1 - besideShare : stackedShare
+  const conversationWidth = clamp(stacked ? savedWidth : dragSize ?? savedWidth, chatMinWidth, chatMaxWidth)
+  const panelShare = clamp(stacked ? dragSize ?? savedShare : savedShare, minShare, maxShare)
   // The seam's value is the panel's share of the workspace, in percent.
   const percent = (width: number) => Math.round(width / (workspaceWidth || 1) * 100)
   const seamValue = stacked
-    ? { now: Math.round(panelShare * 100), min: Math.round(STACKED_MIN_SHARE * 100), max: Math.round(STACKED_MAX_SHARE * 100) }
-    : { now: percent(workspaceWidth - conversationWidth - SEAM_WIDTH), min: percent(workspaceWidth - chatMaxWidth - SEAM_WIDTH), max: percent(workspaceWidth - CHAT_MIN_WIDTH - SEAM_WIDTH) }
+    ? { now: Math.round(panelShare * 100), min: Math.round(minShare * 100), max: Math.round(maxShare * 100) }
+    : { now: percent(workspaceWidth - conversationWidth - SEAM_WIDTH), min: percent(workspaceWidth - chatMaxWidth - SEAM_WIDTH), max: percent(workspaceWidth - chatMinWidth - SEAM_WIDTH) }
   // The size the pointer asks for, or 'close' within the panel's collapse zone.
   const sizeAt = (clientX: number, clientY: number): number | 'close' | null => {
     const bounds = workspace.current?.getBoundingClientRect()
     if (!bounds?.width || !bounds.height) return null
     if (stacked) {
       const share = (clientY - bounds.top) / bounds.height
-      return share < STACKED_COLLAPSE_SHARE ? 'close' : clamp(share, STACKED_MIN_SHARE, STACKED_MAX_SHARE)
+      return share < STACKED_COLLAPSE_SHARE ? 'close' : clamp(share, minShare, maxShare)
     }
-    if (clientX - bounds.left < PANEL_COLLAPSE_WIDTH) return 'close'
-    return clamp(bounds.right - clientX, CHAT_MIN_WIDTH, Math.max(CHAT_MIN_WIDTH, bounds.width - PANEL_MIN_WIDTH - SEAM_WIDTH))
+    if (clientX - bounds.left < (showApps ? APP_COLLAPSE_WIDTH : PANEL_COLLAPSE_WIDTH)) return 'close'
+    return clamp(bounds.right - clientX, chatMinWidth, maxChatWidth(bounds.width))
   }
-  const commitSize = (size: number) => (stacked ? setStackedShare(size) : setChatWidth(size))
+  const commitSize = (size: number) => {
+    if (stacked) { if (showApps) setBesideShare(1 - size); else setStackedShare(size) }
+    else if (showApps) setBesideWidth(size)
+    else setChatWidth(size)
+  }
 
   const open = (artifact: GenerativeUIArtifact) => {
     setClosing(null)
@@ -387,21 +403,21 @@ export function ChatWorkspace({ sessionId, messages, browser, apps, layout = 'si
       let share = panelShare
       if (event.key === 'ArrowUp') share -= KEY_STEP_SHARE
       else if (event.key === 'ArrowDown') share += KEY_STEP_SHARE
-      else if (event.key === 'Home') share = STACKED_MIN_SHARE
-      else if (event.key === 'End') share = STACKED_MAX_SHARE
+      else if (event.key === 'Home') share = minShare
+      else if (event.key === 'End') share = maxShare
       else return
       event.preventDefault()
-      setStackedShare(clamp(share, STACKED_MIN_SHARE, STACKED_MAX_SHARE))
+      commitSize(clamp(share, minShare, maxShare))
       return
     }
     let width = conversationWidth
     if (event.key === 'ArrowLeft') width += KEY_STEP_WIDTH
     else if (event.key === 'ArrowRight') width -= KEY_STEP_WIDTH
     else if (event.key === 'Home') width = chatMaxWidth
-    else if (event.key === 'End') width = CHAT_MIN_WIDTH
+    else if (event.key === 'End') width = chatMinWidth
     else return
     event.preventDefault()
-    setChatWidth(clamp(width, CHAT_MIN_WIDTH, chatMaxWidth))
+    commitSize(clamp(width, chatMinWidth, chatMaxWidth))
   }
 
   const sizes = { '--conversation-width': `${conversationWidth}px` } as CSSProperties
@@ -418,7 +434,7 @@ export function ChatWorkspace({ sessionId, messages, browser, apps, layout = 'si
   const paneHidden = !isOpen || (exiting && exiting.kind !== 'apps') ? { 'aria-hidden': true, inert: '' } : {}
   // The pane's content keeps the open panel's size: opening and closing then
   // slide it in and out of the clipping pane (anchored on the chat's side)
-  // instead of reflowing it, as the Agent App page's chat panel does.
+  // instead of reflowing it, as the Agent App page's panel does.
   const paneContentSize: CSSProperties | undefined = workspaceWidth > 0
     ? stacked
       ? { height: Math.max(0, (workspaceHeight - SEAM_WIDTH) * panelShare) }

@@ -57,7 +57,6 @@ from agent_core import action
         "simulated_mode": True,
     },
     background="optional",
-    display_param="command",
     icon="TerminalSquare",
 )
 def shell_exec(input_data: dict) -> dict:
@@ -293,7 +292,6 @@ def shell_exec(input_data: dict) -> dict:
         "simulated_mode": True,
     },
     background="optional",
-    display_param="command",
     icon="TerminalSquare",
 )
 def shell_exec_windows(input_data: dict) -> dict:
@@ -560,7 +558,6 @@ def shell_exec_windows(input_data: dict) -> dict:
         "simulated_mode": True,
     },
     background="optional",
-    display_param="command",
     icon="TerminalSquare",
 )
 def shell_exec_darwin(input_data: dict) -> dict:

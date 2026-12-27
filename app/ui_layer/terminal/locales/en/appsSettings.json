@@ -49,7 +49,8 @@
     "share": "Share",
     "appearance": "Appearance",
     "package": "Package",
-    "remove": "Remove"
+    "remove": "Remove",
+    "code": "Code"
   },
   "prefs": {
     "autoStart": "Start automatically",
@@ -101,7 +102,8 @@
     "retryDesc": "Ask for the backup list again",
     "created": "Backup created",
     "restored": "Backup restored",
-    "deleted": "Backup deleted"
+    "deleted": "Backup deleted",
+    "next": "Next backup {{when}}"
   },
   "share": {
     "lan": "LAN",
@@ -189,5 +191,9 @@
     "connected": "connected",
     "refreshing": "Refreshing the app list",
     "notSupported": "Start and stop are for apps on this computer that are running or stopped."
+  },
+  "code": {
+    "lock": "Lock the app's code",
+    "lockDesc": "Your AI agent can still use the app, but cannot change how it works"
   }
 }

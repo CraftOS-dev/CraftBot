@@ -1,6 +1,6 @@
 export { useConfirmModal } from './useConfirmModal'
 export type { ConfirmModalState, ConfirmOptions } from './useConfirmModal'
-export { useDerivedAgentStatus } from './useDerivedAgentStatus'
+export { useDerivedAgentState } from './useDerivedAgentState'
 export { usePersistedSet } from './usePersistedSet'
 export { usePersistedState } from './usePersistedState'
 export { useScrollRestoration } from './useScrollRestoration'

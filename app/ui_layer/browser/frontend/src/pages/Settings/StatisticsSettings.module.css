@@ -1,0 +1,113 @@
+/* Settings > Data & Statistics: the hourly chart, the token share bar and
+ * the figures in the rows. Everything else is SettingsLayout. */
+
+.loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A figure in a row's control slot. */
+.value {
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A token kind's share, after its count; one width so the counts line up. */
+.share {
+  min-width: 5ch;
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ─── Requests by hour: 24 bars over hour labels on the same grid ──── */
+
+.hourly {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chart,
+.axis {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  column-gap: 2px;
+}
+
+.chart {
+  height: 112px;
+  align-items: end;
+}
+
+.barSlot {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+}
+
+.bar {
+  width: 100%;
+  min-height: 2px;
+  background: var(--color-primary);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  opacity: 0.6;
+  transition: opacity var(--transition-fast), height 0.3s ease;
+}
+
+.barSlot:hover .bar {
+  opacity: 1;
+}
+
+/* The hour we are in (last hour and last 24 hours). */
+.barNow {
+  background: var(--color-success);
+  opacity: 1;
+}
+
+/* A label at hours 0, 6, 12 and 18, each starting at its bar. */
+.axis span {
+  grid-column: span 6;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* ─── Token shares: one bar split into input, output and cached ───── */
+
+.shareBar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+}
+
+.shareBar > * {
+  transition: width 0.3s ease;
+}
+
+/* The row's legend dot for its part of the bar. */
+.swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.input {
+  background: var(--color-info);
+}
+
+.output {
+  background: var(--color-primary);
+}
+
+.cached {
+  background: var(--color-success);
+}

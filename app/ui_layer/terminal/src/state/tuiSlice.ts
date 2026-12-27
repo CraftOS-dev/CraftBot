@@ -14,7 +14,6 @@ export type ScreenId =
   | 'settings'
   | 'memory'
   | 'workspace'
-  | 'dashboard'
   | 'browser'
   | 'apps'
   | 'app'

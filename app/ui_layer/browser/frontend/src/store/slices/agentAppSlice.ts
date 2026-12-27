@@ -1,5 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
-import { reconcileFrameworkIframes, frameworkFrameId, removeIframe } from '../../features/agentApps/frameHost'
+import { reconcileFrameworkIframes, frameworkFrameId, removeIframe, WINDOW_ID } from '../../features/agentApps/frameHost'
 import { setConnected } from './connectionSlice'
 import type { AgentAppBuildEvent, BuildSnapshot, FrameworkRegistryApp, FrameworkConnectedApp, FrameworkRegistryResponse, FrameworkLifecycleResult } from '../../types'
 import { register } from '../socket/messageRegistry'
@@ -35,8 +35,11 @@ export interface FrameworkInstall {
 
 const FEED_KEPT = 200
 
+/** Work an app asked CraftBot for when the person used the app's own page in
+ *  this window, and the session it is done in. */
+interface PageRequest { path: string; appId: string; sessionId: string }
+
 interface AgentAppState {
-  frameworkSessions: Record<string, string>
   frameworkLifecycle: Record<string, FrameworkLifecycleResult>
   framework: {
     hasSnapshot: boolean
@@ -50,15 +53,16 @@ interface AgentAppState {
   frameworkInstalls: Record<string, FrameworkInstall>
   todos: Record<string, AgentAppTodo[]>
   buildFeeds: Record<string, BuildFeed>
+  pageRequest: PageRequest | null
 }
 
 const initialState: AgentAppState = {
-  frameworkSessions: {},
   frameworkLifecycle: {},
   framework: { apps: [], aliases: {}, connected: [], status: 'idle', error: null, warning: null, hasSnapshot: false },
   frameworkInstalls: {},
   todos: {},
   buildFeeds: {},
+  pageRequest: null,
 }
 
 const agentAppSlice = createSlice({
@@ -69,9 +73,8 @@ const agentAppSlice = createSlice({
       const app = state.framework.apps.find(app => app.path === action.payload.path && app.id === action.payload.id)
       if (app) app.uiTheme = action.payload.uiTheme
     },
-    receiveFrameworkAttachment(state, action: PayloadAction<{ path: string; appId: string; sessionId: string }>) {
-      const { path, appId, sessionId } = action.payload
-      state.frameworkSessions[frameworkAppKey(path, appId)] = sessionId
+    receivePageRequest(state, action: PayloadAction<PageRequest>) {
+      state.pageRequest = action.payload
     },
     receiveFrameworkLifecycle(state, action: PayloadAction<FrameworkLifecycleResult>) {
       const result = action.payload
@@ -88,10 +91,6 @@ const agentAppSlice = createSlice({
       state.framework.status = result.status
       if (result.status === 'success') {
         state.framework.hasSnapshot = true
-        const registered = new Set(result.data.apps.map(app => frameworkAppKey(app.path, app.id)))
-        for (const key of Object.keys(state.frameworkSessions)) {
-          if (!registered.has(key)) delete state.frameworkSessions[key]
-        }
         reconcileFrameworkIframes(result.data.apps)
         state.framework.apps = result.data.apps
         state.framework.aliases = result.data.aliases || {}
@@ -150,7 +149,6 @@ const agentAppSlice = createSlice({
     // so they survive the disconnect and nothing re-probes a healthy app.
     builder.addCase(setConnected, (state, action) => {
       if (!action.payload) {
-        state.frameworkSessions = {}
         for (const operation of Object.values(state.frameworkLifecycle)) {
           if (operation.status === 'running') operation.status = 'unknown'
         }
@@ -159,7 +157,7 @@ const agentAppSlice = createSlice({
     })
   },
 })
-export const { receiveFrameworkTheme, receiveFrameworkAttachment, receiveFrameworkLifecycle, receiveFrameworkList, frameworkInstallStarted, frameworkInstallFinished, setTodos, receiveBuildEvent, receiveBuildFeed } = agentAppSlice.actions
+export const { receiveFrameworkTheme, receivePageRequest, receiveFrameworkLifecycle, receiveFrameworkList, frameworkInstallStarted, frameworkInstallFinished, setTodos, receiveBuildEvent, receiveBuildFeed } = agentAppSlice.actions
 
 export default agentAppSlice.reducer
 
@@ -173,6 +171,11 @@ register('agent_app_framework_lifecycle', (data, dispatch) => {
 
 register('agent_app_framework_list', (data, dispatch) => {
   dispatch(receiveFrameworkList(data as FrameworkRegistryResponse))
+})
+
+register('agent_app_request', (data, dispatch) => {
+  const { window: id, ...request } = data as PageRequest & { window: string }
+  if (id === WINDOW_ID) dispatch(receivePageRequest(request))
 })
 
 register('agent_app_build_event', (data, dispatch) => {

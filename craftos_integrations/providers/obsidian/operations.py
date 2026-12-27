@@ -203,7 +203,6 @@ def build_operations() -> List[Operation]:
                 "path, name, folder, modified, created, size. Pages with offset."
             ),
             tags=("obsidian_notes", "obsidian"),
-            display_param="folder",
             input_schema={
                 "folder": _FOLDER,
                 "recursive": {
@@ -254,7 +253,6 @@ def build_operations() -> List[Operation]:
                 "section or a line range."
             ),
             tags=("obsidian_notes", "obsidian"),
-            display_param="note",
             input_schema={
                 "note": _NOTE,
                 "section": {
@@ -293,7 +291,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_notes", "obsidian"),
             parallelizable=False,
-            display_param="name",
             input_schema={
                 "name": {
                     "type": "string",
@@ -343,7 +340,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_notes", "obsidian"),
             parallelizable=False,
-            display_param="note",
             input_schema={
                 "note": _NOTE,
                 "content": _CONTENT,
@@ -360,7 +356,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_notes", "obsidian"),
             parallelizable=False,
-            display_param="note",
             input_schema={"note": _NOTE, "content": _CONTENT, "heading": _HEADING},
         ),
         client_op(
@@ -372,7 +367,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_notes",),
             parallelizable=False,
-            display_param="note",
             input_schema={"note": _NOTE, "content": _CONTENT, "heading": _HEADING},
         ),
         client_op(
@@ -384,7 +378,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_notes", "obsidian"),
             parallelizable=False,
-            display_param="note",
             input_schema={
                 "note": _NOTE,
                 "old_text": {
@@ -416,7 +409,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_notes",),
             parallelizable=False,
-            display_param="note",
             input_schema={
                 "note": _NOTE,
                 "heading": {
@@ -445,7 +437,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_notes", "obsidian"),
             parallelizable=False,
-            display_param="note",
             input_schema={
                 "note": _FILE,
                 "new_name": {
@@ -467,7 +458,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_notes", "obsidian"),
             parallelizable=False,
-            display_param="note",
             input_schema={
                 "note": _FILE,
                 "to": {
@@ -489,7 +479,6 @@ def build_operations() -> List[Operation]:
             tags=("obsidian_notes", "obsidian"),
             destructive=True,
             parallelizable=False,
-            display_param="note",
             input_schema={"note": _FILE, "permanent": _PERMANENT},
         ),
         client_op(
@@ -497,7 +486,6 @@ def build_operations() -> List[Operation]:
             "list_trash",
             description="List deleted files in the vault's .trash folder with their original paths.",
             tags=("obsidian_notes",),
-            display_param=None,
             input_schema={"limit": _LIMIT},
         ),
         client_op(
@@ -506,7 +494,6 @@ def build_operations() -> List[Operation]:
             description="Restore a file from the vault's trash to where it was (or to a new path).",
             tags=("obsidian_notes",),
             parallelizable=False,
-            display_param="trash_path",
             input_schema={
                 "trash_path": {
                     "type": "string",
@@ -527,7 +514,6 @@ def build_operations() -> List[Operation]:
             "list_templates",
             description="List the templates in the vault's template folder (Templates core plugin).",
             tags=("obsidian_notes",),
-            display_param=None,
             input_schema={},
         ),
         client_op(
@@ -540,7 +526,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_notes",),
             parallelizable=False,
-            display_param="template",
             input_schema={
                 "note": _NOTE,
                 "template": {
@@ -562,7 +547,6 @@ def build_operations() -> List[Operation]:
                 "task-todo:, [property:value]. Returns notes with matching lines."
             ),
             tags=("obsidian_search", "obsidian"),
-            display_param="query",
             input_schema={
                 "query": {
                     "type": "string",
@@ -589,7 +573,6 @@ def build_operations() -> List[Operation]:
                 "notes with their properties, sortable."
             ),
             tags=("obsidian_search", "obsidian"),
-            display_param="folder",
             input_schema={
                 "where": {
                     "type": "object",
@@ -629,7 +612,6 @@ def build_operations() -> List[Operation]:
             "list_recent_notes",
             description="List the most recently modified notes, optionally since a date.",
             tags=("obsidian_search", "obsidian"),
-            display_param="since",
             input_schema={
                 "limit": {**_LIMIT, "example": 20},
                 "since": {
@@ -647,7 +629,6 @@ def build_operations() -> List[Operation]:
                 "and recently opened files (as Obsidian last saved its layout)."
             ),
             tags=("obsidian_search", "obsidian"),
-            display_param=None,
             input_schema={},
         ),
         # ── obsidian_links ──────────────────────────────────────────────
@@ -659,7 +640,6 @@ def build_operations() -> List[Operation]:
                 "Optionally unlinked mentions (its name or aliases in plain text)."
             ),
             tags=("obsidian_links", "obsidian"),
-            display_param="note",
             input_schema={
                 "note": _FILE,
                 "include_unlinked": {
@@ -679,7 +659,6 @@ def build_operations() -> List[Operation]:
                 "unresolved (notes that don't exist yet) and external URLs."
             ),
             tags=("obsidian_links",),
-            display_param="note",
             input_schema={"note": _NOTE},
         ),
         client_op(
@@ -687,7 +666,6 @@ def build_operations() -> List[Operation]:
             "list_unresolved_links",
             description="Links across the vault that point to notes that don't exist, most used first.",
             tags=("obsidian_links",),
-            display_param="folder",
             input_schema={"folder": _FOLDER, "limit": _LIMIT},
         ),
         client_op(
@@ -695,7 +673,6 @@ def build_operations() -> List[Operation]:
             "list_orphan_notes",
             description="Notes no other note or canvas links to.",
             tags=("obsidian_links",),
-            display_param="folder",
             input_schema={
                 "folder": _FOLDER,
                 "limit": _LIMIT,
@@ -718,7 +695,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_properties", "obsidian"),
             parallelizable=False,
-            display_param="note",
             input_schema={
                 "note": _NOTE,
                 "properties": {**_PROPERTIES, "required": True},
@@ -731,7 +707,6 @@ def build_operations() -> List[Operation]:
             tags=("obsidian_properties",),
             destructive=True,
             parallelizable=False,
-            display_param="note",
             input_schema={
                 "note": _NOTE,
                 "names": {
@@ -747,7 +722,6 @@ def build_operations() -> List[Operation]:
             "list_properties",
             description="Every property used in the vault: name, type, how many notes, example values.",
             tags=("obsidian_properties",),
-            display_param="folder",
             input_schema={"folder": _FOLDER},
         ),
         client_op(
@@ -756,7 +730,6 @@ def build_operations() -> List[Operation]:
             description="Rename a property in every note that has it (values kept).",
             tags=("obsidian_properties",),
             parallelizable=False,
-            display_param="old_name",
             input_schema={
                 "old_name": {
                     "type": "string",
@@ -779,7 +752,6 @@ def build_operations() -> List[Operation]:
             "list_tags",
             description="Tags in the vault (inline and in properties) with how many notes use each.",
             tags=("obsidian_tags",),
-            display_param="prefix",
             input_schema={
                 "folder": _FOLDER,
                 "prefix": {
@@ -803,7 +775,6 @@ def build_operations() -> List[Operation]:
             description="Add tags to a note's tags property (nested tags like area/work are fine).",
             tags=("obsidian_tags", "obsidian"),
             parallelizable=False,
-            display_param="note",
             input_schema={
                 "note": _NOTE,
                 "tags": {
@@ -821,7 +792,6 @@ def build_operations() -> List[Operation]:
             tags=("obsidian_tags",),
             destructive=True,
             parallelizable=False,
-            display_param="note",
             input_schema={
                 "note": _NOTE,
                 "tags": {
@@ -838,7 +808,6 @@ def build_operations() -> List[Operation]:
             description="Rename a tag (and its nested tags) everywhere in the vault.",
             tags=("obsidian_tags",),
             parallelizable=False,
-            display_param="old_tag",
             input_schema={
                 "old_tag": {
                     "type": "string",
@@ -865,7 +834,6 @@ def build_operations() -> List[Operation]:
                 "Sorted by due date; each has a ref."
             ),
             tags=("obsidian_tasks", "obsidian"),
-            display_param="status",
             input_schema={
                 "status": {
                     "type": "string",
@@ -907,7 +875,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_tasks", "obsidian"),
             parallelizable=False,
-            display_param="text",
             input_schema={
                 "text": {
                     "type": "string",
@@ -953,7 +920,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_tasks", "obsidian"),
             parallelizable=False,
-            display_param="ref",
             input_schema={
                 "ref": _TASK_REF,
                 "done": {
@@ -974,7 +940,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_tasks",),
             parallelizable=False,
-            display_param="ref",
             input_schema={
                 "ref": _TASK_REF,
                 "match": _TASK_MATCH,
@@ -1008,7 +973,6 @@ def build_operations() -> List[Operation]:
             tags=("obsidian_tasks", "obsidian"),
             destructive=True,
             parallelizable=False,
-            display_param="ref",
             input_schema={"ref": _TASK_REF, "match": _TASK_MATCH},
         ),
         # ── obsidian_periodic ───────────────────────────────────────────
@@ -1022,7 +986,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_periodic", "obsidian"),
             parallelizable=False,
-            display_param="date",
             input_schema={
                 "date": _DATE,
                 "create": {
@@ -1042,7 +1005,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_periodic", "obsidian"),
             parallelizable=False,
-            display_param="content",
             input_schema={"content": _CONTENT, "heading": _HEADING, "date": _DATE},
         ),
         client_op(
@@ -1050,7 +1012,6 @@ def build_operations() -> List[Operation]:
             "list_daily_notes",
             description="Daily notes between two dates (default the last 7 days), optionally with their text.",
             tags=("obsidian_periodic",),
-            display_param="start_date",
             input_schema={
                 "start_date": {
                     **_DATE,
@@ -1074,7 +1035,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_periodic",),
             parallelizable=False,
-            display_param="period",
             input_schema={
                 "period": {
                     "type": "string",
@@ -1097,7 +1057,6 @@ def build_operations() -> List[Operation]:
             "list_folders",
             description="Folders in the vault with how many notes and files each holds.",
             tags=("obsidian_files",),
-            display_param="folder",
             input_schema={"folder": _FOLDER},
         ),
         client_op(
@@ -1106,7 +1065,6 @@ def build_operations() -> List[Operation]:
             description="Create a folder (and any missing parents).",
             tags=("obsidian_files",),
             parallelizable=False,
-            display_param="path",
             input_schema={
                 "path": {
                     "type": "string",
@@ -1125,7 +1083,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_files",),
             parallelizable=False,
-            display_param="folder",
             input_schema={
                 "folder": {
                     **_FOLDER,
@@ -1148,7 +1105,6 @@ def build_operations() -> List[Operation]:
             tags=("obsidian_files",),
             destructive=True,
             parallelizable=False,
-            display_param="folder",
             input_schema={
                 "folder": {
                     **_FOLDER,
@@ -1166,7 +1122,6 @@ def build_operations() -> List[Operation]:
                 "them and their path on disk (to read or send them)."
             ),
             tags=("obsidian_files",),
-            display_param="folder",
             input_schema={
                 "folder": _FOLDER,
                 "unused_only": {
@@ -1187,7 +1142,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_files",),
             parallelizable=False,
-            display_param="file_path",
             input_schema={
                 "note": _NOTE,
                 "file_path": {
@@ -1217,7 +1171,6 @@ def build_operations() -> List[Operation]:
             "read_canvas",
             description="Read a canvas: its cards (text, notes, links, groups) and the arrows between them.",
             tags=("obsidian_canvas",),
-            display_param="canvas",
             input_schema={"canvas": _CANVAS},
         ),
         client_op(
@@ -1229,7 +1182,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_canvas",),
             parallelizable=False,
-            display_param="path",
             input_schema={
                 "path": {
                     "type": "string",
@@ -1253,7 +1205,6 @@ def build_operations() -> List[Operation]:
             description="Add cards and arrows to an existing canvas (placed beside what is there).",
             tags=("obsidian_canvas",),
             parallelizable=False,
-            display_param="canvas",
             input_schema={
                 "canvas": _CANVAS,
                 "cards": _CARDS,
@@ -1269,7 +1220,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_canvas",),
             parallelizable=False,
-            display_param="canvas",
             input_schema={
                 "canvas": _CANVAS,
                 "cards": {
@@ -1304,7 +1254,6 @@ def build_operations() -> List[Operation]:
             "list_bases",
             description="List the vault's Bases (.base files) with their views.",
             tags=("obsidian_bases",),
-            display_param="folder",
             input_schema={"folder": _FOLDER},
         ),
         client_op(
@@ -1312,7 +1261,6 @@ def build_operations() -> List[Operation]:
             "read_base",
             description="Read a Base's definition: filters, formulas, properties and views.",
             tags=("obsidian_bases",),
-            display_param="base",
             input_schema={"base": _BASE},
         ),
         client_op(
@@ -1324,7 +1272,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_bases",),
             parallelizable=False,
-            display_param="path",
             input_schema={
                 "path": {
                     "type": "string",
@@ -1364,7 +1311,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_bases",),
             parallelizable=False,
-            display_param="base",
             input_schema={
                 "base": _BASE,
                 "filters": _FILTERS,
@@ -1397,7 +1343,6 @@ def build_operations() -> List[Operation]:
                 "formulas). Needs the Obsidian app's command line interface."
             ),
             tags=("obsidian_bases",),
-            display_param="base",
             input_schema={
                 "base": _BASE,
                 "view": {
@@ -1418,7 +1363,6 @@ def build_operations() -> List[Operation]:
                 "computer, or open the vault."
             ),
             tags=("obsidian_app", "obsidian"),
-            display_param="note",
             input_schema={
                 "note": {
                     **_FILE,
@@ -1447,7 +1391,6 @@ def build_operations() -> List[Operation]:
                 "community plugins'. Needs the Obsidian app's command line interface."
             ),
             tags=("obsidian_app",),
-            display_param="prefix",
             input_schema={
                 "prefix": {
                     "type": "string",
@@ -1466,7 +1409,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_app",),
             parallelizable=False,
-            display_param="command_id",
             input_schema={
                 "command_id": {
                     "type": "string",
@@ -1484,7 +1426,6 @@ def build_operations() -> List[Operation]:
                 "newest first. Needs the Obsidian app's command line interface."
             ),
             tags=("obsidian_app",),
-            display_param="note",
             input_schema={"note": _FILE},
         ),
         client_op(
@@ -1492,7 +1433,6 @@ def build_operations() -> List[Operation]:
             "read_note_version",
             description="Read an earlier version of a note (File recovery or Sync).",
             tags=("obsidian_app",),
-            display_param="note",
             input_schema={"note": _FILE, "version": _VERSION, "source": _SOURCE},
         ),
         client_op(
@@ -1501,7 +1441,6 @@ def build_operations() -> List[Operation]:
             description="Restore a note to an earlier version (File recovery or Sync).",
             tags=("obsidian_app",),
             parallelizable=False,
-            display_param="note",
             input_schema={"note": _FILE, "version": _VERSION, "source": _SOURCE},
         ),
         client_op(
@@ -1509,7 +1448,6 @@ def build_operations() -> List[Operation]:
             "get_sync_status",
             description="Obsidian Sync status and storage use for this vault.",
             tags=("obsidian_app",),
-            display_param=None,
             input_schema={},
         ),
         client_op(
@@ -1518,7 +1456,6 @@ def build_operations() -> List[Operation]:
             description="Publish a note, or every changed note, to the vault's Obsidian Publish site.",
             tags=("obsidian_app",),
             parallelizable=False,
-            display_param="note",
             input_schema={
                 "note": {
                     **_FILE,
@@ -1538,7 +1475,6 @@ def build_operations() -> List[Operation]:
             "get_publish_status",
             description="The vault's Obsidian Publish site and which notes are new, changed or deleted.",
             tags=("obsidian_app",),
-            display_param=None,
             input_schema={},
         ),
         # ── obsidian_vault ──────────────────────────────────────────────
@@ -1551,7 +1487,6 @@ def build_operations() -> List[Operation]:
                 "and whether the Obsidian CLI is available."
             ),
             tags=("obsidian_vault", "obsidian"),
-            display_param=None,
             input_schema={},
         ),
         client_op(
@@ -1559,7 +1494,6 @@ def build_operations() -> List[Operation]:
             "list_vaults",
             description="Every vault Obsidian knows on this computer, and which one this account is.",
             tags=("obsidian_vault",),
-            display_param=None,
             input_schema={},
         ),
         client_op(
@@ -1567,7 +1501,6 @@ def build_operations() -> List[Operation]:
             "list_bookmarks",
             description="The vault's bookmarks (notes, folders, searches, links) with their groups.",
             tags=("obsidian_vault",),
-            display_param=None,
             input_schema={},
         ),
         client_op(
@@ -1579,7 +1512,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_vault",),
             parallelizable=False,
-            display_param="note",
             input_schema={
                 "note": {
                     **_FILE,

@@ -30,6 +30,8 @@ export interface MemoryGraphNode {
   source?: 'memory' | 'file'
   file?: string
   section?: string
+  // A default indexed file, or a memory from one.
+  core?: boolean
 }
 
 export interface MemoryGraphEdge {

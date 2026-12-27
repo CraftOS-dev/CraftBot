@@ -17,7 +17,8 @@ import { setUiState } from '../../../../browser/frontend/src/store/slices/uiSlic
 import { selectUiState } from '../../../../browser/frontend/src/store/selectors/ui'
 import { UI_STATE } from '../../../../browser/frontend/src/store/uiState'
 import { RESOURCES, useResource } from '../../../../browser/frontend/src/store/resources'
-import { selectFrameworkAppSessionIds } from '../../../../browser/frontend/src/store/selectors/sessions'
+import { selectSessions } from '../../../../browser/frontend/src/store/selectors/sessions'
+import { sessionAppKey } from '../../../../browser/frontend/src/features/agentApps/frameworkIdentity'
 import { useAppDispatch, useAppSelector } from '../../state/hooks'
 import { openScreen } from '../../state/tuiSlice'
 import { Frame, bodyRows, type KeyHint } from '../../ui/Frame'
@@ -78,8 +79,7 @@ export function AppsScreen(_props: { arg?: string }) {
   const registry = useAppSelector(s => s.agentApp.framework)
   const lifecycle = useAppSelector(s => s.agentApp.frameworkLifecycle)
   const pending = useAppSelector(pendingBuilds)
-  const boundSessions = useAppSelector(selectFrameworkAppSessionIds)
-  const sessionIds = useAppSelector(s => s.agentApp.frameworkSessions)
+  const sessions = useAppSelector(selectSessions)
   const connected = useAppSelector(s => s.connection.connected)
   const order = useAppSelector(s => selectUiState(s, UI_STATE.nav.agentAppOrder))
   const runState = useAppSelector(s => s.agent.runStateBySession)
@@ -112,10 +112,11 @@ export function AppsScreen(_props: { arg?: string }) {
   const settingsKey = useAppSettingsKeys(selectedApp, () => setMode({ kind: 'list' }))
   const stale = !connected || registry.status !== 'success'
 
-  const sessionOf = (entry: AppEntry): string | undefined => {
-    if (entry.kind === 'pending') return entry.session.id
-    return sessionIds[frameworkAppKey(entry.app.path, entry.app.id)] ?? boundSessions[entry.orderId]
-  }
+  // Your AI agent works in the app: in any of its sessions, or on its build.
+  const isWorkingIn = (entry: AppEntry): boolean =>
+    entry.kind === 'pending'
+      ? runState[entry.session.id] !== undefined
+      : sessions.some(s => runState[s.id] !== undefined && sessionAppKey(s.agentAppFrameworkKey) === entry.orderId)
 
   const reorder = (delta: -1 | 1) => {
     if (!selected) return
@@ -303,8 +304,7 @@ export function AppsScreen(_props: { arg?: string }) {
           const moving = p === 'building' || isTransitional(p as AppPhase)
           const glyph = moving ? spinner[tick % spinner.length] : p === 'running' ? g.unread : p === 'missing' || p === 'unreachable' ? g.failed : g.idle
           const name = entry.kind === 'app' ? entry.app.name : entry.session.title || t('apps.newBuild')
-          const sid = sessionOf(entry)
-          const working = !!sid && runState[sid] !== undefined
+          const working = isWorkingIn(entry)
           const port = entry.kind === 'app' ? (entry.app.connection ? t('apps.remote') : entry.app.port ? `:${entry.app.port}` : '') : ''
           return (
             <Box key={entry.orderId}>
@@ -349,9 +349,8 @@ export function AppsScreen(_props: { arg?: string }) {
       else if (phase === 'running' && app.url) lines.push({ text: t('apps.runningAt', { url: app.url }) })
       else if (phase === 'missing') lines.push({ text: t('apps.missingHint'), color: ink.error })
       else if (phase === 'unreachable') lines.push({ text: t('apps.unreachableHint'), color: ink.error })
-      const sid = sessionOf(selected)
       const extras = [
-        sid && runState[sid] !== undefined ? t('apps.agentWorking') : '',
+        isWorkingIn(selected) ? t('apps.agentWorking') : '',
         !app.connection ? t('apps.themeLine', { theme: themeName(t, appThemeId(app)) }) : app.connection.principalName ? t('apps.signedInAs', { name: app.connection.principalName }) : '',
       ].filter(Boolean)
       if (extras.length) lines.push({ text: extras.join(` ${g.sep} `), color: ink.muted })

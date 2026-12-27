@@ -1,6 +1,6 @@
 # craftos_integrations
 
-A plug-and-play package of 33 external integrations (Discord, Dropbox, Evernote, Facebook Messenger, Higgsfield, monday.com, Obsidian, Slack, Telegram Bot + User, GitHub, Jira, Stripe, HubSpot, Notion, LinkedIn, Outlook, PostHog, Supabase, Figma, Twitter, WhatsApp Web/Business, WeChat, LINE, Lark + Lark Calendar/Drive, plus per-service Google: Gmail / Calendar / Drive / Docs / YouTube) that any Python host can drop in.
+A plug-and-play package of 34 external integrations (Composio, Discord, Dropbox, Evernote, Facebook Messenger, Higgsfield, monday.com, Obsidian, Slack, Telegram Bot + User, GitHub, Jira, Stripe, HubSpot, Notion, LinkedIn, Outlook, PostHog, Supabase, Figma, Twitter, WhatsApp Web/Business, WeChat, LINE, Lark + Lark Calendar/Drive, plus per-service Google: Gmail / Calendar / Drive / Docs / YouTube) that any Python host can drop in.
 
 The package owns:
 
@@ -192,7 +192,9 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | Integration       | Auth type   | Required keys                                                            |
 |-------------------|-------------|--------------------------------------------------------------------------|
 | github            | token       | (none — user pastes a personal access token)                             |
+| apollo            | token       | (none: users paste their own Apollo.io API key; enrichment uses their credits) |
 | jira              | token       | (none — user supplies domain + email + API token)                        |
+| cloudflare        | both        | (none: each install registers its own client with Cloudflare; PKCE, no secret. Or users paste an API token) |
 | twitter           | token       | (none — user supplies 4 OAuth1 keys)                                     |
 | discord           | token       | (none — user pastes a bot token)                                         |
 | whatsapp_business | token       | (none — user supplies access token + phone_number_id)                    |
@@ -203,17 +205,20 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | whatsapp_web      | interactive | (none — uses Node bridge + QR scan)                                      |
 | wechat            | interactive | (none — QR scan with WeChat; Tencent iLink bot API)                      |
 | messenger         | interactive | (none: Facebook sign-in window; personal account via fbchat-v2)           |
+| composio          | both        | (none: each install registers its own client with Composio; PKCE, no secret. Or the user pastes their consumer API key) |
 | dropbox           | token → oauth | `DROPBOX_SHARED_APP_KEY` (one-click; PKCE, no secret). Until set, users enter their own Dropbox app's App key |
 | evernote          | oauth       | (none: each install registers its own client with Evernote; PKCE, no secret; paid Evernote plans only) |
 | higgsfield        | oauth       | (none: each install registers its own client with Higgsfield; PKCE, no secret; bills the account's plan credits) |
+| elevenlabs        | token       | (none: users paste their own ElevenLabs API key; generation bills their credits) |
 | monday            | token → both | `MONDAY_SHARED_CLIENT_ID`, `MONDAY_SHARED_CLIENT_SECRET` (one-click OAuth 2.1 + PKCE once set). Until then users paste their personal API token |
 | obsidian          | token       | (none: a local vault; the field takes a vault name or folder, empty = the vault opened last) |
-| gmail / google_* | oauth+PKCE  | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (shared across all five Google integrations) |
+| gmail / google_* | oauth+PKCE  | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (shared across all Google integrations) |
 | outlook           | oauth+PKCE  | `OUTLOOK_CLIENT_ID`                                                      |
 | linkedin          | oauth       | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`                           |
 | notion            | both        | `NOTION_SHARED_CLIENT_ID`, `NOTION_SHARED_CLIENT_SECRET` (only for `invite`) |
 | slack             | both        | `SLACK_SHARED_CLIENT_ID`, `SLACK_SHARED_CLIENT_SECRET` (only for `invite`) |
 | supabase          | token → both | `SUPABASE_SHARED_CLIENT_ID`, `SUPABASE_SHARED_CLIENT_SECRET` (OAuth path; `auth_type` reports `both` only once both are set — personal access token otherwise) |
+| vercel            | token       | (none: users paste their own Vercel access token, with an optional team) |
 
 The discord voice helper additionally reads `extras["openai_api_key"]` (or `OPENAI_API_KEY` env) for STT/TTS.
 

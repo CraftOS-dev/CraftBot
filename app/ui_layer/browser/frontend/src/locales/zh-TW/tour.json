@@ -29,10 +29,6 @@
       "title": "匯入",
       "description": "從 ZIP、資料夾或 git 網址匯入現有的 Agent App。"
     },
-    "dashboard": {
-      "title": "CraftBot 儀表板",
-      "description": "CraftBot 的即時控制中心，追蹤用量、活動與系統健康狀態。"
-    },
     "memory": {
       "title": "CraftBot 記憶",
       "description": "CraftBot 關於你和你工作學到的一切，都以可瀏覽的記憶、實體與檔案圖譜形式呈現在這裡。你愈常使用 CraftBot，它就愈能記住你。"

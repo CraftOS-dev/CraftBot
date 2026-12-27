@@ -35,6 +35,7 @@ DECISION_SCHEMA: Dict[str, Any] = {
                 "type": "object",
                 "properties": {
                     "action_name": {"type": "string", "minLength": 1},
+                    "description": {"type": "string"},
                     "parameters": {"type": "object"},
                 },
                 "required": ["action_name"],

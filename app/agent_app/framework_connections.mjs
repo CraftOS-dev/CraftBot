@@ -21,6 +21,22 @@ try {
     const result = await client.pollTasks('submitted');
     if (!result.ok || !Array.isArray(result.json?.tasks)) throw Error();
     process.stdout.write(JSON.stringify(result.json.tasks.map(t => ({ id: t.id, capability: t.request?.capability }))));
+  } else if (mode === 'commands') {
+    // Every module's operations, as this credential sees them.
+    const start = await client.describe('', { all: true });
+    if (start?.level !== 'root') throw Error();
+    const queue = [...start.modules.keys()];
+    const groups = [];
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
+        const { name, summary } = start.modules[at];
+        let module = await client.describe([name]);
+        // A screen cut to its budget names no parameters when read whole.
+        if (module?.truncated) module = await client.describe([name], { all: true });
+        groups[at] = { name, summary: summary ?? '', operations: module?.level === 'module' ? module.operations : [] };
+      }
+    }));
+    process.stdout.write(JSON.stringify(groups));
   } else if (mode === 'pump') {
     const { pumpLoop, DEFAULT_INTERVAL_MS, DEFAULT_TASK_TIMEOUT_MS } = await load('bridge.js');
     // Check the pinned identity again before each poll, including after outages.

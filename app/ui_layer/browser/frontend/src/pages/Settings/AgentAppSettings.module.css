@@ -191,10 +191,3 @@
 input.number {
   width: 80px;
 }
-
-/* A status line or list inside a section card, lined up with the rows. */
-.extra {
-  padding: 10px var(--space-4);
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-}

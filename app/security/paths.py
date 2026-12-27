@@ -192,7 +192,7 @@ def writable_roots(policy: Optional[SecurityPolicy] = None) -> List[Path]:
     the user adds."""
     import tempfile
 
-    from app.agent_app.framework import agent_app_home
+    from app.agent_app.framework import home as agent_app_home
     from app.config import AGENT_FILE_SYSTEM_PATH, AGENT_WORKSPACE_ROOT
 
     policy = policy or get_policy()

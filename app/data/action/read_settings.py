@@ -53,7 +53,6 @@ def _mcp_servers(hide_secrets) -> list:
         "message": {"type": "string", "description": "Error detail"},
     },
     test_payload={"section": "model", "simulated_mode": True},
-    display_param="section",
     icon="Settings",
 )
 def read_settings(input_data: dict) -> dict:

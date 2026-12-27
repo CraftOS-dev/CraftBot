@@ -9,16 +9,14 @@ expected digest is taken from the publisher when the file is fetched:
   ``digest`` in GitHub's releases API, which GitHub computes on upload.
   The file is then fetched from that same release, so a new release
   published in between cannot cause a false mismatch.
-- Node.js: ``SHASUMS256.txt``, published next to every release.
-- python-build-standalone: the release's ``SHA256SUMS``.
 
 A file that does not match, or whose digest cannot be obtained, is deleted
 and the download fails. Downloads that already carry a pinned SHA-256 (the
-embedding model, the bundled Agent App archives) are checked whatever this
+Node.js and Python runtimes, the embedding model, the bundled Agent App
+archives) are checked whatever this
 setting says.
 
-Stdlib only: node_runtime and the provisioning stages import this before
-CraftBot's dependencies exist.
+Stdlib only.
 """
 
 from __future__ import annotations
@@ -108,30 +106,6 @@ def github_release_asset(repo: str, asset_name: str, tag: str = "latest") -> Tup
         return download, _hex_digest(value, asset_name)
     raise DownloadVerificationError(
         f"{asset_name} is not in the {repo} release {release.get('tag_name') or tag}. {_SETTING}"
-    )
-
-
-def checksum_list_entry(sums_url: str, filename: str) -> str:
-    """The SHA-256 a ``SHA256SUMS``-style list gives for ``filename``.
-
-    Lines are ``<hex>  <name>`` (``*<name>`` in binary mode)."""
-    try:
-        text = _fetch(sums_url).decode("utf-8", "replace")
-    except Exception as exc:
-        raise DownloadVerificationError(
-            f"could not read the checksum list for {filename} ({exc}). {_SETTING}"
-        ) from exc
-    for line in text.splitlines():
-        parts = line.strip().split(None, 1)
-        if len(parts) == 2 and parts[1].strip().lstrip("*") == filename:
-            return _hex_digest(parts[0], filename)
-    raise DownloadVerificationError(f"the checksum list has no entry for {filename}. {_SETTING}")
-
-
-def node_sha256(version: str, filename: str) -> str:
-    """SHA-256 of a Node.js release file, from its SHASUMS256.txt."""
-    return checksum_list_entry(
-        f"https://nodejs.org/dist/{version}/SHASUMS256.txt", filename
     )
 
 

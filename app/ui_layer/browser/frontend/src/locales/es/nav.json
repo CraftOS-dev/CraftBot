@@ -2,7 +2,6 @@
   "items": {
     "main": "Principal",
     "newChat": "Nueva tarea",
-    "dashboard": "Panel",
     "memory": "Memoria",
     "workspace": "Espacio de trabajo",
     "settings": "Ajustes"
@@ -64,15 +63,7 @@
     "backendBusy": "CraftBot está ocupado: las actualizaciones se reanudarán automáticamente"
   },
   "agentStatus": {
-    "waiting": "El agente espera tu respuesta",
-    "running_one": "El agente está ejecutando {{names}}",
-    "running_other": "El agente está ejecutando {{names}}",
-    "thinking": "El agente está pensando",
-    "working": "El agente está trabajando",
-    "idle": "El agente está inactivo",
-    "ready": "Listo",
-    "background_one": "{{count}} tarea en segundo plano en ejecución",
-    "background_other": "{{count}} tareas en segundo plano en ejecución"
+    "ready": "Listo"
   },
   "workspace": {
     "failedToNavigate": "Error al navegar",

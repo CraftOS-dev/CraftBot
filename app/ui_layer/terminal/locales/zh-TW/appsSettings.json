@@ -49,7 +49,8 @@
     "share": "分享",
     "appearance": "外觀",
     "package": "套件",
-    "remove": "移除"
+    "remove": "移除",
+    "code": "程式碼"
   },
   "prefs": {
     "autoStart": "自動啟動",
@@ -101,7 +102,8 @@
     "retryDesc": "再次取得備份清單",
     "created": "已建立備份",
     "restored": "已還原備份",
-    "deleted": "已刪除備份"
+    "deleted": "已刪除備份",
+    "next": "下次備份 {{when}}"
   },
   "share": {
     "lan": "區域網路",
@@ -188,5 +190,9 @@
     "connected": "已連線",
     "refreshing": "正在重新整理應用程式清單",
     "notSupported": "只有這台電腦上正在執行或已停止的應用程式才能啟動和停止。"
+  },
+  "code": {
+    "lock": "鎖定應用程式的程式碼",
+    "lockDesc": "你的 AI 代理仍可使用應用程式，但不能變更其運作方式"
   }
 }

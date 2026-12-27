@@ -10,6 +10,7 @@
  *   preferences start automatically, clean logs on start (local apps)
  *   requests    allow requests, the declared requests, owner access to local
  *               tools (local apps)
+ *   code        lock the app's code (local apps)
  *   backups     schedule, frequency, keep count, back up now, the archive
  *               list with restore and delete (local apps)
  *   share       LAN and public links (running local apps)
@@ -112,7 +113,10 @@ export interface MaintenanceInfo {
 }
 
 export interface AppDetails {
-  capabilities?: { declared?: Record<string, { description?: string } | null> }
+  /** What the app can ask your AI agent for. */
+  jobs?: { name: string; description: string }[]
+  /** The owner locked the app's code. */
+  codeLocked?: boolean
 }
 
 interface CommandResult {
@@ -276,7 +280,7 @@ function usePanelState(appKey: string): PanelState {
 
 // --- rows --------------------------------------------------------------------
 
-export type ToggleId = 'autoStart' | 'logCleanup' | 'allow' | 'ownerTools' | 'backupsEnabled'
+export type ToggleId = 'autoStart' | 'logCleanup' | 'allow' | 'ownerTools' | 'lockCode' | 'backupsEnabled'
 export type ActionId = 'lifecycle' | 'requests' | 'retry' | 'backupNow' | 'export' | 'remove'
 
 /** One row of the panel. `reason` set: the row cannot act now, and says why. */
@@ -427,18 +431,16 @@ export function buildRows(t: Tr, input: RowsInput): Item[] {
   const allowed = state.attachment?.tasksAllowed === true
   const noDetails = state.details ? undefined : t('common.notReady')
   toggle('allow', t('requests.allow'), t('requests.allowDesc'), allowed, unloaded ?? noDetails)
-  const declared = Object.entries(state.details?.capabilities?.declared ?? {})
-  if (declared.length > 0) {
+  const jobs = state.details?.jobs ?? []
+  if (jobs.length > 0) {
     items.push({
       kind: 'action',
       id: 'requests',
-      label: state.requestsOpen ? t('requests.hide') : t('requests.view', { count: declared.length }),
+      label: state.requestsOpen ? t('requests.hide') : t('requests.view', { count: jobs.length }),
       desc: t('requests.listDesc'),
     })
     if (state.requestsOpen) {
-      for (const [name, capability] of declared) {
-        items.push({ kind: 'note', id: `req-${name}`, text: capability?.description || name, bullet: true })
-      }
+      for (const job of jobs) items.push({ kind: 'note', id: `req-${job.name}`, text: job.description, bullet: true })
     }
   }
   if (!remote) {
@@ -451,6 +453,11 @@ export function buildRows(t: Tr, input: RowsInput): Item[] {
     )
   }
   if (state.attachment?.bridgeError) items.push({ kind: 'note', id: 'bridgeError', text: state.attachment.bridgeError, tone: 'error' })
+
+  if (!remote) {
+    items.push({ kind: 'heading', id: 'h-code', label: t('sections.code') })
+    toggle('lockCode', t('code.lock'), t('code.lockDesc'), state.details?.codeLocked === true, blocked ?? noDetails)
+  }
 
   if (!remote) {
     items.push({ kind: 'heading', id: 'h-backups', label: t('sections.backups') })
@@ -483,6 +490,8 @@ export function buildRows(t: Tr, input: RowsInput): Item[] {
         busy: state.running === 'adjust:keep',
         reason: backupReason,
       })
+      const next = state.attachment?.nextBackupAt
+      if (next) items.push({ kind: 'note', id: 'nextBackup', text: t('backups.next', { when: when(next * 1000) }), tone: 'muted' })
     }
     if (m) {
       const status = m.backupStatus ?? {}
@@ -610,6 +619,14 @@ function saveConsent(ctx: Ctx, allow: boolean, ownerTools: boolean, running: str
   void act(ctx, running, async () => {
     const attachment = await frameworkRequest<FrameworkAttachment>({ operation: 'consent', path: app.path, appId: app.id, allow, ownerTools })
     setState(appKey, { attachment })
+  })
+}
+
+function lockCode(ctx: Ctx, locked: boolean, running: string): void {
+  const { app, appKey } = ctx
+  void act(ctx, running, async () => {
+    await frameworkRequest({ operation: 'lock_code', path: app.path, appId: app.id, locked })
+    setState(appKey, state => ({ details: state.details && { ...state.details, codeLocked: locked } }))
   })
 }
 
@@ -797,6 +814,7 @@ function handlePanelKey(model: PanelModel, input: string, key: Key): boolean {
       const running = `toggle:${item.id}`
       if (item.id === 'allow') saveConsent(ctx, !item.value, state.attachment?.ownerToolsAllowed === true, running)
       else if (item.id === 'ownerTools') saveConsent(ctx, true, !item.value, running)
+      else if (item.id === 'lockCode') lockCode(ctx, !item.value, running)
       else savePreference(ctx, item.id, !item.value, running)
       return true
     }

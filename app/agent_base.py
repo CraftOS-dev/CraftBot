@@ -36,6 +36,7 @@ from typing import Awaitable, Callable, Dict, Iterable, Optional
 
 from agent_core import ActionLibrary, ActionManager, ActionRouter
 from agent_core.core.impl.action import AgentStep
+from agent_core.core.impl.action.reply_stream import chat_line
 from agent_core import settings_manager, config_watcher
 
 from app.config import (
@@ -512,13 +513,6 @@ class AgentBase:
         # Bind session_manager so state_manager can look up sessions by id
         self.state_manager.bind_session_manager(self.session_manager)
 
-        # The edition (browser or terminal) is fixed for the whole process
-        # (app/edition.py); set before restore so make_prompt() sees it and
-        # every prompt built from it stays identical turn after turn.
-        from app import edition
-
-        self._interface_mode: str = edition.current()
-
         # Restore persisted sessions (main + chats + agent app) from the
         # previous run, then guarantee the main session exists.
         self._restore_sessions()
@@ -692,17 +686,22 @@ class AgentBase:
         self,
         title: str = "New chat",
         reasoning_effort: Optional[ReasoningChoice] = None,
+        agent_app_framework_key: Optional[str] = None,
     ) -> Session:
-        """Create a fresh chat session (the "+ New Chat" button).
+        """Create a fresh chat session (the "+ New Chat" button), or a session
+        in an Agent App (its panel's input).
 
         ``reasoning_effort`` carries the draft chat's picker value into the
         session the draft becomes; None (picker untouched) leaves the session
         on the default level of whichever model runs it.
         """
         return self.session_manager.create_session(
-            session_type=SessionType.CHAT,
+            session_type=(
+                SessionType.AGENT_APP if agent_app_framework_key else SessionType.CHAT
+            ),
             title=title,
             reasoning_effort=reasoning_effort,
+            agent_app_framework_key=agent_app_framework_key,
         )
 
     async def delete_session(self, session_id: str) -> bool:
@@ -720,7 +719,12 @@ class AgentBase:
         forget_session(session_id)
         # Removing its event stream also deletes its Mini Browser and profile
         # (_on_stream_removed).
-        return self.session_manager.delete_session(session_id)
+        deleted = self.session_manager.delete_session(session_id)
+        from app.agent_app.framework_host import get_host
+
+        if get_host():
+            await get_host().bridge.session_deleted(session_id)
+        return deleted
 
     async def clear_session(self, session_id: str) -> bool:
         """Start a session over as a new session (/clear, the chat's clear).
@@ -733,20 +737,26 @@ class AgentBase:
         Chat-message rows are cleared by the adapter (chat storage is a UI
         concern); this handles the agent-side state.
         """
-        # Runs can exist as queued continuations without a UI busy marker.
-        await self.request_run_stop(session_id)
-        # The run's own tasks stopped with it; the ones that outlive runs
-        # (servers, watchers) belong to the old session too.
-        await self.action_manager.background.stop_session(
-            session_id, StopReason.SESSION_RESET
-        )
-        if not self.session_manager.clear_session(session_id):
-            return False
-        from app.security.gate import forget_session
+        from app.agent_app.framework_host import get_host
 
-        forget_session(session_id)
-        self._persist_llm_session(session_id)
-        return True
+        bridge = get_host().bridge if get_host() else None
+        with bridge.starting_over(session_id) if bridge else nullcontext():
+            if bridge:
+                await bridge.end_in(session_id)
+            # Runs can exist as queued continuations without a UI busy marker.
+            await self.request_run_stop(session_id)
+            # The run's own tasks stopped with it; the ones that outlive runs
+            # (servers, watchers) belong to the old session too.
+            await self.action_manager.background.stop_session(
+                session_id, StopReason.SESSION_RESET
+            )
+            if not self.session_manager.clear_session(session_id):
+                return False
+            from app.security.gate import forget_session
+
+            forget_session(session_id)
+            self._persist_llm_session(session_id)
+            return True
 
     async def fold_session(self, session_id: str) -> Optional[int]:
         """Summarize a session's event stream now (/fold, the chat input's
@@ -977,7 +987,7 @@ class AgentBase:
                 reply_stream.finish(action_decisions)
                 started = reply_stream.started_tasks(action_decisions)
 
-                prepared_actions, run_ids = self.agent_step.prepare_with_ids(
+                prepared_actions, run_ids, descriptions = self.agent_step.prepare(
                     [d for d in action_decisions if not d.get("_started")],
                     session_id,
                 )
@@ -988,6 +998,7 @@ class AgentBase:
                     reasoning,
                     session_id,
                     run_ids=run_ids,
+                    descriptions=descriptions,
                     started=started,
                 )
             except asyncio.CancelledError:
@@ -1576,6 +1587,9 @@ class AgentBase:
                 if fmt is None:
                     continue
                 emoji, label = fmt
+                if payload.get("app_request"):
+                    lines.append((f"{emoji} {payload['app_request']}", ""))
+                    continue
                 name = (cause.get("name") or "").strip()
                 lines.append(
                     (f"{emoji} {label}: {name}" if name else f"{emoji} {label}", "")
@@ -1589,6 +1603,14 @@ class AgentBase:
                 if not plat:
                     continue
                 who = (entry.get("contact_name") or "").strip()
+                if entry.get("app_event"):
+                    lines.append(
+                        (
+                            f"📩 {who}: {entry['app_event']}",
+                            (entry.get("message_body") or "").strip(),
+                        )
+                    )
+                    continue
                 suffix = f" from {who}" if who else ""
                 lines.append(
                     (
@@ -1645,6 +1667,12 @@ class AgentBase:
         # The Mini Browser marks this session's tabs busy/idle (the user's
         # input on a busy agent's tab hands control to the user).
         self._notify_mini_browser("on_run_state", session_id, state)
+        if not self.at_work(session_id):
+            # An Agent App's request waiting for this session can start.
+            from app.agent_app.framework_host import get_host
+
+            if get_host():
+                get_host().bridge.session_free(session_id)
         if self.ui_controller:
             try:
                 from app.ui_layer.events import UIEvent, UIEventType
@@ -1826,7 +1854,7 @@ class AgentBase:
 
         def start_action(decision: dict):
             if "turn" not in allowed:
-                allowed["turn"] = self._early_start_allowed(trigger_data, session_id)
+                allowed["turn"] = self._early_start_allowed(trigger_data)
             if not allowed["turn"]:
                 return None
             return self._start_streamed_action(decision, trigger_data, session_id)
@@ -1843,7 +1871,7 @@ class AgentBase:
             sender=sender,
         )
 
-    def _early_start_allowed(self, trigger_data: TriggerData, session_id: str) -> bool:
+    def _early_start_allowed(self, trigger_data: TriggerData) -> bool:
         """Whether this turn's actions may start while its reply is still
         being written.
 
@@ -1858,9 +1886,6 @@ class AgentBase:
         from app.telegram_feedback import owner_permission_error
 
         if task_authority.get() is not None:
-            return False
-        session = self.session_manager.get(session_id)
-        if session is not None and getattr(session, "isolated_app_task", False):
             return False
         payload = trigger_data.payload or {}
         if (
@@ -1879,7 +1904,8 @@ class AgentBase:
 
         It runs as the batch's actions do (execute_actions_parallel): with
         the turn's message origin, under the session, logging its own start
-        and end, and with the run id its streamed row already shows.
+        and end, and with the run id and description its streamed row
+        already shows.
         """
         prepared = self.agent_step.prepare_one(decision, session_id)
         if prepared is None:
@@ -1887,6 +1913,7 @@ class AgentBase:
         action, params = prepared
         context = decision.get("reasoning") or trigger_data.query
         run_id = decision.get("_run_id")
+        description = chat_line(decision.get("description"))
 
         async def run() -> dict:
             from agent_core.core.impl.action.context import current_message_origin
@@ -1902,6 +1929,7 @@ class AgentBase:
                     is_running_task=True,
                     input_data=params,
                     run_id=run_id,
+                    description=description,
                 )
             finally:
                 current_message_origin.reset(token)
@@ -1919,6 +1947,7 @@ class AgentBase:
         session_id: str,
         *,
         run_ids: Optional[list] = None,
+        descriptions: Optional[list] = None,
         started: Optional[list] = None,
     ) -> dict:
         """
@@ -1931,6 +1960,7 @@ class AgentBase:
         still being written (ReplyStream, only on turns _early_start_allowed
         lets); they run on, and their outputs join this batch's.
         ``run_ids``: each prepared action's run id (its streamed row's).
+        ``descriptions``: each prepared action's description (its row's line).
         """
         started = list(started or [])
         if not prepared_actions:
@@ -1946,7 +1976,6 @@ class AgentBase:
 
         from app.agent_app.framework_commands import task_authority
 
-        session = self.session_manager.get(session_id)
         authority = task_authority.get()
 
         def refuse(action_name, message, **outcome):
@@ -1963,10 +1992,8 @@ class AgentBase:
                 )
             return {"status": "error", "message": message, **outcome}
 
-        if authority is not None or (
-            session and getattr(session, "isolated_app_task", False)
-        ):
-            if authority is None or (not authority.active and not authority.outcome):
+        if authority is not None:
+            if not authority.active and not authority.outcome:
                 return await refused(
                     refuse(
                         prepared_actions[0][0].name,
@@ -2017,12 +2044,13 @@ class AgentBase:
             if host:
                 for action, params in prepared_actions:
                     if action.name == "send_message" and params.get("questions"):
-                        run = host.bridge.current_run(session_id)
-                        if run:
-                            run["ask"] = {
+                        host.bridge.asks(
+                            session_id,
+                            {
                                 "message": params.get("message"),
                                 "questions": params["questions"],
-                            }
+                            },
+                        )
 
         from app.telegram_feedback import (
             owner_permission_error,
@@ -2075,6 +2103,7 @@ class AgentBase:
                 session_id=session_id,
                 is_running_task=True,
                 run_ids=run_ids,
+                descriptions=descriptions,
             )
             if started:
                 early, results = await asyncio.gather(_settle_actions(started), batch)
@@ -2159,7 +2188,6 @@ class AgentBase:
                 (trigger.payload or {}).get("reply_owed")
                 and not (task_finished or awaiting_answer)
                 and authority is None
-                and not getattr(session, "isolated_app_task", False)
                 and await self._chase_missing_reply(session, trigger)
             ):
                 return
@@ -2291,6 +2319,17 @@ class AgentBase:
         await self._display_react_error(session.id, info, critical=False)
         return False
 
+    def at_work(self, session_id: str) -> bool:
+        """Whether a run of the session is taking its turns now; a run that
+        waits for its background tasks leaves the session free for others."""
+        return session_id in self.busy_sessions and session_id not in self.waiting_runs
+
+    async def end_run(self, session_id: str, run_payload: dict) -> None:
+        """End a run that cannot take its next turn."""
+        session = self.session_manager.get(session_id)
+        if session:
+            await self._on_run_end(session, run_payload)
+
     async def _on_run_end(self, session: Session, run_payload: dict) -> None:
         """A run finished (no continuation): workflow cleanup + housekeeping."""
         run_source = run_payload.get("run_source", "")
@@ -2323,7 +2362,7 @@ class AgentBase:
         self.session_manager.persist(session.id)
 
         # Auto-title fresh chat sessions from their first exchange.
-        if session.type == SessionType.CHAT and session.title in ("", "New chat"):
+        if session.titled_by_request and session.title in ("", "New chat"):
             asyncio.create_task(self._auto_title_session(session.id))
 
         # Tell the UI this session went idle.
@@ -2348,6 +2387,7 @@ class AgentBase:
         self, session_id: str, *, framework_task_key=None
     ) -> bool:
         """Force-stop a session's in-flight run (the chat UI's stop button).
+        Agent App requests that wait in the session start after it.
 
         Broadcasts ``stopping`` immediately (the button's spinner state),
         then delegates to the session runtime: kill registered child
@@ -2360,13 +2400,21 @@ class AgentBase:
 
         host = get_host()
         if host:
-            for run in list(host.bridge.runs.values()):
-                if run["sessionId"] == session_id and (
-                    framework_task_key is None or run["key"] == framework_task_key
-                ):
-                    await host.bridge.terminate(
-                        run, "user_stopped", settle=True, cancel=False
-                    )
+            # Chosen first: ending one lets the next that waits here start.
+            stopping = [
+                run
+                for run in host.bridge.runs.values()
+                if run["sessionId"] == session_id
+                and (
+                    run["key"] == framework_task_key
+                    if framework_task_key
+                    else host.bridge.is_worked(run)
+                )
+            ]
+            for run in stopping:
+                await host.bridge.terminate(
+                    run, "user_stopped", settle=True, cancel=False
+                )
         self._emit_run_state(session_id, "stopping")
         # Stop the session's browser work first: in-flight Mini Browser ops
         # are cancelled and its sub-agents lose browser access for good (the
@@ -3032,6 +3080,12 @@ class AgentBase:
                     f"[REACT ERROR] LLMConsecutiveFailureError — halting run for "
                     f"session {session_id}."
                 )
+                from app.agent_app.framework_host import get_host
+
+                if get_host():
+                    # An Agent App's request fails with its run: left open, it
+                    # would hold up every later one in this session.
+                    await get_host().bridge.ended(session_id)
                 self._emit_run_state(session_id, "idle")
                 await self._display_react_error(session_id, info, critical=is_critical)
                 await self._finish_memory_run(session_id, "failed", error=info.message)
@@ -3192,9 +3246,7 @@ class AgentBase:
                 (e.get("display") or e.get("content") or "") for e in entries
             ).strip()
             if query:
-                message = await asyncio.to_thread(
-                    memory_event_message, query, session_id
-                )
+                message = await asyncio.to_thread(memory_event_message, query)
                 if message:
                     log_memory_event(message, session_id)
         except Exception as e:
@@ -3243,19 +3295,17 @@ class AgentBase:
                 "is_self_message", False
             )
 
-            # Agent App session: append the interaction context (project
-            # name, path, docs and log locations) to the STREAM copy of the
-            # message so the agent knows the request concerns this Living
-            # UI. Mirrors the pre-redesign agent_app prefix; display_message
-            # stays the raw text so the chat bubble is clean.
+            # An Agent App on screen beside the chat: one line saying what it
+            # showed when the person sent this follows their text in the
+            # STREAM copy of the message. display_message stays the raw text
+            # so the chat bubble is clean.
             stream_content = chat_content
-            from app.agent_app.framework_host import get_host
+            if session is not None and payload.get("app_view"):
+                from app.agent_app.framework_view_note import view_note
 
-            framework_host = get_host()
-            if framework_host and session is not None:
-                framework_note = framework_host.note(session.id)
-                if framework_note:
-                    stream_content += f"\n\n{framework_note}"
+                on_screen = view_note(payload["app_view"], session.agent_app)
+                if on_screen:
+                    stream_content += f"\n\n{on_screen}"
 
             # DEFERRED stream write: the message is NOT logged to the
             # session's event stream here. It rides in the trigger payload
@@ -3292,6 +3342,7 @@ class AgentBase:
                     payload.get("is_self_message")
                     or payload.get("owner_authenticated") is True
                 )
+                queued_entry["app_event"] = payload.get("app_event", "")
             trigger_payload = {
                 "platform": platform,
                 "user_message": stream_content,
@@ -3328,7 +3379,12 @@ class AgentBase:
             # message pattern-matches the previous "reply on <platform>"
             # instruction and the reply leaks to that platform (observed
             # live 2026-08-12: web-chat message answered on WhatsApp).
-            if platform and platform.lower() != "craftbot interface":
+            if payload.get("app_event"):
+                platform_hint = (
+                    " from a trigger the user set up (its INSTRUCTIONS say what "
+                    "to do; the user is reached with send_message)"
+                )
+            elif platform and platform.lower() != "craftbot interface":
                 platform_hint = (
                     f" from {platform} (reply on {platform}, NOT send_message)"
                 )
@@ -3337,7 +3393,7 @@ class AgentBase:
                     " typed in the CraftBot chat interface (reply with "
                     "send_message, NOT a platform send action)"
                 )
-            if is_third_party:
+            if is_third_party and not payload.get("app_event"):
                 if payload.get("auto_reply_allowed") is True:
                     platform_hint += (
                         " — the owner authorized a conversational auto-reply to "
@@ -3370,7 +3426,7 @@ class AgentBase:
             # is still working (run-end keeps a snapshot-based fallback).
             if (
                 session is not None
-                and session.type == SessionType.CHAT
+                and session.titled_by_request
                 and session.title in ("", "New chat")
             ):
                 asyncio.create_task(
@@ -3599,7 +3655,17 @@ class AgentBase:
                     f"above.{fetch_hint}]\n"
                 )
 
-            if owner_authenticated:
+            # A trigger the user set up fired: nobody wrote a message, and what
+            # to do is in the user's own saved trigger settings.
+            app_event = payload.get("app_event")
+
+            if isinstance(app_event, dict):
+                from app.integrations import format_app_event
+
+                event_content = format_app_event(
+                    app_event, contact_name, model_body, account, truncated
+                )
+            elif owner_authenticated:
                 event_content = (
                     f"[AUTHENTICATED OWNER MESSAGE via {source}]\n"
                     f"From: {contact_name} ({contact_id})\n"
@@ -3709,6 +3775,11 @@ class AgentBase:
                     # Raw body (no instruction wrapper) — surfaced as the
                     # expandable details on the "📩 Incoming …" chat stub.
                     "message_body": f"{reply_context}{message_body}",
+                    "app_event": (
+                        str(app_event.get("name") or "")
+                        if isinstance(app_event, dict)
+                        else ""
+                    ),
                 }
             )
 
@@ -3764,62 +3835,6 @@ class AgentBase:
         """
         return ""
 
-    def _get_interface_capabilities_prompt(self) -> str:
-        """
-        Return interface-specific capabilities prompt.
-        This is automatically included in the role info for subclasses to use.
-        """
-        if self._interface_mode == "browser":
-            prompt = (
-                "\n\n## Replies\n"
-                "The chat renders the messages you send (send_message, "
-                "send_message_with_attachment) as Markdown: bold, lists, tables, "
-                "links and code blocks show formatted, and a single line break is kept."
-                "\n\n## File Sharing\n"
-                "You can send files to the user using the `send_message_with_attachment` action. "
-                "Use this when the user asks you to share, send, or provide a file from the workspace."
-            )
-            if self._mini_browser_usable():
-                prompt += (
-                    "\n\n## Mini Browser\n"
-                    "This chat has a browser of its own (its own cookies and signed-in sites; "
-                    "saved passwords are shared). It opens in the chat's browser panel when you "
-                    "start browsing, so the user can watch your tabs live and take control of them. "
-                    "When a site needs the user (a CAPTCHA, a sign-in with no saved login), tell "
-                    "them (send_message with continue_work=true) to do it in the browser panel, "
-                    "then call `mini_browser_wait` with for_user=true: it returns once they have "
-                    "taken control of your tab and handed it back. If it times out, ask them in "
-                    "chat as your final message. Ask for a 2FA code in chat; never guess one."
-                )
-            return prompt
-        # The terminal edition (app/edition.py): the Ink client in a terminal.
-        prompt = (
-            "\n\n## Replies\n"
-            "The terminal renders the messages you send (send_message, "
-            "send_message_with_attachment) as Markdown: bold, lists, tables, "
-            "links and code blocks show formatted, and a single line break is kept. "
-            "Keep tables under 100 characters wide and never send HTML. Interactive "
-            "pages and the output panel do not exist here: answer in text."
-            "\n\n## File Sharing\n"
-            "You can send files to the user using the `send_message_with_attachment` action. "
-            "Use this when the user asks you to share, send, or provide a file from the workspace. "
-            "The user sees each file's name and path and opens it from the terminal."
-        )
-        if self._mini_browser_usable():
-            prompt += (
-                "\n\n## Mini Browser\n"
-                "This chat has a browser of its own (its own cookies and signed-in sites; "
-                "saved passwords are shared). It opens as a window on the user's desktop "
-                "when you start browsing, so they can watch it. When a site needs the user "
-                "(a CAPTCHA, a sign-in with no saved login), tell them (send_message with "
-                "continue_work=true) to take control of your tab in the Browser screen "
-                "(Ctrl+X b, then t) and do it in that window, then call `mini_browser_wait` "
-                "with for_user=true: it returns once they hand the tab back there. If it "
-                "times out, ask them in chat as your final message. Ask for a 2FA code in "
-                "chat; never guess one."
-            )
-        return prompt
-
     @staticmethod
     def _mini_browser_usable() -> bool:
         """Whether agents should be steered to the Mini Browser here.
@@ -3865,12 +3880,8 @@ class AgentBase:
         """
         Subclasses override this to return role-specific system instructions
         (responsibilities, behaviour constraints, expected domain tasks, etc).
-
-        Note: Call `self._get_interface_capabilities_prompt()` and append it to include
-        interface-specific capabilities (e.g., file attachment support in browser mode).
         """
-        base_prompt = "You are a general computer-use AI agent."
-        return base_prompt + self._get_interface_capabilities_prompt()
+        return "You are a general computer-use AI agent."
 
     def _build_db_interface(self, *, data_dir: str, chroma_path: str):
         """A tiny wrapper so a subclass can point to another DB/collection."""
@@ -3922,7 +3933,7 @@ class AgentBase:
         self.state_manager.reset()
         self.event_stream_manager.clear_all()
         # clear_all() drops every stream but main's, while the sessions that
-        # outlive a reset (Agent App sessions) stay registered. Give them
+        # outlive a reset (Agent App builds) stay registered. Give them
         # their own stream back FIRST: an id without one falls back to MAIN's
         # stream, so their runs would read and write main's history (and
         # clearing them would empty main's stream).
@@ -3997,10 +4008,18 @@ class AgentBase:
             logger.warning(f"[RESET] Failed to clear session {session.id}: {e}")
 
     async def _delete_all_chat_sessions(self) -> int:
-        """Delete every non-main, non-agent-app session. Returns count."""
+        """Delete every chat, in an Agent App or not. Main stays, and so does
+        an app's unfinished build, which owns its conversation. Returns count."""
+        from app.agent_app.framework_host import get_host
+
+        host = get_host()
         deleted = 0
         for session in list(self.session_manager.sessions.values()):
-            if session.type == SessionType.CHAT:
+            building = session.agent_app_framework_pending or (
+                host is not None and host.build_info(session)
+            )
+            chat = session.type in (SessionType.CHAT, SessionType.AGENT_APP)
+            if chat and not building:
                 try:
                     if await self.delete_session(session.id):
                         deleted += 1
@@ -4674,7 +4693,7 @@ class AgentBase:
         This method:
         1. Loads skills configuration from app/config/skills_config.json
         2. Discovers skills from global (~/.whitecollar/skills/) and project directories
-        3. Makes skills available in the capability catalog for sessions to
+        3. Makes skills available in the Skill Catalog for sessions to
            load via use_skill.
         """
         try:

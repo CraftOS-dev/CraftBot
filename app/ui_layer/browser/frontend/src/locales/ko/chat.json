@@ -76,9 +76,19 @@
       "noExpiry": "고정 만료 없음"
     }
   },
-  "reply": {
-    "replyingTo": "답장 대상: <1>{{name}}</1>",
-    "cancel": "답장 취소"
+  "quote": {
+    "add": "채팅에 추가",
+    "label": "인용한 텍스트",
+    "remove": "인용 삭제",
+    "commentLabel": "선택한 텍스트에 댓글 달기",
+    "commentPlaceholder": "댓글 추가…",
+    "addComment": "댓글 추가",
+    "commentsLabel": "보낼 댓글",
+    "commentItem": "댓글",
+    "removeComment": "댓글 삭제",
+    "comments_one": "댓글 {{count}}개",
+    "comments_other": "댓글 {{count}}개",
+    "clearAll": "모두 지우기"
   },
   "scrollToLatest": "최신 메시지로 이동",
   "dismiss": "닫기",
@@ -143,15 +153,8 @@
     "session": "채팅",
     "agent_app": "Agent App",
     "noMatches": "일치하는 항목 없음",
-    "done": "완료",
-    "preview": "참조 미리 보기",
     "remove": "참조 제거: {{name}}",
-    "captured": "캡처 시각: {{time}}",
-    "truncated": "이 발췌문에는 원본 내용 일부가 생략되어 있습니다. 에이전트는 read_reference로 더 읽을 수 있습니다.",
-    "captureOnSend": "이 메시지를 보낼 때 컨텍스트가 캡처됩니다.",
-    "retention": "원본이 삭제되어도 캡처된 발췌문은 이 채팅에 남습니다.",
     "unavailable": "원본을 사용할 수 없음",
-    "openSource": "원본 열기",
     "limit": "참조는 최대 8개까지 선택할 수 있습니다.",
     "retry": "메시지 다시 보내기",
     "edit": "메시지 편집",
@@ -166,7 +169,6 @@
     "viewTimeout": "앱을 불러오는 데 시간이 걸립니다. 다시 시도하거나 전체 앱을 여세요.",
     "viewUnavailable": "앱 화면을 사용할 수 없거나 다른 화면에 이미 열려 있습니다.",
     "retry": "다시 시도",
-    "openPanel": "패널에서 열기",
     "show": "Agent App 표시",
     "title": "Agent App",
     "noInstalled": "설치된 앱이 없습니다.",

@@ -111,7 +111,8 @@
     "skills": "Skills",
     "integrations": "Integrations",
     "agent_app": "Agent App",
-    "security": "Security"
+    "security": "Security",
+    "statistics": "Data & Statistics"
   },
   "model": {
     "title": "Model Configuration",
@@ -761,6 +762,63 @@
       "waitingQrScan": "Waiting for QR scan...",
       "connectNamed": "Connect {{name}}"
     },
+    "composio": {
+      "apps": "Apps",
+      "search": "Search apps...",
+      "searchCount": "Search {{total}} apps...",
+      "loading": "Loading apps...",
+      "noMatch": "No apps match your search",
+      "connected": "{{name}} connected",
+      "disconnected": "{{name}} account disconnected",
+      "noSignIn": "No sign-in needed",
+      "ownApp": "Composio has no shared sign-in for {{name}}. Add your own OAuth app for it in your Composio dashboard first.",
+      "openSignIn": "Open sign-in",
+      "opening": "Opening the {{name}} sign-in…",
+      "signInRanOut": "The {{name}} sign-in was not finished. Try again.",
+      "expired": "The sign-in expired. Add the account again to keep using it.",
+      "disconnectTitle": "Disconnect {{name}}",
+      "disconnectMessage": "Remove {{account}} from {{name}} in your Composio account? Other tools that use your Composio lose it too.",
+      "account": "Composio account",
+      "signInAgain": "Sign in again",
+      "noAnswer": "Composio did not answer. Try again.",
+      "orKey": "Or use a consumer API key",
+      "connectWithKey": "Connect with key",
+      "triggers": {
+        "title": "Triggers",
+        "tip": "Start the agent when something happens in a connected app, such as a new email. Each event costs tokens. Events are missed while CraftBot is off.",
+        "turnOn": "Turn on",
+        "turnOff": "Turn off",
+        "allowTitle": "Allow triggers in Composio",
+        "allowMessage": "Composio will show a code. Approve only if it is {{code}}. This gives CraftBot a key to your whole Composio account, kept on this computer until you turn triggers off.",
+        "openPage": "Open Composio",
+        "waiting": "Waiting for approval…",
+        "code": "Code: {{code}}",
+        "allowed": "Triggers are on",
+        "ranOut": "Triggers were not approved in time. Try again.",
+        "turnOffTitle": "Turn triggers off",
+        "turnOffMessage": "Delete every trigger CraftBot made and take back its key to your Composio account?",
+        "turnedOff": "Triggers are off",
+        "lost": "Composio no longer accepts the approval. Turn triggers on again; yours are kept.",
+        "listenOff": "No events arrive: “{{setting}}” is off for this Composio account. Turn it on under {{manage}}.",
+        "count_one": "{{count}} trigger",
+        "count_other": "{{count}} triggers",
+        "add": "Add trigger",
+        "loading": "Loading events...",
+        "noEvents": "{{name}} has no events to watch for",
+        "event": "When",
+        "chooseEvent": "Choose an event",
+        "appAccount": "Account",
+        "instructions": "What the agent does",
+        "instructionsPlaceholder": "Leave empty to just be told",
+        "example": "e.g. {{value}}",
+        "tellsYou": "Tells you",
+        "added": "Trigger added",
+        "restart": "Turn on again",
+        "deleteTitle": "Delete trigger",
+        "deleteMessage": "Stop reacting to “{{name}}” in {{app}}?",
+        "deleted": "Trigger deleted"
+      }
+    },
     "figma": {
       "canvasTitle": "Design in Figma",
       "canvasIntro": "Use Talk to Figma in your browser. CraftBot runs the connection for you—no Desktop app or extra server to install.",
@@ -948,9 +1006,8 @@
     "scheduledBackupsDesc": "Back up this app's data and files automatically",
     "frequency": "Frequency",
     "backupsToKeep": "Backups to keep",
-    "backupsToKeepDesc": "Oldest scheduled backups are removed beyond this count",
+    "backupsToKeepDesc": "Only scheduled backups are removed. The ones you make yourself stay",
     "lastBackupFailed": "Last backup failed: {{error}}",
-    "lastBackupSummary": "Last backup {{when}} · {{value}} kept · {{size}}",
     "noBackupsYet": "No backups yet",
     "backupNow": "Back up now",
     "restoreThisBackup": "Restore this backup",
@@ -966,14 +1023,67 @@
     "createTunnel": "Create Tunnel",
     "sections": {
       "details": "Details",
-      "data": "Data"
+      "data": "Data",
+      "code": "Code"
     },
     "export": "Export",
-    "openSettings": "{{name}} settings"
+    "openSettings": "{{name}} settings",
+    "ownerToolsLabel": "Owner access to local tools",
+    "ownerToolsDesc": "Your own requests from this app can read and write local files and run commands with CraftBot's permissions",
+    "lockCodeLabel": "Lock the app's code",
+    "lockCodeDesc": "CraftBot can still use the app, but cannot change how it works",
+    "exportHint": "The app itself as a zip, without your records, accounts or credentials",
+    "deleteHint": "Its data and backups are kept on this computer",
+    "disconnectApp": "Disconnect app",
+    "disconnectHint": "The app and its data stay on its host",
+    "nextBackup": "Next backup",
+    "backupsKept": "{{value}} kept, {{size}}",
+    "requestsDesc": "When on, the app can start sessions for the jobs listed here",
+    "actionFailed": "The app could not complete this action.",
+    "done": {
+      "backup": "Backup created",
+      "export": "Package exported",
+      "restore": "Backup restored"
+    }
   },
   "credentials": {
     "sections": {
       "vault": "Vault"
+    }
+  },
+  "statistics": {
+    "period": "Time range",
+    "periods": {
+      "1h": "Last hour",
+      "1d": "Last 24 hours",
+      "1w": "Last 7 days",
+      "1m": "Last 30 days",
+      "total": "All time"
+    },
+    "loading": "Loading statistics...",
+    "usage": {
+      "title": "Usage patterns",
+      "tip": "LLM requests by hour of the day, in your local time.",
+      "requests": "Requests",
+      "peakHour": "Peak hour",
+      "peakCount": "Requests in peak hour",
+      "none": "None",
+      "barTooltip_one": "{{time}}: {{count}} request",
+      "barTooltip_other": "{{time}}: {{count}} requests"
+    },
+    "tokens": {
+      "title": "Token usage",
+      "tip": "Input counts prompt tokens sent fresh. Cached counts prompt tokens read from the provider's cache.",
+      "input": "Input",
+      "output": "Output",
+      "cached": "Cached"
+    },
+    "uptime": {
+      "title": "Uptime",
+      "sinceStart": "Since last start",
+      "dhm": "{{days}}d {{hours}}h {{minutes}}m",
+      "hm": "{{hours}}h {{minutes}}m",
+      "m": "{{minutes}}m"
     }
   },
   "layout": {

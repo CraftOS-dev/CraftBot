@@ -37,7 +37,6 @@
     "install": "安裝",
     "connect": "連接",
     "disconnect": "中斷連接",
-    "learnMore": "瞭解更多",
     "viewAll": "檢視全部",
     "showMore": "顯示更多",
     "showLess": "顯示較少"
@@ -66,7 +65,6 @@
     "enabled": "已啟用",
     "disabled": "已停用",
     "connected": "已連接",
-    "disconnected": "已中斷連接",
     "comingSoon": "即將推出"
   },
   "errorCategory": {

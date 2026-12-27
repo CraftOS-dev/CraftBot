@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Link, Loader2 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { useWebSocket } from '../../contexts/WebSocketContext'
-import { useAppDispatch, useAppSelector } from '../../store/hooks'
-import { receiveFrameworkAttachment } from '../../store/slices/agentAppSlice'
+import { useAppSelector } from '../../store/hooks'
 import { frameworkRequest, type FrameworkAttachment } from './frameworkApi'
 import { frameUrl } from './frameHost'
 import { frameworkRoute } from './frameworkIdentity'
@@ -25,7 +24,6 @@ interface ConnectionAttempt {
 /** Sign in upstream, then open the same workspace used by installed apps. */
 export function ConnectAgentApp({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
-  const dispatch = useAppDispatch()
   const { requestAgentAppList } = useWebSocket()
   const connected = useAppSelector(s => s.connection.connected)
   const [url, setUrl] = useState('')
@@ -56,7 +54,6 @@ export function ConnectAgentApp({ onClose }: { onClose: () => void }) {
     attemptId.current = value.status === 'pending' ? value.id : undefined
     setAttempt(value)
     if (value.status === 'connected' && value.attachment) {
-      dispatch(receiveFrameworkAttachment(value.attachment))
       requestAgentAppList()
       navigate(frameworkRoute(value.attachment.path, value.attachment.appId))
       onClose()
@@ -65,7 +62,7 @@ export function ConnectAgentApp({ onClose }: { onClose: () => void }) {
       setBusy(false)
       pending.current = false
     }
-  }, [dispatch, navigate, onClose, requestAgentAppList])
+  }, [navigate, onClose, requestAgentAppList])
   useEffect(() => {
     if (!attempt?.id || attempt.status !== 'pending') return
     // Faster while the approval page is shown here, so an approval is

@@ -76,9 +76,19 @@
       "noExpiry": "有効期限なし"
     }
   },
-  "reply": {
-    "replyingTo": "返信先: <1>{{name}}</1>",
-    "cancel": "返信をキャンセル"
+  "quote": {
+    "add": "チャットに追加",
+    "label": "引用テキスト",
+    "remove": "引用を削除",
+    "commentLabel": "選択したテキストにコメント",
+    "commentPlaceholder": "コメントを追加…",
+    "addComment": "コメントを追加",
+    "commentsLabel": "送信するコメント",
+    "commentItem": "コメント",
+    "removeComment": "コメントを削除",
+    "comments_one": "コメント {{count}} 件",
+    "comments_other": "コメント {{count}} 件",
+    "clearAll": "すべて削除"
   },
   "scrollToLatest": "最新のメッセージにスクロール",
   "dismiss": "閉じる",
@@ -143,15 +153,8 @@
     "session": "チャット",
     "agent_app": "Agent App",
     "noMatches": "一致する項目がありません",
-    "done": "完了",
-    "preview": "参照をプレビュー",
     "remove": "参照を削除: {{name}}",
-    "captured": "取得日時: {{time}}",
-    "truncated": "この抜粋ではソースの一部が省略されています。エージェントは read_reference で続きを読めます。",
-    "captureOnSend": "コンテキストはこのメッセージの送信時に取得されます。",
-    "retention": "取得した抜粋は、ソースが削除されてもこのチャットに残ります。",
     "unavailable": "ソースを利用できません",
-    "openSource": "ソースを開く",
     "limit": "参照は最大 8 件まで選択できます。",
     "retry": "メッセージを再送信",
     "edit": "メッセージを編集",
@@ -166,7 +169,6 @@
     "viewTimeout": "読み込みに時間がかかっています。再試行するか、アプリ全体を開いてください。",
     "viewUnavailable": "この画面は利用できないか、別の場所ですでに開かれています。",
     "retry": "再試行",
-    "openPanel": "パネルで開く",
     "show": "Agent App を表示",
     "title": "Agent App",
     "noInstalled": "インストール済みアプリがありません。",

@@ -41,7 +41,8 @@ async def _private_transport(cli, path, app_id, mode, *, endpoint="", token=""):
     except BaseException:
         await _terminate(proc)
         raise
-    if proc.returncode or (not stdout and mode != "pump") or len(stdout) > 256 * 1024:
+    limit = 4 * 1024 * 1024 if mode == "commands" else 256 * 1024
+    if proc.returncode or (not stdout and mode != "pump") or len(stdout) > limit:
         raise PermissionError(
             "The app connection is unavailable or its access has changed. Reconnect to the app."
             if remote

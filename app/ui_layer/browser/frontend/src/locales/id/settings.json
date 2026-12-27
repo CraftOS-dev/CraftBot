@@ -111,7 +111,8 @@
     "skills": "Keahlian",
     "integrations": "Integrasi",
     "agent_app": "Agent App",
-    "security": "Keamanan"
+    "security": "Keamanan",
+    "statistics": "Data & Statistik"
   },
   "model": {
     "title": "Konfigurasi Model",
@@ -708,6 +709,63 @@
       "qrExpired": "Kode QR kedaluwarsa — coba lagi.",
       "sessionFailed": "Sesi gagal"
     },
+    "composio": {
+      "apps": "Aplikasi",
+      "search": "Cari aplikasi...",
+      "searchCount": "Cari di {{total}} aplikasi...",
+      "loading": "Memuat aplikasi...",
+      "noMatch": "Tidak ada aplikasi yang cocok dengan pencarian Anda",
+      "connected": "{{name}} terhubung",
+      "disconnected": "Akun {{name}} diputuskan",
+      "noSignIn": "Tidak perlu masuk",
+      "ownApp": "Composio tidak punya login bersama untuk {{name}}. Tambahkan dulu aplikasi OAuth Anda sendiri di dasbor Composio.",
+      "openSignIn": "Buka halaman masuk",
+      "opening": "Membuka halaman masuk {{name}}…",
+      "signInRanOut": "Proses masuk ke {{name}} belum selesai. Coba lagi.",
+      "expired": "Sesi masuk kedaluwarsa. Tambahkan lagi akunnya untuk terus memakainya.",
+      "disconnectTitle": "Putuskan {{name}}",
+      "disconnectMessage": "Hapus {{account}} dari {{name}} di akun Composio Anda? Alat lain yang memakai Composio Anda juga akan kehilangannya.",
+      "account": "Akun Composio",
+      "signInAgain": "Masuk lagi",
+      "noAnswer": "Composio tidak menjawab. Coba lagi.",
+      "orKey": "Atau gunakan kunci API konsumen",
+      "connectWithKey": "Hubungkan dengan kunci",
+      "triggers": {
+        "title": "Pemicu",
+        "tip": "Jalankan agen saat sesuatu terjadi di aplikasi yang terhubung, seperti email baru. Setiap peristiwa memakai token. Peristiwa terlewat selama CraftBot mati.",
+        "turnOn": "Aktifkan",
+        "turnOff": "Nonaktifkan",
+        "allowTitle": "Izinkan pemicu di Composio",
+        "allowMessage": "Composio akan menampilkan kode. Setujui hanya jika kodenya {{code}}. Ini memberi CraftBot kunci ke seluruh akun Composio Anda, yang disimpan di komputer ini sampai Anda menonaktifkan pemicu.",
+        "openPage": "Buka Composio",
+        "waiting": "Menunggu persetujuan…",
+        "code": "Kode: {{code}}",
+        "allowed": "Pemicu aktif",
+        "ranOut": "Pemicu tidak disetujui tepat waktu. Coba lagi.",
+        "turnOffTitle": "Nonaktifkan pemicu",
+        "turnOffMessage": "Hapus semua pemicu yang dibuat CraftBot dan cabut kuncinya ke akun Composio Anda?",
+        "turnedOff": "Pemicu nonaktif",
+        "lost": "Composio tidak lagi menerima persetujuannya. Aktifkan lagi pemicu; pemicu Anda tetap tersimpan.",
+        "listenOff": "Tidak ada peristiwa yang masuk: “{{setting}}” nonaktif untuk akun Composio ini. Aktifkan di {{manage}}.",
+        "count_one": "{{count}} pemicu",
+        "count_other": "{{count}} pemicu",
+        "add": "Tambah pemicu",
+        "loading": "Memuat peristiwa...",
+        "noEvents": "{{name}} tidak punya peristiwa untuk dipantau",
+        "event": "Saat",
+        "chooseEvent": "Pilih peristiwa",
+        "appAccount": "Akun",
+        "instructions": "Yang dilakukan agen",
+        "instructionsPlaceholder": "Kosongkan agar hanya memberi tahu Anda",
+        "example": "mis. {{value}}",
+        "tellsYou": "Memberi tahu Anda",
+        "added": "Pemicu ditambahkan",
+        "restart": "Aktifkan lagi",
+        "deleteTitle": "Hapus pemicu",
+        "deleteMessage": "Berhenti bereaksi terhadap “{{name}}” di {{app}}?",
+        "deleted": "Pemicu dihapus"
+      }
+    },
     "connect": {
       "title": "Sambungkan {{name}}",
       "helpTitle": "Tempat menemukan kredensial {{name}}",
@@ -909,9 +967,8 @@
     "scheduledBackupsDesc": "Cadangkan data dan berkas aplikasi ini secara otomatis",
     "frequency": "Frekuensi",
     "backupsToKeep": "Cadangan yang disimpan",
-    "backupsToKeepDesc": "Cadangan terjadwal terlama dihapus melebihi jumlah ini",
+    "backupsToKeepDesc": "Hanya cadangan terjadwal yang dihapus. Cadangan yang Anda buat sendiri tetap ada",
     "lastBackupFailed": "Cadangan terakhir gagal: {{error}}",
-    "lastBackupSummary": "Cadangan terakhir {{when}} · {{value}} disimpan · {{size}}",
     "noBackupsYet": "Belum ada cadangan",
     "backupNow": "Cadangkan sekarang",
     "restoreThisBackup": "Pulihkan cadangan ini",
@@ -927,14 +984,67 @@
     "createTunnel": "Buat Tunnel",
     "sections": {
       "details": "Detail",
-      "data": "Data"
+      "data": "Data",
+      "code": "Kode"
     },
     "export": "Ekspor",
-    "openSettings": "Pengaturan {{name}}"
+    "openSettings": "Pengaturan {{name}}",
+    "ownerToolsLabel": "Akses pemilik ke alat lokal",
+    "ownerToolsDesc": "Permintaan Anda sendiri dari aplikasi ini dapat membaca dan menulis berkas lokal serta menjalankan perintah dengan izin CraftBot",
+    "lockCodeLabel": "Kunci kode aplikasi",
+    "lockCodeDesc": "CraftBot tetap dapat memakai aplikasi, tetapi tidak dapat mengubah cara kerjanya",
+    "exportHint": "Aplikasinya saja dalam zip, tanpa data, akun, atau kredensial Anda",
+    "deleteHint": "Data dan cadangannya disimpan di komputer ini",
+    "disconnectApp": "Putuskan aplikasi",
+    "disconnectHint": "Aplikasi dan datanya tetap di hostnya",
+    "nextBackup": "Cadangan berikutnya",
+    "backupsKept": "{{value}} disimpan, {{size}}",
+    "requestsDesc": "Jika aktif, aplikasi dapat memulai sesi untuk pekerjaan dalam daftar ini",
+    "actionFailed": "Aplikasi tidak dapat menyelesaikan tindakan ini.",
+    "done": {
+      "backup": "Cadangan dibuat",
+      "export": "Paket diekspor",
+      "restore": "Cadangan dipulihkan"
+    }
   },
   "credentials": {
     "sections": {
       "vault": "Brankas"
+    }
+  },
+  "statistics": {
+    "period": "Rentang waktu",
+    "periods": {
+      "1h": "Satu jam terakhir",
+      "1d": "24 jam terakhir",
+      "1w": "7 hari terakhir",
+      "1m": "30 hari terakhir",
+      "total": "Sepanjang waktu"
+    },
+    "loading": "Memuat statistik...",
+    "usage": {
+      "title": "Pola penggunaan",
+      "tip": "Permintaan LLM per jam dalam sehari, menurut waktu lokal Anda.",
+      "requests": "Permintaan",
+      "peakHour": "Jam puncak",
+      "peakCount": "Permintaan pada jam puncak",
+      "none": "Tidak ada",
+      "barTooltip_one": "{{time}}: {{count}} permintaan",
+      "barTooltip_other": "{{time}}: {{count}} permintaan"
+    },
+    "tokens": {
+      "title": "Penggunaan token",
+      "tip": "Input menghitung token prompt yang baru dikirim. Tersimpan cache menghitung token prompt yang dibaca dari cache penyedia.",
+      "input": "Input",
+      "output": "Output",
+      "cached": "Tersimpan cache"
+    },
+    "uptime": {
+      "title": "Waktu aktif",
+      "sinceStart": "Sejak terakhir dimulai",
+      "dhm": "{{days}}h {{hours}}j {{minutes}}m",
+      "hm": "{{hours}}j {{minutes}}m",
+      "m": "{{minutes}}m"
     }
   },
   "layout": {

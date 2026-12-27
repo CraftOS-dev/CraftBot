@@ -20,6 +20,8 @@ class Attachment:
         type: MIME type of the file
         size: File size in bytes
         url: URL to access the file (for browser display)
+        width: Width of a picture in pixels, 0 when unknown
+        height: Height of a picture in pixels, 0 when unknown
     """
 
     name: str
@@ -27,6 +29,8 @@ class Attachment:
     type: str
     size: int
     url: str
+    width: int = 0
+    height: int = 0
 
 
 @dataclass
@@ -147,6 +151,13 @@ class ChatMessage:
                     "type": att.type,
                     "size": att.size,
                     "url": att.url,
+                    # A picture's size lets the browser give it its final
+                    # shape in the chat before the file has loaded.
+                    **(
+                        {"width": att.width, "height": att.height}
+                        if att.width and att.height
+                        else {}
+                    ),
                 }
                 for att in self.attachments
             ]
@@ -202,6 +213,8 @@ class ActionItem:
         input_data: Input parameters/schema for the action
         output_data: Output/result of the action
         error_message: Error message if action failed
+        description: What the model said the action does, the row's line
+            (None when it gave none)
     """
 
     id: str
@@ -214,6 +227,7 @@ class ActionItem:
     input_data: Optional[str] = None
     output_data: Optional[str] = None
     error_message: Optional[str] = None
+    description: Optional[str] = None
     # The background task this action run went on as: its live state, for
     # the row and the chat input's task list. In memory only (a task does
     # not outlive the process that runs it).

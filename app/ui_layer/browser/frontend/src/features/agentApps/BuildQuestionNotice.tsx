@@ -5,8 +5,8 @@ import { createSelector } from '@reduxjs/toolkit'
 import { useToast } from '../../contexts/ToastContext'
 import { useAppSelector } from '../../store/hooks'
 import type { RootState } from '../../store'
-import { frameworkAppKey } from '../../store/slices/agentAppSlice'
-import { frameworkSessionIdentity } from './frameworkIdentity'
+import { isAppBuild, selectAppBuild } from '../../store/selectors/sessions'
+import { frameworkKey } from './frameworkIdentity'
 
 interface WaitingBuild { sessionId: string; messageId: string; name: string }
 
@@ -14,25 +14,20 @@ interface WaitingBuild { sessionId: string; messageId: string; name: string }
 const selectWaitingBuilds = createSelector(
   [(state: RootState) => state.sessions.sessions, (state: RootState) => state.messages.bySession],
   (sessions, bySession): WaitingBuild[] => sessions.flatMap(session => {
-    if (session.type !== 'agent_app' || !(session.agentAppFrameworkPending || session.agentAppBuild?.building)) return []
+    if (!isAppBuild(session)) return []
     const question = bySession[session.id]?.items.find(m => !!m.questions?.length && !m.questionResponse)
     return question ? [{ sessionId: session.id, messageId: question.messageId, name: session.title }] : []
   }),
 )
 
-/** The conversation on screen: a chat, or a registered app's view and its side chat. */
+/** The conversation on screen: a session, or the build under way at an app's page. */
 function viewedSession(state: RootState, pathname: string, search: string): string | undefined {
   const chat = /^\/session\/([^/]+)\/?$/.exec(pathname)
   if (chat) return decodeURIComponent(chat[1])
   if (pathname !== '/framework-app') return undefined
   const params = new URLSearchParams(search)
   const path = params.get('path'), appId = params.get('id')
-  if (!path || !appId) return undefined
-  return state.agentApp.frameworkSessions[frameworkAppKey(path, appId)]
-    ?? state.sessions.sessions.find(session => {
-      const identity = frameworkSessionIdentity(session.agentAppFrameworkKey)
-      return identity?.path === path && identity.appId === appId
-    })?.id
+  return path && appId ? selectAppBuild(state, frameworkKey(path, appId))?.id : undefined
 }
 
 /**

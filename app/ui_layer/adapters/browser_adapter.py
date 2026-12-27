@@ -15,7 +15,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
 from aiohttp.client_exceptions import ClientConnectionResetError
 
@@ -135,8 +135,8 @@ from app.ui_layer.components.types import (
 )
 from app.ui_layer.events import UIEvent, UIEventType
 from app.ui_layer.commands.executor import CommandExecutor
+from app.utils.picture_size import picture_size
 from app.ui_layer.onboarding import OnboardingFlowController
-from app.ui_layer.metrics import MetricsCollector
 from app.ui_layer.diagnostics import LoopStallMonitor
 from app.ui_layer.adapters.ws_channel import CLIENT_PROTOCOL, ClientChannel
 from app.ui_layer.adapters.ws_lanes import message_lane
@@ -253,6 +253,14 @@ _SECURITY_MESSAGES = frozenset(
     }
 )
 
+
+def _picture_fields(relative_path: str, mime_type: str) -> Dict[str, int]:
+    """``width`` and ``height`` for an attachment in the workspace: its pixel
+    size when it is a picture, zeros otherwise."""
+    width, height = picture_size(Path(AGENT_WORKSPACE_ROOT) / relative_path, mime_type)
+    return {"width": width, "height": height}
+
+
 class BrowserThemeAdapter(ThemeAdapter):
     """Browser-specific theme adapter outputting CSS-compatible styles."""
 
@@ -361,6 +369,7 @@ class BrowserChatComponent(ChatComponentProtocol):
                     type=att.get("type", ""),
                     size=att.get("size", 0),
                     url=att.get("url", ""),
+                    **_picture_fields(att.get("path", ""), att.get("type", "")),
                 )
                 for att in stored.attachments
             ]
@@ -618,6 +627,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
                         input_data=stored.input_data,
                         output_data=stored.output_data,
                         error_message=stored.error_message,
+                        description=stored.description,
                     )
                 )
         except Exception:
@@ -644,6 +654,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
                     input_data=item.input_data,
                     output_data=item.output_data,
                     error_message=item.error_message,
+                    description=item.description,
                 )
             )
         except Exception as e:
@@ -653,9 +664,10 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
     def _item_payload(item: ActionItem) -> Dict[str, Any]:
         """Wire payload for an activity item (always carries sessionId).
 
-        An action item also carries how its row shows it: the action's
-        display_param, icon and integration (ActionMetadata), looked up by
-        name when it is sent, so a stored item shows the same way."""
+        An action item also carries its row's line (what the model said the
+        call does) and icon (the action's icon or integration, ActionMetadata,
+        looked up by name when it is sent, so a stored item shows the same
+        way)."""
         payload = {
             "id": item.id,
             "name": item.name,
@@ -672,6 +684,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
             "error": item.error_message,
         }
         if item.item_type == "action":
+            payload["description"] = item.description
             payload.update(action_row_display(item.name))
         if item.background:
             payload["background"] = item.background
@@ -1011,7 +1024,6 @@ class BrowserAdapter(InterfaceAdapter):
         self._framework_app_list_task: Optional[asyncio.Task] = None
         self._framework_app_list_version = 0
         self._framework_lifecycle_pending: Dict[str, dict] = {}
-        self._metrics_subscribers: Set = set()
         # Chat browser panels (every session's Mini Browser): their viewers,
         # live views and requests. Constructing it starts nothing (no browser
         # thread, no Chromium).
@@ -1025,10 +1037,6 @@ class BrowserAdapter(InterfaceAdapter):
         self._runner: Optional["web.AppRunner"] = None
         self._started_at: float = 0.0
         self._ws_prepare_failures: int = 0
-
-        # Dashboard metrics collector
-        self._metrics_collector = MetricsCollector(controller.agent)
-        self._metrics_task: Optional[asyncio.Task] = None
 
         # Logs event-loop stalls with the blocking stack (observation only)
         self._loop_monitor = LoopStallMonitor()
@@ -1098,11 +1106,6 @@ class BrowserAdapter(InterfaceAdapter):
         return self._footage
 
     @property
-    def metrics_collector(self) -> MetricsCollector:
-        """Get the metrics collector for dashboard data."""
-        return self._metrics_collector
-
-    @property
     def ui_hosts(self) -> frozenset:
         """Lowercase ``host:port`` pairs this UI is served from (the /ws Host
         allowlist). The Mini Browser refuses to open them: a page there could
@@ -1114,6 +1117,7 @@ class BrowserAdapter(InterfaceAdapter):
         message: str,
         session_id: Optional[str] = None,
         client_id: Optional[str] = None,
+        app_view: Optional[Dict[str, Any]] = None,
     ) -> None:
         """
         Submit a message from the user.
@@ -1125,6 +1129,8 @@ class BrowserAdapter(InterfaceAdapter):
             message: The user's input message
             session_id: The session the message was typed in (main if omitted)
             client_id: Optional client-generated UUID for reconciling optimistic UI
+            app_view: What the Agent App beside the chat showed when the
+                message was sent, as its page reported it
         """
         agent_text = None
         if not CommandExecutor.handles(message):
@@ -1135,6 +1141,7 @@ class BrowserAdapter(InterfaceAdapter):
             session_id=session_id,
             client_id=client_id,
             agent_text=agent_text,
+            app_view=app_view,
         )
 
     async def _handle_enhance_prompt(self, data: Dict[str, Any], ws) -> None:
@@ -1147,9 +1154,9 @@ class BrowserAdapter(InterfaceAdapter):
         try:
             enhanced: str = await self._controller.handle_prompt_enhance(
                 user_message=data["content"],
-                session_id=None if session_id == "new" else session_id,
+                session_id=None if self._is_draft(session_id) else session_id,
                 reasoning_choice=(
-                    self._draft_reasoning(data) if session_id == "new" else None
+                    self._draft_reasoning(data) if self._is_draft(session_id) else None
                 ),
             )
             await self._send_to(
@@ -1227,7 +1234,7 @@ class BrowserAdapter(InterfaceAdapter):
         )
         # The construction dock follows each build from the builder's own actions.
         feed = self._framework_host.feed
-        feed.broadcast = self._broadcast
+        feed.broadcast = self._framework_host.broadcast = self._broadcast
         from app.agent_app.framework_build_feed import BuildFeed
 
         manager = getattr(self._controller.agent, "action_manager", None)
@@ -1390,9 +1397,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
         )
 
-        # Start metrics broadcasting task
-        self._metrics_task = asyncio.create_task(self._broadcast_metrics_loop())
-
         # Keep running
         while self._running and self._controller.agent.is_running:
             await asyncio.sleep(1)
@@ -1419,14 +1423,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # lock on its profile until it exits).
         if getattr(self, "_mini_browser_ws", None) is not None:
             await self._mini_browser_ws.shutdown()
-
-        # Cancel metrics broadcasting task
-        if self._metrics_task:
-            self._metrics_task.cancel()
-            try:
-                await self._metrics_task
-            except asyncio.CancelledError:
-                pass
 
         self._loop_monitor.stop()
         if getattr(self, "_change_detection", None) is not None:
@@ -1504,11 +1500,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
             return ws
 
-        # The connect snapshot's blocking reads run in worker threads BEFORE
+        # The connect snapshot's blocking read runs in a worker thread BEFORE
         # this client joins the broadcast set: from joining until init is
         # queued nothing awaits, so init still precedes every broadcast.
         try:
-            snapshot_reads = await self._initial_state_reads()
+            last_seen_message_ids = await self._initial_state_reads()
         except Exception:
             await ws.close()
             return ws
@@ -1533,7 +1529,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # Send initial state (through the channel, so it stays ordered with
         # broadcasts queued for this client)
         try:
-            initial_state = self._get_initial_state(*snapshot_reads)
+            initial_state = self._get_initial_state(last_seen_message_ids)
             channel.send_json(
                 {
                     "type": "init",
@@ -1604,7 +1600,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
         finally:
             self._ws_clients.discard(ws)
-            self._metrics_subscribers.discard(ws)
             mini_browser = getattr(self, "_mini_browser_ws", None)
             if mini_browser is not None:
                 mini_browser.forget(ws)
@@ -1691,6 +1686,12 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             references = data.get("references", [])
             session_id = data.get("sessionId") or "main"
             client_id = data.get("clientId")
+            # What the Agent App beside the chat showed when this was sent
+            # (its page's own report). It goes to the agent's copy of the
+            # message only; the bubble and the stored message keep the text.
+            app_view = data.get("appView")
+            if not isinstance(app_view, dict):
+                app_view = None
 
             # Reply-to-bubble: append the quoted agent message so both the
             # stored user message and the agent's event stream record which
@@ -1710,10 +1711,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # the session is created lazily here, on the FIRST message.
             # session_created is broadcast (with the sender's clientId) before
             # the message so the draft view can navigate to the real session.
-            if session_id == "new":
-                session = self._controller.agent.create_chat_session(
-                    reasoning_effort=self._draft_reasoning(data)
-                )
+            if self._is_draft(session_id):
+                session = await self._create_drafted_session(data)
                 session_id = session.id
                 await self._broadcast(
                     {
@@ -1732,13 +1731,22 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             if attachments or references:
                 asyncio.create_task(
                     self._handle_chat_message_with_attachments(
-                        content, attachments, session_id, client_id, references, ws
+                        content,
+                        attachments,
+                        session_id,
+                        client_id,
+                        references,
+                        ws,
+                        app_view,
                     )
                 )
             elif content:
                 asyncio.create_task(
                     self.submit_message(
-                        content, session_id=session_id, client_id=client_id
+                        content,
+                        session_id=session_id,
+                        client_id=client_id,
+                        app_view=app_view,
                     )
                 )
 
@@ -1771,18 +1779,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # main session and session-scoped output orphans in the never-
             # committed draft. Global informational commands (/help, /mcp, …)
             # run in place — their output stays in the draft as immediate
-            # feedback without spawning an empty session in the sidebar.
+            # feedback without spawning an empty session in the sidebar. An
+            # Agent App's panel shows no conversation, so there every command
+            # makes its session.
             command = data.get("command", "")
             session_id = data.get("sessionId") or "main"
             client_id = data.get("clientId")
             if command:
-                if session_id == "new":
+                if self._is_draft(session_id):
                     name = command.strip().split()[0].lower() if command.strip() else ""
                     cmd = self._controller.command_registry.get(name) if name else None
-                    if cmd is not None and cmd.requires_session:
-                        session = self._controller.agent.create_chat_session(
-                            reasoning_effort=self._draft_reasoning(data)
-                        )
+                    if data.get("agentApp") or (cmd and cmd.requires_session):
+                        session = await self._create_drafted_session(data)
                         session_id = session.id
                         await self._broadcast(
                             {
@@ -1794,7 +1802,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                                     # like /clear commits a session but starts no
                                     # run, so the draft handoff must not show a
                                     # phantom typing indicator on it.
-                                    "startsRun": cmd.starts_run,
+                                    "startsRun": bool(cmd and cmd.starts_run),
                                 },
                             }
                         )
@@ -1832,6 +1840,12 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "session_reasoning_set":
             await self._handle_session_reasoning_set(data)
+
+        elif msg_type == "session_app_set":
+            await self._handle_session_app_set(data)
+
+        elif msg_type == "session_previews":
+            await self._handle_session_previews(data, ws)
 
         elif msg_type == "reasoning_options_get":
             await self._handle_reasoning_options_get(ws)
@@ -2314,6 +2328,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "figma_canvas_control":
             await self._handle_figma_canvas_control(data)
 
+        elif msg_type == "composio_apps":
+            await self._handle_composio_apps(data, ws)
+
         # Playbook catalogue handlers
         elif msg_type == "playbook_list":
             await self._handle_playbook_list()
@@ -2345,17 +2362,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 data.get("id", ""), data.get("session_id", ""), ws
             )
 
-        elif msg_type == "subscribe_dashboard_metrics":
-            if ws is not None:
-                self._metrics_subscribers.add(ws)
-
-        elif msg_type == "unsubscribe_dashboard_metrics":
-            if ws is not None:
-                self._metrics_subscribers.discard(ws)
-
-        elif msg_type == "dashboard_metrics_filter":
-            period = data.get("period", "total")
-            await self._handle_dashboard_metrics_filter(period)
+        elif msg_type == "usage_stats_get":
+            await self._handle_usage_stats_get(ws)
 
         # Onboarding handlers
         elif msg_type == "onboarding_step_get":
@@ -2460,37 +2468,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
-    async def _handle_dashboard_metrics_filter(self, period: str) -> None:
-        """Handle filtered metrics request for specific time period."""
+    async def _handle_usage_stats_get(self, ws) -> None:
+        """Settings > Data & Statistics: uptime and LLM usage per period,
+        to the asking tab only (it polls while the tab is open)."""
+        from app.ui_layer.settings.usage_stats import get_usage_stats
+
+        uptime = time.monotonic() - self._started_at if self._started_at else 0.0
         try:
-            from app.ui_layer.metrics.collector import TimePeriod
-
-            # Parse period string to enum
-            try:
-                period_enum = TimePeriod(period)
-            except ValueError:
-                period_enum = TimePeriod.TOTAL
-
-            filtered_metrics = await asyncio.to_thread(
-                self._metrics_collector.get_filtered_metrics, period_enum
-            )
-
-            await self._broadcast(
-                {
-                    "type": "dashboard_filtered_metrics",
-                    "data": filtered_metrics.to_dict(),
-                }
-            )
+            data = await asyncio.to_thread(get_usage_stats, uptime)
         except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "dashboard_filtered_metrics",
-                    "data": {
-                        "error": str(e),
-                        "period": period,
-                    },
-                }
-            )
+            logger.warning(f"[BROWSER ADAPTER] Usage statistics unavailable: {e}")
+            return
+        await self._send_to(ws, {"type": "usage_stats_get", "data": data})
 
     # -------------------------------------------------------------------------
     # Onboarding Handlers
@@ -3239,10 +3228,25 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 (a["path"], a["appId"]): a.get("uiTheme")
                 for a in (await host.snapshot())["attachments"]
             }
+            # CraftBot frames each app through its own relay
+            # (framework_view_relay). An app without one is framed at its own
+            # address. The terminal edition frames nothing.
+            from app import edition
+
+            views = {}
+            if not edition.is_terminal():
+                try:
+                    views = await host.views.sync(result["data"]["apps"])
+                except Exception as error:
+                    logger.warning(f"[AGENT_APP:VIEW] Relays unavailable: {error}")
             if version < self._framework_app_list_version:
                 return
             apps = [
-                {**row, "uiTheme": preferences.get((row["path"], row["id"]))}
+                {
+                    **row,
+                    "uiTheme": preferences.get((row["path"], row["id"])),
+                    "viewUrl": views.get((row["path"], row["id"])),
+                }
                 for row in result["data"]["apps"]
             ]
             aliases = {}
@@ -3838,6 +3842,15 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             "agentAppBuild": self._framework_host.build_info(session)
             if getattr(self, "_framework_host", None)
             else None,
+            # Whether it is its app's main session, the app that opens beside
+            # it, and every app it has shown.
+            "agentAppMain": bool(session.agent_app_framework_key)
+            and self._controller.agent.session_manager.app_main_session(
+                session.agent_app_framework_key
+            )
+            is session,
+            "shownAppKey": session.shown_app_key,
+            "linkedAppKeys": session.linked_app_keys,
             "reasoningEffort": session.reasoning_effort,
             # The last decision request, for the context menu's context and
             # cache readout; null until the session's first request.
@@ -3862,6 +3875,25 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # A fold the user asked for (/fold) is summarizing the stream.
             "folding": session.id in agent.folding_sessions,
         }
+
+    @staticmethod
+    def _is_draft(session_id: str) -> bool:
+        """A conversation nobody has written in yet, which has no session:
+        "new", or "new:<app>" for the one in an Agent App's panel."""
+        return session_id == "new" or session_id.startswith("new:")
+
+    async def _create_drafted_session(self, data: Dict[str, Any]):
+        """The session a draft becomes with its first message: a chat, or a
+        session in the Agent App whose panel it was written in."""
+        app = data.get("agentApp")
+        return self._controller.agent.create_chat_session(
+            reasoning_effort=self._draft_reasoning(data),
+            agent_app_framework_key=(
+                self._framework_host.app_key(app.get("path"), app.get("appId"))
+                if isinstance(app, dict)
+                else None
+            ),
+        )
 
     @staticmethod
     def _draft_reasoning(data: Dict[str, Any]) -> Optional[ReasoningChoice]:
@@ -3923,6 +3955,36 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             return
         if self._controller.agent.set_session_reasoning_effort(session_id, choice):
             await self.broadcast_session_updated(session_id)
+
+    async def _handle_session_app_set(self, data: Dict[str, Any]) -> None:
+        """Set the Agent App that opens beside a session (none: ``app`` null)."""
+        session_id = (data.get("sessionId") or "").strip()
+        app = data.get("app")
+        key = (
+            self._framework_host.app_key(app.get("path"), app.get("appId"))
+            if isinstance(app, dict)
+            else None
+        )
+        if session_id and self._controller.agent.session_manager.show_app(
+            session_id, key
+        ):
+            await self.broadcast_session_updated(session_id)
+
+    async def _handle_session_previews(self, data: Dict[str, Any], ws) -> None:
+        """Send the newest message of each session asked for: what an Agent
+        App's panel lists its sessions with."""
+        wanted = data.get("sessionIds")
+        ids = (
+            [x for x in wanted if isinstance(x, str)]
+            if isinstance(wanted, list)
+            else []
+        )
+        from app.usage import get_chat_storage
+
+        previews = await asyncio.to_thread(get_chat_storage().get_latest_messages, ids)
+        await self._send_to(
+            ws, {"type": "session_previews", "data": {"previews": previews}}
+        )
 
     async def _handle_reasoning_options_get(self, ws) -> None:
         """Send what the reasoning picker offers for the model in use.
@@ -7930,6 +7992,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         result = await control_canvas(self._system_for("figma"), data)
         await self._broadcast({"type": "figma_canvas_result", "data": result})
 
+    async def _handle_composio_apps(self, data: dict, ws=None) -> None:
+        """The Composio page in Settings: list, connect and manage its apps.
+
+        Answers go to the page that asked: sign-in links and polling state
+        mean nothing to another tab."""
+        from app.ui_layer.settings.composio_apps import control_apps
+
+        result, note = await control_apps(self._system_for("composio"), data)
+        if note:
+            self._notify_agent_integration_event(note)
+        await self._send_to(ws, {"type": "composio_apps_result", "data": result})
+
     async def _handle_integration_get_config(
         self, integration_id: str, request_id: Optional[str] = None
     ) -> None:
@@ -8233,29 +8307,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         except Exception:
             # If broadcast fails, at least print to console
             print(f"[BROWSER ADAPTER] Failed to broadcast error: {error_message}")
-
-    async def _broadcast_metrics_loop(self) -> None:
-        """Periodically broadcast dashboard metrics to subscribed clients only."""
-        while self._running:
-            try:
-                if self._metrics_subscribers:
-                    # Reads every integration's account file: a worker thread.
-                    metrics = await asyncio.to_thread(
-                        self._metrics_collector.get_metrics
-                    )
-                    payload = {"type": "dashboard_metrics", "data": metrics.to_dict()}
-                    text = json.dumps(payload)
-                    for ws in self._metrics_subscribers.copy():
-                        channel = self._channels.get(ws)
-                        if channel is None or channel.closed:
-                            self._metrics_subscribers.discard(ws)
-                        else:
-                            channel.send_text(text)
-                await asyncio.sleep(2)  # Update every 2 seconds
-            except asyncio.CancelledError:
-                break
-            except Exception:
-                await asyncio.sleep(5)  # Back off on error
 
     # ─────────────────────────────────────────────────────────────────────
     # File Operation Handlers
@@ -8847,12 +8898,13 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         client_id: Optional[str] = None,
         references: Optional[List[Dict[str, Any]]] = None,
         ws=None,
+        app_view: Optional[Dict[str, Any]] = None,
     ) -> None:
         """Deduplicate retries of one client submission before resolving
         sources, saving attachments or enqueueing."""
         if not client_id or not self._chat._storage:
             await self._submit_chat_context(
-                content, attachments, session_id, client_id, references, ws
+                content, attachments, session_id, client_id, references, ws, app_view
             )
             return
         from app.references.service import SubmissionGate, submission_message_id
@@ -8891,7 +8943,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 )
                 return
             await self._submit_chat_context(
-                content, attachments, session_id, client_id, references, ws
+                content, attachments, session_id, client_id, references, ws, app_view
             )
 
     async def _submit_chat_context(
@@ -8902,6 +8954,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         client_id: Optional[str] = None,
         references: Optional[List[Dict[str, Any]]] = None,
         ws=None,
+        app_view: Optional[Dict[str, Any]] = None,
     ) -> None:
         """Normalize attachments/references and submit one enriched user message."""
         import uuid
@@ -8979,6 +9032,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                         type=file_type,
                         size=size,
                         url=f"/api/workspace/{relative_path}",
+                        **await asyncio.to_thread(
+                            _picture_fields, relative_path, file_type
+                        ),
                     )
                     processed_attachments.append(attachment)
                     parts.append(
@@ -9048,6 +9104,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             }
 
             payload["strict_session"] = bool(snapshots)
+            if app_view:
+                payload["app_view"] = app_view
             await self._controller._agent._handle_chat_message(payload)
 
         except Exception as e:
@@ -9381,152 +9439,22 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             type=mime_type,
             size=file_size,
             url=f"/api/workspace/{relative_path}",
+            **_picture_fields(relative_path, mime_type),
         )
 
-    async def send_message_with_attachment(
-        self,
-        message: str,
-        file_path: str,
-        sender: Optional[str] = None,
-        style: str = "agent",
-    ) -> Dict[str, Any]:
-        """
-        Send a chat message with a single attachment from the agent.
-
-        Deprecated: Use send_message_with_attachments for new code.
-
-        Args:
-            message: The message content
-            file_path: Absolute path or path relative to workspace
-            sender: Message sender (default: uses agent name from onboarding)
-            style: Message style (default: "agent")
-
-        Returns:
-            Dict with 'success', 'files_sent', and optionally 'errors'
-        """
-        return await self.send_message_with_attachments(
-            message, [file_path], sender, style
-        )
-
-    async def send_message_with_attachments(
-        self,
-        message: str,
-        file_paths: list,
-        sender: Optional[str] = None,
-        style: str = "agent",
-        session_id: Optional[str] = None,
-        continue_work: bool = False,
-    ) -> Dict[str, Any]:
-        """
-        Send a chat message with one or more attachments from the agent.
-
-        This method is called by the agent to send files to the user.
-        Supports both absolute paths and workspace-relative paths.
-
-        Args:
-            message: The message content
-            file_paths: List of absolute paths or paths relative to workspace
-            sender: Message sender (default: uses agent name from onboarding)
-            style: Message style (default: "agent")
-            session_id: The chat session the message belongs to (main default).
-
-        Returns:
-            Dict with 'success' (bool), 'files_sent' (int), and optionally 'errors' (list of str)
-        """
-        try:
-            # Get agent name from onboarding state if sender not provided
-            # (same as _handle_agent_message in base adapter)
-            if sender is None:
-                from app.onboarding import onboarding_manager
-
-                sender = onboarding_manager.state.agent_name or "Agent"
-
-            attachments = []
-            errors = []
-
-            for file_path in file_paths:
-                try:
-                    attachment = self._prepare_attachment(file_path)
-                    attachments.append(attachment)
-                except Exception as e:
-                    errors.append(f"{file_path}: {str(e)}")
-
-            # If we have at least one successful attachment, send the message
-            if attachments:
-                chat_message = ChatMessage(
-                    sender=sender,
-                    content=message,
-                    style=style,
-                    attachments=attachments,
-                    session_id=session_id or "main",
-                    continue_work=continue_work,
-                )
-                await self._chat.append_message(chat_message)
-
-            # If there were errors, send an error message listing them
-            if errors:
-                error_content = "Failed to attach some files:\n" + "\n".join(
-                    f"- {e}" for e in errors
-                )
-                error_message = ChatMessage(
-                    sender="system",
-                    content=error_content,
-                    style="error",
-                    session_id=session_id or "main",
-                )
-                await self._chat.append_message(error_message)
-
-            # If no attachments succeeded at all, send a general error
-            if not attachments and not errors:
-                error_message = ChatMessage(
-                    sender="system",
-                    content="No files provided to attach.",
-                    style="error",
-                    session_id=session_id or "main",
-                )
-                await self._chat.append_message(error_message)
-                return {
-                    "success": False,
-                    "files_sent": 0,
-                    "errors": ["No files provided to attach."],
-                }
-
-            # Return status
-            return {
-                "success": len(attachments) > 0 and len(errors) == 0,
-                "files_sent": len(attachments),
-                "errors": errors if errors else None,
-            }
-
-        except Exception as e:
-            # Send error message if attachment fails
-            error_message = ChatMessage(
-                sender="system",
-                content=f"Failed to send attachments: {str(e)}",
-                style="error",
-                session_id=session_id or "main",
-            )
-            await self._chat.append_message(error_message)
-            return {"success": False, "files_sent": 0, "errors": [str(e)]}
-
-    async def _initial_state_reads(self) -> Tuple[Any, Dict[str, Any]]:
-        """The blocking parts of the connect snapshot, read in worker threads:
-        (dashboard metrics, last-seen message ids). Metrics read every
-        integration's account file; the ids are a chat-storage query, run on
-        the ordered chat worker so they see every earlier insert."""
-        metrics = await asyncio.to_thread(self._metrics_collector.get_metrics)
+    async def _initial_state_reads(self) -> Dict[str, Any]:
+        """The blocking part of the connect snapshot: the last-seen message
+        ids, a chat-storage query run on the ordered chat worker so it sees
+        every earlier insert."""
         storage = self._chat._storage
-        last_seen = (
-            await self._chat.run_storage(storage.get_last_seen_message_ids)
-            if storage is not None
-            else {}
-        )
-        return metrics, last_seen
+        if storage is None:
+            return {}
+        return await self._chat.run_storage(storage.get_last_seen_message_ids)
 
     def _get_initial_state(
-        self, metrics: Any, last_seen_message_ids: Dict[str, Any]
+        self, last_seen_message_ids: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """Get initial state for new connections, from the blocking reads
+        """Get initial state for new connections, from the blocking read
         _initial_state_reads made."""
         from app.onboarding import onboarding_manager
         from app.ui_layer.settings.general_settings import (
@@ -9570,7 +9498,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 for a in self._action_panel.get_recent_items()
             ],
             "status": self._status_bar.get_status(),
-            "dashboardMetrics": metrics.to_dict(),
         }
 
     async def _spa_handler(self, request: "web.Request") -> "web.Response":
@@ -9663,7 +9590,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         from aiohttp import web
 
         return web.json_response(
-            self._get_initial_state(*await self._initial_state_reads())
+            self._get_initial_state(await self._initial_state_reads())
         )
 
     async def _debug_loop_handler(self, request: "web.Request") -> "web.Response":

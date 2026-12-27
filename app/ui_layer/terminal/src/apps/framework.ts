@@ -11,10 +11,10 @@ import type { RootState } from '../state/store'
 import type { FrameworkRegistryApp, SessionInfo } from '../../../browser/frontend/src/types'
 import {
   frameworkAppKey,
-  receiveFrameworkAttachment,
   receiveFrameworkLifecycle,
 } from '../../../browser/frontend/src/store/slices/agentAppSlice'
-import { frameworkKey, frameworkSessionIdentity } from '../../../browser/frontend/src/features/agentApps/frameworkIdentity'
+import { frameworkKey } from '../../../browser/frontend/src/features/agentApps/frameworkIdentity'
+import { selectAppBuild } from '../../../browser/frontend/src/store/selectors/sessions'
 import { frameworkRequest, type FrameworkAttachment } from '../../../browser/frontend/src/features/agentApps/frameworkApi'
 import { getSocketClient } from '../../../browser/frontend/src/store/socket/socketInstance'
 
@@ -71,16 +71,6 @@ export function pendingBuilds(state: RootState): SessionInfo[] {
   return state.sessions.sessions.filter(s => s.type === 'agent_app' && s.agentAppFrameworkPending && !s.agentAppFrameworkKey)
 }
 
-/** The app's own conversation, when this connection knows it. */
-export function appSessionId(state: RootState, path: string, appId: string): string | undefined {
-  const attached = state.agentApp.frameworkSessions[frameworkAppKey(path, appId)]
-  if (attached) return attached
-  return state.sessions.sessions.find(s => {
-    const identity = frameworkSessionIdentity(s.agentAppFrameworkKey)
-    return identity?.path === path && identity.appId === appId
-  })?.id
-}
-
 /**
  * Start or stop a local app. The row shows the change at once; the host's
  * frames replace it. Nothing is queued while disconnected.
@@ -96,23 +86,27 @@ export function changeAppState(dispatch: ReturnType<typeof useAppDispatch>, app:
 }
 
 /**
- * The app's conversation: known, or attached on first use (attaching starts
- * no turn and grants nothing). Undefined until the host answers.
+ * The conversation the app screen shows: the build under way, the session
+ * the person picked in the app's Sessions, or, once they open the chat
+ * (`wanted`), the app's main session. The host answers with that one, or
+ * makes it; that starts no turn and grants nothing. Undefined until then. It
+ * stays the same while the screen is open.
  */
-export function useAppSession(app: { path: string; id: string } | undefined): { sessionId?: string; error?: string } {
-  const dispatch = useAppDispatch()
+export function useAppSession(app: { path: string; id: string } | undefined, wanted: boolean, picked?: string): { sessionId?: string; error?: string } {
   const connected = useAppSelector(s => s.connection.connected)
-  const sessionId = useAppSelector(s => (app ? appSessionId(s, app.path, app.id) : undefined))
+  const build = useAppSelector(s => (app ? selectAppBuild(s, frameworkKey(app.path, app.id))?.id : undefined))
+  const [opened, setOpened] = useState<string>()
   const [error, setError] = useState<string>()
   const path = app?.path
   const id = app?.id
+  const sessionId = build ?? picked ?? opened
   useEffect(() => {
-    if (sessionId || !connected || !path || !id) return
+    if (!wanted || sessionId || !connected || !path || !id) return
     let active = true
     setError(undefined)
-    frameworkRequest<FrameworkAttachment>({ operation: 'attach', path, appId: id })
+    frameworkRequest<{ sessionId: string }>({ operation: 'conversation', path, appId: id })
       .then(value => {
-        if (active && value.path === path && value.appId === id && value.sessionId) dispatch(receiveFrameworkAttachment(value))
+        if (active) setOpened(value.sessionId)
       })
       .catch(err => {
         if (active) setError(errorText(err))
@@ -120,7 +114,7 @@ export function useAppSession(app: { path: string; id: string } | undefined): { 
     return () => {
       active = false
     }
-  }, [sessionId, connected, path, id, dispatch])
+  }, [wanted, sessionId, connected, path, id])
   return { sessionId, error }
 }
 

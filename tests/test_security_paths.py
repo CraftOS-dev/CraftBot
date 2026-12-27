@@ -76,7 +76,7 @@ def test_strict_confines_writes_to_the_workspace(layout, tmp_path):
     store.update({"workspace_paths": [str(allowed)]})
     assert guard.check_file_access(allowed / "a.txt", write=True) is None
     # CraftBot's Agent App folder and the temp folder are always writable.
-    from app.agent_app.framework import agent_app_home
+    from app.agent_app.framework import home as agent_app_home
 
     assert guard.check_file_access(agent_app_home() / "apps" / "x" / "a.ts", write=True) is None
     assert guard.check_file_access(tmp_path / "scratch.txt", write=True) is None

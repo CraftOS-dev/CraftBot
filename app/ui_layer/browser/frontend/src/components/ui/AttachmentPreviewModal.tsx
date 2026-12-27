@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ExternalLink, FolderOpen } from 'lucide-react'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { UI_STATE } from '../../store/uiState'
 import { Modal } from './Modal'
@@ -14,12 +15,20 @@ export interface AttachmentPreviewItem {
   size: number
   content?: string  // base64 — preferred when available
   url?: string      // backend URL — used when content is not provided
+  path?: string     // where the file is stored, for the open actions
+  /** A video carried over from the chat: where to start, and whether it was
+   *  playing. */
+  startAt?: number
+  autoPlay?: boolean
 }
 
 export interface AttachmentPreviewModalProps {
   isOpen: boolean
   attachment: AttachmentPreviewItem | null
   onClose: () => void
+  /** Shown for pictures and videos, which have no such buttons in the chat. */
+  onOpenFile?: (path: string) => void
+  onOpenFolder?: (path: string) => void
 }
 
 const TEXT_MIMES = new Set([
@@ -31,14 +40,15 @@ const TEXT_EXT_RE = /\.(txt|md|csv|json|xml|yaml|yml|toml|sh|py|js|ts|jsx|tsx|cs
 
 function classify(att: AttachmentPreviewItem) {
   const isImage = att.type.startsWith('image/')
+  const isVideo = att.type.startsWith('video/')
   const isPdf = att.type === 'application/pdf' || att.name.toLowerCase().endsWith('.pdf')
-  const isText = !isImage && !isPdf && (
+  const isText = !isImage && !isVideo && !isPdf && (
     att.type.startsWith('text/')
     || TEXT_MIMES.has(att.type)
     || TEXT_EXT_RE.test(att.name)
   )
   const isMarkdown = isText && att.name.toLowerCase().endsWith('.md')
-  return { isImage, isPdf, isText, isMarkdown }
+  return { isImage, isVideo, isPdf, isText, isMarkdown }
 }
 
 function formatFileSize(bytes: number): string {
@@ -49,7 +59,9 @@ function formatFileSize(bytes: number): string {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
 }
 
-export function AttachmentPreviewModal({ isOpen, attachment, onClose }: AttachmentPreviewModalProps) {
+export function AttachmentPreviewModal({
+  isOpen, attachment, onClose, onOpenFile, onOpenFolder,
+}: AttachmentPreviewModalProps) {
   const { t } = useTranslation(['components', 'common'])
   // Memoized: classify() returns a new object each call, and an unstable
   // identity here would re-trigger the fetch effect below on every render
@@ -58,6 +70,12 @@ export function AttachmentPreviewModal({ isOpen, attachment, onClose }: Attachme
 
   const imageSrc = useMemo(() => {
     if (!attachment || !kind?.isImage) return null
+    if (attachment.content) return `data:${attachment.type};base64,${attachment.content}`
+    return attachment.url ?? null
+  }, [attachment, kind])
+
+  const videoSrc = useMemo(() => {
+    if (!attachment || !kind?.isVideo) return null
     if (attachment.content) return `data:${attachment.type};base64,${attachment.content}`
     return attachment.url ?? null
   }, [attachment, kind])
@@ -137,6 +155,8 @@ export function AttachmentPreviewModal({ isOpen, attachment, onClose }: Attachme
     </>
   )
   const showMarkdownToggle = kind.isMarkdown && textContent != null
+  const path = attachment.path
+  const showFileActions = (kind.isImage || kind.isVideo) && !!path && !!(onOpenFile || onOpenFolder)
 
   return (
     <Modal
@@ -166,10 +186,39 @@ export function AttachmentPreviewModal({ isOpen, attachment, onClose }: Attachme
             </button>
           </div>
         )}
+        {showFileActions && path && (
+          <div className={styles.fileActions}>
+            {onOpenFile && (
+              <button type="button" className={styles.fileAction} onClick={() => onOpenFile(path)}>
+                <ExternalLink size={13} />
+                {t('components:attachment.openFile')}
+              </button>
+            )}
+            {onOpenFolder && (
+              <button type="button" className={styles.fileAction} onClick={() => onOpenFolder(path)}>
+                <FolderOpen size={13} />
+                {t('components:attachment.openFolder')}
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <div className={styles.viewer}>
         {kind.isImage && imageSrc && (
           <img src={imageSrc} alt={attachment.name} className={styles.image} />
+        )}
+        {kind.isVideo && videoSrc && (
+          <video
+            key={videoSrc}
+            src={videoSrc}
+            className={styles.video}
+            controls
+            playsInline
+            autoPlay={attachment.autoPlay}
+            onLoadedMetadata={e => {
+              if (attachment.startAt) e.currentTarget.currentTime = attachment.startAt
+            }}
+          />
         )}
         {kind.isPdf && pdfSrc && (
           <iframe src={pdfSrc} className={styles.pdf} title={attachment.name} />
@@ -187,7 +236,7 @@ export function AttachmentPreviewModal({ isOpen, attachment, onClose }: Attachme
             )
           ) : null
         )}
-        {!kind.isImage && !kind.isPdf && !kind.isText && (
+        {!kind.isImage && !kind.isVideo && !kind.isPdf && !kind.isText && (
           <div className={styles.message}>
             {t('components:attachment.previewUnavailable', {
               name: attachment.name,

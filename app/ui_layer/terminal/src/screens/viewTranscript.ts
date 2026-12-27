@@ -11,9 +11,11 @@
 import stripAnsi from 'strip-ansi'
 import type { ActionItem, ChatMessage } from '../../../browser/frontend/src/types'
 import { mergeTimeline } from '../../../browser/frontend/src/components/Chat/timeline'
-import { actionPreview, displayActionName, formatDuration, isChatSend } from '../chat/activity'
+import { actionText, actionVia, formatDuration, isChatSend } from '../chat/activity'
 import { glyphs, paint, tone } from '../theme/theme'
-import { splitGraphemes, truncate, width, wrap } from '../text/width'
+import { splitGraphemes, truncate, width, wrap, wrapLines } from '../text/width'
+import { messageTextColumns } from '../render/transcript'
+import { renderMarkdown } from '../render/markdown'
 
 export type Block =
   | { kind: 'message'; key: string; message: ChatMessage }
@@ -122,8 +124,9 @@ function indented(text: string, indent: string, columns: number, paintLine: (s: 
 }
 
 /**
- * A chunk with every row: status, name, preview and duration for each
- * action (with its full error text), and each reasoning item's text.
+ * A chunk with every row: status, what the run does, the action it used
+ * and duration for each action (with its full error text), and each
+ * reasoning item's text.
  * Collapsed, only the summary line.
  */
 export function chunkLines(items: ActionItem[], labels: ChunkLabels, columns: number, expanded = true, now = Date.now()): string[] {
@@ -138,17 +141,17 @@ export function chunkLines(items: ActionItem[], labels: ChunkLabels, columns: nu
       else lines.push(`  ${tone.muted(g.vbar)} ${tone.muted(labels.thinking)}`)
       continue
     }
-    const name = displayActionName(item.name)
     const statusWord = item.status in labels.status ? labels.status[item.status as keyof ChunkLabels['status']] : ''
     const duration = itemDuration(item, now)
     const tail = [statusWord, duration].filter(Boolean).join(' ')
-    const fixed = `  ${g.done} ${name}`
-    const preview = item.status === 'error' ? '' : actionPreview(item)
-    const room = Math.max(0, columns - width(fixed) - (tail ? width(tail) + 2 : 0) - 2)
-    const shownPreview = preview && room > 3 ? truncate(preview.replace(/\t/g, ' '), room) : ''
+    const room = Math.max(4, columns - 6 - (tail ? width(tail) + 2 : 0))
+    const text = truncate(actionText(item), room)
+    const via = actionVia(item)
+    const viaRoom = room - width(text) - 2
+    const shownVia = via && viaRoom > 3 ? truncate(via, viaRoom) : ''
     lines.push(
-      `  ${statusMark(item)} ${name}` +
-        (shownPreview ? `  ${tone.muted(shownPreview)}` : '') +
+      `  ${statusMark(item)} ${text}` +
+        (shownVia ? `  ${tone.muted(shownVia)}` : '') +
         (tail ? `  ${tone.muted(tail)}` : ''),
     )
     if (item.status === 'error' && item.error?.trim()) {
@@ -263,6 +266,41 @@ export function blockAtLine(line: number, layout: Layout): number {
   return -1
 }
 
+// --- passages ---------------------------------------------------------------
+
+/** A part of an agent message a comment can be about: a paragraph, a list
+ *  item, a line of code. */
+export interface Passage {
+  /** What it says, without the marks that draw it. */
+  text: string
+  /** Its rows in the message, counted from the row under the sender line. */
+  start: number
+  end: number
+}
+
+/** The passages of a message, as renderMessage lays its text out. */
+export function passagesOf(content: string, columns: number): Passage[] {
+  const inner = messageTextColumns(columns)
+  const bars = new RegExp(`^(?:${glyphs().vbar === '|' ? '\\|' : glyphs().vbar} )+`)
+  const out: Passage[] = []
+  let row = 0
+  for (const line of renderMarkdown(content, inner)) {
+    const rows = wrapLines([line], inner).length
+    const text = stripAnsi(line).replace(bars, '').trimEnd()
+    if (text.trim()) out.push({ text, start: row, end: row + rows })
+    row += rows
+  }
+  return out
+}
+
+/** The passages from one to another, whichever comes first, as one quote. */
+export function quoteOf(passages: Passage[], from: number, to: number): string {
+  return passages
+    .slice(Math.min(from, to), Math.max(from, to) + 1)
+    .map(p => p.text)
+    .join('\n')
+}
+
 // --- search -----------------------------------------------------------------
 
 /** Lines whose visible text contains the query (case-insensitive). */
@@ -315,13 +353,6 @@ export function messageMarkdown(message: ChatMessage): string {
   return parts.filter(Boolean).join('\n\n')
 }
 
-function inlineCode(text: string): string {
-  const one = text.replace(/\s+/g, ' ').trim()
-  if (!one) return ''
-  const fence = one.includes('`') ? '``' : '`'
-  return `${fence}${one}${fence}`
-}
-
 /** A chunk as a Markdown list: one item per action or reasoning step. */
 export function chunkMarkdown(items: ActionItem[], labels: ChunkLabels, now = Date.now()): string {
   const out: string[] = []
@@ -332,11 +363,11 @@ export function chunkMarkdown(items: ActionItem[], labels: ChunkLabels, now = Da
       continue
     }
     const mark = item.status === 'completed' ? '[x]' : item.status === 'error' ? '[!]' : '[ ]'
-    const preview = item.status === 'error' ? '' : inlineCode(actionPreview(item))
+    const via = actionVia(item)
     const duration = itemDuration(item, now)
     const statusWord = item.status in labels.status ? labels.status[item.status as keyof ChunkLabels['status']] : ''
     const tail = [statusWord, duration].filter(Boolean).join(', ')
-    let line = `- ${mark} ${displayActionName(item.name)}${preview ? ` ${preview}` : ''}${tail ? ` (${tail})` : ''}`
+    let line = `- ${mark} ${actionText(item)}${via ? ` ${via}` : ''}${tail ? ` (${tail})` : ''}`
     if (item.status === 'error' && item.error?.trim()) {
       line += '\n' + item.error.trim().split('\n').map(l => `  > ${l}`).join('\n')
     }

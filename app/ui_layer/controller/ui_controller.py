@@ -258,6 +258,7 @@ class UIController:
         session_id: Optional[str] = None,
         client_id: Optional[str] = None,
         agent_text: Optional[str] = None,
+        app_view: Optional[Dict[str, Any]] = None,
     ) -> None:
         """
         Handle user input from any interface.
@@ -272,6 +273,8 @@ class UIController:
             agent_text: What the agent receives instead of `message` (e.g.
                 the message with a note that it closed open questions). The
                 user bubble always shows `message`.
+            app_view: What the Agent App beside the chat showed when the
+                message was sent, as its page reported it.
         """
         if not message.strip():
             return
@@ -315,6 +318,8 @@ class UIController:
             "sender": {"id": adapter_id or "user", "type": "user"},
             "session_id": session_id,
         }
+        if app_view:
+            payload["app_view"] = app_view
 
         await self._agent._handle_chat_message(payload)
 
