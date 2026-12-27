@@ -135,6 +135,8 @@
     "showMessage": "메시지 보기",
     "selectResponse": "계속하려면 응답을 선택하세요:",
     "replyTooltip": "이 메시지에 답장",
+    "forkTooltip": "이 메시지에서 채팅 분기",
+    "forkFailed": "채팅을 분기하지 못했습니다: {{error}}",
     "copyTooltip": "메시지 복사",
     "copiedTooltip": "복사됨!"
   },

@@ -5,6 +5,8 @@
   "model_no_model_specified": "Tidak ada model yang ditentukan",
   "model_test_failed": "Pengujian gagal",
   "model_api_key_in_use": "Kunci ini adalah satu-satunya kredensial untuk {provider}, penyedia model aktif Anda. Pilih penyedia lain sebelum menghapusnya.",
+  "session_fork_title": "{title} (cabang)",
+  "session_fork_unavailable": "Obrolan atau pesan ini tidak lagi tersedia.",
 
   "agentapp_project_created": "Proyek dibuat, memulai pengembangan...",
   "agentapp_dev_run_failed": "Gagal memulai proses pengembangan",

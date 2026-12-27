@@ -130,6 +130,8 @@ interface WebSocketContextType extends WebSocketState {
   // first message sent from a draft — there is no create sender)
   deleteSession: (sessionId: string) => void
   renameSession: (sessionId: string, title: string) => void
+  /** Continue a session in a copy of it, up to one of its agent messages. */
+  forkSession: (sessionId: string, messageId: string) => void
   clearSession: (sessionId: string) => void
   /** Close a Generative UI output for good (its code and saved progress). */
   closeGenerativeUI: (sessionId: string, artifactId: string) => void
@@ -196,6 +198,8 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
   // one of these clientIds, this client is the sender and opens the real
   // session's route.
   const pendingDraftClientIdsRef = useRef<Map<string, string>>(new Map())
+  // clientIds of forks this client asked for: it opens them.
+  const pendingForksRef = useRef<Set<string>>(new Set())
 
   // Send-or-queue: delegate to the shared SocketClient which owns the
   // outbox and reconnect lifecycle. User actions (send, delete, launch,
@@ -270,13 +274,35 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
         break
       }
 
+      case 'session_forked': {
+        // The slices hold the copy already. The client that asked opens it;
+        // the /fork command opens it wherever the original is open.
+        const { session, sourceId, clientId } = msg.data as {
+          session: SessionInfo
+          sourceId: string
+          clientId: string | null
+        }
+        const source = sourceId === 'main' ? '/' : `/session/${sourceId}`
+        const mine = clientId ? pendingForksRef.current.delete(clientId) : pathnameRef.current === source
+        if (mine) navigateRef.current(`/session/${session.id}`, { state: { focusComposer: true } })
+        break
+      }
+
+      case 'session_fork_failed': {
+        const { clientId, error } = msg.data as { clientId: string; error: string }
+        if (pendingForksRef.current.delete(clientId)) {
+          showToast('error', i18n.t('chat:message.forkFailed', { error }))
+        }
+        break
+      }
+
       case 'prompt_enhanced': {
         const { content } = msg as unknown as { type: string; content: string }
         setEnhancedPrompt(content)
         break
       }
     }
-  }, [dispatch])
+  }, [dispatch, showToast])
 
   useEffect(() => {
     // The backend pushes the Agent App list on every connect, and
@@ -501,6 +527,12 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     sendOrQueue(JSON.stringify({ type: 'session_rename', sessionId, title }))
   }, [sendOrQueue])
 
+  const forkSession = useCallback((sessionId: string, messageId: string) => {
+    const clientId = newClientId()
+    pendingForksRef.current.add(clientId)
+    sendOrQueue(JSON.stringify({ type: 'session_fork', sessionId, messageId, clientId }))
+  }, [sendOrQueue])
+
   const clearSession = useCallback((sessionId: string) => {
     sendOrQueue(JSON.stringify({ type: 'session_clear', sessionId }))
   }, [sendOrQueue])
@@ -708,6 +740,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     stopBackgroundTask,
     deleteSession,
     renameSession,
+    forkSession,
     clearSession,
     closeGenerativeUI,
     setSessionReasoning,
@@ -735,7 +768,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     removeAgentProfilePicture,
     requestAgentAppList,
   }), [
-    initReceived, enhancedPrompt, sendMessage, retryMessage, editMessage, sendCommand, stopSession, stopBackgroundTask, deleteSession, renameSession, clearSession, closeGenerativeUI,
+    initReceived, enhancedPrompt, sendMessage, retryMessage, editMessage, sendCommand, stopSession, stopBackgroundTask, deleteSession, renameSession, forkSession, clearSession, closeGenerativeUI,
     setSessionReasoning, setSessionApp, foldSession, requestChatHistory, markSessionSeen, openFile, openFolder,
     requestOnboardingStep,
     submitOnboardingStep, skipOnboardingStep, goBackOnboardingStep, checkLocalLLM,

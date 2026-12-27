@@ -3,7 +3,7 @@ import { ReplyReference } from "../../components/References/ReplyReference"
 import { useWebSocket } from "../../contexts/WebSocketContext"
 import React, { memo, useState, useRef, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, Check, Reply, ChevronRight } from 'lucide-react'
+import { Copy, Check, GitFork, Reply, ChevronRight } from 'lucide-react'
 import { MarkdownContent, AttachmentDisplay, AttachmentPreviewModal, IconButton } from '../../components/ui'
 import type { AttachmentPreviewItem } from '../../components/ui/AttachmentPreviewModal'
 import type { ChatMessage as ChatMessageType, QuestionAnswer } from '../../types'
@@ -27,6 +27,8 @@ interface ChatMessageProps {
   onQuestionSend?: (messageId: string, answers: QuestionAnswer[]) => void
   /** Hover Reply on agent bubbles: quote this message's text in the next send. */
   onReply?: (text: string) => void
+  /** Hover Fork on agent bubbles: continue in a copy of the chat up to here. */
+  onFork?: (messageId: string) => void
   /** A click on the reference to the message this one replied to: bring
    *  that message into view. Given this message's id and the quoted text. */
   onShowReplied?: (replyingMessageId: string, quoted: string) => void
@@ -62,6 +64,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   onOptionClick,
   onQuestionSend,
   onReply,
+  onFork,
   onShowReplied,
   highlighted,
 }: ChatMessageProps) {
@@ -93,6 +96,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   // presenting options that require an explicit choice via the option buttons.
   const hasPendingOptions = !!(message.options && message.options.length > 0)
   const canReply = message.style === 'agent' && !!onReply && !hasPendingOptions
+
+  // A message still on its way has no stored row to fork at.
+  const canFork = message.style === 'agent' && !!onFork && !message.streaming && !message.pending
 
   // User messages that replied to an agent bubble carry the quoted
   // original after REPLY_MARKER — split it out for the callout.
@@ -221,8 +227,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
         </div>
       )}
       {/* Action buttons - positioned outside the bubble (right for agent,
-          left for user). Stacked vertically when both reply + copy show. */}
-      {isHovered && (canReply || canCopy) && (
+          left for user), stacked vertically. */}
+      {isHovered && (canReply || canFork || canCopy) && (
         <div className={styles.messageActionsOutside}>
           {canReply && (
             <IconButton
@@ -231,6 +237,18 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               size="sm"
               onClick={handleReply}
               tooltip={t('chat:message.replyTooltip')}
+            />
+          )}
+          {canFork && (
+            <IconButton
+              icon={<GitFork size={14} />}
+              variant="ghost"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation()
+                onFork?.(message.messageId)
+              }}
+              tooltip={t('chat:message.forkTooltip')}
             />
           )}
           {canCopy && (

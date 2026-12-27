@@ -135,6 +135,8 @@
     "showMessage": "メッセージを表示",
     "selectResponse": "続行するには回答を選択してください:",
     "replyTooltip": "このメッセージに返信",
+    "forkTooltip": "このメッセージからチャットを分岐",
+    "forkFailed": "チャットを分岐できませんでした: {{error}}",
     "copyTooltip": "メッセージをコピー",
     "copiedTooltip": "コピーしました！"
   },

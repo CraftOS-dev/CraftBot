@@ -55,6 +55,10 @@ register('session_created', (data, dispatch) => {
   if (d?.session) dispatch(upsertSession(d.session))
 })
 
+register('session_forked', (data, dispatch) => {
+  dispatch(upsertSession((data as { session: SessionInfo }).session))
+})
+
 register('session_updated', (data, dispatch) => {
   const d = data as { session?: SessionInfo } | undefined
   if (d?.session) dispatch(upsertSession(d.session))

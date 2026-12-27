@@ -223,6 +223,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     enhancePrompt,
     clearEnhancedPrompt,
     closeGenerativeUI,
+    forkSession,
   } = useWebSocket()
   const connected = useAppSelector(selectConnected)
   const [lastSeenBySession] = usePersistedState(UI_STATE.chat.lastSeenMessageIds)
@@ -1225,6 +1226,10 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     setReplyTarget({ originalContent: text })
   }, [setReplyTarget])
 
+  const handleFork = useCallback((messageId: string) => {
+    forkSession(sessionId, messageId)
+  }, [forkSession, sessionId])
+
   // A comment on selected agent text, added from its comment card: it waits,
   // counted in the input's controls row, for the message the user writes
   // next, as in Codex.
@@ -1773,6 +1778,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         onOptionClick={handleOptionClick}
                         onQuestionSend={handleQuestionSend}
                         onReply={handleQuote}
+                        onFork={handleFork}
                         onShowReplied={showRepliedMessage}
                         highlighted={entry.message.messageId === pointedAtMessageId}
                       />

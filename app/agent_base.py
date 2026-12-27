@@ -704,6 +704,68 @@ class AgentBase:
             agent_app_framework_key=agent_app_framework_key,
         )
 
+    async def fork_session(
+        self, session_id: str, message_id: Optional[str] = None
+    ) -> Optional[Session]:
+        """Create a session that starts as a copy of another one, up to and
+        including an agent message (None: all of it). See app/session/fork.py.
+        None when there is no such session or message."""
+        from app.session import fork
+        from app.usage.chat_storage import get_chat_storage
+
+        source = self.session_manager.get(session_id)
+        if source is None or source.type == SessionType.MEMORY:
+            return None
+        until = None
+        if message_id is not None:
+            message = await asyncio.to_thread(
+                get_chat_storage().get_message_by_id, session_id, message_id
+            )
+            if message is None:
+                return None
+            until = message.timestamp
+        records, head = [], None
+        if self.event_stream_manager.has_stream(session_id):
+            stream = self.event_stream_manager.get_stream_by_id(session_id)
+            records, head = list(stream.tail_events), stream.head_summary
+        if until is not None:
+            records = fork.records_up_to(records, until)
+
+        session = self.create_chat_session(
+            title=fork.fork_title(source.title),
+            reasoning_effort=(
+                ReasoningChoice(source.reasoning_effort)
+                if source.reasoning_effort
+                else None
+            ),
+            agent_app_framework_key=source.agent_app_framework_key,
+        )
+        try:
+            messages = await asyncio.to_thread(
+                fork.copy_history,
+                source.id,
+                session.id,
+                until,
+                (source.workspace_dir, session.workspace_dir),
+            )
+        except Exception:
+            await self.delete_session(session.id)
+            raise
+        rewrite = fork.path_rewriter(source.id, session.id)
+        if records is None:
+            records, head = fork.records_from_messages(messages), None
+        stream = self.event_stream_manager.get_stream_by_id(session.id)
+        stream.restore(
+            rewrite(head) if head else None, fork.copy_records(records, rewrite)
+        )
+        # The model read this history in the other chat.
+        stream.mark_delivered()
+        session.selected_skills = stream.loaded_skills()
+        session.show_app(source.shown_app_key)
+        self.session_manager.persist(session.id)
+        logger.info(f"[SESSION] Forked {source.id} to {session.id}")
+        return session
+
     async def delete_session(self, session_id: str) -> bool:
         """Delete a session: triggers, runtime lane, streams, persistence."""
         session = self.session_manager.get(session_id)
@@ -4592,9 +4654,6 @@ class AgentBase:
         """
         try:
             from app.usage.session_storage import get_session_storage
-            from agent_core.core.impl.event_stream.event_stream import (
-                get_cached_token_count,
-            )
 
             storage = get_session_storage()
 
@@ -4611,11 +4670,7 @@ class AgentBase:
                         Path(session.workspace_dir) if session.workspace_dir else None,
                     )
                     head, records = storage.get_event_stream(session.id)
-                    stream.head_summary = head
-                    stream.tail_events = records
-                    stream._total_tokens = sum(
-                        get_cached_token_count(r) for r in records
-                    )
+                    stream.restore(head, records)
                     # The LLM session comes back where the stream still holds
                     # what it covers, so the first request continues the
                     # session on the provider's cached prefix.

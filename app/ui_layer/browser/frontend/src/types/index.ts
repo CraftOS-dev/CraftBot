@@ -282,6 +282,9 @@ export type WSMessageType =
   // backend create the session and broadcast session_created)
   | 'session_delete'
   | 'session_rename'
+  | 'session_fork'
+  | 'session_forked'
+  | 'session_fork_failed'
   | 'session_clear'
   | 'session_list'
   | 'session_created'

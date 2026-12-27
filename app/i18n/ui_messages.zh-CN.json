@@ -5,6 +5,8 @@
   "model_no_model_specified": "未指定模型",
   "model_test_failed": "测试失败",
   "model_api_key_in_use": "此密钥是当前模型供应商 {provider} 的唯一凭据。请先选择其他供应商，再移除它。",
+  "session_fork_title": "{title}（分叉）",
+  "session_fork_unavailable": "此聊天或消息已不可用。",
 
   "agentapp_project_created": "项目已创建，正在开始开发…",
   "agentapp_dev_run_failed": "启动开发运行失败",

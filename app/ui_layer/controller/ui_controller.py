@@ -791,6 +791,7 @@ class UIController:
             HelpCommand,
             ClearCommand,
             FoldCommand,
+            ForkCommand,
             ResetCommand,
             ExitCommand,
             MenuCommand,
@@ -805,6 +806,7 @@ class UIController:
         self._command_registry.register(HelpCommand(self))
         self._command_registry.register(ClearCommand(self))
         self._command_registry.register(FoldCommand(self))
+        self._command_registry.register(ForkCommand(self))
         self._command_registry.register(ResetCommand(self))
         self._command_registry.register(ExitCommand(self))
         self._command_registry.register(MenuCommand(self))

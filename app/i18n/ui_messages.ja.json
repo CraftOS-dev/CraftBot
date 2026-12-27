@@ -5,6 +5,8 @@
   "model_no_model_specified": "モデルが指定されていません",
   "model_test_failed": "テストに失敗しました",
   "model_api_key_in_use": "このキーは、使用中のモデルプロバイダー {provider} の唯一の認証情報です。削除する前に別のプロバイダーを選択してください。",
+  "session_fork_title": "{title}（分岐）",
+  "session_fork_unavailable": "このチャットまたはメッセージは利用できません。",
 
   "agentapp_project_created": "プロジェクトを作成しました。開発を開始しています...",
   "agentapp_dev_run_failed": "開発実行の開始に失敗しました",

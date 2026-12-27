@@ -135,6 +135,8 @@
     "showMessage": "顯示訊息",
     "selectResponse": "請選取一個回應以繼續：",
     "replyTooltip": "回覆此訊息",
+    "forkTooltip": "從此訊息分支聊天",
+    "forkFailed": "無法分支聊天：{{error}}",
     "copyTooltip": "複製訊息",
     "copiedTooltip": "已複製！"
   },
