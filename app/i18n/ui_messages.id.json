@@ -37,6 +37,10 @@
   "update_available_starting": "Pembaruan tersedia: v{current} → v{latest}. Memulai pembaruan...",
   "update_launching": "Meluncurkan pembaru di jendela baru (menarik {branch})...",
   "update_shutting_down": "Mematikan, pembaru akan segera meluncurkan ulang CraftBot.",
+  "update_waiting": "Obrolan yang sedang bekerja: {sessions}. Pembaruan dimulai setelah selesai.\nUntuk memulai sekarang: /update --now. Untuk membatalkan: /update --cancel.",
+  "update_cancelled": "Pembaruan dibatalkan.",
+  "update_done": "CraftBot diperbarui dari v{current} ke v{version}.",
+  "update_rolled_back": "Pembaruan ke v{version} tidak selesai. CraftBot kembali ke v{current}.\n\nAlasan: {reason}\nLog: {log}",
   "update_failed": "Pembaruan gagal: {error}",
 
   "onboarding_intro_title": "Senang bertemu dengan Anda, saya CraftBot!",

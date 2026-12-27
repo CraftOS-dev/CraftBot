@@ -32,7 +32,13 @@ interface GeneralSettingsState {
   // Set only when the checkout is off the main update channel; names the
   // branch so the UI can explain why no update is offered.
   updateBranch: string
+  // The update in progress: it waits for `updateSessions` chats at work, or
+  // installs.
+  updatePhase: UpdatePhase
+  updateSessions: number
 }
+
+export type UpdatePhase = 'idle' | 'waiting' | 'installing'
 
 const initialState: GeneralSettingsState = {
   settings: null,
@@ -48,6 +54,8 @@ const initialState: GeneralSettingsState = {
   updateAvailable: false,
   latestVersion: '',
   updateBranch: '',
+  updatePhase: 'idle',
+  updateSessions: 0,
 }
 
 const generalSettingsSlice = createSlice({
@@ -86,6 +94,10 @@ const generalSettingsSlice = createSlice({
       state.updateBranch = action.payload.updateBranch
       state.updateChecked = true
     },
+    setUpdateState(state, action: PayloadAction<{ phase: UpdatePhase; sessions: number }>) {
+      state.updatePhase = action.payload.phase
+      state.updateSessions = action.payload.sessions
+    },
     resetUpdateCheck(state) {
       state.updateChecked = false
       state.updateAvailable = false
@@ -95,8 +107,18 @@ const generalSettingsSlice = createSlice({
   },
 })
 
-export const { applySettings, setAgentFile, setUpdateInfo, resetUpdateCheck } = generalSettingsSlice.actions
+export const { applySettings, setAgentFile, setUpdateInfo, setUpdateState, resetUpdateCheck } = generalSettingsSlice.actions
 export default generalSettingsSlice.reducer
+
+// `init` also settles the state after the restart that ends an update.
+register('init', (data, dispatch) => {
+  const d = data as { updateState?: { phase: UpdatePhase; sessions: number } }
+  if (d.updateState) dispatch(setUpdateState(d.updateState))
+})
+
+register('update_state', (data, dispatch) => {
+  dispatch(setUpdateState(data as { phase: UpdatePhase; sessions: number }))
+})
 
 // `theme` in these payloads is ignored: the theme is a local UI preference
 // (ThemeContext) and the backend value is a hard-coded placeholder.

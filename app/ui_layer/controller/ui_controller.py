@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 
 from agent_core.core.models.reasoning import ReasoningChoice
 from agent_core.utils.logger import logger
@@ -219,6 +219,16 @@ class UIController:
                 await self._event_task
             except asyncio.CancelledError:
                 pass
+
+    def update_hooks(self) -> Dict[str, Callable]:
+        """What app.updater.perform_update needs to know of the agent."""
+        agent = self._agent
+
+        def shutdown() -> None:
+            # The end /exit takes: chats and their state are saved.
+            agent.is_running = False
+
+        return {"open_runs": lambda: len(agent.busy_sessions), "shutdown": shutdown}
 
     # ─────────────────────────────────────────────────────────────────────
     # Adapter Management

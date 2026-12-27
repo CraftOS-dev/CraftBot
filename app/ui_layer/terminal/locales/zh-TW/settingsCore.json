@@ -97,6 +97,10 @@
       "updateTo": "更新至 v{{version}}",
       "updateLatest": "更新至最新版",
       "updating": "更新中...",
+      "waiting_one": "正在等待 {{count}} 個聊天完成工作，之後開始更新。",
+      "waiting_other": "正在等待 {{count}} 個聊天完成工作，之後開始更新。",
+      "updateNow": "立即更新",
+      "cancel": "取消更新",
       "confirm": "要將 CraftBot 更新至 v{{version}} 嗎？更新完成後會重新啟動。",
       "confirmMain": "要將 CraftBot 更新至 main 上的最新變更嗎？更新完成後會重新啟動。"
     },

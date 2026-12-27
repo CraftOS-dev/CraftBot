@@ -12,7 +12,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Awaitable, Callable, NamedTuple, Optional, Tuple
+from typing import Awaitable, Callable, List, NamedTuple, Optional, Tuple
 
 
 # ---------------------------------------------------------------------------
@@ -77,9 +77,9 @@ NOT_SELF_UPDATABLE = (
 def can_self_update(project_root: Path) -> bool:
     """True when the code root is a git work tree.
 
-    The update path is `git pull` (scripts/updater.*). A Docker image, a ZIP
-    download and a launcher-managed install have no .git, and the pull could
-    only fail there, after CraftBot had already shut down for it.
+    The update path is git (scripts/updater.py). A Docker image, a ZIP
+    download and a launcher-managed install have no .git, and an update
+    could only fail there.
     """
     return (Path(project_root) / ".git").exists()
 
@@ -273,64 +273,221 @@ async def _check_release_update(current: str) -> UpdateStatus:
 # Perform update
 # ---------------------------------------------------------------------------
 
-RESTART_EXIT_CODE = 42
+#: No chat may have worked for this long before CraftBot stops for the update.
+QUIET_S = 3
+
+
+class UpdateCancelled(Exception):
+    """The user cancelled the update while it waited."""
+
+
+def _changed() -> None:
+    """Replaced by set_update_listener."""
+
+
+def set_update_listener(listener: Callable[[], None]) -> None:
+    """``listener`` is called after every change of ``update_state()``."""
+    global _changed
+    _changed = listener
+
+
+class UpdateRun:
+    """One update: waits for the work in progress, then hands over to
+    scripts/updater.py and stops CraftBot."""
+
+    def __init__(self, open_runs: Callable[[], int], shutdown: Callable[[], None]):
+        self._open_runs = open_runs
+        self._shutdown = shutdown
+        self._now = False
+        self._cancelled = False
+        self.phase = "waiting"  # then "installing"
+        self.sessions = open_runs()
+
+    def start_now(self) -> None:
+        """Do not wait: the work in progress stops with CraftBot."""
+        self._now = True
+
+    def cancel(self) -> None:
+        if self.phase == "waiting":
+            self._cancelled = True
+
+    async def wait_for_work(self) -> None:
+        """Return once every chat finished its work, or start_now was called."""
+        quiet_polls = 0
+        while not self._now:
+            sessions = self._open_runs()
+            if sessions != self.sessions:
+                self.sessions = sessions
+                _changed()
+            quiet_polls = 0 if sessions else quiet_polls + 1
+            if quiet_polls > QUIET_S:
+                break
+            await asyncio.sleep(1)
+            if self._cancelled:
+                raise UpdateCancelled()
+
+    async def run(self, progress: Callable[[str], Awaitable[None]]) -> None:
+        from app.i18n import tui
+
+        _changed()
+        await self.wait_for_work()
+        self.phase = "installing"
+        _changed()
+        await progress(tui("update_launching", branch=UPDATE_BRANCH))
+        _launch_updater(Path(__file__).resolve().parent.parent)
+        await progress(tui("update_shutting_down"))
+        await asyncio.sleep(1)  # let the UI show the message
+        self._shutdown()
+
+
+_current: Optional[UpdateRun] = None
+
+
+def current_update() -> Optional[UpdateRun]:
+    """The update that waits or installs now, if any."""
+    return _current
+
+
+def update_state() -> dict:
+    """The update in progress, for the interfaces: ``phase`` is "idle",
+    "waiting" (for ``sessions`` chats) or "installing"."""
+    if _current is None:
+        return {"phase": "idle", "sessions": 0}
+    return {"phase": _current.phase, "sessions": _current.sessions}
 
 
 async def perform_update(
-    progress_callback: Optional[Callable[[str], Awaitable[None]]] = None,
+    progress: Callable[[str], Awaitable[None]],
+    *,
+    open_runs: Callable[[], int],
+    shutdown: Callable[[], None],
+    now: bool = False,
 ) -> None:
-    """Launch the external updater script, then shut down.
+    """Update CraftBot once the work in progress is done, or ``now``.
 
-    The script waits for CraftBot to exit, pulls the update branch, installs
-    dependencies, and relaunches CraftBot. Running that work outside this
-    process avoids in-process git mutation and exit-code signalling. Failures
-    are written to updater.log.
+    ``open_runs`` says how many chats work now; ``shutdown`` stops CraftBot
+    the normal way, so its state is saved. Everything after that happens in
+    scripts/updater.py, outside this process. Raises UpdateCancelled when
+    the user cancels while it waits.
     """
+    global _current
 
-    async def emit(msg: str) -> None:
-        if progress_callback:
-            await progress_callback(msg)
-
-    project_root = Path(__file__).resolve().parent.parent
-
-    if not can_self_update(project_root):
+    if not can_self_update(Path(__file__).resolve().parent.parent):
         raise RuntimeError(NOT_SELF_UPDATABLE)
+    if _current is not None:
+        # Asked again: the user does not want to wait.
+        _current.start_now()
+        return
+    _current = UpdateRun(open_runs, shutdown)
+    if now:
+        _current.start_now()
+    try:
+        await _current.run(progress)
+    except BaseException:
+        _current = None
+        _changed()
+        raise
 
-    target_branch = UPDATE_BRANCH
-    updater_script = _updater_script_path(project_root)
 
-    if not updater_script.exists():
-        raise RuntimeError(f"Updater script not found: {updater_script}")
+def _start_command(root: Path) -> Tuple[int, List[str]]:
+    """(pid, command) of the running run.py: what to wait for, and how to
+    start CraftBot again the way the user started it."""
+    import psutil
 
-    from app.i18n import tui
+    from app import instance
 
-    await emit(tui("update_launching", branch=target_branch))
-    await asyncio.sleep(0.5)  # let the UI show the message
+    pid = instance.live_pid(instance.read_pid_record())
+    if pid is not None:
+        try:
+            process = psutil.Process(pid)
+            command = process.cmdline()
+            entry = next(
+                i for i, part in enumerate(command) if Path(part).name == "run.py"
+            )
+            return pid, [
+                process.exe(),
+                str(root / "run.py"),
+                *command[entry + 1 :],
+            ]
+        except (StopIteration, psutil.Error):
+            pass
+    return os.getpid(), [sys.executable, str(root / "run.py")]
 
+
+def _has_console_window() -> bool:
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    return bool(ctypes.windll.kernel32.GetConsoleWindow())
+
+
+def _launch_updater(root: Path) -> None:
+    """Start scripts/updater.py from a copy outside the checkout: the update
+    replaces the files of the checkout."""
+    from app import paths
+
+    source = root / "scripts" / "updater.py"
+    if not source.is_file():
+        raise RuntimeError(f"Updater script not found: {source}")
+    copy = paths.STATE_ROOT / "run" / "updater.py"
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    copy.write_bytes(source.read_bytes())
+
+    pid, start = _start_command(root)
+    console = _has_console_window()
+    # Started once more by itself, so it is no child of CraftBot's processes.
+    prefix, detach = [], ["--detach"]
+    if sys.platform.startswith("linux") and "--service" in start:
+        # systemd ends every process of the service when CraftBot stops: the
+        # updater needs a unit of its own, and starts the service again.
+        prefix, detach = ["systemd-run", "--user", "--collect", "--quiet"], []
+        start = ["systemctl", "--user", "start", "craftbot"]
+    elif not console and "--tui" in start and "--backend-only" not in start:
+        # The terminal the client ran in belongs to the user's shell again.
+        start = [*start, "--backend-only"]
+    command = [
+        *prefix,
+        sys.executable,
+        str(copy),
+        *detach,
+        *("--root", str(root)),
+        *("--state", str(paths.STATE_ROOT)),
+        *("--branch", UPDATE_BRANCH),
+        *("--python", sys.executable),
+        *("--pid", str(pid)),
+        *(["--console"] if console else []),
+        "--",
+        *start,
+    ]
+    kwargs: dict = {}
     if sys.platform == "win32":
-        # CREATE_NO_WINDOW hides the updater console. The current CraftBot
-        # process will close, the updater runs git/install silently, then
-        # relaunches CraftBot — which reopens the browser UI automatically.
-        CREATE_NO_WINDOW = 0x08000000
-        DETACHED_PROCESS = 0x00000008
-        subprocess.Popen(
-            [str(updater_script), target_branch, sys.executable],
-            cwd=str(project_root),
-            creationflags=DETACHED_PROCESS | CREATE_NO_WINDOW,
-            close_fds=True,
-        )
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
     else:
-        subprocess.Popen(
-            ["sh", str(updater_script), target_branch, sys.executable],
-            cwd=str(project_root),
-            start_new_session=True,
-        )
+        kwargs["start_new_session"] = True
+    subprocess.run(
+        command,
+        cwd=str(paths.STATE_ROOT),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=60,
+        check=True,
+        **kwargs,
+    )
 
-    await emit(tui("update_shutting_down"))
-    await asyncio.sleep(1)
 
-    # Exit cleanly. The updater handles everything from here.
-    os._exit(0)
+def take_update_result() -> Optional[dict]:
+    """The outcome of the last update, once: scripts/updater.py saved it."""
+    from app import paths
+
+    path = paths.STATE_ROOT / "update_result.json"
+    try:
+        result = json.loads(path.read_text(encoding="utf-8"))
+        path.unlink()
+    except (OSError, ValueError):
+        return None
+    return result if isinstance(result, dict) else None
 
 
 # ---------------------------------------------------------------------------
@@ -340,12 +497,6 @@ async def perform_update(
 
 def _decode_git_stdout(stdout: bytes) -> str:
     return stdout.decode("utf-8", errors="replace").strip()
-
-
-def _updater_script_path(project_root: Path, platform: str = sys.platform) -> Path:
-    if platform == "win32":
-        return project_root / "scripts" / "updater.bat"
-    return project_root / "scripts" / "updater.sh"
 
 
 async def _run_git(

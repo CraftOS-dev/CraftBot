@@ -37,6 +37,10 @@
   "update_available_starting": "Update available: v{current} → v{latest}. Starting update...",
   "update_launching": "Launching updater in a new window (pulling {branch})...",
   "update_shutting_down": "Shutting down, the updater will relaunch CraftBot shortly.",
+  "update_waiting": "Chats at work: {sessions}. The update starts when they are done.\nTo start it now: /update --now. To cancel it: /update --cancel.",
+  "update_cancelled": "The update was cancelled.",
+  "update_done": "CraftBot was updated from v{current} to v{version}.",
+  "update_rolled_back": "The update to v{version} did not complete. CraftBot returned to v{current}.\n\nReason: {reason}\nLog: {log}",
   "update_failed": "Update failed: {error}",
 
   "onboarding_intro_title": "Nice to meet you, I'm CraftBot!",

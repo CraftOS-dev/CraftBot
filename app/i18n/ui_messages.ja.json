@@ -37,6 +37,10 @@
   "update_available_starting": "更新が利用可能です: v{current} → v{latest}。更新を開始しています...",
   "update_launching": "新しいウィンドウでアップデーターを起動中（{branch} を取得中）...",
   "update_shutting_down": "シャットダウン中です。まもなくアップデーターが CraftBot を再起動します。",
+  "update_waiting": "作業中のチャット: {sessions} 件。作業が終わると更新を開始します。\n今すぐ開始: /update --now　キャンセル: /update --cancel",
+  "update_cancelled": "更新をキャンセルしました。",
+  "update_done": "CraftBot を v{current} から v{version} に更新しました。",
+  "update_rolled_back": "v{version} への更新を完了できませんでした。CraftBot は v{current} に戻りました。\n\n理由: {reason}\nログ: {log}",
   "update_failed": "更新に失敗しました: {error}",
 
   "onboarding_intro_title": "はじめまして、CraftBot です！",

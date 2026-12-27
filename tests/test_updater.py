@@ -230,61 +230,182 @@ def test_check_for_update_falls_back_to_release_tags(monkeypatch):
     )
 
 
-def test_perform_update_launches_posix_script_with_current_python(monkeypatch):
-    class ExitCalled(Exception):
-        def __init__(self, code):
-            self.code = code
-            super().__init__(code)
+async def _no_progress(_message):
+    return None
 
-    launched = {}
 
-    def fake_popen(args, **kwargs):
-        launched["args"] = args
-        launched["kwargs"] = kwargs
+@pytest.fixture
+def update_run(monkeypatch):
+    """perform_update with a fake agent; nothing is launched or stopped."""
 
-    async def no_sleep(delay):
-        return None
+    class Run:
+        busy = 0
+        events = []
 
-    def fake_exit(code):
-        raise ExitCalled(code)
+        def start(self, **options):
+            return updater.perform_update(
+                _no_progress,
+                open_runs=lambda: self.busy,
+                shutdown=lambda: self.events.append("stopped"),
+                **options,
+            )
 
-    project_root = Path(__file__).resolve().parent.parent
-    updater_script = project_root / "scripts" / "updater.sh"
-
-    # A git checkout, whatever the folder the tests run from is.
+    fake = Run()
+    fake.events = []
+    monkeypatch.setattr(updater, "_current", None)
     monkeypatch.setattr(updater, "can_self_update", lambda root: True)
-    monkeypatch.setattr(updater.sys, "platform", "linux")
-    # _updater_script_path binds its `platform` default at import time, so
-    # patching sys.platform alone is not enough on a win32 test host.
-    monkeypatch.setattr(updater._updater_script_path, "__defaults__", ("linux",))
-    monkeypatch.setattr(updater.subprocess, "Popen", fake_popen)
-    monkeypatch.setattr(updater.asyncio, "sleep", no_sleep)
-    monkeypatch.setattr(updater.os, "_exit", fake_exit)
+    monkeypatch.setattr(
+        updater, "_launch_updater", lambda root: fake.events.append("launched")
+    )
+    monkeypatch.setattr(updater, "QUIET_S", 0)
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(updater.asyncio, "sleep", lambda _s: real_sleep(0.01))
+    states = []
+    updater.set_update_listener(lambda: states.append(updater.update_state()))
+    fake.states = states
+    yield fake
+    updater.set_update_listener(lambda: None)
 
-    with pytest.raises(ExitCalled) as exc_info:
-        run(updater.perform_update())
 
-    assert exc_info.value.code == 0
-    assert launched["args"] == [
-        "sh",
-        str(updater_script),
-        updater.UPDATE_BRANCH,
-        updater.sys.executable,
+def test_an_update_waits_until_every_chat_is_done(update_run):
+    async def scenario():
+        update_run.busy = 2
+        task = asyncio.create_task(update_run.start())
+        await asyncio.sleep(0.1)
+        assert update_run.events == []
+        assert updater.update_state() == {"phase": "waiting", "sessions": 2}
+        update_run.busy = 1
+        await asyncio.sleep(0.1)
+        assert updater.update_state() == {"phase": "waiting", "sessions": 1}
+        update_run.busy = 0
+        await task
+
+    run(scenario())
+    assert update_run.events == ["launched", "stopped"]
+    assert [s["phase"] for s in update_run.states][-1] == "installing"
+
+
+def test_the_user_can_start_a_waiting_update_now(update_run):
+    async def scenario():
+        update_run.busy = 1
+        task = asyncio.create_task(update_run.start())
+        await asyncio.sleep(0.05)
+        updater.current_update().start_now()
+        await task
+
+    run(scenario())
+    assert update_run.events == ["launched", "stopped"]
+
+
+def test_an_update_asked_for_now_does_not_wait(update_run):
+    update_run.busy = 3
+    run(update_run.start(now=True))
+    assert update_run.events == ["launched", "stopped"]
+
+
+def test_the_user_can_cancel_a_waiting_update(update_run):
+    async def scenario():
+        update_run.busy = 1
+        task = asyncio.create_task(update_run.start())
+        await asyncio.sleep(0.05)
+        updater.current_update().cancel()
+        with pytest.raises(updater.UpdateCancelled):
+            await task
+
+    run(scenario())
+    assert update_run.events == []
+    assert updater.update_state()["phase"] == "idle"
+    assert update_run.states[-1]["phase"] == "idle"
+
+
+def test_an_updater_that_cannot_start_leaves_craftbot_running(update_run, monkeypatch):
+    def fail(root):
+        raise RuntimeError("no script")
+
+    monkeypatch.setattr(updater, "_launch_updater", fail)
+    with pytest.raises(RuntimeError, match="no script"):
+        run(update_run.start())
+    assert update_run.events == [] and updater.update_state()["phase"] == "idle"
+
+
+@pytest.fixture
+def launched(monkeypatch, tmp_path):
+    """The command _launch_updater runs, for a CraftBot started as given."""
+    from app import instance, paths
+
+    monkeypatch.setattr(paths, "STATE_ROOT", tmp_path)
+
+    def launch(platform, *command, console=False):
+        import psutil
+
+        class Process:
+            def __init__(self, pid):
+                pass
+
+            def cmdline(self):
+                return list(command)
+
+            def exe(self):
+                return "/env/python"
+
+        ran = {}
+        monkeypatch.setattr(updater.sys, "platform", platform)
+        monkeypatch.setattr(updater, "_has_console_window", lambda: console)
+        monkeypatch.setattr(instance, "read_pid_record", lambda: (77, 1.0))
+        monkeypatch.setattr(instance, "live_pid", lambda record: 77)
+        monkeypatch.setattr(psutil, "Process", Process)
+        monkeypatch.setattr(
+            updater.subprocess, "run", lambda args, **kw: ran.update(args=args, **kw)
+        )
+        updater._launch_updater(Path(__file__).resolve().parent.parent)
+        return ran["args"]
+
+    return launch
+
+
+def _start_of(args):
+    return args[args.index("--") + 1 :]
+
+
+def test_craftbot_starts_again_the_way_it_was_started(launched, tmp_path):
+    args = launched("darwin", "python", "run.py", "--conda", "--backend-port", "8926")
+    root = str(Path(__file__).resolve().parent.parent / "run.py")
+    assert _start_of(args) == [
+        "/env/python",
+        root,
+        "--conda",
+        "--backend-port",
+        "8926",
     ]
-    assert launched["kwargs"]["cwd"] == str(project_root)
-    assert launched["kwargs"]["start_new_session"] is True
+    assert args[:3] == [
+        updater.sys.executable,
+        str(tmp_path / "run" / "updater.py"),
+        "--detach",
+    ]
+    assert args[args.index("--pid") + 1] == "77" and "--console" not in args
 
 
-@pytest.mark.parametrize(
-    ("platform", "expected"),
-    [("win32", "updater.bat"), ("darwin", "updater.sh"), ("linux", "updater.sh")],
-)
-def test_updater_script_path_is_platform_specific(platform, expected):
-    assert updater._updater_script_path(Path("/repo"), platform).name == expected
+def test_a_terminal_edition_without_its_console_starts_its_backend(launched):
+    start = _start_of(launched("linux", "python3", "run.py", "--tui"))
+    assert start[2:] == ["--tui", "--backend-only"]
+    start = _start_of(launched("win32", "python", "run.py", "--tui", console=True))
+    assert start[2:] == ["--tui"]
 
 
-def test_posix_updater_script_is_versioned():
-    assert (Path(__file__).resolve().parent.parent / "scripts" / "updater.sh").is_file()
+def test_a_systemd_service_is_started_by_systemd(launched):
+    args = launched("linux", "python3", "run.py", "--service")
+    assert args[0] == "systemd-run" and "--detach" not in args
+    assert _start_of(args) == ["systemctl", "--user", "start", "craftbot"]
+
+
+def test_the_outcome_is_reported_once(monkeypatch, tmp_path):
+    from app import paths
+
+    monkeypatch.setattr(paths, "STATE_ROOT", tmp_path)
+    assert updater.take_update_result() is None
+    (tmp_path / "update_result.json").write_text('{"status": "updated"}')
+    assert updater.take_update_result() == {"status": "updated"}
+    assert updater.take_update_result() is None
 
 
 def test_no_update_is_offered_where_git_cannot_apply_it(monkeypatch):
@@ -303,21 +424,11 @@ def test_no_update_is_offered_where_git_cannot_apply_it(monkeypatch):
     )
 
 
-def test_perform_update_refuses_without_git_and_keeps_running(monkeypatch):
+def test_perform_update_refuses_without_git_and_keeps_running(update_run, monkeypatch):
     monkeypatch.setattr(updater, "can_self_update", lambda root: False)
-    monkeypatch.setattr(
-        updater.subprocess,
-        "Popen",
-        lambda *a, **k: (_ for _ in ()).throw(AssertionError("launched updater")),
-    )
-    monkeypatch.setattr(
-        updater.os,
-        "_exit",
-        lambda code: (_ for _ in ()).throw(AssertionError("shut down")),
-    )
-
     with pytest.raises(RuntimeError, match="cannot update itself"):
-        run(updater.perform_update())
+        run(update_run.start())
+    assert update_run.events == []
 
 
 def test_can_self_update_needs_a_git_work_tree(tmp_path):

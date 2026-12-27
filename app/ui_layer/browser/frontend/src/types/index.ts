@@ -379,6 +379,9 @@ export type WSMessageType =
   | 'check_update'
   | 'update_check_result'
   | 'do_update'
+  | 'update_now'
+  | 'update_cancel'
+  | 'update_state'
   | 'update_progress'
   // Agent profile picture
   | 'agent_profile_picture_upload'

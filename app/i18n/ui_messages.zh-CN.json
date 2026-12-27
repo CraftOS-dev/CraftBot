@@ -37,6 +37,10 @@
   "update_available_starting": "有可用更新：v{current} → v{latest}。正在开始更新…",
   "update_launching": "正在新窗口中启动更新程序（正在拉取 {branch}）…",
   "update_shutting_down": "正在关闭，更新程序稍后将重新启动 CraftBot。",
+  "update_waiting": "正在工作的聊天：{sessions} 个。工作完成后开始更新。\n立即开始：/update --now。取消：/update --cancel。",
+  "update_cancelled": "更新已取消。",
+  "update_done": "CraftBot 已从 v{current} 更新到 v{version}。",
+  "update_rolled_back": "更新到 v{version} 未能完成。CraftBot 已恢复到 v{current}。\n\n原因：{reason}\n日志：{log}",
   "update_failed": "更新失败：{error}",
 
   "onboarding_intro_title": "很高兴认识你，我是 CraftBot！",
