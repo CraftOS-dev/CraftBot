@@ -48,7 +48,7 @@ import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { RemoteChangeHint } from './RemoteChangeHint'
 import type { RootState } from '../../store'
 import { useAppSelector, useAppDispatch } from '../../store/hooks'
-import { resetUpdateCheck } from '../../store/slices/generalSettingsSlice'
+import { resetUpdateCheck, type KeepAwakeMode } from '../../store/slices/generalSettingsSlice'
 import { UI_STATE, type ThemePreference } from '../../store/uiState'
 import { RESOURCES, useResource } from '../../store/resources'
 import {
@@ -108,8 +108,10 @@ export function GeneralSettings() {
   const agentNameDraft = useServerDraft(savedSettings?.agentName || getInitialAgentName())
   const themeDraft = useServerDraft<string>(themePreference)
   const languageDraft = useServerDraft(savedLanguage ?? getInitialLanguage())
+  const keepAwakeDraft = useServerDraft<string>(savedSettings?.keepAwake || 'working')
   const { reset: settleAgentName } = agentNameDraft
   const { reset: settleLanguage } = languageDraft
+  const { reset: settleKeepAwake } = keepAwakeDraft
   const [isResetting, setIsResetting] = useState(false)
   const [showResetModal, setShowResetModal] = useState(false)
   // Set while this tab's settings_update is in flight; only its reply
@@ -192,6 +194,7 @@ export function GeneralSettings() {
         if (d.success) {
           settleAgentName()
           settleLanguage()
+          settleKeepAwake()
         } else {
           showToast('error', t('common:status.saveFailed'))
         }
@@ -212,7 +215,7 @@ export function GeneralSettings() {
     return () => {
       cleanups.forEach(cleanup => cleanup())
     }
-  }, [onMessage, settleAgentName, settleLanguage, showToast, t])
+  }, [onMessage, settleAgentName, settleLanguage, settleKeepAwake, showToast, t])
 
   // Auto-check for updates (only on first mount of this session)
   useEffect(() => {
@@ -235,6 +238,12 @@ export function GeneralSettings() {
     // The backend's reply settles the name and language drafts.
     savingSettingsRef.current = true
     send('settings_update', { settings: { agentName, theme, language } })
+  }
+
+  const saveKeepAwake = (keepAwake: KeepAwakeMode) => {
+    keepAwakeDraft.set(keepAwake)
+    savingSettingsRef.current = true
+    send('settings_update', { settings: { keepAwake } })
   }
 
   const commitAgentName = () => {
@@ -505,6 +514,16 @@ export function GeneralSettings() {
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
             placeholder={t('settings:general.agentName.placeholder')}
           />
+        </SettingsRow>
+        <SettingsRow label={t('settings:general.keepAwake.label')} tip={t('settings:general.keepAwake.hint')}>
+          <SettingsSelect
+            value={keepAwakeDraft.value}
+            onChange={(e) => saveKeepAwake(e.target.value as KeepAwakeMode)}
+          >
+            <option value="working">{t('settings:general.keepAwake.working')}</option>
+            <option value="always">{t('settings:general.keepAwake.always')}</option>
+            <option value="never">{t('settings:general.keepAwake.never')}</option>
+          </SettingsSelect>
         </SettingsRow>
       </SettingsSection>
 

@@ -5275,6 +5275,12 @@ class AgentBase:
 
         import sys
 
+        from app.config import get_keep_awake
+        from app.keep_awake import KeepAwake
+
+        # Open runs, those that wait for a background task included.
+        keep_awake = KeepAwake(get_keep_awake, lambda: bool(self.busy_sessions))
+
         sys.stdout.flush()
         sys.stderr.flush()
 
@@ -5287,8 +5293,10 @@ class AgentBase:
                 default_api_key=api_key,
             )
 
+            keep_awake.start()
             await interface.start()
         finally:
+            keep_awake.stop()
             # Stop the per-session loops first so no turn is mid-flight while
             # we persist (claimed rows re-deliver at next boot regardless).
             self.is_running = False

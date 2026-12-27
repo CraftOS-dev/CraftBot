@@ -133,6 +133,8 @@
     "showReceived": "Mostrar mensaje recibido",
     "hideMessage": "Ocultar mensaje",
     "showMessage": "Mostrar mensaje",
+    "hideReport": "Ocultar informe",
+    "showReport": "Mostrar informe",
     "selectResponse": "Selecciona una respuesta para continuar:",
     "replyTooltip": "Responder a este mensaje",
     "copyTooltip": "Copiar mensaje",

@@ -133,6 +133,8 @@
     "showReceived": "Tampilkan pesan yang diterima",
     "hideMessage": "Sembunyikan pesan",
     "showMessage": "Tampilkan pesan",
+    "hideReport": "Sembunyikan laporan",
+    "showReport": "Tampilkan laporan",
     "selectResponse": "Silakan pilih respons untuk melanjutkan:",
     "replyTooltip": "Balas pesan ini",
     "copyTooltip": "Salin pesan",

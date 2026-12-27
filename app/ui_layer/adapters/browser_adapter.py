@@ -1385,6 +1385,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             print(f"\nCraftBot Browser Interface running at {display_url(self._port)}")
             print("Open this URL in your browser to interact with CraftBot.\n")
 
+        await self._report_crashes()
+
         # Emit ready event
         self._controller.event_bus.emit(
             UIEvent(
@@ -1400,6 +1402,30 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # Keep running
         while self._running and self._controller.agent.is_running:
             await asyncio.sleep(1)
+
+    async def _report_crashes(self) -> None:
+        """Tell the user, in the main chat, about each crash since the last
+        start, with the end of its report."""
+        from app import supervisor
+
+        def read() -> list[tuple[Path, str]]:
+            return [
+                (path, path.read_text(encoding="utf-8", errors="replace"))
+                for path in supervisor.take_new_reports()
+            ]
+
+        try:
+            reports = await asyncio.to_thread(read)
+        except OSError as e:
+            logger.warning(f"[CRASH] Reports not read: {e}")
+            return
+        for path, report in reports:
+            await self._display_chat_message(
+                "Error",
+                tui("crash_restarted", path=str(path)),
+                "error",
+                details=report,
+            )
 
     async def _on_stop(self) -> None:
         """Stop the browser interface."""
@@ -4171,6 +4197,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             settings = {
                 "agentName": result.get("agent_name", "CraftBot"),
                 "language": result.get("language", "en"),
+                "keepAwake": result.get("keep_awake"),
                 "agentProfilePictureUrl": result.get(
                     "agent_profile_picture_url", "/api/agent-profile-picture"
                 ),
@@ -4208,6 +4235,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 update_data["agent_name"] = settings["agentName"]
             if "language" in settings:
                 update_data["language"] = settings["language"]
+            if "keepAwake" in settings:
+                update_data["keep_awake"] = settings["keepAwake"]
 
             result = update_general_settings(update_data)
 

@@ -133,6 +133,8 @@
     "showReceived": "顯示收到的訊息",
     "hideMessage": "隱藏訊息",
     "showMessage": "顯示訊息",
+    "hideReport": "隱藏報告",
+    "showReport": "顯示報告",
     "selectResponse": "請選取一個回應以繼續：",
     "replyTooltip": "回覆此訊息",
     "copyTooltip": "複製訊息",

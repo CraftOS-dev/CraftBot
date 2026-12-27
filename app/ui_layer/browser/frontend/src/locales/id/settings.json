@@ -26,6 +26,13 @@
       "label": "Bahasa",
       "hint": "Bahasa antarmuka CraftBot"
     },
+    "keepAwake": {
+      "label": "Jaga komputer tetap aktif",
+      "hint": "Mencegah mode tidur karena tidak ada aktivitas. Layar tetap dapat mati, dan menutup layar laptop tetap membuatnya tidur.",
+      "working": "Saat CraftBot bekerja",
+      "always": "Selalu",
+      "never": "Tidak pernah"
+    },
     "tour": {
       "label": "Tur Produk",
       "button": "Ikuti tur",

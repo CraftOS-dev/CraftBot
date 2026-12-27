@@ -38,6 +38,7 @@
   "update_launching": "Iniciando el actualizador en una nueva ventana (descargando {branch})...",
   "update_shutting_down": "Cerrando; el actualizador volverá a abrir CraftBot en breve.",
   "update_failed": "Error al actualizar: {error}",
+  "crash_restarted": "CraftBot se detuvo de forma inesperada y se ha vuelto a iniciar. El trabajo pendiente continúa.\n\nInforme del fallo: {path}",
 
   "onboarding_intro_title": "Encantado de conocerte, ¡soy CraftBot!",
   "onboarding_intro_desc": "Encantado de conocerte, ¡soy CraftBot! Estoy aquí para ayudarte con el trabajo o la vida. Ahora, antes de empezar, hay algunos ajustes básicos que debemos configurar.",
