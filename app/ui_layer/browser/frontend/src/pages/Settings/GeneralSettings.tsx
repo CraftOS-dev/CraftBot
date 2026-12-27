@@ -573,7 +573,7 @@ export function GeneralSettings() {
         </SettingsRow>
         {(updateMessage || updatePhase === 'waiting') && (
           <SettingsBlock>
-            <div className={layout.log}>
+            <div className={layout.message} role="status">
               {updatePhase === 'waiting'
                 ? t('settings:general.update.waiting', { count: updateSessions })
                 : updateMessage}

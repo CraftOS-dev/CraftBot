@@ -283,7 +283,9 @@ def test_an_update_waits_until_every_chat_is_done(update_run):
 
     run(scenario())
     assert update_run.events == ["launched", "stopped"]
-    assert [s["phase"] for s in update_run.states][-1] == "installing"
+    # Never "waiting for 0 chats".
+    assert update_run.states[-1] == {"phase": "installing", "sessions": 0}
+    assert {"phase": "waiting", "sessions": 0} not in update_run.states
 
 
 def test_the_user_can_start_a_waiting_update_now(update_run):

@@ -352,7 +352,11 @@ def update_state() -> dict:
     "waiting" (for ``sessions`` chats) or "installing"."""
     if _current is None:
         return {"phase": "idle", "sessions": 0}
-    return {"phase": _current.phase, "sessions": _current.sessions}
+    waits = _current.phase == "waiting" and _current.sessions > 0
+    return {
+        "phase": "waiting" if waits else "installing",
+        "sessions": _current.sessions,
+    }
 
 
 async def perform_update(
