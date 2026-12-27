@@ -1381,6 +1381,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         from app.instance import display_url
 
+        from app.updater import set_update_listener
+
+        set_update_listener(self._broadcast_update_state)
+        await self._report_update()
+
         # Only print URL info if not using browser startup UI (run.py handles it)
         if os.getenv("BROWSER_STARTUP_UI", "0") != "1":
             print(f"\nCraftBot Browser Interface running at {display_url(self._port)}")
@@ -2449,7 +2454,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             await self._handle_check_update()
 
         elif msg_type == "do_update":
-            await self._handle_do_update()
+            # It waits for running chats: never in this message lane.
+            self._update_task = asyncio.create_task(self._handle_do_update())
+
+        elif msg_type == "update_now":
+            self._handle_update_choice(now=True)
+
+        elif msg_type == "update_cancel":
+            self._handle_update_choice(now=False)
 
     async def _handle_check_update(self) -> None:
         """Check if a CraftBot update is available."""
@@ -2487,7 +2499,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
     async def _handle_do_update(self) -> None:
         """Perform CraftBot update and restart."""
-        from app.updater import perform_update
+        from app.updater import UpdateCancelled, perform_update
 
         async def progress(msg: str) -> None:
             await self._broadcast(
@@ -2498,14 +2510,49 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
 
         try:
-            await perform_update(progress_callback=progress)
+            await perform_update(progress, **self._controller.update_hooks())
+        except UpdateCancelled:
+            pass
         except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "update_progress",
-                    "data": {"message": tui("update_failed", error=str(e))},
-                }
-            )
+            logger.error(f"[UPDATE] Not started: {e}", exc_info=True)
+            await progress(tui("update_failed"))
+
+    @staticmethod
+    def _handle_update_choice(*, now: bool) -> None:
+        """While an update waits for running chats: start it now, or cancel."""
+        from app.updater import current_update
+
+        update = current_update()
+        if update is not None:
+            if now:
+                update.start_now()
+            else:
+                update.cancel()
+
+    def _broadcast_update_state(self) -> None:
+        from app.updater import update_state
+
+        asyncio.get_running_loop().create_task(
+            self._broadcast({"type": "update_state", "data": update_state()})
+        )
+
+    async def _report_update(self) -> None:
+        """Tell the user, in the main chat, how the last update ended."""
+        from app.onboarding import onboarding_manager
+        from app.updater import take_update_result
+
+        result = await asyncio.to_thread(take_update_result)
+        if result is None:
+            return
+        done = result.get("status") == "updated"
+        await self._display_chat_message(
+            onboarding_manager.state.agent_name or "Agent",
+            tui(
+                "update_done" if done else "update_rolled_back",
+                version=result.get("version"),
+            ),
+            "agent",
+        )
 
     async def _handle_usage_stats_get(self, ws) -> None:
         """Settings > Data & Statistics: uptime and LLM usage per period,
@@ -9506,6 +9553,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         state = self._controller.state
 
         from app.config import get_app_version
+        from app.updater import update_state
 
         picture_info = get_agent_profile_picture_info()
 
@@ -9524,6 +9572,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # Sessions with a run currently in flight — seeds the per-session
             # typing indicator on connect/reload.
             "busySessions": sorted(self._controller.agent.busy_sessions),
+            "updateState": update_state(),
             # Runs waiting for their background tasks: session id -> task ids.
             "waitingSessions": {
                 sid: self._controller.agent._waiting_on(sid)

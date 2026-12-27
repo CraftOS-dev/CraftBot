@@ -13,3 +13,5 @@ export const selectUpdateChecked = (state: RootState) => state.generalSettings.u
 export const selectUpdateAvailable = (state: RootState) => state.generalSettings.updateAvailable
 export const selectLatestVersion = (state: RootState) => state.generalSettings.latestVersion
 export const selectUpdateBranch = (state: RootState) => state.generalSettings.updateBranch
+export const selectUpdatePhase = (state: RootState) => state.generalSettings.updatePhase
+export const selectUpdateSessions = (state: RootState) => state.generalSettings.updateSessions

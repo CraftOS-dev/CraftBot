@@ -102,6 +102,10 @@
       "updateTo": "v{{version}} に更新",
       "updateLatest": "最新に更新",
       "updating": "更新中...",
+      "waiting_one": "{{count}} 件のチャットの作業が終わるのを待っています。その後に更新を開始します。",
+      "waiting_other": "{{count}} 件のチャットの作業が終わるのを待っています。その後に更新を開始します。",
+      "updateNow": "今すぐ更新",
+      "cancel": "更新をキャンセル",
       "confirm": "CraftBot を v{{version}} に更新しますか？更新が終わると再起動します。",
       "confirmMain": "CraftBot を main の最新の変更に更新しますか？更新が終わると再起動します。"
     },

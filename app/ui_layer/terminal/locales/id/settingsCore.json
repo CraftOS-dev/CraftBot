@@ -102,6 +102,10 @@
       "updateTo": "Perbarui ke v{{version}}",
       "updateLatest": "Perbarui ke yang terbaru",
       "updating": "Memperbarui...",
+      "waiting_one": "Menunggu {{count}} obrolan menyelesaikan pekerjaannya. Pembaruan dimulai setelah itu.",
+      "waiting_other": "Menunggu {{count}} obrolan menyelesaikan pekerjaannya. Pembaruan dimulai setelah itu.",
+      "updateNow": "Perbarui sekarang",
+      "cancel": "Batalkan pembaruan",
       "confirm": "Perbarui CraftBot ke v{{version}}? CraftBot dimulai ulang setelah pembaruan selesai.",
       "confirmMain": "Perbarui CraftBot ke perubahan terbaru di main? CraftBot dimulai ulang setelah pembaruan selesai."
     },

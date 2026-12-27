@@ -22,6 +22,8 @@ import {
   selectSoulMd,
   selectUpdateAvailable,
   selectUpdateBranch,
+  selectUpdatePhase,
+  selectUpdateSessions,
   selectUpdateChecked,
   selectUserMd,
 } from '../../../../../browser/frontend/src/store/selectors/generalSettings'
@@ -91,6 +93,8 @@ export function GeneralTab() {
   const updateAvailable = useAppSelector(selectUpdateAvailable)
   const latestVersion = useAppSelector(selectLatestVersion)
   const updateBranch = useAppSelector(selectUpdateBranch)
+  const updatePhase = useAppSelector(selectUpdatePhase)
+  const updateSessions = useAppSelector(selectUpdateSessions)
   const files: Record<AgentFile, { content: string; loaded: boolean }> = {
     'USER.md': { content: useAppSelector(selectUserMd), loaded: useAppSelector(selectHasLoadedUserMd) },
     'SOUL.md': { content: useAppSelector(selectSoulMd), loaded: useAppSelector(selectHasLoadedSoulMd) },
@@ -102,7 +106,6 @@ export function GeneralTab() {
   const savedLanguage = saved?.language ? resolveSupportedLanguage(saved.language) ?? 'en' : null
   const name = saved?.agentName || agentName || ''
 
-  const [updating, setUpdating] = useState(false)
   const [updateLines, setUpdateLines] = useState<string[]>([])
   const [exportOpen, setExportOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -126,9 +129,13 @@ export function GeneralTab() {
     if (savedLanguage) setUiLanguage(savedLanguage)
   }, [savedLanguage])
 
-  // Check for updates once per launch, as the browser does on first open.
+  // Check for updates once per launch, as the browser does on first open,
+  // and again when CraftBot is back from an update.
   useEffect(() => {
-    if (connected && !updateChecked) send('check_update')
+    if (!connected || (updateChecked && !updateLines.length)) return
+    setUpdateLines([])
+    dispatch(resetUpdateCheck())
+    send('check_update')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected])
 
@@ -273,7 +280,6 @@ export function GeneralTab() {
   const runUpdate = () => {
     const message = latestVersion === version ? t('general.update.confirmMain') : t('general.update.confirm', { version: latestVersion })
     form.confirm(message, () => {
-      setUpdating(true)
       setUpdateLines([])
       send('do_update')
     })
@@ -451,13 +457,22 @@ export function GeneralTab() {
             ? { value: t('general.update.onBranch', { branch: updateBranch }), tone: 'warn' as const }
             : { value: t('general.update.upToDate'), tone: 'success' as const }),
     },
-    updateChecked && updateAvailable
+    ...(updatePhase === 'waiting'
+      ? ([
+          { kind: 'note', text: t('general.update.waiting', { count: updateSessions }), indent: 4 },
+          { kind: 'action', id: 'updateCancel', label: t('general.update.cancel'), onRun: () => send('update_cancel') },
+        ] as FormRow[])
+      : []),
+    updatePhase === 'waiting'
+      ? { kind: 'action', id: 'update', label: t('general.update.updateNow'), tone: 'brand', onRun: () => send('update_now') }
+      : updatePhase === 'installing'
+      ? { kind: 'action', id: 'update', label: t('general.update.updating'), tone: 'brand', disabled: true, onRun: () => {} }
+      : updateChecked && updateAvailable
       ? {
           kind: 'action',
           id: 'update',
-          label: updating ? t('general.update.updating') : latestVersion === version ? t('general.update.updateLatest') : t('general.update.updateTo', { version: latestVersion }),
+          label: latestVersion === version ? t('general.update.updateLatest') : t('general.update.updateTo', { version: latestVersion }),
           tone: 'brand',
-          disabled: updating,
           onRun: runUpdate,
         }
       : {
