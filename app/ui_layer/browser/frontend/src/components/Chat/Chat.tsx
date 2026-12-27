@@ -18,6 +18,7 @@ import { useToast } from '../../contexts/ToastContext'
 import { SlashCommandAutocomplete, AttachmentPreviewModal, PlaybookModal } from '../ui'
 import type { SlashCommandAutocompleteHandle } from '../ui'
 import { ChatMessageItem } from '../../pages/Chat/ChatMessage'
+import { ForkedFrom } from '../../pages/Chat/ForkedFrom'
 import { ChatWorkspace, type PanelLayout } from '../ChatWorkspace/ChatWorkspace'
 import { useChatBrowser } from '../MiniBrowser/useChatBrowser'
 import { TypingIndicatorRow } from '../../pages/Chat/TypingIndicator'
@@ -61,8 +62,7 @@ import { ApprovalCards } from './ApprovalCard'
 import { BackgroundTasksButton } from './BackgroundTasksButton'
 import { ContextButton } from './ContextButton'
 import { ReasoningPicker } from './ReasoningPicker'
-import { ForkedFrom } from './ForkedFrom'
-import { forkedFromText, mergeTimeline, withForkMark, type TimelineEntry } from './timeline'
+import { forkedFromText, mergeTimeline, withForkMark, type TimelineEntry, type Translate } from './timeline'
 import { selectSessionActivity } from '../../store/selectors/activity'
 import {
   selectSessionBusy,
@@ -294,7 +294,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const forkedFrom = useAppSelector(state => state.sessions.sessions.find(session => session.id === sessionId)?.forkedFrom)
   const forkSource = useAppSelector(state => forkedFrom ? state.sessions.sessions.find(session => session.id === forkedFrom.sessionId) : undefined)
   const timeline = useMemo<TimelineEntry[]>(
-    () => mergeTimeline(withForkMark(messages, sessionId, forkedFrom, forkedFromText(forkSource, t as unknown as Parameters<typeof forkedFromText>[1])), activity),
+    () => mergeTimeline(withForkMark(messages, sessionId, forkedFrom, forkedFromText(forkSource, t as unknown as Translate)), activity),
     [messages, activity, sessionId, forkedFrom, forkSource, t],
   )
 
@@ -1783,7 +1783,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                       </div>
                     )}
                     {entry.kind === 'message' && entry.message.style === 'fork' ? (
-                      <ForkedFrom source={forkSource} text={entry.message.content} />
+                      <ForkedFrom message={entry.message} source={forkSource} />
                     ) : entry.kind === 'message' ? (
                       <ChatMessageItem
                         message={entry.message}

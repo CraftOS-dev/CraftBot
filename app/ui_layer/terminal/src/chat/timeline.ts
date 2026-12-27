@@ -28,7 +28,7 @@ export type Unit =
 
 const LIVE: ReadonlySet<string> = new Set(['running', 'waiting', 'paused', 'pending'])
 
-/** A session's messages; a fork's with the line that names where it came from. */
+/** A session's messages; a fork's with the message that names where it came from. */
 export function messagesWithFork(messages: ChatMessage[], sessions: SessionInfo[], sessionId: string): ChatMessage[] {
   const forkedFrom = sessions.find(session => session.id === sessionId)?.forkedFrom
   if (!forkedFrom) return messages

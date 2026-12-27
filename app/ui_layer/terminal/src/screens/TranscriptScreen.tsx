@@ -129,7 +129,7 @@ function messageLines(message: ChatMessage, columns: number, detailsOpen: boolea
   const g = glyphs()
   const { text, quoted } =
     message.style === 'user' ? splitReply(message.content ?? '') : { text: message.content ?? '', quoted: null }
-  const lines = [...(message.style === 'fork' ? [] : [senderLine(message)]), ...renderMessage({ ...message, content: text, details: undefined }, columns)]
+  const lines = [senderLine(message), ...renderMessage({ ...message, content: text, details: undefined }, columns)]
   if (quoted) {
     lines.push(`${tone.muted(g.vbar)} ${tone.muted(t('transcript.replyingTo'))}`)
     for (const line of renderMarkdown(quoted, Math.max(20, columns - 2))) lines.push(`${tone.muted(g.vbar)} ${tone.muted(line)}`)

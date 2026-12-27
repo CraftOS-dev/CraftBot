@@ -48,7 +48,7 @@ export interface ChatMessage {
   uiArtifact?: GenerativeUIArtifact | ClosedGenerativeUIArtifact
   sender: string
   content: string
-  /** 'fork': the line under the messages that a fork copied (withForkMark). */
+  /** 'fork': the system message under the ones that a fork copied (withForkMark). */
   style: 'user' | 'agent' | 'system' | 'error' | 'info' | 'fork'
   timestamp: number
   messageId: string

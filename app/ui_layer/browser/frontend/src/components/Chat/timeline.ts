@@ -6,20 +6,23 @@ export type TimelineEntry =
   | { kind: 'message'; ts: number; message: ChatMessage }
   | { kind: 'activity'; ts: number; item: ActionItem }
 
-/** A fork's messages with a line where the fork begins: under the ones it
- *  copied, above the ones said in it. */
+/** A fork's messages with a system message where the fork begins: under the
+ *  ones it copied, above the ones said in it. */
 export function withForkMark(messages: ChatMessage[], sessionId: string, forkedFrom: SessionInfo['forkedFrom'], text: string): ChatMessage[] {
   if (!forkedFrom) return messages
   const { at } = forkedFrom
-  const mark: ChatMessage = { style: 'fork', messageId: `fork:${at}`, sender: '', content: text, timestamp: at, sessionId }
+  const mark: ChatMessage = { style: 'fork', messageId: `fork:${at}`, sender: 'System', content: text, timestamp: at, sessionId }
   return [...messages.filter(m => m.timestamp <= at), mark, ...messages.filter(m => m.timestamp > at)]
 }
 
-/** What that line says. The chat it was forked from may be deleted by now. */
-export function forkedFromText(source: SessionInfo | undefined, t: (key: string, options?: Record<string, unknown>) => string): string {
-  if (!source) return t('chat:fork.fromUnknown')
-  return t('chat:fork.from', { title: source.type === 'main' ? t('nav:items.main') : source.title })
-}
+/** i18next's own "t", for keys of more than one namespace. */
+export type Translate = (key: string, options?: Record<string, unknown>) => string
+
+export const forkSourceTitle = (source: SessionInfo, t: Translate): string => source.type === 'main' ? t('nav:items.main') : source.title
+
+/** What it says. The chat it was forked from may be deleted by now. */
+export const forkedFromText = (source: SessionInfo | undefined, t: Translate): string =>
+  source ? t('chat:fork.from', { title: forkSourceTitle(source, t) }) : t('chat:fork.fromUnknown')
 
 const messageTs = (message: ChatMessage) => message.timestamp * 1000
 const activityTs = (item: ActionItem) => item.createdAt ?? 0
