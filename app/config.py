@@ -11,7 +11,14 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from app import paths
-from app.settings_store import settings_transaction, settings_write_lock, write_settings
+from app.settings_store import (
+    SettingsUnreadableError,
+    load_settings,
+    read_settings,
+    settings_transaction,
+    settings_write_lock,
+    write_settings,
+)
 
 
 def get_project_root() -> Path:
@@ -194,17 +201,15 @@ def get_settings(reload: bool = False) -> Dict[str, Any]:
     if _settings_cache is not None and not reload:
         return _settings_cache
 
-    if not SETTINGS_CONFIG_PATH.exists():
-        _settings_cache = _get_default_settings()
-        return _settings_cache
-
+    _settings_cache = None
     try:
-        with open(SETTINGS_CONFIG_PATH, "r", encoding="utf-8") as f:
-            _settings_cache = json.load(f)
-        return _settings_cache
-    except (json.JSONDecodeError, IOError):
+        _settings_cache = read_settings(SETTINGS_CONFIG_PATH)
+    except SettingsUnreadableError:
+        # Not cached: the file counts again as soon as it can be read.
+        return _get_default_settings()
+    if _settings_cache is None:
         _settings_cache = _get_default_settings()
-        return _settings_cache
+    return _settings_cache
 
 
 def get_app_version() -> str:
@@ -641,19 +646,13 @@ def set_mini_browser_setting(key: str, value: Any) -> None:
         return
     with _settings_write_lock:
         try:
-            if SETTINGS_CONFIG_PATH.exists():
-                with open(SETTINGS_CONFIG_PATH, "r", encoding="utf-8") as f:
-                    settings = json.load(f)
-            else:
-                settings = _get_default_settings()
-            if not isinstance(settings, dict):
-                raise ValueError("settings.json is not a JSON object")
+            settings = load_settings(SETTINGS_CONFIG_PATH, _get_default_settings())
             section = settings.get("mini_browser")
             if not isinstance(section, dict):
                 section = settings["mini_browser"] = {}
             section[key] = cleaned
             save_settings(settings)
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, SettingsUnreadableError) as e:
             logger.warning(f"[SETTINGS] Could not save mini_browser.{key}: {e}")
 
 

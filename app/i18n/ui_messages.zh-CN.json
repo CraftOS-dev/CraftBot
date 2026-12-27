@@ -5,6 +5,7 @@
   "model_no_model_specified": "未指定模型",
   "model_test_failed": "测试失败",
   "model_api_key_in_use": "此密钥是当前模型供应商 {provider} 的唯一凭据。请先选择其他供应商，再移除它。",
+  "settings_file_unreadable": "无法读取设置文件，CraftBot 正在使用默认设置。该文件及其中的 API 密钥未被更改。修复文件之前，无法保存新的设置。\n\n文件：{path}\n原因：{reason}",
 
   "agentapp_project_created": "项目已创建，正在开始开发…",
   "agentapp_dev_run_failed": "启动开发运行失败",

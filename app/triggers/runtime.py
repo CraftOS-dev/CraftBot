@@ -293,6 +293,10 @@ class SessionRuntimeManager:
         except Exception:
             return False
 
+    def is_idle(self) -> bool:
+        """No session is executing a turn. Safe to ask from any thread."""
+        return not self._turns
+
     # ─────────────────────── Lifecycle ──────────────────────────────────────
 
     async def start(self) -> None:

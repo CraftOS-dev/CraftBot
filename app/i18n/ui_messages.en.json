@@ -5,6 +5,7 @@
   "model_no_model_specified": "No model specified",
   "model_test_failed": "Test failed",
   "model_api_key_in_use": "This key is the only credential for {provider}, your active model provider. Choose another provider before removing it.",
+  "settings_file_unreadable": "The settings file cannot be read, so CraftBot uses default settings. The file and its API keys are not changed, and new settings cannot be saved until the file is corrected.\n\nFile: {path}\nReason: {reason}",
 
   "agentapp_project_created": "Project created, starting development...",
   "agentapp_dev_run_failed": "Failed to start development run",
