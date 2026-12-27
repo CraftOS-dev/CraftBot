@@ -43,6 +43,11 @@
     "language": "語言",
     "languagePicker": "介面語言",
     "languageSaved": "語言已儲存",
+    "keepAwake": "讓電腦保持喚醒",
+    "keepAwakeWorking": "CraftBot 工作時",
+    "keepAwakeAlways": "一律",
+    "keepAwakeNever": "永不",
+    "keepAwakeSaved": "設定已儲存",
     "saveFailed": "無法儲存：{{error}}",
     "avatar": {
       "label": "頭像檔案",

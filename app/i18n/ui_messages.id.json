@@ -39,6 +39,7 @@
   "update_launching": "Meluncurkan pembaru di jendela baru (menarik {branch})...",
   "update_shutting_down": "Mematikan, pembaru akan segera meluncurkan ulang CraftBot.",
   "update_failed": "Pembaruan gagal: {error}",
+  "crash_restarted": "CraftBot berhenti secara tidak terduga dan telah dimulai kembali. Pekerjaan yang belum selesai dilanjutkan.",
 
   "onboarding_intro_title": "Senang bertemu dengan Anda, saya CraftBot!",
   "onboarding_intro_desc": "Senang bertemu dengan Anda, saya CraftBot! Saya di sini untuk membantu Anda dalam pekerjaan maupun kehidupan. Nah, sebelum kita mulai, ada beberapa pengaturan dasar yang perlu kita konfigurasikan.",

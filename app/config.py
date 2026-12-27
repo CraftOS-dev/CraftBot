@@ -759,6 +759,26 @@ def set_ui_language(lang_code: str) -> None:
     save_settings(settings)
 
 
+def get_keep_awake() -> str:
+    """When CraftBot keeps the computer awake (app/keep_awake.py)."""
+    from app.keep_awake import DEFAULT_MODE, MODES
+
+    mode = get_settings().get("general", {}).get("keep_awake")
+    return mode if mode in MODES else DEFAULT_MODE
+
+
+@settings_transaction
+def set_keep_awake(mode: str) -> None:
+    """Persist settings.json ``general.keep_awake``."""
+    from app.keep_awake import MODES
+
+    if mode not in MODES:
+        raise ValueError(f"Unknown keep-awake mode: {mode}")
+    settings = get_settings(reload=True)
+    settings.setdefault("general", {})["keep_awake"] = mode
+    save_settings(settings)
+
+
 @settings_transaction
 def detect_and_save_os_language() -> str:
     """Detect OS language and save to settings. Called on first launch only.

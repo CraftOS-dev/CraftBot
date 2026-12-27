@@ -43,6 +43,11 @@
     "language": "Language",
     "languagePicker": "Interface language",
     "languageSaved": "Language saved",
+    "keepAwake": "Keep the computer awake",
+    "keepAwakeWorking": "While CraftBot works",
+    "keepAwakeAlways": "Always",
+    "keepAwakeNever": "Never",
+    "keepAwakeSaved": "Setting saved",
     "saveFailed": "Could not save: {{error}}",
     "avatar": {
       "label": "Avatar file",

@@ -43,6 +43,11 @@
     "language": "言語",
     "languagePicker": "表示言語",
     "languageSaved": "言語を保存しました",
+    "keepAwake": "コンピューターのスリープを防ぐ",
+    "keepAwakeWorking": "CraftBot の作業中",
+    "keepAwakeAlways": "常に",
+    "keepAwakeNever": "しない",
+    "keepAwakeSaved": "設定を保存しました",
     "saveFailed": "保存できませんでした: {{error}}",
     "avatar": {
       "label": "アバターファイル",

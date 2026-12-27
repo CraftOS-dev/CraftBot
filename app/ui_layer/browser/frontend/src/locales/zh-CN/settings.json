@@ -26,6 +26,13 @@
       "label": "语言",
       "hint": "CraftBot 界面的语言"
     },
+    "keepAwake": {
+      "label": "保持电脑唤醒",
+      "hint": "防止电脑因闲置而进入睡眠。屏幕仍可关闭，合上笔记本电脑的盖子仍会使其睡眠。",
+      "working": "CraftBot 工作时",
+      "always": "始终",
+      "never": "从不"
+    },
     "tour": {
       "label": "产品导览",
       "button": "开始导览",

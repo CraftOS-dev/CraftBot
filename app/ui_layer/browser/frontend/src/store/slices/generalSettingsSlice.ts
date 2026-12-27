@@ -14,7 +14,11 @@ const AGENT_FILE_NAMES: readonly string[] = ['USER.md', 'AGENT.md', 'SOUL.md', '
 export interface GeneralSettingsValues {
   agentName: string
   language: string
+  /** When CraftBot keeps the computer awake; empty until the server says. */
+  keepAwake: KeepAwakeMode | ''
 }
+
+export type KeepAwakeMode = 'working' | 'always' | 'never'
 
 interface GeneralSettingsState {
   settings: GeneralSettingsValues | null
@@ -55,10 +59,11 @@ const generalSettingsSlice = createSlice({
   initialState,
   reducers: {
     applySettings(state, action: PayloadAction<Partial<GeneralSettingsValues>>) {
-      const { agentName, language } = action.payload
+      const { agentName, language, keepAwake } = action.payload
       state.settings = {
         agentName: agentName ?? state.settings?.agentName ?? '',
         language: language ?? state.settings?.language ?? '',
+        keepAwake: keepAwake ?? state.settings?.keepAwake ?? '',
       }
     },
     setAgentFile(state, action: PayloadAction<{ filename: AgentFileName; content: string }>) {
@@ -101,18 +106,20 @@ export default generalSettingsSlice.reducer
 // `theme` in these payloads is ignored: the theme is a local UI preference
 // (ThemeContext) and the backend value is a hard-coded placeholder.
 register('settings_get', (data, dispatch) => {
-  const d = data as { success: boolean; settings?: { agentName?: string; language?: string } }
+  const d = data as { success: boolean; settings?: Partial<GeneralSettingsValues> }
   if (d.success && d.settings) {
-    dispatch(applySettings({ agentName: d.settings.agentName, language: d.settings.language }))
+    const { agentName, language, keepAwake } = d.settings
+    dispatch(applySettings({ agentName, language, keepAwake }))
   }
 })
 
 // A save from any tab echoes the saved values; apply them at once rather
 // than waiting for the refetch its resource change triggers.
 register('settings_update', (data, dispatch) => {
-  const d = data as { success: boolean; settings?: { agentName?: string; language?: string } }
+  const d = data as { success: boolean; settings?: Partial<GeneralSettingsValues> }
   if (d.success && d.settings) {
-    dispatch(applySettings({ agentName: d.settings.agentName, language: d.settings.language }))
+    const { agentName, language, keepAwake } = d.settings
+    dispatch(applySettings({ agentName, language, keepAwake }))
   }
 })
 
