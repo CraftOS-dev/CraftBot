@@ -10,6 +10,7 @@ Manages connections to individual MCP servers with support for multiple transpor
 """
 
 import asyncio
+import functools
 import json
 import os
 import re
@@ -1662,9 +1663,13 @@ class MCPServerConnection:
         self.config = config
         self._transport: Optional[MCPTransport] = None
         self._tools: List[MCPTool] = []
-        self.auth = auth_for(config)
         # Why the last connect() failed; safe to show (no credentials).
         self.last_error: Optional[str] = None
+
+    @functools.cached_property
+    def auth(self) -> Optional[MCPAuth]:
+        """Browser sign-in; None when the server does not use it."""
+        return auth_for(self.config)
 
     @property
     def is_connected(self) -> bool:
