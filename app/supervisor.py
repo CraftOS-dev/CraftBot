@@ -144,16 +144,20 @@ def _reports() -> List[Path]:
     return sorted(REPORTS_DIR.glob("crash_*.txt"))
 
 
-def take_new_reports() -> List[Path]:
-    """The reports written since the last call, oldest first."""
-    shown = REPORTS_DIR / _SHOWN_FILE
+def new_reports() -> List[Path]:
+    """The reports the user has not seen yet, oldest first."""
     try:
-        last = shown.read_text(encoding="utf-8").strip()
+        last = (REPORTS_DIR / _SHOWN_FILE).read_text(encoding="utf-8").strip()
     except OSError:
         last = ""
-    new = [report for report in _reports() if report.name > last]
+    return [report for report in _reports() if report.name > last]
+
+
+def take_new_reports() -> List[Path]:
+    """``new_reports()``, and from now on they count as seen."""
+    new = new_reports()
     if new:
-        shown.write_text(new[-1].name, encoding="utf-8")
+        (REPORTS_DIR / _SHOWN_FILE).write_text(new[-1].name, encoding="utf-8")
     return new
 
 

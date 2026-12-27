@@ -1449,6 +1449,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         """Tell the user, in the main chat, about each crash since the last
         start, with the end of its report."""
         from app import supervisor
+        from app.onboarding import onboarding_manager
 
         def read() -> list[tuple[Path, str]]:
             return [
@@ -1463,9 +1464,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             return
         for path, report in reports:
             await self._display_chat_message(
-                "Error",
+                onboarding_manager.state.agent_name or "Agent",
                 tui("crash_restarted", path=str(path)),
-                "error",
+                "agent",
                 details=report,
             )
 

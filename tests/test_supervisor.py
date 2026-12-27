@@ -1,6 +1,7 @@
 """The agent is started again after a crash, within limits, and each crash
 leaves a report that the next start shows once."""
 
+import asyncio
 import os
 import signal
 
@@ -155,8 +156,31 @@ def test_only_the_newest_reports_stay_and_each_is_shown_once(world):
         (supervisor.REPORTS_DIR / f"crash_2025010{n}000000.txt").write_text("x")
     supervisor.write_report(1, 0.0, "1")
     assert len(_reports()) == supervisor.MAX_REPORTS
+    assert supervisor.new_reports() == _reports()
     assert supervisor.take_new_reports() == _reports()
-    assert supervisor.take_new_reports() == []
+    assert supervisor.new_reports() == supervisor.take_new_reports() == []
+
+
+def test_a_crash_is_one_ordinary_message_with_its_report(world, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.ui_layer.adapters.browser_adapter import BrowserAdapter
+
+    shown = []
+
+    async def display(sender, message, style, details=None):
+        shown.append((sender, message, style, details))
+
+    named = SimpleNamespace(state=SimpleNamespace(agent_name="Sage"))
+    monkeypatch.setattr("app.onboarding.onboarding_manager", named)
+    supervisor.REPORTS_DIR.mkdir()
+    report = supervisor.write_report(1, 0.0, "9.9.9")
+    adapter = SimpleNamespace(_display_chat_message=display)
+    for _start in range(2):
+        asyncio.run(BrowserAdapter._report_crashes(adapter))
+    ((sender, message, style, details),) = shown
+    assert (sender, style) == ("Sage", "agent")
+    assert str(report) in message and "9.9.9" in details
 
 
 def test_exit_codes_pass_through_a_parent_process():

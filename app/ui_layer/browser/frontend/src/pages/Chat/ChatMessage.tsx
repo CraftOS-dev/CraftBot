@@ -88,7 +88,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const agentProfilePictureUrl = useAppSelector(selectAgentProfilePictureUrl)
 
   const canCopy = message.style === 'user' || message.style === 'agent'
-  const isError = message.style === 'error'
 
   // Reply and quoting a selection are offered on agent bubbles, except ones
   // presenting options that require an explicit choice via the option buttons.
@@ -162,14 +161,16 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               className={styles.detailsToggle}
               onClick={() => setDetailsExpanded(v => !v)}
               aria-expanded={detailsExpanded}
-              title={isError ? undefined : detailsExpanded ? t('chat:message.hideReceived') : t('chat:message.showReceived')}
+              title={isAgent ? undefined : detailsExpanded ? t('chat:message.hideReceived') : t('chat:message.showReceived')}
             >
               <ChevronRight
                 size={14}
                 className={`${styles.detailsChevron} ${detailsExpanded ? styles.detailsChevronOpen : ''}`}
               />
               <span>
-                {isError
+                {/* CraftBot's own details are a crash report; a system
+                    message's are the message that came in. */}
+                {isAgent
                   ? detailsExpanded ? t('chat:message.hideReport') : t('chat:message.showReport')
                   : detailsExpanded ? t('chat:message.hideMessage') : t('chat:message.showMessage')}
               </span>
