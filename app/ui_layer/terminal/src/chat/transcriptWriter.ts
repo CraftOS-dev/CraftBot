@@ -15,7 +15,7 @@
  */
 import { groupOf, renderBackgroundEnd, renderSessionDivider, renderUnit, renderWelcome, type Group } from '../render/transcript'
 import { inBackground } from './activity'
-import { buildUnits, type Unit } from './timeline'
+import { buildUnits, messagesWithFork, type Unit } from './timeline'
 import { requestHistory } from './intents'
 import { selectSessionHistoryStatus, selectSessionMessages } from '../../../browser/frontend/src/store/selectors/messages'
 import { selectSessionActivity } from '../../../browser/frontend/src/store/selectors/activity'
@@ -98,7 +98,7 @@ onInboundMessage(msg => {
 
 export function unitsOf(state: RootState, sessionId: string): Unit[] {
   return buildUnits(
-    selectSessionMessages(state, sessionId),
+    messagesWithFork(selectSessionMessages(state, sessionId), state.sessions.sessions, sessionId),
     selectSessionActivity(state, sessionId),
     selectSessionBusy(state, sessionId),
   )

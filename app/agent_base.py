@@ -704,29 +704,31 @@ class AgentBase:
     async def fork_session(
         self, session_id: str, message_id: Optional[str] = None
     ) -> Optional[Session]:
-        """Create a session that starts as a copy of another one, up to and
-        including an agent message (None: all of it). See app/session/fork.py.
-        None when there is no such session or message."""
+        """Create a session that starts as a copy of another one: what came
+        before one of its user messages (None: all of it). See
+        app/session/fork.py. None when there is nothing to copy."""
         from app.session import fork
         from app.usage.chat_storage import get_chat_storage
 
         source = self.session_manager.get(session_id)
         if source is None or source.type == SessionType.MEMORY:
             return None
-        until = None
+        storage, message = get_chat_storage(), None
         if message_id is not None:
             message = await asyncio.to_thread(
-                get_chat_storage().get_message_by_id, session_id, message_id
+                storage.get_message_by_id, session_id, message_id
             )
-            if message is None:
+            if message is None or message.style != "user":
                 return None
-            until = message.timestamp
+        elif not await asyncio.to_thread(storage.get_recent_messages, session_id, 1):
+            return None
         records, head = [], None
         if self.event_stream_manager.has_stream(session_id):
             stream = self.event_stream_manager.get_stream_by_id(session_id)
             records, head = list(stream.tail_events), stream.head_summary
-        if until is not None:
-            records = fork.records_up_to(records, until)
+        cut = None
+        if message is not None:
+            records, cut = fork.before_message(records, message)
 
         session = self.create_chat_session(
             title=fork.fork_title(source.title),
@@ -742,7 +744,7 @@ class AgentBase:
                 fork.copy_history,
                 source.id,
                 session.id,
-                until,
+                cut,
                 (source.workspace_dir, session.workspace_dir),
             )
         except Exception:
@@ -759,6 +761,7 @@ class AgentBase:
         stream.mark_delivered()
         session.selected_skills = stream.loaded_skills()
         session.show_app(source.shown_app_key)
+        session.forked_from, session.forked_at = source.id, time.time()
         self.session_manager.persist(session.id)
         logger.info(f"[SESSION] Forked {source.id} to {session.id}")
         return session

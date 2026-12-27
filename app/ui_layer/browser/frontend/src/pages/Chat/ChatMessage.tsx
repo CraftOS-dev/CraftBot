@@ -27,8 +27,9 @@ interface ChatMessageProps {
   onQuestionSend?: (messageId: string, answers: QuestionAnswer[]) => void
   /** Hover Reply on agent bubbles: quote this message's text in the next send. */
   onReply?: (text: string) => void
-  /** Hover Fork on agent bubbles: continue in a copy of the chat up to here. */
-  onFork?: (messageId: string) => void
+  /** Hover Fork on user bubbles: a copy of the chat before the message, with
+   *  its own text and the agent text it quoted back in the input. */
+  onFork?: (message: ChatMessageType, text: string, quoted: string | null) => void
   /** A click on the reference to the message this one replied to: bring
    *  that message into view. Given this message's id and the quoted text. */
   onShowReplied?: (replyingMessageId: string, quoted: string) => void
@@ -98,7 +99,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const canReply = message.style === 'agent' && !!onReply && !hasPendingOptions
 
   // A message still on its way has no stored row to fork at.
-  const canFork = message.style === 'agent' && !!onFork && !message.streaming && !message.pending
+  const canFork = message.style === 'user' && !!onFork && !message.pending && !message.submissionError
 
   // User messages that replied to an agent bubble carry the quoted
   // original after REPLY_MARKER — split it out for the callout.
@@ -246,7 +247,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               size="sm"
               onClick={(e) => {
                 e.stopPropagation()
-                onFork?.(message.messageId)
+                onFork?.(message, userMessage, replyContext)
               }}
               tooltip={t('chat:message.forkTooltip')}
             />

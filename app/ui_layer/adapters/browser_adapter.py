@@ -3968,6 +3968,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             is session,
             "shownAppKey": session.shown_app_key,
             "linkedAppKeys": session.linked_app_keys,
+            "forkedFrom": (
+                {"sessionId": session.forked_from, "at": session.forked_at}
+                if session.forked_from
+                else None
+            ),
             "reasoningEffort": session.reasoning_effort,
             # The last decision request, for the context menu's context and
             # cache readout; null until the session's first request.
@@ -4046,8 +4051,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             logger.error(f"[SESSION] Delete failed for {session_id}: {e}")
 
     async def _handle_session_fork(self, data: Dict[str, Any]) -> None:
-        """Fork a session at one of its agent messages (the message's fork
-        action). The client that asked opens the copy."""
+        """Fork a session before one of its user messages (the message's fork
+        action). The client that asked opens the copy, with that message in
+        its input."""
         session_id = (data.get("sessionId") or "").strip()
         client_id = data.get("clientId")
         try:

@@ -16,6 +16,8 @@
   "agentapp_installing_marketplace": "マーケットプレイスからインストール中...",
 
   "session_fork_title": "{title}（分岐）",
+  "session_fork_busy": "エージェントはまだ作業中です。終わったら、もう一度 /fork をお試しください。",
+  "session_fork_empty": "分岐できる内容がまだありません。",
 
   "memory_disabled": "メモリーが無効です。まずメモリーモードを有効にしてください。",
   "memory_no_unprocessed_events": "処理を待っているメッセージはありません。",

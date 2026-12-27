@@ -17,9 +17,12 @@ import sqlite3
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
 
 from agent_core.core.session import MAIN_SESSION_ID
+
+if TYPE_CHECKING:
+    from app.session.fork import Cut
 
 try:
     from app.logger import logger
@@ -338,10 +341,10 @@ class ChatStorage:
         self,
         source_id: str,
         target_id: str,
-        until: Optional[float],
+        cut: Optional["Cut"],
         rewrite: Callable[[str], str],
     ) -> List[StoredChatMessage]:
-        """Copy a session's messages, up to and including ``until``, with the
+        """Copy a session's messages, before ``cut`` (None: all), with the
         images they show. ``rewrite`` is applied to everything they say about
         files. Returns the copies, oldest first."""
         source_key, target_key = _ui_session_key(source_id), _ui_session_key(target_id)
@@ -353,8 +356,13 @@ class ChatStorage:
         with sqlite3.connect(self._db_path) as conn:
             rows = conn.execute(
                 f"SELECT {_ROW_COLUMNS} FROM chat_messages "
-                "WHERE session_id = ? AND timestamp <= ? ORDER BY timestamp, id",
-                (source_id, float("inf") if until is None else until),
+                "WHERE session_id = ? AND timestamp < ? "
+                "AND (style != 'user' OR timestamp < ?) ORDER BY timestamp, id",
+                (
+                    source_id,
+                    cut.read_at if cut else float("inf"),
+                    cut.said_at if cut else float("inf"),
+                ),
             ).fetchall()
             copies = []
             for row in rows:

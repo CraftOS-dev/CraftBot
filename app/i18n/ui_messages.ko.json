@@ -16,6 +16,8 @@
   "agentapp_installing_marketplace": "마켓플레이스에서 설치하는 중...",
 
   "session_fork_title": "{title} (분기)",
+  "session_fork_busy": "에이전트가 아직 작업 중입니다. 끝나면 /fork를 다시 시도하세요.",
+  "session_fork_empty": "아직 분기할 내용이 없습니다.",
 
   "memory_disabled": "메모리가 비활성화되어 있습니다. 먼저 메모리 모드를 활성화하세요.",
   "memory_no_unprocessed_events": "처리를 기다리는 메시지가 없습니다.",

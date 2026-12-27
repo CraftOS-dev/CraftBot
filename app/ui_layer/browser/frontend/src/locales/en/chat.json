@@ -37,6 +37,10 @@
     "today": "Today",
     "yesterday": "Yesterday"
   },
+  "fork": {
+    "from": "Forked from {{title}}",
+    "fromUnknown": "Forked from another chat"
+  },
   "unread": {
     "aria": "New messages",
     "label": "New"

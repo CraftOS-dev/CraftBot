@@ -161,6 +161,36 @@
   letter-spacing: 0.01em;
 }
 
+/* The date divider's label, naming the chat a fork came from. */
+.forkedFrom {
+  display: inline-flex;
+  flex-shrink: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 80%;
+  font-family: inherit;
+}
+
+.forkedFrom svg {
+  flex-shrink: 0;
+}
+
+.forkedFromText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.forkedFrom {
+  cursor: pointer;
+}
+
+button.forkedFrom:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
 /* Floating scroll-to-bottom affordance. Appears when the user has scrolled
    away from the latest message; click to jump back to the bottom. */
 .scrollToBottomBtn {

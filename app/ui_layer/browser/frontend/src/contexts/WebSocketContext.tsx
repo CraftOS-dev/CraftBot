@@ -131,7 +131,8 @@ interface WebSocketContextType extends WebSocketState {
   deleteSession: (sessionId: string) => void
   renameSession: (sessionId: string, title: string) => void
   /** Continue a session in a copy of it, up to one of its agent messages. */
-  forkSession: (sessionId: string, messageId: string) => void
+  /** `message` is what the fork's input gets: the user message it was forked at. */
+  forkSession: (sessionId: string, messageId: string, message: Omit<PendingChatSubmission, 'sessionId'>) => void
   clearSession: (sessionId: string) => void
   /** Close a Generative UI output for good (its code and saved progress). */
   closeGenerativeUI: (sessionId: string, artifactId: string) => void
@@ -198,8 +199,9 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
   // one of these clientIds, this client is the sender and opens the real
   // session's route.
   const pendingDraftClientIdsRef = useRef<Map<string, string>>(new Map())
-  // clientIds of forks this client asked for: it opens them.
-  const pendingForksRef = useRef<Set<string>>(new Set())
+  // The forks this client asked for, by clientId: it opens them, with this
+  // message in their input.
+  const pendingForksRef = useRef(new Map<string, Omit<PendingChatSubmission, 'sessionId'>>())
 
   // Send-or-queue: delegate to the shared SocketClient which owns the
   // outbox and reconnect lifecycle. User actions (send, delete, launch,
@@ -283,7 +285,10 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
           clientId: string | null
         }
         const source = sourceId === 'main' ? '/' : `/session/${sourceId}`
-        const mine = clientId ? pendingForksRef.current.delete(clientId) : pathnameRef.current === source
+        const message = clientId ? pendingForksRef.current.get(clientId) : undefined
+        if (clientId) pendingForksRef.current.delete(clientId)
+        if (message) dispatch(restoreSubmission({ ...message, sessionId: session.id }))
+        const mine = clientId ? !!message : pathnameRef.current === source
         if (mine) navigateRef.current(`/session/${session.id}`, { state: { focusComposer: true } })
         break
       }
@@ -527,9 +532,9 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     sendOrQueue(JSON.stringify({ type: 'session_rename', sessionId, title }))
   }, [sendOrQueue])
 
-  const forkSession = useCallback((sessionId: string, messageId: string) => {
+  const forkSession = useCallback((sessionId: string, messageId: string, message: Omit<PendingChatSubmission, 'sessionId'>) => {
     const clientId = newClientId()
-    pendingForksRef.current.add(clientId)
+    pendingForksRef.current.set(clientId, message)
     sendOrQueue(JSON.stringify({ type: 'session_fork', sessionId, messageId, clientId }))
   }, [sendOrQueue])
 

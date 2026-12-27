@@ -3,6 +3,10 @@
     "today": "今天",
     "yesterday": "昨天"
   },
+  "fork": {
+    "from": "分支自 {{title}}",
+    "fromUnknown": "分支自另一個聊天"
+  },
   "unread": {
     "aria": "新訊息",
     "label": "新"

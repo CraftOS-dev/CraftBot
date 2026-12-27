@@ -61,7 +61,8 @@ import { ApprovalCards } from './ApprovalCard'
 import { BackgroundTasksButton } from './BackgroundTasksButton'
 import { ContextButton } from './ContextButton'
 import { ReasoningPicker } from './ReasoningPicker'
-import { mergeTimeline, type TimelineEntry } from './timeline'
+import { ForkedFrom } from './ForkedFrom'
+import { forkedFromText, mergeTimeline, withForkMark, type TimelineEntry } from './timeline'
 import { selectSessionActivity } from '../../store/selectors/activity'
 import {
   selectSessionBusy,
@@ -290,9 +291,11 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   // Chat-send items stay in the timeline HERE so chunking can tell a
   // "reply-only" chunk apart from real work — they are dropped from the
   // rendered rows in the chunking pass below.
+  const forkedFrom = useAppSelector(state => state.sessions.sessions.find(session => session.id === sessionId)?.forkedFrom)
+  const forkSource = useAppSelector(state => forkedFrom ? state.sessions.sessions.find(session => session.id === forkedFrom.sessionId) : undefined)
   const timeline = useMemo<TimelineEntry[]>(
-    () => mergeTimeline(messages, activity),
-    [messages, activity],
+    () => mergeTimeline(withForkMark(messages, sessionId, forkedFrom, forkedFromText(forkSource, t as unknown as Parameters<typeof forkedFromText>[1])), activity),
+    [messages, activity, sessionId, forkedFrom, forkSource, t],
   )
 
   // The reply messages being written, as bubbles, until the real message
@@ -546,18 +549,6 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     element.setSelectionRange(pending.position, pending.position)
     setCaret({ start: pending.position, end: pending.position })
   }, [input, sessionId])
-  const restoredSubmission = useAppSelector(state => state.chatInput.pendingSubmissions[sessionId])
-  useEffect(() => {
-    if (!restoredSubmission) return
-    setInput(input ? `${input}\n${restoredSubmission.content}` : restoredSubmission.content)
-    setPendingAttachments(previous => [...previous, ...restoredSubmission.attachments])
-    setPendingReferences(previous => [...new Map([...previous, ...restoredSubmission.references.map(r => ({ ...r, description: '', updatedAt: '' }))].map(r => [referenceKey(r), r])).values()])
-    if (restoredSubmission.replyContext?.originalMessage) {
-      setReplyTarget({ originalContent: restoredSubmission.replyContext.originalMessage })
-    }
-    dispatch(consumeSubmission(sessionId))
-    inputRef.current?.focus()
-  }, [restoredSubmission, dispatch, sessionId, input, setInput, setReplyTarget])
 
   const autocompleteRef = useRef<SlashCommandAutocompleteHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -829,6 +820,22 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
       setIsListening(false)
     }
   })
+
+  // A message back in the input: one that was not sent, or the one a chat was
+  // forked at. After the reset above, which empties the input of the chat
+  // that was open before.
+  const restoredSubmission = useAppSelector(state => state.chatInput.pendingSubmissions[sessionId])
+  useEffect(() => {
+    if (!restoredSubmission) return
+    setInput(input ? `${input}\n${restoredSubmission.content}` : restoredSubmission.content)
+    setPendingAttachments(previous => [...previous, ...restoredSubmission.attachments])
+    setPendingReferences(previous => [...new Map([...previous, ...restoredSubmission.references.map(r => ({ ...r, description: '', updatedAt: '' }))].map(r => [referenceKey(r), r])).values()])
+    if (restoredSubmission.replyContext?.originalMessage) {
+      setReplyTarget({ originalContent: restoredSubmission.replyContext.originalMessage })
+    }
+    dispatch(consumeSubmission(sessionId))
+    inputRef.current?.focus()
+  }, [restoredSubmission, dispatch, sessionId, input, setInput, setReplyTarget])
 
   // Wait for the session's real history page before locking in the unread
   // marker — computing it against the partial init seed picks an id that
@@ -1226,8 +1233,13 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     setReplyTarget({ originalContent: text })
   }, [setReplyTarget])
 
-  const handleFork = useCallback((messageId: string) => {
-    forkSession(sessionId, messageId)
+  const handleFork = useCallback((message: ChatMessage, text: string, quoted: string | null) => {
+    forkSession(sessionId, message.messageId, {
+      content: text,
+      replyContext: quoted ? { originalMessage: quoted } : undefined,
+      attachments: (message.attachments ?? []).map(({ name, type, size, path, url }) => ({ name, type, size, content: '', serverPath: path, url })),
+      references: (message.references ?? []).map(({ kind, targetId, label }) => ({ kind, targetId, label })),
+    })
   }, [forkSession, sessionId])
 
   // A comment on selected agent text, added from its comment card: it waits,
@@ -1770,7 +1782,9 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         <span className={styles.unreadDividerLine} />
                       </div>
                     )}
-                    {entry.kind === 'message' ? (
+                    {entry.kind === 'message' && entry.message.style === 'fork' ? (
+                      <ForkedFrom source={forkSource} text={entry.message.content} />
+                    ) : entry.kind === 'message' ? (
                       <ChatMessageItem
                         message={entry.message}
                         onOpenFile={openFile}

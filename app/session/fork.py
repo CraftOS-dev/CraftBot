@@ -1,8 +1,9 @@
 """Forks a chat: a new session that starts as a copy of another one.
 
-The copy holds the conversation up to one agent message (or all of it): the
+The copy holds the conversation before one user message (or all of it): the
 messages and steps the chat shows, the context the agent works with, and the
-files of the session's folder. From there the two sessions are independent.
+files of the session's folder. The user then says something else there. From
+there the two sessions are independent.
 
 Paths need care: messages and events name files in the folder of the session
 they came from (``.../sessions/<id>/...``). In the copy they name the copied
@@ -14,9 +15,10 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, List, Optional
+from typing import TYPE_CHECKING, Any, Callable, List, Optional, Tuple
 
 from agent_core.core.event_stream.event import Event, EventRecord, EventType
 
@@ -40,33 +42,34 @@ def path_rewriter(source_id: str, target_id: str) -> Callable[[str], str]:
     return lambda text: pattern.sub(lambda m: m.group(1) + target_id, text)
 
 
-def records_up_to(
-    records: List[EventRecord], until: float
-) -> Optional[List[EventRecord]]:
-    """The records up to the agent message the chat showed at ``until``, with
-    the results of the actions started before it. None when that message is
-    no longer in ``records`` (folded into the summary)."""
-    last = None
+@dataclass(frozen=True)
+class Cut:
+    """Where the copy ends: before a user message. A message waits while the
+    agent works, so what the turn before it still said comes after it."""
+
+    said_at: float  # when the user sent it
+    read_at: float  # when the agent turned to it
+
+
+def before_message(
+    records: List[EventRecord], message: "StoredChatMessage"
+) -> Tuple[Optional[List[EventRecord]], Cut]:
+    """The records before a user message, and where the chat's history ends.
+    The records are None when that part is folded into the summary, which also
+    tells what came later."""
+    said_at = message.timestamp
+    attachments = message.attachments or [{}]
+    text = message.content.strip()[:200] or attachments[0].get("path", "")
     for index, record in enumerate(records):
-        if record.ts.timestamp() > until:
-            break
-        if record.event.event_type is EventType.AGENT_MESSAGE:
-            last = index
-    if last is None:
-        return None
-    kept = records[: last + 1]
-    started = {
-        record.event.action_id
-        for record in kept
-        if record.event.event_type is EventType.ACTION_START
-    }
-    for record in records[last + 1 :]:
-        kind = record.event.event_type
-        if kind in (EventType.USER_MESSAGE, EventType.AGENT_MESSAGE):
-            break
-        if kind is EventType.ACTION_END and record.event.action_id in started:
-            kept.append(record)
-    return kept
+        event = record.event
+        if (
+            event.event_type is EventType.USER_MESSAGE
+            and record.ts.timestamp() > said_at - 1
+            and text in f"{event.message}\n{event.display_message}"
+        ):
+            return records[:index], Cut(said_at, record.ts.timestamp())
+    kept = [record for record in records if record.ts.timestamp() < said_at]
+    return kept if kept or not records else None, Cut(said_at, said_at)
 
 
 def records_from_messages(messages: List["StoredChatMessage"]) -> List[EventRecord]:
@@ -155,7 +158,7 @@ def fork_title(title: str) -> str:
 def copy_history(
     source_id: str,
     target_id: str,
-    until: Optional[float],
+    cut: Optional[Cut],
     folders: "tuple[Optional[str], Optional[str]]",
 ) -> List[Any]:
     """Copy what is stored of a session (blocking: call it in a thread).
@@ -165,5 +168,5 @@ def copy_history(
 
     rewrite = path_rewriter(source_id, target_id)
     copy_workspace(*folders)
-    get_action_storage().copy_session(source_id, target_id, until, rewrite)
-    return get_chat_storage().copy_session(source_id, target_id, until, rewrite)
+    get_action_storage().copy_session(source_id, target_id, cut, rewrite)
+    return get_chat_storage().copy_session(source_id, target_id, cut, rewrite)

@@ -26,7 +26,7 @@ export interface PendingChatSubmission {
   replyContext?: { originalMessage: string }
   sessionId: string
   content: string
-  attachments: { name: string; type: string; size: number; content: string; serverPath?: string }[]
+  attachments: { name: string; type: string; size: number; content: string; serverPath?: string; url?: string }[]
   references: (ReferenceInput & { label: string })[]
 }
 
@@ -48,7 +48,8 @@ export interface ChatMessage {
   uiArtifact?: GenerativeUIArtifact | ClosedGenerativeUIArtifact
   sender: string
   content: string
-  style: 'user' | 'agent' | 'system' | 'error' | 'info'
+  /** 'fork': the line under the messages that a fork copied (withForkMark). */
+  style: 'user' | 'agent' | 'system' | 'error' | 'info' | 'fork'
   timestamp: number
   messageId: string
   sessionId: string
@@ -165,6 +166,8 @@ export interface SessionInfo {
   shownAppKey?: string | null
   /** Every Agent App it has shown, latest first: their panels list it. */
   linkedAppKeys?: string[]
+  /** The session it was forked from, and when (epoch seconds). */
+  forkedFrom?: { sessionId: string; at: number } | null
   agentAppBuild?: { building: boolean; verifying?: boolean; todos: { id: string; content?: string; active_form?: string; status: 'pending' | 'in_progress' | 'completed' }[]; checkpoint?: BuildCheckpoint | null } | null
   /** Always set by the backend; null only on the client-side placeholder for
    *  the main session before the backend has sent it. */

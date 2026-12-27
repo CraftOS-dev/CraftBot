@@ -16,6 +16,8 @@
   "agentapp_installing_marketplace": "正在从市场安装…",
 
   "session_fork_title": "{title}（分叉）",
+  "session_fork_busy": "智能体仍在工作。请在完成后再次使用 /fork。",
+  "session_fork_empty": "还没有可以分叉的内容。",
 
   "memory_disabled": "记忆已禁用。请先启用记忆模式。",
   "memory_no_unprocessed_events": "没有等待处理的消息。",

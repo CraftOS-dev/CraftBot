@@ -3,6 +3,10 @@
     "today": "Hari ini",
     "yesterday": "Kemarin"
   },
+  "fork": {
+    "from": "Dicabangkan dari {{title}}",
+    "fromUnknown": "Dicabangkan dari obrolan lain"
+  },
   "unread": {
     "aria": "Pesan baru",
     "label": "Baru"

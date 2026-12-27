@@ -3,6 +3,10 @@
     "today": "Hoy",
     "yesterday": "Ayer"
   },
+  "fork": {
+    "from": "Bifurcado de {{title}}",
+    "fromUnknown": "Bifurcado de otro chat"
+  },
   "unread": {
     "aria": "Mensajes nuevos",
     "label": "Nuevo"

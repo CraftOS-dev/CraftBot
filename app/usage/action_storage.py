@@ -19,7 +19,10 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
+
+if TYPE_CHECKING:
+    from app.session.fork import Cut
 
 try:
     from app.logger import logger
@@ -231,27 +234,27 @@ class ActionStorage:
         self,
         source_id: str,
         target_id: str,
-        until: Optional[float],
+        cut: Optional["Cut"],
         rewrite: Callable[[str], str],
     ) -> int:
-        """Copy a session's finished items started up to ``until``. Returns
-        how many (waits for the write, after the ones before it)."""
+        """Copy a session's finished items started before ``cut`` (None: all).
+        Returns how many (waits for the write, after the ones before it)."""
         return self._writer.submit(
-            self._copy_items, source_id, target_id, until, rewrite
+            self._copy_items, source_id, target_id, cut, rewrite
         ).result()
 
     def _copy_items(
         self,
         source_id: str,
         target_id: str,
-        until: Optional[float],
+        cut: Optional["Cut"],
         rewrite: Callable[[str], str],
     ) -> int:
         with sqlite3.connect(self._db_path) as conn:
             rows = conn.execute(
                 f"SELECT {_ROW_COLUMNS} FROM action_items WHERE session_id = ? "
-                "AND created_at <= ? AND status != 'running' ORDER BY created_at",
-                (source_id, float("inf") if until is None else until),
+                "AND created_at < ? AND status != 'running' ORDER BY created_at",
+                (source_id, cut.read_at if cut else float("inf")),
             ).fetchall()
             copies = [
                 (

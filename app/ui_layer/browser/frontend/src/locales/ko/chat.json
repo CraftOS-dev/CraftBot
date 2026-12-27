@@ -3,6 +3,10 @@
     "today": "오늘",
     "yesterday": "어제"
   },
+  "fork": {
+    "from": "{{title}}에서 분기됨",
+    "fromUnknown": "다른 채팅에서 분기됨"
+  },
   "unread": {
     "aria": "새 메시지",
     "label": "새 메시지"
