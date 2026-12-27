@@ -40,6 +40,21 @@ from agent_core.utils.logger import logger
 ROLE_MD_MAX_CHARS = 40_000
 
 
+def _memory_file_text(name: str, path) -> str:
+    """The text of USER.md, SOUL.md or ROLE.md the prompt uses: the file, or while
+    the host's memory guard holds back a change to it, the last trusted
+    version (app/security/memory_guard.py; off unless the user turned it on)."""
+    try:
+        from app.security.memory_guard import held_back_text
+    except ImportError:
+        held = None
+    else:
+        held = held_back_text(name)
+    if held is not None:
+        return held
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
 class EventStreamContext:
     """The event-stream half of a context engine: renders a session's stream
     for a prompt and tracks how far its LLM session history has been sent.
@@ -426,10 +441,9 @@ class ContextEngine(EventStreamContext):
 
             user_md_path = AGENT_FILE_SYSTEM_PATH / "USER.md"
 
-            if user_md_path.exists():
-                content = user_md_path.read_text(encoding="utf-8").strip()
-                if content:
-                    return USER_PROFILE_PROMPT.format(user_profile_content=content)
+            content = _memory_file_text("USER.md", user_md_path).strip()
+            if content:
+                return USER_PROFILE_PROMPT.format(user_profile_content=content)
         except Exception as e:
             logger.warning(f"[CONTEXT] Failed to read USER.md: {e}")
 
@@ -442,10 +456,9 @@ class ContextEngine(EventStreamContext):
 
             soul_md_path = AGENT_FILE_SYSTEM_PATH / "SOUL.md"
 
-            if soul_md_path.exists():
-                content = soul_md_path.read_text(encoding="utf-8").strip()
-                if content:
-                    return SOUL_PROMPT.format(soul_content=content)
+            content = _memory_file_text("SOUL.md", soul_md_path).strip()
+            if content:
+                return SOUL_PROMPT.format(soul_content=content)
         except Exception as e:
             logger.warning(f"[CONTEXT] Failed to read SOUL.md: {e}")
 
@@ -462,8 +475,8 @@ class ContextEngine(EventStreamContext):
 
             role_md_path = AGENT_FILE_SYSTEM_PATH / "ROLE.md"
 
-            if role_md_path.exists():
-                content = role_md_path.read_text(encoding="utf-8").strip()
+            content = _memory_file_text("ROLE.md", role_md_path).strip()
+            if content:
                 total = len(content)
                 if total > ROLE_MD_MAX_CHARS:
                     cut = content[:ROLE_MD_MAX_CHARS]

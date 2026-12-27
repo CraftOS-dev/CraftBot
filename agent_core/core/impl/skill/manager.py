@@ -363,6 +363,18 @@ class SkillManager:
             return True
         return False
 
+    def keep_disabled(self, name: str) -> None:
+        """Disable a skill now, or as soon as it is loaded when it is not
+        loaded yet (a skill whose files were just written)."""
+        if self.get_skill(name) is not None:
+            self.disable_skill(name)
+            return
+        if self._config is not None and name not in self._config.disabled_skills:
+            self._config.disabled_skills.append(name)
+            if name in self._config.enabled_skills:
+                self._config.enabled_skills.remove(name)
+            self._save_config()
+
     def _save_config(self) -> None:
         """Save configuration to file if config_path is set."""
         if self._config and self._config_path:

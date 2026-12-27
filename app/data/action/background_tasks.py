@@ -14,6 +14,7 @@ from agent_core import action
 
 @action(
     name="task_list",
+    effects=[],
     description=(
         "List this session's background tasks, those of the sub-agents it "
         "spawned included: the running ones, then the recently ended ones, "
@@ -51,6 +52,7 @@ def task_list(input_data: dict) -> dict:
 
 @action(
     name="task_output",
+    effects=[],
     description=(
         "Read a background task's output written since you last read it, "
         "with its state (and its result once it ended). block=true first "
@@ -138,6 +140,7 @@ async def task_output(input_data: dict) -> dict:
 
 @action(
     name="task_stop",
+    effects=[],
     description=(
         "Stop a running background task (its processes are killed). Its "
         "action_end records what it produced until then."
@@ -188,6 +191,7 @@ async def task_stop(input_data: dict) -> dict:
 
 @action(
     name="task_message",
+    effects=[],
     description=(
         "Send a message to a running background task: a sub-agent reads it as "
         "an instruction before its next step. Other tasks (shell commands "

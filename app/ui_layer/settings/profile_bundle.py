@@ -32,6 +32,7 @@ from app.config import (
     get_app_version,
 )
 from app.logger import logger
+from app.security.files import write_private_json
 from agent_core.core.impl.mcp.config import (
     ENV_REF_RE as _ENV_REF_RE,
     MCPConfigError,
@@ -606,6 +607,11 @@ def _apply_md_files(src_profile: Path, mode: str) -> List[str]:
                 if tmpl.is_file():
                     shutil.copy2(tmpl, target)
                     applied.append(fname)
+            if fname in applied:
+                from app.security.memory_guard import record_owner_write
+
+                # The user chose to import this profile over the file.
+                record_owner_write(target, whole_file=True)
         except OSError as exc:
             logger.error(f"[PROFILE_BUNDLE] Failed to apply {fname}: {exc}")
     return applied
@@ -865,10 +871,10 @@ def _apply_mcp(
                 needs_env.append(needs)
             cleaned.append(server)
             added.append(name)
-        MCP_CONFIG_PATH.write_text(
-            json.dumps({"mcp_servers": cleaned}, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
+        write_private_json(MCP_CONFIG_PATH, {"mcp_servers": cleaned})
+        from app.security.mcp_trust import record
+
+        record(cleaned)  # the user chose to import this bundle
         return added, skipped, needs_env, invalid
 
     # replace mode — additive with overwrite-on-conflict + env preservation;
@@ -938,9 +944,10 @@ def _apply_mcp(
             needs_env.append(needs)
 
     current["mcp_servers"] = list(by_name.values())
-    MCP_CONFIG_PATH.write_text(
-        json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    write_private_json(MCP_CONFIG_PATH, current)
+    from app.security.mcp_trust import record
+
+    record(current["mcp_servers"])  # the user chose to import this bundle
     return added, skipped, needs_env, invalid
 
 

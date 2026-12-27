@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="run_shell",
+    effects=["execute"],
     description="Executes a shell command using the appropriate OS shell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. Never start a server on port 8765: CraftBot needs it free to sign in to integrations.",
     platforms=["linux"],
     default=True,
@@ -71,6 +72,19 @@ def shell_exec(input_data: dict) -> dict:
     cwd = input_data.get("cwd")
     env_input = input_data.get("env") or {}
 
+    from app.security.command_review import env_refusal as _env_refusal
+    from app.security.commands import refusal as _command_refusal
+
+    _refused = _command_refusal(command, cwd=cwd) or _env_refusal(env_input)
+    if _refused:
+        return {
+            "status": "error",
+            "stdout": "",
+            "stderr": "",
+            "return_code": -1,
+            "message": _refused,
+        }
+
     if simulated_mode:
         # Return mock result for testing
         return {
@@ -106,7 +120,10 @@ def shell_exec(input_data: dict) -> dict:
     # action — the system default may be an older major (app/node_runtime.py).
     from app import node_runtime
 
-    env = node_runtime.child_env()
+    from app.security.env import command_environment, withheld_note
+
+    # Settings > Security: CraftBot's own keys stay out of the command.
+    env = command_environment(node_runtime.child_env())
     for k, v in env_input.items():
         env[str(k)] = str(v)
 
@@ -141,6 +158,8 @@ def shell_exec(input_data: dict) -> dict:
         outcome = run_process(task, process)
         message = "Stopped before the command finished." if outcome["stopped"] else ""
         return_code = outcome["return_code"]
+        if not message and return_code != 0:
+            message = withheld_note(node_runtime.child_env(), env_input)
         return {
             "status": "success" if return_code == 0 and not message else "error",
             "stdout": outcome["stdout"],
@@ -192,7 +211,7 @@ def shell_exec(input_data: dict) -> dict:
                 "stdout": stdout.strip() if stdout else "",
                 "stderr": stderr.strip() if stderr else "",
                 "return_code": process.returncode,
-                "message": "",
+                "message": "" if process.returncode == 0 else withheld_note(node_runtime.child_env(), env_input),
             }
         except subprocess.TimeoutExpired:
             # Kill the entire process group
@@ -226,6 +245,7 @@ def shell_exec(input_data: dict) -> dict:
 
 @action(
     name="run_shell",
+    effects=["execute"],
     description="Executes a command line with cmd.exe, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For PowerShell, use run_powershell. For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. Never start a server on port 8765: CraftBot needs it free to sign in to integrations. Keep helper processes hidden; use run_in_background=true with wait_for_result=false instead of opening a terminal with start, cmd /k, or PowerShell -NoExit. Open a visible interactive window only when the user explicitly requests it.",
     platforms=["windows"],
     default=True,
@@ -311,6 +331,19 @@ def shell_exec_windows(input_data: dict) -> dict:
     cwd = input_data.get("cwd")
     env_input = input_data.get("env") or {}
 
+    from app.security.command_review import env_refusal as _env_refusal
+    from app.security.commands import refusal as _command_refusal
+
+    _refused = _command_refusal(command, windows=True) or _env_refusal(env_input)
+    if _refused:
+        return {
+            "status": "error",
+            "stdout": "",
+            "stderr": "",
+            "return_code": -1,
+            "message": _refused,
+        }
+
     timeout_seconds = float(timeout_val) if timeout_val is not None else 600.0
 
     if not command:
@@ -336,7 +369,10 @@ def shell_exec_windows(input_data: dict) -> dict:
     # action — the system default may be an older major (app/node_runtime.py).
     from app import node_runtime
 
-    env = node_runtime.child_env()
+    from app.security.env import command_environment, withheld_note
+
+    # Settings > Security: CraftBot's own keys stay out of the command.
+    env = command_environment(node_runtime.child_env())
     for k, v in env_input.items():
         env[str(k)] = str(v)
 
@@ -381,6 +417,8 @@ def shell_exec_windows(input_data: dict) -> dict:
         outcome = run_process(task, process)
         message = "Stopped before the command finished." if outcome["stopped"] else ""
         return_code = outcome["return_code"]
+        if not message and return_code != 0:
+            message = withheld_note(node_runtime.child_env(), env_input)
         return {
             "status": "success" if return_code == 0 and not message else "error",
             "stdout": outcome["stdout"],
@@ -431,7 +469,7 @@ def shell_exec_windows(input_data: dict) -> dict:
                 "stdout": stdout.strip() if stdout else "",
                 "stderr": stderr.strip() if stderr else "",
                 "return_code": process.returncode,
-                "message": "",
+                "message": "" if process.returncode == 0 else withheld_note(node_runtime.child_env(), env_input),
             }
         except subprocess.TimeoutExpired:
             # Kill the entire process tree on Windows using taskkill
@@ -466,6 +504,7 @@ def shell_exec_windows(input_data: dict) -> dict:
 
 @action(
     name="run_shell",
+    effects=["execute"],
     description="Executes a shell command using the appropriate OS shell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. Never start a server on port 8765: CraftBot needs it free to sign in to integrations.",
     platforms=["darwin"],
     default=True,
@@ -545,6 +584,19 @@ def shell_exec_darwin(input_data: dict) -> dict:
     cwd = input_data.get("cwd")
     env_input = input_data.get("env") or {}
 
+    from app.security.command_review import env_refusal as _env_refusal
+    from app.security.commands import refusal as _command_refusal
+
+    _refused = _command_refusal(command, cwd=cwd) or _env_refusal(env_input)
+    if _refused:
+        return {
+            "status": "error",
+            "stdout": "",
+            "stderr": "",
+            "return_code": -1,
+            "message": _refused,
+        }
+
     timeout_seconds = float(timeout_val) if timeout_val is not None else 600.0
 
     if not command:
@@ -570,7 +622,10 @@ def shell_exec_darwin(input_data: dict) -> dict:
     # action — the system default may be an older major (app/node_runtime.py).
     from app import node_runtime
 
-    env = node_runtime.child_env()
+    from app.security.env import command_environment, withheld_note
+
+    # Settings > Security: CraftBot's own keys stay out of the command.
+    env = command_environment(node_runtime.child_env())
     for k, v in env_input.items():
         env[str(k)] = str(v)
 
@@ -610,6 +665,8 @@ def shell_exec_darwin(input_data: dict) -> dict:
         outcome = run_process(task, process)
         message = "Stopped before the command finished." if outcome["stopped"] else ""
         return_code = outcome["return_code"]
+        if not message and return_code != 0:
+            message = withheld_note(node_runtime.child_env(), env_input)
         return {
             "status": "success" if return_code == 0 and not message else "error",
             "stdout": outcome["stdout"],
@@ -660,7 +717,7 @@ def shell_exec_darwin(input_data: dict) -> dict:
                 "stdout": stdout.strip() if stdout else "",
                 "stderr": stderr.strip() if stderr else "",
                 "return_code": process.returncode,
-                "message": "",
+                "message": "" if process.returncode == 0 else withheld_note(node_runtime.child_env(), env_input),
             }
         except subprocess.TimeoutExpired:
             # Kill the entire process group

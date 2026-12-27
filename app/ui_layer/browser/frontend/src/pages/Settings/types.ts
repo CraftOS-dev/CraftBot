@@ -9,6 +9,7 @@ import {
   Globe,
   Box,
   KeyRound,
+  Shield,
   BarChart3,
 } from 'lucide-react'
 
@@ -21,6 +22,7 @@ export type SettingsCategory =
   | 'skills'
   | 'integrations'
   | 'credentials'
+  | 'security'
   | 'agent_app'
   | 'statistics'
 
@@ -118,6 +120,10 @@ export const categories: SettingsCategoryItem[] = [
   {
     id: 'credentials',
     icon: React.createElement(KeyRound, { size: 18 }),
+  },
+  {
+    id: 'security',
+    icon: React.createElement(Shield, { size: 18 }),
   },
   {
     id: 'agent_app',

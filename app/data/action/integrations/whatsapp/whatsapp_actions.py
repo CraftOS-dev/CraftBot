@@ -28,6 +28,8 @@ from agent_core import action
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
     integration="whatsapp_web",
+    recipient_param="to",
+    result_source="local",
 )
 async def send_whatsapp_web_text_message(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import (
@@ -98,6 +100,7 @@ async def send_whatsapp_web_text_message(input_data: dict) -> dict:
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
     integration="whatsapp_web",
+    file_params=["media_path"],
 )
 async def send_whatsapp_web_media_message(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client
@@ -191,6 +194,8 @@ async def send_whatsapp_location(input_data: dict) -> dict:
     output_schema={"status": {"type": "string", "example": "success"}},
     parallelizable=False,
     integration="whatsapp_web",
+    recipient_param="to",
+    result_source="local",
 )
 async def reply_whatsapp_message(input_data: dict) -> dict:
     from app.data.action.integrations._helpers import run_client

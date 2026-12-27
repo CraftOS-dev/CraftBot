@@ -57,6 +57,7 @@ import {
   selectSessionLoadingOlderMessages,
   selectSessionOldestMessageTimestamp,
 } from '../../store/selectors/messages'
+import { ApprovalCards } from './ApprovalCard'
 import { BackgroundTasksButton } from './BackgroundTasksButton'
 import { ContextButton } from './ContextButton'
 import { ReasoningPicker } from './ReasoningPicker'
@@ -1824,6 +1825,10 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
           row inside it ("+" menu on the left, mic/lang + send on the
           right). The area is width-capped and centered like the timeline. */}
       <div className={styles.inputArea}>
+        {/* Security approval cards (Auto mode off): above the composer,
+            outside the scrolling timeline, since the waiting action blocks
+            the agent. */}
+        <ApprovalCards sessionId={sessionId} />
         <input ref={fileInputRef} type="file" multiple className={styles.hiddenFileInput} onChange={handleFileSelect} />
         <div
           ref={inputShellRef}
