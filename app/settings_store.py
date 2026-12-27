@@ -26,13 +26,11 @@ _unreadable: Dict[Path, str] = {}
 
 
 class SettingsUnreadableError(Exception):
-    """The settings file exists but cannot be read, so it is not written."""
+    """The settings file exists but cannot be read, so it is not written. The
+    settings pages show this message; the reason is in the log."""
 
-    def __init__(self, path: Path, reason: str) -> None:
-        super().__init__(
-            f"{path.name} cannot be read ({reason}). CraftBot did not change "
-            "the file. Correct the file, then try again."
-        )
+    def __init__(self) -> None:
+        super().__init__("CraftBot could not read its settings.")
 
 
 def settings_transaction(function):
@@ -89,7 +87,7 @@ def read_settings(path: Path) -> Optional[Dict[str, Any]]:
             f"[SETTINGS] {path} cannot be read ({reason}). Default settings are "
             "in use and the file is not changed."
         )
-    raise SettingsUnreadableError(path, reason)
+    raise SettingsUnreadableError()
 
 
 def load_settings(path: Path, defaults: Dict[str, Any]) -> Dict[str, Any]:
@@ -118,7 +116,7 @@ def write_settings(path: Path, settings: dict) -> None:
     """
     with settings_write_lock:
         if path in _unreadable:
-            raise SettingsUnreadableError(path, _unreadable[path])
+            raise SettingsUnreadableError()
         read_settings(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary = tempfile.mkstemp(

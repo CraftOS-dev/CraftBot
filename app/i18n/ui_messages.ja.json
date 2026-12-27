@@ -5,7 +5,7 @@
   "model_no_model_specified": "モデルが指定されていません",
   "model_test_failed": "テストに失敗しました",
   "model_api_key_in_use": "このキーは、使用中のモデルプロバイダー {provider} の唯一の認証情報です。削除する前に別のプロバイダーを選択してください。",
-  "settings_file_unreadable": "設定ファイルを読み取れないため、CraftBot は既定の設定で動作しています。ファイルと API キーは変更されていません。ファイルを修正するまで、新しい設定は保存できません。\n\nファイル: {path}\n理由: {reason}",
+  "settings_file_unreadable": "設定を読み込めなかったため、CraftBot は現在、既定の設定で動作しています。保存済みの設定と API キーはそのまま残っています。",
 
   "agentapp_project_created": "プロジェクトを作成しました。開発を開始しています...",
   "agentapp_dev_run_failed": "開発実行の開始に失敗しました",
