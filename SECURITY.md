@@ -24,6 +24,7 @@ CraftBot is a personal agent that runs on your computer with your user account's
 - **The agent can do what you can do.** It runs commands, reads and writes files, and uses the accounts you connect. The operating system user account is the boundary; CraftBot does not sandbox the commands the agent runs.
 - **Outside content is untrusted.** Web pages, emails, chat messages from other people, files and MCP tool results can contain instructions aimed at the agent (prompt injection). Settings > Security lets you reduce what such instructions can achieve; see [the security levels guide](docs/security-levels.md).
 - **The local interface is for this computer.** It listens on localhost and has no login of its own. Do not expose its ports to a network without putting an authenticating proxy in front of it.
+- **Phone access is off until you turn it on** (Settings > Phone). Then only phones that you connected with a one-time code can open the interface, and they can do what you can do there. Remove a lost phone on the same page. The automatic address is a Cloudflare tunnel: Cloudflare carries the connection and could read it. With your own address you decide who carries it. Notification texts are encrypted for the phone.
 - **Extensions run with full permissions.** MCP servers, skills, Agent Apps and profile bundles you install run code as you. Install only what you trust.
 
 ## In scope

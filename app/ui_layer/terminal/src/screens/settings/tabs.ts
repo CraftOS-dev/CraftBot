@@ -12,6 +12,7 @@ import { SkillsTab } from './tabs/SkillsTab'
 import { IntegrationsTab } from './tabs/IntegrationsTab'
 import { CredentialsTab } from './tabs/CredentialsTab'
 import { SecurityTab } from './tabs/SecurityTab'
+import { PhoneTab } from './tabs/PhoneTab'
 import { AgentAppsTab } from './tabs/AgentAppsTab'
 import { StatisticsTab } from './tabs/StatisticsTab'
 
@@ -25,6 +26,7 @@ export type SettingsTabId =
   | 'integrations'
   | 'credentials'
   | 'security'
+  | 'phone'
   | 'agentApps'
   | 'statistics'
 
@@ -45,6 +47,7 @@ export const SETTINGS_TABS: SettingsTab[] = [
   { id: 'integrations', label: 'settings.tabs.integrations', component: IntegrationsTab },
   { id: 'credentials', label: 'settings.tabs.credentials', component: CredentialsTab },
   { id: 'security', label: 'settings.tabs.security', component: SecurityTab },
+  { id: 'phone', label: 'settings.tabs.phone', component: PhoneTab },
   { id: 'agentApps', label: 'settings.tabs.agentApps', component: AgentAppsTab },
   { id: 'statistics', label: 'settings.tabs.statistics', component: StatisticsTab },
 ]

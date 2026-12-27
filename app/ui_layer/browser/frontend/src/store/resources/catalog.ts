@@ -48,6 +48,12 @@ export const RESOURCES = {
     resource: 'security',
     request: (send) => send({ type: 'security_check_run' }),
   },
+  /** Settings → Phone. */
+  phone: {
+    key: 'phone',
+    resource: 'phone',
+    request: (send) => send({ type: 'phone_get' }),
+  },
   // ── Proactive ──
   proactiveMode: {
     key: 'proactiveMode',

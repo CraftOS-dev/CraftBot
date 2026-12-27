@@ -15,6 +15,7 @@ import skillsSettingsReducer from './slices/skillsSettingsSlice'
 import commandsSettingsReducer from './slices/commandsSettingsSlice'
 import proactiveSettingsReducer from './slices/proactiveSettingsSlice'
 import securityReducer from './slices/securitySlice'
+import phoneReducer from './slices/phoneSlice'
 import generalSettingsReducer from './slices/generalSettingsSlice'
 import modelSettingsReducer from './slices/modelSettingsSlice'
 import reasoningReducer from './slices/reasoningSlice'
@@ -60,6 +61,7 @@ export const store = configureStore({
     commandsSettings: commandsSettingsReducer,
     proactiveSettings: proactiveSettingsReducer,
     security: securityReducer,
+    phone: phoneReducer,
     generalSettings: generalSettingsReducer,
     modelSettings: modelSettingsReducer,
     reasoning: reasoningReducer,

@@ -46,6 +46,8 @@ export default defineConfig({
       },
     },
   ],
+  // One React for both source trees, as in the bundle.
+  resolve: { dedupe: ['react', 'react-redux'] },
   test: {
     include: ['test/unit/**/*.test.ts'],
     environment: 'node',

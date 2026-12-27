@@ -112,6 +112,7 @@
     "integrations": "Integrasi",
     "agent_app": "Agent App",
     "security": "Keamanan",
+    "phone": "Ponsel",
     "statistics": "Data & Statistik"
   },
   "model": {
@@ -1215,6 +1216,48 @@
         "warn": "Peringatan",
         "fail": "Masalah"
       }
+    }
+  },
+  "phone": {
+    "title": "Ponsel",
+    "access": {
+      "label": "Akses ponsel",
+      "tip": "Membuka CraftBot di ponsel Anda dari jaringan mana pun. Koneksi terenkripsi, dan hanya ponsel yang Anda hubungkan di sini yang dapat memakainya. Komputer harus menyala.",
+      "starting": "Akses ponsel sedang dimulai",
+      "failed": "Akses ponsel tidak dapat dimulai: {{error}}"
+    },
+    "connect": {
+      "title": "Hubungkan ponsel",
+      "scan": "Pindai kode ini dengan kamera ponsel Anda.",
+      "manual": "Atau buka {{url}} di ponsel dan masukkan kode ini:",
+      "expires": "Kode berlaku untuk satu ponsel selama 10 menit.",
+      "connected": "{{name}} terhubung."
+    },
+    "devices": {
+      "title": "Ponsel",
+      "empty": "Tidak ada ponsel yang terhubung.",
+      "lastUsed": "Terakhir digunakan {{time}}",
+      "removeTitle": "Hapus {{name}}?",
+      "removeMessage": "Ponsel ini tidak dapat lagi membuka CraftBot. Untuk memakainya lagi, hubungkan dengan kode baru."
+    },
+    "advanced": "Lanjutan",
+    "address": {
+      "label": "Alamat sendiri",
+      "tip": "Alamat otomatis berubah saat CraftBot dimulai ulang. Alamat Anda sendiri tetap sama. Alamat harus diawali https:// dan mengarah ke {{target}} di komputer ini, misalnya dengan Tailscale Serve atau tunnel Cloudflare untuk domain Anda."
+    },
+    "notifications": {
+      "label": "Notifikasi",
+      "tip": "CraftBot memberi tahu Anda saat ada jawaban, pertanyaan, atau permintaan persetujuan.",
+      "on": "Notifikasi aktif",
+      "off": "Notifikasi nonaktif",
+      "turnOn": "Aktifkan",
+      "test": "Kirim uji coba",
+      "testFailed": "Uji coba tidak terkirim."
+    },
+    "disconnect": {
+      "label": "Koneksi ke komputer",
+      "title": "Putuskan koneksi ponsel ini?",
+      "button": "Putuskan"
     }
   }
 }

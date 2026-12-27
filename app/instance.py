@@ -176,16 +176,21 @@ def remove_ui() -> None:
         pass
 
 
-def inject_runtime_config(html: bytes, backend_port: int) -> bytes:
+def inject_runtime_config(html: bytes, backend_port: int, phone: str = "") -> bytes:
     """index.html with the backend port this run actually uses.
 
     The production bundle is compiled once, with VITE_BACKEND_PORT baked in
     (7926 in a release). Whoever serves index.html knows the real port, so
     it tells the page here; src/utils/connection.ts prefers this value.
+
+    A page for a phone (``phone``: its id, app/phone/relay.py) learns that
+    instead: everything is at the page's own address there.
     """
-    script = b'<script>window.__CRAFTBOT__={"backendPort":%d}</script>' % int(
-        backend_port
-    )
+    import json
+
+    config = {"phone": phone} if phone else {"backendPort": int(backend_port)}
+    values = json.dumps(config, separators=(",", ":")).replace("<", "\\u003c")
+    script = f"<script>window.__CRAFTBOT__={values}</script>".encode()
     lowered = html.lower()
     at = lowered.find(b"<head>")
     if at != -1:

@@ -4,10 +4,19 @@ declare global {
      * Written into index.html by whichever server delivers it (run.py's static
      * server, or the backend itself) with the backend port this run actually
      * uses. Absent under the Vite dev server.
+     * On a phone it holds the phone's id instead (app/phone/relay.py).
      */
-    __CRAFTBOT__?: { backendPort?: number | string }
+    __CRAFTBOT__?: { backendPort?: number | string; phone?: string }
   }
 }
+
+/**
+ * The id of the phone this page is open on; undefined on the computer. A phone
+ * reaches everything at the page's own address, and nothing else on the
+ * computer (no Agent App on a port of its own).
+ */
+export const phoneId: string | undefined =
+  typeof window === 'undefined' ? undefined : window.__CRAFTBOT__?.phone
 
 /**
  * The backend port to connect to.
@@ -18,6 +27,7 @@ declare global {
  * remains for the Vite dev server, which run.py starts with the right port.
  */
 function backendPort(): string | undefined {
+  if (phoneId) return undefined
   const injected = window.__CRAFTBOT__?.backendPort
   if (injected) return String(injected)
   return import.meta.env.VITE_BACKEND_PORT

@@ -8,11 +8,13 @@ import { WorkspaceProvider } from './contexts/WorkspaceContext'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { ToastProvider } from './contexts/ToastContext'
 import { store } from './store'
+import { startPresence } from './store/socket/presence'
 import { startPerfMonitor } from './utils/perfMonitor'
 import './i18n/config'
 import './styles/global.css'
 
 startPerfMonitor()
+startPresence()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

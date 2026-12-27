@@ -21,6 +21,7 @@ import { ConstructionDock } from './ConstructionDock'
 import { frameworkKey, frameworkSessionIdentity, isDraftSession } from '../../features/agentApps/frameworkIdentity'
 import { selectOpenQuestionSets } from '../../store/selectors/messages'
 import { selectAppBuild, selectSessionById } from '../../store/selectors/sessions'
+import { phoneId } from '../../utils/connection'
 import type { AgentAppBuildEvent, BuildSnapshot, FrameworkRegistryApp } from '../../types'
 import surface from '../../features/agentApps/AgentAppSurface.module.css'
 import workspaceStyles from './AgentAppPage.module.css'
@@ -30,14 +31,16 @@ const errors = {
   stopped: 'registry.view.stopped', missing: 'registry.view.missing', unreachable: 'registry.view.unreachable',
   not_registered: 'registry.view.notRegistered', identity_changed: 'registry.view.identityChanged',
   separate_view: 'registry.view.separateView', query_failed: 'registry.view.failed',
+  on_computer: 'registry.view.onComputer',
 } as const
 const NO_BUILD_EVENTS: AgentAppBuildEvent[] = []
+const LOCAL_HOSTS = ['127.0.0.1', 'localhost']
 
 function usableFrameUrl(value: string, remoteOrigin?: string): string | null {
   try {
     const url = new URL(frameUrl(value))
     if (!(remoteOrigin ? ['http:', 'https:'].includes(url.protocol) && url.origin === new URL(frameUrl(remoteOrigin)).origin
-      : url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname))
+      : url.protocol === 'http:' && LOCAL_HOSTS.includes(url.hostname))
       || url.username || url.password || url.origin === window.location.origin) return null
     return url.toString()
   } catch { return null }
@@ -107,6 +110,7 @@ export function FrameworkView({ path, appId, sessionId, blocked = false, moving 
     : !app ? (replaced ? 'identity_changed' : 'not_registered')
     : app.separateView ? 'separate_view'
     : app.status === 'stopped' || app.status === 'missing' ? app.status
+    : phoneId && url && LOCAL_HOSTS.includes(new URL(url).hostname) ? 'on_computer'
     : !url && relayed !== null ? 'unreachable' : null
   const message = code ? t(errors[code]) : null
   const framed = url && !message && !busy ? url : null

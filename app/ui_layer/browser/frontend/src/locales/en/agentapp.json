@@ -37,7 +37,8 @@
       "identityChanged": "The app at this location has changed.",
       "separateView": "This app has a separate interface address that Agent-App does not yet provide to CraftBot.",
       "failed": "Couldn't check this app. Retry when Agent-App is available.",
-      "frameFailed": "The app view hasn't finished loading. Retry to check the app and load its view again."
+      "frameFailed": "The app view hasn't finished loading. Retry to check the app and load its view again.",
+      "onComputer": "This app opens on the computer only. To use it on this phone, share it with a public link."
     },
     "loading": "Checking for apps…",
     "failed": "Couldn't load the app list.",

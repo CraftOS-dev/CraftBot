@@ -23,6 +23,7 @@ import { IntegrationsSettings } from './IntegrationsSettings'
 import { AgentAppSettings } from './AgentAppSettings'
 import { CredentialsSettings } from './CredentialsSettings'
 import { SecuritySettings } from './SecuritySettings'
+import { PhoneSettings } from './PhoneSettings'
 import { StatisticsSettings } from './StatisticsSettings'
 
 export function SettingsPage() {
@@ -70,6 +71,8 @@ export function SettingsPage() {
         return <CredentialsSettings />
       case 'security':
         return <SecuritySettings />
+      case 'phone':
+        return <PhoneSettings />
       case 'agent_app':
         return <AgentAppSettings />
       case 'statistics':

@@ -12,6 +12,7 @@
       "integrations": "Integrations",
       "credentials": "Credentials",
       "security": "Security",
+      "phone": "Phone",
       "agentApps": "Agent Apps",
       "statistics": "Data & Statistics"
     }

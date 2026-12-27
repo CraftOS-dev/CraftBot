@@ -255,6 +255,7 @@
     }
   },
   "registry": {
+    "view": { "onComputer": "Aplikasi ini hanya terbuka di komputer. Untuk memakainya di ponsel ini, bagikan dengan tautan publik." },
     "lifecycle": {
       "start": "Mulai",
       "stop": "Hentikan",

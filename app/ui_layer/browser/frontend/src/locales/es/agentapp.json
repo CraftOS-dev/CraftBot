@@ -255,6 +255,7 @@
     }
   },
   "registry": {
+    "view": { "onComputer": "Esta app solo se abre en el ordenador. Para usarla en este teléfono, compártela con un enlace público." },
     "lifecycle": {
       "start": "Iniciar",
       "stop": "Detener",

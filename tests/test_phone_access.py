@@ -1,0 +1,700 @@
+"""Phone access: who gets in, what a phone is told, and when it is notified."""
+
+import asyncio
+import json
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from app.phone import access as access_module
+from app.phone import push
+from app.phone.access import PhoneAccess, PhoneError, own_address, preview
+from app.phone.devices import CODE_ATTEMPTS, CODE_LIFETIME_S, DeviceStore
+from app.phone.relay import COOKIE, DEVICE_HEADER, device_name, local_path
+
+IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1"
+# RFC 8291, Appendix A.
+RFC = {
+    "text": b"When I grow up, I want to be a watermelon",
+    "sender": "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",
+    "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+    "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+    "salt": "DGv6ra1nlYgDCS1FRnbzlw",
+    "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN",
+}
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1_000_000.0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def store(tmp_path):
+    return DeviceStore(tmp_path / "phone_access.json", clock=Clock())
+
+
+def subscription(endpoint="https://push.example.com/abc"):
+    return push.Subscription(endpoint, RFC["p256dh"], RFC["auth"])
+
+
+# ── Push ────────────────────────────────────────────────────────────────
+
+
+def test_encrypts_as_the_standard_says():
+    body = push.encrypt(
+        subscription(),
+        RFC["text"],
+        _sender=push._load_private_key(RFC["sender"]),
+        _salt=push.unb64(RFC["salt"]),
+    )
+    assert push.b64(body) == RFC["body"]
+
+
+def test_a_push_is_signed_for_its_service():
+    import httpx
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+    seen = []
+
+    def service(request):
+        seen.append(request)
+        return httpx.Response(201)
+
+    key = push.new_private_key()
+    asyncio.run(
+        push.send(
+            subscription(),
+            {"title": "こんにちは"},
+            key,
+            ttl_s=60,
+            _transport=httpx.MockTransport(service),
+        )
+    )
+    request = seen[0]
+    assert request.headers["TTL"] == "60"
+    assert request.headers["Content-Encoding"] == "aes128gcm"
+    token, sender = request.headers["Authorization"].removeprefix("vapid ").split(", ")
+    assert sender == f"k={push.public_key(key)}"
+    head, claims, signature = token.removeprefix("t=").split(".")
+    assert json.loads(push.unb64(claims))["aud"] == "https://push.example.com"
+    raw = push.unb64(signature)
+    ec.EllipticCurvePublicKey.from_encoded_point(
+        ec.SECP256R1(), push.unb64(push.public_key(key))
+    ).verify(
+        encode_dss_signature(
+            int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big")
+        ),
+        f"{head}.{claims}".encode(),
+        ec.ECDSA(hashes.SHA256()),
+    )
+
+
+@pytest.mark.parametrize(
+    "status, error",
+    [(410, push.SubscriptionGone), (404, push.SubscriptionGone), (403, push.PushError)],
+)
+def test_a_refused_push_is_told_apart(status, error):
+    import httpx
+
+    transport = httpx.MockTransport(lambda request: httpx.Response(status))
+    with pytest.raises(error):
+        asyncio.run(
+            push.send(
+                subscription(),
+                {},
+                push.new_private_key(),
+                ttl_s=1,
+                _transport=transport,
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        None,
+        {},
+        {
+            "endpoint": "http://push.example.com",
+            "keys": {"p256dh": RFC["p256dh"], "auth": RFC["auth"]},
+        },
+        {
+            "endpoint": "https://push.example.com",
+            "keys": {"p256dh": "AAAA", "auth": RFC["auth"]},
+        },
+        {
+            "endpoint": "https://push.example.com",
+            "keys": {"p256dh": RFC["p256dh"], "auth": "AA"},
+        },
+    ],
+)
+def test_an_unusable_subscription_is_refused(data):
+    assert push.Subscription.from_dict(data) is None
+
+
+# ── Phones ──────────────────────────────────────────────────────────────
+
+
+def test_a_code_connects_one_phone(store):
+    code = store.new_code().code
+    key = store.pair(f"{code[:4].lower()}-{code[4:]}", "iPhone")
+    assert store.authenticate(key).name == "iPhone"
+    assert store.pair(code, "Another") is None
+
+
+def test_a_code_expires(store):
+    code = store.new_code().code
+    store._clock.now += CODE_LIFETIME_S + 1
+    assert store.pair(code, "iPhone") is None
+
+
+def test_a_code_cannot_be_guessed(store):
+    code = store.new_code().code
+    for _ in range(CODE_ATTEMPTS):
+        assert store.pair("22222222", "x") is None
+    assert store.pair(code, "iPhone") is None
+
+
+def test_the_file_lets_no_one_in(store, tmp_path):
+    key = store.pair(store.new_code().code, "iPhone")
+    assert key not in (tmp_path / "phone_access.json").read_text(encoding="utf-8")
+    again = DeviceStore(tmp_path / "phone_access.json")
+    assert again.authenticate(key).name == "iPhone"
+    assert again.authenticate("") is None
+
+
+def test_a_removed_phone_is_out(store):
+    key = store.pair(store.new_code().code, "iPhone")
+    device = store.authenticate(key)
+    second = store.new_key(device.id)
+    store.remove(device.id)
+    assert store.authenticate(key) is None and store.authenticate(second) is None
+
+
+def test_names_and_paths():
+    assert device_name(IPHONE) == "iPhone"
+    assert device_name("Mozilla/5.0 (Linux; Android 15; Pixel 9)") == "Android"
+    assert local_path("/session/abc?x=1") == "/session/abc?x=1"
+    for away in (
+        "//evil.example",
+        "/\\evil.example",
+        "https://evil.example",
+        "evil",
+        "",
+        None,
+    ):
+        assert local_path(away) == "/"
+
+
+def test_own_address():
+    assert own_address(" https://Bot.Example.com/ ") == "https://bot.example.com"
+    assert own_address("bot.example.com:8443") == "https://bot.example.com:8443"
+    assert own_address("") == ""
+    for wrong in (
+        "http://bot.example.com",
+        "https://bot.example.com/x",
+        "https://",
+        "https://a:b@c.d",
+    ):
+        with pytest.raises(PhoneError):
+            own_address(wrong)
+
+
+# ── The relay ───────────────────────────────────────────────────────────
+
+
+class FakeTunnel:
+    """Leads "https://one.example" (then "two", ...) to the relay."""
+
+    def __init__(self):
+        self.opened = 0
+        self.open = False
+
+    async def _connect(self, project, port):
+        self.opened += 1
+        self.open = True
+        return f"https://{['one', 'two', 'three'][self.opened - 1]}.example"
+
+    async def answers(self, url):
+        return True
+
+    async def _disconnect(self, project):
+        self.open = False
+
+    def runs(self, project):
+        return self.open
+
+    async def connected(self, project):
+        return self.open
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    """What went to the push services, in place of sending it."""
+    messages = []
+
+    async def send(target, message, key, *, ttl_s):
+        messages.append((target.endpoint, message, ttl_s))
+
+    monkeypatch.setattr(access_module.push, "send", send)
+    return messages
+
+
+def new_access(store, port=1, tunnel=None, changes=None):
+    return PhoneAccess(
+        port,
+        changed=(lambda: None) if changes is None else (lambda: changes.append(1)),
+        chat_title=lambda session_id: f"Chat {session_id}",
+        store=store,
+        tunnel=tunnel or FakeTunnel(),
+    )
+
+
+async def until(condition, seconds=5):
+    deadline = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < deadline, "did not happen in time"
+        await asyncio.sleep(0.01)
+
+
+async def with_phone_access(store, body):
+    """Run ``body(access, http, backend_requests)`` with a relay in front of a
+    small backend."""
+    import aiohttp
+    from aiohttp import web
+
+    requests = []
+
+    async def backend(request):
+        requests.append(request)
+        if request.headers.get("Upgrade", "").lower() == "websocket":
+            ws = web.WebSocketResponse(protocols=("craftbot",))
+            await ws.prepare(request)
+            async for message in ws:
+                await ws.send_str(message.data)
+            return ws
+        return web.Response(text="<html></html>", content_type="text/html")
+
+    app = web.Application()
+    app.router.add_route("*", "/{path:.*}", backend)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    access = new_access(store, site._server.sockets[0].getsockname()[1])
+    try:
+        access.start()
+        await access.set_enabled(True)
+        await until(lambda: access.status == "on")
+        async with aiohttp.ClientSession(
+            f"http://127.0.0.1:{access.store.port}", cookie_jar=aiohttp.DummyCookieJar()
+        ) as http:
+            await body(access, http, requests)
+    finally:
+        await access.shutdown()
+        await runner.cleanup()
+
+
+def cookie(key):
+    return {"Cookie": f"{COOKIE}={key}"}
+
+
+def test_a_stranger_sees_only_the_code_page(store):
+    async def body(access, http, requests):
+        page = await http.get(
+            "/", headers={"Accept": "text/html"}, allow_redirects=False
+        )
+        assert (page.status, page.headers["Location"]) == (303, "/phone/pair")
+        assert (await http.get("/api/session-token")).status == 401
+        assert (await http.get("/assets/index.js")).status == 401
+        assert (await http.get("/phone/pair")).status == 200
+        for private in ("/phone/app.webmanifest", "/phone/welcome"):
+            answer = await http.get(private, allow_redirects=False)
+            assert answer.headers["Location"] == "/phone/pair"
+        for wrong in ("/phone/subscription", "/phone/test"):
+            assert (
+                await http.post(wrong, json={}, headers={"Origin": access.origin})
+            ).status == 401
+        assert requests == []
+
+    asyncio.run(with_phone_access(store, body))
+
+
+def test_connecting_a_phone(store):
+    async def body(access, http, requests):
+        code = access.new_code()
+        assert code["url"] == "https://one.example/phone/pair"
+        assert len(code["qr"]) == len(code["qr"][0]) >= 21
+        origin = {"Origin": access.origin, "User-Agent": IPHONE}
+        assert (
+            await http.post("/phone/pair", json={"code": "22222222"}, headers=origin)
+        ).status == 403
+        elsewhere = {"Origin": "https://evil.example"}
+        assert (
+            await http.post(
+                "/phone/pair", json={"code": code["code"]}, headers=elsewhere
+            )
+        ).status == 403
+        paired = await http.post(
+            "/phone/pair", json={"code": code["code"]}, headers=origin
+        )
+        assert paired.status == 200
+        flags = paired.headers["Set-Cookie"]
+        assert "Secure" in flags and "HttpOnly" in flags and "SameSite=Lax" in flags
+        key = flags.partition("=")[2].partition(";")[0]
+        assert access.state()["devices"][0]["name"] == "iPhone"
+
+        page = await http.get(
+            "/session/abc",
+            headers={
+                "Cookie": f'odd={{"a":1}}; {COOKIE}={key}; other=2',
+                DEVICE_HEADER: "forged",
+            },
+        )
+        assert page.status == 200 and page.headers["X-CraftBot"] == "1"
+        seen = requests[-1].headers
+        assert seen[DEVICE_HEADER] == store.devices()[0].id
+        assert COOKIE not in seen["Cookie"] and "other=2" in seen["Cookie"]
+        assert seen["Host"].startswith("127.0.0.1:")
+
+        manifest = await (
+            await http.get("/phone/app.webmanifest", headers=cookie(key))
+        ).json(content_type=None)
+        home = await http.get(manifest["start_url"], allow_redirects=False)
+        assert home.headers["Location"] == "/phone/welcome?auto=1"
+        assert key in home.headers["Set-Cookie"]
+
+    asyncio.run(with_phone_access(store, body))
+
+
+def test_another_site_cannot_use_a_connected_phone(store):
+    async def body(access, http, requests):
+        key = store.pair(store.new_code().code, "iPhone")
+        evil = {**cookie(key), "Origin": "https://evil.example"}
+        assert (await http.post("/api/workspace/upload", headers=evil)).status == 403
+        assert (
+            await http.post("/api/workspace/upload", headers=cookie(key))
+        ).status == 403
+        import aiohttp
+
+        with pytest.raises(aiohttp.WSServerHandshakeError):
+            await http.ws_connect("/ws", headers=evil)
+        assert requests == []
+        away = await http.get(
+            f"/phone/enter?k={key}&to=//evil.example", allow_redirects=False
+        )
+        assert away.headers["Location"] == "/"
+
+    asyncio.run(with_phone_access(store, body))
+
+
+def test_removing_a_phone_ends_what_it_has_open(store):
+    async def body(access, http, requests):
+        key = store.pair(store.new_code().code, "iPhone")
+        headers = {**cookie(key), "Origin": access.origin}
+        async with http.ws_connect(
+            "/ws", headers=headers, protocols=("craftbot",)
+        ) as ws:
+            await ws.send_str("hello")
+            assert (await ws.receive(timeout=5)).data == "hello"
+            access.remove(store.devices()[0].id)
+            closed = await ws.receive(timeout=5)
+            assert closed.type.name in ("CLOSE", "CLOSED", "CLOSING")
+        assert (await http.get("/api/state", headers=cookie(key))).status == 401
+
+    asyncio.run(with_phone_access(store, body))
+
+
+def test_off_means_closed(store):
+    import aiohttp
+
+    async def body(access, http, requests):
+        await access.set_enabled(False)
+        assert access.state()["status"] == "off" and not access._tunnel.open
+        with pytest.raises(aiohttp.ClientConnectorError):
+            await http.get("/phone/pair")
+        with pytest.raises(PhoneError):
+            access.new_code()
+
+    asyncio.run(with_phone_access(store, body))
+    assert DeviceStore(store._path).enabled is False
+
+
+def test_a_new_address_is_opened_only_once_its_name_exists(monkeypatch):
+    import dns.asyncquery
+    import dns.asyncresolver
+    from aiohttp import web
+
+    from app.agent_app.sharing import TunnelChannel
+
+    seen = []
+
+    async def resolve(name, kind):
+        assert not name.startswith("127."), "the new name was looked up too early"
+        return [SimpleNamespace(target="ns.example.")]
+
+    async def udp(query, server, timeout):
+        seen.append("name server")
+        return SimpleNamespace(answer=["here"] if len(seen) > 2 else [])
+
+    async def page(request):
+        seen.append("page")
+        return web.Response(status=530 if seen.count("page") == 1 else 200)
+
+    async def run():
+        app = web.Application()
+        app.router.add_get("/", page)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+        try:
+            return await TunnelChannel(None).answers(f"http://127.0.0.1:{port}/")
+        finally:
+            await runner.cleanup()
+
+    monkeypatch.setattr(dns.asyncresolver, "resolve", resolve)
+    monkeypatch.setattr(dns.asyncquery, "udp", udp)
+    assert asyncio.run(run()) is True
+    assert seen == ["name server"] * 3 + ["page"] * 2
+
+
+def test_a_new_address_reaches_the_phone(store, sent):
+    async def body(access, http, requests):
+        store.pair(store.new_code().code, "iPhone")
+        store.set_subscription(store.devices()[0].id, subscription())
+        await access._close()
+        access._open()
+        await until(lambda: access.status == "on")
+        assert access.origin == "https://two.example"
+        endpoint, message, _ttl = sent[-1]
+        assert message["silent"] is True
+        assert message["entry"].startswith("https://two.example/phone/enter?k=")
+        # The old key and the new one both name this phone.
+        assert message["url"] == "https://two.example/"
+        entered = await http.get(
+            message["entry"].removeprefix("https://two.example"), allow_redirects=False
+        )
+        assert entered.headers["Location"] == "/"
+        assert COOKIE in entered.headers["Set-Cookie"]
+
+    asyncio.run(with_phone_access(store, body))
+
+
+def test_a_lost_tunnel_is_replaced(store, monkeypatch):
+    monkeypatch.setattr(access_module, "_WATCH_S", 0.01)
+    monkeypatch.setattr(access_module, "_LOST_LOOKS", 3)
+    monkeypatch.setattr(access_module, "_RETRY_S", (0.01, 0.01))
+
+    async def body(access, http, requests):
+        looks = []
+
+        async def connected(project):
+            looks.append(1)
+            return len(looks) in (1, 3)  # one miss alone changes nothing
+
+        monkeypatch.setattr(access._tunnel, "connected", connected)
+        await until(lambda: access.origin == "https://two.example")
+        assert len(looks) >= 6
+
+    asyncio.run(with_phone_access(store, body))
+
+
+def test_an_own_address_needs_no_tunnel(store, sent):
+    async def body(access, http, requests):
+        store.pair(store.new_code().code, "iPhone")
+        store.set_subscription(store.devices()[0].id, subscription())
+        opened = access._tunnel.opened
+        await access.set_address("https://bot.example.com")
+        await until(lambda: access.status == "on")
+        assert access.origin == "https://bot.example.com"
+        assert access._tunnel.opened == opened
+        # The phone is told once; the address is the same after a restart.
+        assert [m["url"] for _e, m, _ttl in sent] == ["https://bot.example.com/"]
+        await access._close()
+        access._open()
+        await until(lambda: access.status == "on")
+        assert len(sent) == 1
+
+    asyncio.run(with_phone_access(store, body))
+
+
+# ── Notifications ───────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Time that passes only while something sleeps, and then at once."""
+    now = Clock()
+    yield_once = asyncio.sleep
+
+    async def sleep(seconds):
+        now.now += seconds
+        await yield_once(0)
+
+    monkeypatch.setattr(
+        access_module, "time", SimpleNamespace(monotonic=now, time=time.time)
+    )
+    monkeypatch.setattr(access_module.asyncio, "sleep", sleep)
+
+    async def settle():
+        for _ in range(100):
+            await yield_once(0)
+
+    now.settle = settle
+    return now
+
+
+@pytest.fixture
+def ready(store, sent, clock):
+    """Phone access that is on, with one phone that takes notifications."""
+    store.pair(store.new_code().code, "iPhone")
+    store.set_subscription(store.devices()[0].id, subscription())
+    access = new_access(store)
+    access.status = "on"
+    access._relay = SimpleNamespace(origin="https://one.example")
+    return access
+
+
+def answer(**values):
+    data = {
+        "style": "agent",
+        "content": "**Done.** The report is ready.",
+        "messageId": "m1",
+        "sessionId": "abc",
+        **values,
+    }
+    return {"type": "chat_message", "data": data}
+
+
+SEEN = {"type": "session_seen", "data": {"sessionId": "abc", "messageId": "m1"}}
+
+
+def observed(ready, clock, *messages):
+    """Let phone access see the messages, and time pass."""
+
+    async def run():
+        for message in messages:
+            ready.observe(message)
+        await clock.settle()
+
+    asyncio.run(run())
+
+
+def test_an_answer_notifies_once(ready, clock, sent):
+    observed(ready, clock, answer(), answer())
+    [(_endpoint, message, ttl)] = sent
+    assert message == {
+        "title": "Chat abc",
+        "body": "Done. The report is ready.",
+        "tag": "abc",
+        "url": "https://one.example/session/abc",
+    }
+    assert ttl > 80_000
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"style": "user"},
+        {"style": "system"},
+        {"streaming": True},
+        {"continueWork": True},
+        {"content": " \n "},
+        {"messageId": ""},
+    ],
+)
+def test_what_does_not_wait_for_the_user_is_quiet(ready, clock, sent, values):
+    observed(ready, clock, answer(**values))
+    assert sent == []
+
+
+def test_a_question_during_a_run_notifies(ready, clock, sent):
+    observed(ready, clock, answer(continueWork=True, questions=[{"q": 1}]))
+    assert len(sent) == 1
+
+
+def test_no_notification_for_what_the_user_saw(ready, clock, sent):
+    async def run():
+        ready.observe(answer())
+        ready.user_active()
+        ready.observe(SEEN)
+        await clock.settle()
+
+    asyncio.run(run())
+    assert sent == []
+
+
+def test_an_open_window_with_nobody_there_does_not_count(ready, clock, sent):
+    # The window marks the open chat as seen by itself.
+    observed(ready, clock, answer(), SEEN)
+    assert len(sent) == 1
+
+
+def test_it_waits_while_the_user_is_busy_elsewhere_in_craftbot(ready, clock, sent):
+    ready.user_active()
+    left_at = clock.now
+    observed(ready, clock, answer())
+    assert len(sent) == 1
+    assert clock.now - left_at >= access_module._ACTIVE_S
+
+
+def approval(**values):
+    data = {
+        "id": "a1",
+        "session_id": "abc",
+        "action_display_name": "Run command",
+        "expires_at": time.time() + 120,
+        **values,
+    }
+    return {"type": "security_approval_request", "data": data}
+
+
+def test_an_approval_notifies_until_it_is_answered(ready, clock, sent):
+    resolved = {"type": "security_approval_resolved", "data": {"id": "a2"}}
+    observed(ready, clock, approval(), approval(id="a2"), resolved)
+    [(_endpoint, message, ttl)] = sent
+    assert message["body"] == "Run command · Chat abc" and message["tag"] == "a1"
+    assert message["url"] == "https://one.example/session/abc"
+    assert 90 < ttl <= 120
+
+
+def test_a_phone_that_turned_notifications_off_is_not_asked(ready, clock, monkeypatch):
+    async def gone(*args, **kwargs):
+        raise push.SubscriptionGone()
+
+    monkeypatch.setattr(access_module.push, "send", gone)
+    assert ready.can_ask()
+    observed(ready, clock, answer())
+    assert not ready.can_ask()
+
+
+def test_preview_is_one_plain_line():
+    assert preview("# Title\n\n- **a** `b`\n```\nx\n```") == "Title - a b"
+    assert preview("Done:\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nBye.") == "Done: Bye."
+    assert preview("```\nprint(1)\n```") == "print(1)"
+    assert len(preview("x" * 500)) == 180
+
+
+def test_every_language_has_every_text():
+    from pathlib import Path
+
+    import app.i18n
+
+    folder = Path(app.i18n.__file__).parent
+    catalogs = {
+        path.name: json.loads(path.read_text(encoding="utf-8"))
+        for path in folder.glob("ui_messages.*.json")
+    }
+    english = {k for k in catalogs["ui_messages.en.json"] if k.startswith("phone_")}
+    assert english
+    for name, catalog in catalogs.items():
+        assert english <= catalog.keys(), name

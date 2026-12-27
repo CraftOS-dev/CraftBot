@@ -112,6 +112,7 @@
     "integrations": "集成",
     "agent_app": "Agent App",
     "security": "安全",
+    "phone": "手机",
     "statistics": "数据与统计"
   },
   "model": {
@@ -1215,6 +1216,48 @@
         "warn": "警告",
         "fail": "问题"
       }
+    }
+  },
+  "phone": {
+    "title": "手机",
+    "access": {
+      "label": "手机访问",
+      "tip": "在任何网络下都可以用手机打开 CraftBot。连接经过加密，只有在此处连接的手机才能使用。电脑必须处于开机状态。",
+      "starting": "正在启动手机访问",
+      "failed": "手机访问未能启动：{{error}}"
+    },
+    "connect": {
+      "title": "连接手机",
+      "scan": "请用手机相机扫描此二维码。",
+      "manual": "或在手机上打开 {{url}}，然后输入此代码：",
+      "expires": "代码只能连接一部手机，10 分钟内有效。",
+      "connected": "{{name}} 已连接。"
+    },
+    "devices": {
+      "title": "手机",
+      "empty": "没有已连接的手机。",
+      "lastUsed": "上次使用：{{time}}",
+      "removeTitle": "要移除 {{name}} 吗？",
+      "removeMessage": "此手机将无法再打开 CraftBot。如需再次使用，请用新代码连接。"
+    },
+    "advanced": "高级",
+    "address": {
+      "label": "自有地址",
+      "tip": "自动地址会在 CraftBot 重启后改变，自有地址则保持不变。它必须以 https:// 开头，并指向此电脑的 {{target}}，例如通过 Tailscale Serve 或您域名的 Cloudflare 隧道。"
+    },
+    "notifications": {
+      "label": "通知",
+      "tip": "当 CraftBot 有回答、问题或审批请求时，会通知您。",
+      "on": "通知已开启",
+      "off": "通知已关闭",
+      "turnOn": "开启",
+      "test": "发送测试",
+      "testFailed": "测试通知未能发送。"
+    },
+    "disconnect": {
+      "label": "与电脑的连接",
+      "title": "要断开这部手机吗？",
+      "button": "断开"
     }
   }
 }

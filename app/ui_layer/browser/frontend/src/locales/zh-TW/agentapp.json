@@ -255,6 +255,7 @@
     }
   },
   "registry": {
+    "view": { "onComputer": "此應用程式只能在電腦上開啟。若要在手機上使用，請透過公開連結分享。" },
     "lifecycle": {
       "start": "啟動",
       "stop": "停止",

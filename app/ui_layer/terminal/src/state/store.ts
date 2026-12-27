@@ -23,6 +23,7 @@ import skillsSettingsReducer from '../../../browser/frontend/src/store/slices/sk
 import commandsSettingsReducer from '../../../browser/frontend/src/store/slices/commandsSettingsSlice'
 import proactiveSettingsReducer from '../../../browser/frontend/src/store/slices/proactiveSettingsSlice'
 import securityReducer from '../../../browser/frontend/src/store/slices/securitySlice'
+import phoneReducer from '../../../browser/frontend/src/store/slices/phoneSlice'
 import generalSettingsReducer from '../../../browser/frontend/src/store/slices/generalSettingsSlice'
 import modelSettingsReducer from '../../../browser/frontend/src/store/slices/modelSettingsSlice'
 import reasoningReducer from '../../../browser/frontend/src/store/slices/reasoningSlice'
@@ -59,6 +60,7 @@ export const store = configureStore({
     commandsSettings: commandsSettingsReducer,
     proactiveSettings: proactiveSettingsReducer,
     security: securityReducer,
+    phone: phoneReducer,
     generalSettings: generalSettingsReducer,
     modelSettings: modelSettingsReducer,
     reasoning: reasoningReducer,

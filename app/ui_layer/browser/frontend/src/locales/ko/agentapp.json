@@ -255,6 +255,7 @@
     }
   },
   "registry": {
+    "view": { "onComputer": "이 앱은 컴퓨터에서만 열립니다. 휴대폰에서 사용하려면 공개 링크로 공유하세요." },
     "lifecycle": {
       "start": "시작",
       "stop": "중지",
