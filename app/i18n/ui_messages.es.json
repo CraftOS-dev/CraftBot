@@ -5,8 +5,6 @@
   "model_no_model_specified": "No se ha especificado ningún modelo",
   "model_test_failed": "La prueba falló",
   "model_api_key_in_use": "Esta clave es la única credencial de {provider}, tu proveedor de modelos activo. Elige otro proveedor antes de quitarla.",
-  "session_fork_title": "{title} (bifurcación)",
-  "session_fork_unavailable": "Este chat o mensaje ya no está disponible.",
 
   "agentapp_project_created": "Proyecto creado, iniciando el desarrollo...",
   "agentapp_dev_run_failed": "Error al iniciar la ejecución de desarrollo",
@@ -15,6 +13,9 @@
   "agentapp_no_bundle": "No se ha subido ningún archivo de paquete",
   "agentapp_app_id_name_required": "El ID y el nombre de la app son obligatorios",
   "agentapp_installing_marketplace": "Instalando desde el marketplace...",
+
+  "session_fork_title": "{title} (bifurcación)",
+  "session_fork_unavailable": "Este chat o mensaje ya no está disponible.",
 
   "memory_disabled": "La memoria está desactivada. Activa primero el modo de memoria.",
   "memory_no_unprocessed_events": "No hay mensajes pendientes de procesar.",

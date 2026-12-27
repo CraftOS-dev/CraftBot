@@ -5,8 +5,6 @@
   "model_no_model_specified": "Tidak ada model yang ditentukan",
   "model_test_failed": "Pengujian gagal",
   "model_api_key_in_use": "Kunci ini adalah satu-satunya kredensial untuk {provider}, penyedia model aktif Anda. Pilih penyedia lain sebelum menghapusnya.",
-  "session_fork_title": "{title} (cabang)",
-  "session_fork_unavailable": "Obrolan atau pesan ini tidak lagi tersedia.",
 
   "agentapp_project_created": "Proyek dibuat, memulai pengembangan...",
   "agentapp_dev_run_failed": "Gagal memulai proses pengembangan",
@@ -15,6 +13,9 @@
   "agentapp_no_bundle": "Tidak ada berkas bundel yang diunggah",
   "agentapp_app_id_name_required": "ID dan nama aplikasi wajib diisi",
   "agentapp_installing_marketplace": "Menginstal dari pasar...",
+
+  "session_fork_title": "{title} (cabang)",
+  "session_fork_unavailable": "Obrolan atau pesan ini tidak lagi tersedia.",
 
   "memory_disabled": "Memori dinonaktifkan. Aktifkan mode memori terlebih dahulu.",
   "memory_no_unprocessed_events": "Tidak ada pesan yang menunggu untuk diproses.",

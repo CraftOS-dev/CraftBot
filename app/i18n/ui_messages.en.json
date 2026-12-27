@@ -5,8 +5,6 @@
   "model_no_model_specified": "No model specified",
   "model_test_failed": "Test failed",
   "model_api_key_in_use": "This key is the only credential for {provider}, your active model provider. Choose another provider before removing it.",
-  "session_fork_title": "{title} (fork)",
-  "session_fork_unavailable": "This chat or message is no longer available.",
 
   "agentapp_project_created": "Project created, starting development...",
   "agentapp_dev_run_failed": "Failed to start development run",
@@ -15,6 +13,9 @@
   "agentapp_no_bundle": "No bundle file uploaded",
   "agentapp_app_id_name_required": "App ID and name are required",
   "agentapp_installing_marketplace": "Installing from marketplace...",
+
+  "session_fork_title": "{title} (fork)",
+  "session_fork_unavailable": "This chat or message is no longer available.",
 
   "memory_disabled": "Memory is disabled. Enable memory mode first.",
   "memory_no_unprocessed_events": "No messages are waiting to be processed.",
