@@ -48,7 +48,7 @@ import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { RemoteChangeHint } from './RemoteChangeHint'
 import type { RootState } from '../../store'
 import { useAppSelector, useAppDispatch } from '../../store/hooks'
-import { resetUpdateCheck } from '../../store/slices/generalSettingsSlice'
+import { resetUpdateCheck, type KeepAwakeMode } from '../../store/slices/generalSettingsSlice'
 import { UI_STATE, type ThemePreference } from '../../store/uiState'
 import { RESOURCES, useResource } from '../../store/resources'
 import {
@@ -65,6 +65,8 @@ import {
   selectUpdateAvailable,
   selectLatestVersion,
   selectUpdateBranch,
+  selectUpdatePhase,
+  selectUpdateSessions,
 } from '../../store/selectors/generalSettings'
 import { selectVersion } from '../../store/selectors/connection'
 
@@ -108,8 +110,10 @@ export function GeneralSettings() {
   const agentNameDraft = useServerDraft(savedSettings?.agentName || getInitialAgentName())
   const themeDraft = useServerDraft<string>(themePreference)
   const languageDraft = useServerDraft(savedLanguage ?? getInitialLanguage())
+  const keepAwakeDraft = useServerDraft<string>(savedSettings?.keepAwake || 'working')
   const { reset: settleAgentName } = agentNameDraft
   const { reset: settleLanguage } = languageDraft
+  const { reset: settleKeepAwake } = keepAwakeDraft
   const [isResetting, setIsResetting] = useState(false)
   const [showResetModal, setShowResetModal] = useState(false)
   // Set while this tab's settings_update is in flight; only its reply
@@ -152,8 +156,9 @@ export function GeneralSettings() {
   const isSameVersionUpdate = updateAvailable && latestVersion === version
   const updateCheckDone = useAppSelector(selectUpdateChecked)
   const isCheckingUpdate = !updateCheckDone
-  const [isUpdating, setIsUpdating] = useState(false)
-  const [updateMessages, setUpdateMessages] = useState<string[]>([])
+  const updatePhase = useAppSelector(selectUpdatePhase)
+  const updateSessions = useAppSelector(selectUpdateSessions)
+  const [updateMessage, setUpdateMessage] = useState('')
 
   // Confirm modal
   const { modalProps: confirmModalProps, confirm } = useConfirmModal()
@@ -192,6 +197,7 @@ export function GeneralSettings() {
         if (d.success) {
           settleAgentName()
           settleLanguage()
+          settleKeepAwake()
         } else {
           showToast('error', t('common:status.saveFailed'))
         }
@@ -205,14 +211,14 @@ export function GeneralSettings() {
       // update_check_result is handled by generalSettingsSlice via the registry.
       onMessage('update_progress', (data: unknown) => {
         const d = data as { message: string }
-        setUpdateMessages(prev => [...prev, d.message])
+        setUpdateMessage(d.message)
       }),
     ]
 
     return () => {
       cleanups.forEach(cleanup => cleanup())
     }
-  }, [onMessage, settleAgentName, settleLanguage, showToast, t])
+  }, [onMessage, settleAgentName, settleLanguage, settleKeepAwake, showToast, t])
 
   // Auto-check for updates (only on first mount of this session)
   useEffect(() => {
@@ -235,6 +241,12 @@ export function GeneralSettings() {
     // The backend's reply settles the name and language drafts.
     savingSettingsRef.current = true
     send('settings_update', { settings: { agentName, theme, language } })
+  }
+
+  const saveKeepAwake = (keepAwake: KeepAwakeMode) => {
+    keepAwakeDraft.set(keepAwake)
+    savingSettingsRef.current = true
+    send('settings_update', { settings: { keepAwake } })
   }
 
   const commitAgentName = () => {
@@ -280,7 +292,7 @@ export function GeneralSettings() {
 
   const handleCheckUpdate = () => {
     dispatch(resetUpdateCheck())
-    setUpdateMessages([])
+    setUpdateMessage('')
     send('check_update')
   }
 
@@ -293,8 +305,7 @@ export function GeneralSettings() {
       confirmText: t('settings:general.update.confirmButton'),
       variant: 'danger',
     }, () => {
-      setIsUpdating(true)
-      setUpdateMessages([])
+      setUpdateMessage('')
       send('do_update')
     })
   }
@@ -446,18 +457,24 @@ export function GeneralSettings() {
     <Button variant="secondary" disabled icon={<Loader2 size={14} className={styles.spinning} />}>
       {t('settings:general.update.checkingButton')}
     </Button>
+  ) : updatePhase === 'waiting' ? (
+    <>
+      <Button variant="secondary" onClick={() => send('update_cancel')}>
+        {t('common:actions.cancel')}
+      </Button>
+      <Button variant="primary" onClick={() => send('update_now')} icon={<Download size={14} />}>
+        {t('settings:general.update.updateNow')}
+      </Button>
+    </>
+  ) : updatePhase === 'installing' ? (
+    <Button variant="primary" disabled icon={<Loader2 size={14} className={styles.spinning} />}>
+      {t('settings:general.update.updatingButton')}
+    </Button>
   ) : updateAvailable ? (
-    <Button
-      variant="primary"
-      onClick={handleDoUpdate}
-      disabled={isUpdating}
-      icon={isUpdating ? <Loader2 size={14} className={styles.spinning} /> : <Download size={14} />}
-    >
-      {isUpdating
-        ? t('settings:general.update.updatingButton')
-        : isSameVersionUpdate
-          ? t('settings:general.update.updateToLatest')
-          : t('settings:general.update.updateButton', { latestVersion })}
+    <Button variant="primary" onClick={handleDoUpdate} icon={<Download size={14} />}>
+      {isSameVersionUpdate
+        ? t('settings:general.update.updateToLatest')
+        : t('settings:general.update.updateButton', { latestVersion })}
     </Button>
   ) : (
     <Button variant="secondary" onClick={handleCheckUpdate} icon={<RefreshCw size={14} />}>
@@ -506,6 +523,16 @@ export function GeneralSettings() {
             placeholder={t('settings:general.agentName.placeholder')}
           />
         </SettingsRow>
+        <SettingsRow label={t('settings:general.keepAwake.label')} tip={t('settings:general.keepAwake.hint')}>
+          <SettingsSelect
+            value={keepAwakeDraft.value}
+            onChange={(e) => saveKeepAwake(e.target.value as KeepAwakeMode)}
+          >
+            <option value="working">{t('settings:general.keepAwake.working')}</option>
+            <option value="always">{t('settings:general.keepAwake.always')}</option>
+            <option value="never">{t('settings:general.keepAwake.never')}</option>
+          </SettingsSelect>
+        </SettingsRow>
       </SettingsSection>
 
       <SettingsSection title={t('settings:general.sections.interface')}>
@@ -544,9 +571,13 @@ export function GeneralSettings() {
         <SettingsRow label={t('settings:general.update.currentVersion', { version })} tip={updateTip}>
           {updateControl}
         </SettingsRow>
-        {updateMessages.length > 0 && (
+        {(updateMessage || updatePhase === 'waiting') && (
           <SettingsBlock>
-            <div className={layout.log}>{updateMessages.join('\n')}</div>
+            <div className={layout.message} role="status">
+              {updatePhase === 'waiting'
+                ? t('settings:general.update.waiting', { count: updateSessions })
+                : updateMessage}
+            </div>
           </SettingsBlock>
         )}
       </SettingsSection>

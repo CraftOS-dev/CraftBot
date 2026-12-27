@@ -43,6 +43,11 @@
     "language": "语言",
     "languagePicker": "界面语言",
     "languageSaved": "语言已保存",
+    "keepAwake": "保持电脑唤醒",
+    "keepAwakeWorking": "CraftBot 工作时",
+    "keepAwakeAlways": "始终",
+    "keepAwakeNever": "从不",
+    "keepAwakeSaved": "设置已保存",
     "saveFailed": "无法保存：{{error}}",
     "avatar": {
       "label": "头像文件",
@@ -97,6 +102,10 @@
       "updateTo": "更新到 v{{version}}",
       "updateLatest": "更新到最新版",
       "updating": "更新中...",
+      "waiting_one": "正在等待 {{count}} 个聊天完成工作，之后开始更新。",
+      "waiting_other": "正在等待 {{count}} 个聊天完成工作，之后开始更新。",
+      "updateNow": "立即更新",
+      "cancel": "取消更新",
       "confirm": "将 CraftBot 更新到 v{{version}}？更新完成后会重新启动。",
       "confirmMain": "将 CraftBot 更新到 main 上的最新更改？更新完成后会重新启动。"
     },

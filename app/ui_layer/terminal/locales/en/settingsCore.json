@@ -43,6 +43,11 @@
     "language": "Language",
     "languagePicker": "Interface language",
     "languageSaved": "Language saved",
+    "keepAwake": "Keep the computer awake",
+    "keepAwakeWorking": "While CraftBot works",
+    "keepAwakeAlways": "Always",
+    "keepAwakeNever": "Never",
+    "keepAwakeSaved": "Setting saved",
     "saveFailed": "Could not save: {{error}}",
     "avatar": {
       "label": "Avatar file",
@@ -97,6 +102,10 @@
       "updateTo": "Update to v{{version}}",
       "updateLatest": "Update to the latest",
       "updating": "Updating...",
+      "waiting_one": "Waiting for {{count}} chat to finish its work. The update starts after that.",
+      "waiting_other": "Waiting for {{count}} chats to finish their work. The update starts after that.",
+      "updateNow": "Update now",
+      "cancel": "Cancel the update",
       "confirm": "Update CraftBot to v{{version}}? It restarts when the update is done.",
       "confirmMain": "Update CraftBot to the latest changes on main? It restarts when the update is done."
     },

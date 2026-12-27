@@ -26,6 +26,13 @@
       "label": "語言",
       "hint": "CraftBot 介面的語言"
     },
+    "keepAwake": {
+      "label": "讓電腦保持喚醒",
+      "hint": "防止電腦因閒置而進入睡眠。螢幕仍可關閉，闔上筆記型電腦的上蓋仍會使其睡眠。",
+      "working": "CraftBot 工作時",
+      "always": "一律",
+      "never": "永不"
+    },
     "tour": {
       "label": "產品導覽",
       "button": "開始導覽",
@@ -46,6 +53,9 @@
       "updateButton": "更新至 v{{latestVersion}}",
       "updateToLatest": "更新至最新版本",
       "updatingButton": "更新中…",
+      "waiting_one": "正在等待 {{count}} 個聊天完成工作，之後開始更新。",
+      "waiting_other": "正在等待 {{count}} 個聊天完成工作，之後開始更新。",
+      "updateNow": "立即更新",
       "confirmTitle": "更新 CraftBot",
       "confirmMessage": "確定要將 CraftBot 更新至 v{{version}} 嗎？更新完成後，應用程式會自動重新啟動。",
       "confirmMessageMain": "確定要將 CraftBot 更新至 main 上的最新變更嗎？更新完成後，應用程式會自動重新啟動。",

@@ -48,6 +48,9 @@ _TYPE_LANES = {
     "enhance_prompt": "enhance",
     "check_update": "update",
     "do_update": "update",
+    # The choice while an update waits: never behind an update check.
+    "update_now": "update_choice",
+    "update_cancel": "update_choice",
     "playbook_list": "playbooks",
     "open_file": "os",
     "open_folder": "os",

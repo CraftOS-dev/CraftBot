@@ -26,6 +26,13 @@
       "label": "Bahasa",
       "hint": "Bahasa antarmuka CraftBot"
     },
+    "keepAwake": {
+      "label": "Jaga komputer tetap aktif",
+      "hint": "Mencegah mode tidur karena tidak ada aktivitas. Layar tetap dapat mati, dan menutup layar laptop tetap membuatnya tidur.",
+      "working": "Saat CraftBot bekerja",
+      "always": "Selalu",
+      "never": "Tidak pernah"
+    },
     "tour": {
       "label": "Tur Produk",
       "button": "Ikuti tur",
@@ -46,6 +53,9 @@
       "updateButton": "Perbarui ke v{{latestVersion}}",
       "updateToLatest": "Perbarui ke terbaru",
       "updatingButton": "Memperbarui...",
+      "waiting_one": "Menunggu {{count}} obrolan menyelesaikan pekerjaannya. Pembaruan dimulai setelah itu.",
+      "waiting_other": "Menunggu {{count}} obrolan menyelesaikan pekerjaannya. Pembaruan dimulai setelah itu.",
+      "updateNow": "Perbarui sekarang",
       "confirmTitle": "Perbarui CraftBot",
       "confirmMessage": "Apakah Anda yakin ingin memperbarui CraftBot ke v{{version}}? Aplikasi akan memulai ulang secara otomatis setelah pembaruan.",
       "confirmMessageMain": "Apakah Anda yakin ingin memperbarui CraftBot ke perubahan terbaru di main? Aplikasi akan memulai ulang secara otomatis setelah pembaruan.",

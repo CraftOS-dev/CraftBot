@@ -26,6 +26,13 @@
       "label": "Language",
       "hint": "The language of the CraftBot interface"
     },
+    "keepAwake": {
+      "label": "Keep the computer awake",
+      "hint": "Prevents sleep caused by inactivity. The screen can still turn off, and closing the lid still puts a laptop to sleep.",
+      "working": "While CraftBot works",
+      "always": "Always",
+      "never": "Never"
+    },
     "tour": {
       "label": "Product Tour",
       "button": "Take the tour",
@@ -46,6 +53,9 @@
       "updateButton": "Update to v{{latestVersion}}",
       "updateToLatest": "Update to latest",
       "updatingButton": "Updating...",
+      "waiting_one": "Waiting for {{count}} chat to finish its work. The update starts after that.",
+      "waiting_other": "Waiting for {{count}} chats to finish their work. The update starts after that.",
+      "updateNow": "Update now",
       "confirmTitle": "Update CraftBot",
       "confirmMessage": "Are you sure you want to update CraftBot to v{{version}}? The application will restart automatically after the update.",
       "confirmMessageMain": "Are you sure you want to update CraftBot to the latest changes on main? The application will restart automatically after the update.",

@@ -647,7 +647,13 @@ div.inModal {
   font-size: var(--text-sm);
 }
 
-/* Monospaced progress log (update output, install output). */
+/* One sentence about what happens now. */
+.message {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* Monospaced progress log (install output). */
 .log {
   max-height: 160px;
   overflow-y: auto;

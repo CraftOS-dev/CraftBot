@@ -6,6 +6,7 @@ import asyncio
 from typing import List
 
 from app.i18n import tui
+from app.logger import logger
 from app.ui_layer.commands.base import Command, CommandResult
 
 
@@ -26,7 +27,7 @@ class UpdateCommand(Command):
 
     @property
     def usage(self) -> str:
-        return "/update [--check]"
+        return "/update [--check | --now | --cancel]"
 
     @property
     def help_text(self) -> str:
@@ -35,9 +36,12 @@ class UpdateCommand(Command):
 Usage:
   /update          Check for updates and install if available
   /update --check  Only check for updates without installing
+  /update --now    Do not wait for chats that are at work
+  /update --cancel Cancel an update that waits for chats at work
 
 This will pull the latest code from the main branch, install
-dependencies, and restart CraftBot automatically."""
+dependencies, and restart CraftBot automatically. An update that
+fails returns to the current version."""
 
     async def execute(
         self,
@@ -46,7 +50,17 @@ dependencies, and restart CraftBot automatically."""
         session_id: str | None = None,
     ) -> CommandResult:
         """Execute the update command."""
-        from app.updater import UPDATE_BRANCH, check_for_update
+        from app.updater import UPDATE_BRANCH, check_for_update, current_update
+
+        update = current_update()
+        if update is not None:
+            if "--cancel" in args:
+                update.cancel()
+            elif "--now" in args:
+                update.start_now()
+            else:
+                self._emit_waiting(update.sessions, session_id)
+            return CommandResult(success=True)
 
         self.emit_message(tui("update_checking"), "system", session_id=session_id)
 
@@ -100,19 +114,29 @@ dependencies, and restart CraftBot automatically."""
             "system",
             session_id=session_id,
         )
-        asyncio.create_task(self._do_update(session_id))
+        asyncio.create_task(self._do_update(session_id, now="--now" in args))
         return CommandResult(success=True)
 
-    async def _do_update(self, session_id: str | None = None) -> None:
+    def _emit_waiting(self, sessions: int, session_id: str | None) -> None:
+        self.emit_message(
+            tui("update_waiting", sessions=sessions), "system", session_id=session_id
+        )
+
+    async def _do_update(self, session_id: str | None, *, now: bool) -> None:
         """Run the actual update via app.updater."""
-        from app.updater import perform_update
+        from app.updater import UpdateCancelled, perform_update
 
         async def progress(msg: str) -> None:
             self.emit_message(msg, "system", session_id=session_id)
 
+        hooks = self._controller.update_hooks()
+        # The chat that typed the command is no work to wait for.
+        if hooks["open_runs"]() and not now:
+            self._emit_waiting(hooks["open_runs"](), session_id)
         try:
-            await perform_update(progress_callback=progress)
+            await perform_update(progress, now=now, **hooks)
+        except UpdateCancelled:
+            self.emit_message(tui("update_cancelled"), "system", session_id=session_id)
         except Exception as e:
-            self.emit_message(
-                tui("update_failed", error=str(e)), "error", session_id=session_id
-            )
+            logger.error(f"[UPDATE] Not started: {e}", exc_info=True)
+            self.emit_message(tui("update_failed"), "system", session_id=session_id)

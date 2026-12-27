@@ -26,6 +26,13 @@
       "label": "언어",
       "hint": "CraftBot 인터페이스의 언어"
     },
+    "keepAwake": {
+      "label": "컴퓨터 절전 모드 방지",
+      "hint": "사용하지 않을 때 절전 모드로 전환되는 것을 막습니다. 화면은 꺼질 수 있으며, 노트북 덮개를 닫으면 절전 모드로 전환됩니다.",
+      "working": "CraftBot이 작업하는 동안",
+      "always": "항상",
+      "never": "사용 안 함"
+    },
     "tour": {
       "label": "제품 둘러보기",
       "button": "둘러보기 시작",
@@ -46,6 +53,9 @@
       "updateButton": "v{{latestVersion}}(으)로 업데이트",
       "updateToLatest": "최신 버전으로 업데이트",
       "updatingButton": "업데이트 중...",
+      "waiting_one": "채팅 {{count}}개의 작업이 끝나기를 기다리고 있습니다. 그 후 업데이트가 시작됩니다.",
+      "waiting_other": "채팅 {{count}}개의 작업이 끝나기를 기다리고 있습니다. 그 후 업데이트가 시작됩니다.",
+      "updateNow": "지금 업데이트",
       "confirmTitle": "CraftBot 업데이트",
       "confirmMessage": "CraftBot을 v{{version}}(으)로 업데이트하시겠습니까? 업데이트 후 애플리케이션이 자동으로 다시 시작됩니다.",
       "confirmMessageMain": "CraftBot을 main의 최신 변경 사항으로 업데이트하시겠습니까? 업데이트 후 애플리케이션이 자동으로 다시 시작됩니다.",

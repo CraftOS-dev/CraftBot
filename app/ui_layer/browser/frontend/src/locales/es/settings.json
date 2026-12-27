@@ -26,6 +26,13 @@
       "label": "Idioma",
       "hint": "El idioma de la interfaz de CraftBot"
     },
+    "keepAwake": {
+      "label": "Mantener el equipo activo",
+      "hint": "Evita la suspensión por inactividad. La pantalla puede apagarse y, al cerrar la tapa, el portátil se suspende como siempre.",
+      "working": "Mientras CraftBot trabaja",
+      "always": "Siempre",
+      "never": "Nunca"
+    },
     "tour": {
       "label": "Tour del producto",
       "button": "Iniciar el tour",
@@ -46,6 +53,9 @@
       "updateButton": "Actualizar a v{{latestVersion}}",
       "updateToLatest": "Actualizar a la última",
       "updatingButton": "Actualizando...",
+      "waiting_one": "Esperando a que {{count}} chat termine su trabajo. Después comenzará la actualización.",
+      "waiting_other": "Esperando a que {{count}} chats terminen su trabajo. Después comenzará la actualización.",
+      "updateNow": "Actualizar ahora",
       "confirmTitle": "Actualizar CraftBot",
       "confirmMessage": "¿Seguro que quieres actualizar CraftBot a la v{{version}}? La aplicación se reiniciará automáticamente tras la actualización.",
       "confirmMessageMain": "¿Seguro que quieres actualizar CraftBot con los últimos cambios de main? La aplicación se reiniciará automáticamente tras la actualización.",

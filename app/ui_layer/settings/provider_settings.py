@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from typing import Any, Dict, Optional, Tuple
 
 from app.logger import logger
 from app.models.provider_config import PROVIDER_CONFIG
 from app.config import SETTINGS_CONFIG_PATH
-from app.settings_store import settings_transaction, write_settings
+from app.settings_store import (
+    SettingsUnreadableError,
+    load_settings,
+    settings_transaction,
+    write_settings,
+)
 
 
 # Provider to settings.json api_keys key mapping — DERIVED from the provider
@@ -27,13 +31,7 @@ PROVIDER_TO_SETTINGS_KEY = _derive_settings_keys()
 @settings_transaction
 def _load_settings() -> Dict[str, Any]:
     """Load settings from settings.json."""
-    if not SETTINGS_CONFIG_PATH.exists():
-        return {}
-    try:
-        with open(SETTINGS_CONFIG_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
+    return load_settings(SETTINGS_CONFIG_PATH, {})
 
 
 def _save_settings(settings: Dict[str, Any]) -> bool:
@@ -41,6 +39,8 @@ def _save_settings(settings: Dict[str, Any]) -> bool:
     try:
         write_settings(SETTINGS_CONFIG_PATH, settings)
         return True
+    except SettingsUnreadableError:
+        raise
     except Exception as e:
         logger.error(f"[SETTINGS] Failed to save settings.json: {e}")
         return False

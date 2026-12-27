@@ -2053,6 +2053,8 @@ def _install_linux(run_args: List[str]) -> bool:
     service_dir = os.path.expanduser("~/.config/systemd/user")
     os.makedirs(service_dir, exist_ok=True)
 
+    from app.supervisor import EXIT_GAVE_UP
+
     service_file = os.path.join(service_dir, f"{SYSTEMD_SERVICE}.service")
     command = _autostart_launch(run_args)
     if not command:
@@ -2080,6 +2082,7 @@ ExecStart={exec_start}
 WorkingDirectory={_startup.systemd_path(directory)}
 Restart=on-failure
 RestartSec=5
+RestartPreventExitStatus={EXIT_GAVE_UP}
 {environment}
 
 [Install]
