@@ -42,6 +42,8 @@ _TYPE_LANES = {
     "session_stop": "session_stop",
     "background_task_stop": "session_stop",
     "session_list": "sessions",
+    # Copies files: other session work does not wait for it.
+    "session_fork": "session_fork",
     "session_previews": "session_previews",
     "enhance_prompt": "enhance",
     "check_update": "update",

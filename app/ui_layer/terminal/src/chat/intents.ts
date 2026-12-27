@@ -98,6 +98,14 @@ onInboundMessage(msg => {
   for (const listener of [...draftListeners]) listener(draft, d.session.id)
 })
 
+// A fork (/fork) opens where the original is open. The shared store slices
+// hold the copy already.
+onInboundMessage(msg => {
+  if (msg.type !== 'session_forked') return
+  const { session, sourceId } = msg.data as { session: { id: string }; sourceId: string }
+  if (store.getState().tui.activeSessionId === sourceId) store.dispatch(setActiveSession(session.id))
+})
+
 /** Sends that may still be rejected: their payload, and the run state before them. */
 const submissions = new Map<string, { sessionId: string; payload: Record<string, unknown>; runState: ReturnType<typeof selectSessionRunState> | null }>()
 

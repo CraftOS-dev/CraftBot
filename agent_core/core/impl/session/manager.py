@@ -272,6 +272,7 @@ class SessionManager:
         session.total_output_tokens = 0
         session.total_cache_tokens = 0
         session.selected_skills = []
+        session.forked_from, session.forked_at = None, 0.0
         if session.titled_by_request:
             session.title = "New chat"
         StateSession.end(session_id)

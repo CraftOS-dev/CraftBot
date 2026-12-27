@@ -3,6 +3,10 @@
     "today": "今天",
     "yesterday": "昨天"
   },
+  "fork": {
+    "from": "分支自 {{title}}",
+    "fromUnknown": "分支自另一個聊天"
+  },
   "unread": {
     "aria": "新訊息",
     "label": "新"
@@ -135,6 +139,8 @@
     "showMessage": "顯示訊息",
     "selectResponse": "請選取一個回應以繼續：",
     "replyTooltip": "回覆此訊息",
+    "forkTooltip": "從此訊息分支聊天",
+    "forkFailed": "無法分支聊天。",
     "copyTooltip": "複製訊息",
     "copiedTooltip": "已複製！"
   },

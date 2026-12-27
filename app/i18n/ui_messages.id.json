@@ -15,6 +15,10 @@
   "agentapp_app_id_name_required": "ID dan nama aplikasi wajib diisi",
   "agentapp_installing_marketplace": "Menginstal dari pasar...",
 
+  "session_fork_title": "{title} (cabang)",
+  "session_fork_busy": "Agen masih bekerja. Coba /fork lagi setelah selesai.",
+  "session_fork_empty": "Belum ada yang bisa dicabangkan.",
+
   "memory_disabled": "Memori dinonaktifkan. Aktifkan mode memori terlebih dahulu.",
   "memory_no_unprocessed_events": "Tidak ada pesan yang menunggu untuk diproses.",
   "memory_processing_started": "Pemrosesan memori dimulai",

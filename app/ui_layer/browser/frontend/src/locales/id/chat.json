@@ -3,6 +3,10 @@
     "today": "Hari ini",
     "yesterday": "Kemarin"
   },
+  "fork": {
+    "from": "Dicabangkan dari {{title}}",
+    "fromUnknown": "Dicabangkan dari obrolan lain"
+  },
   "unread": {
     "aria": "Pesan baru",
     "label": "Baru"
@@ -135,6 +139,8 @@
     "showMessage": "Tampilkan pesan",
     "selectResponse": "Silakan pilih respons untuk melanjutkan:",
     "replyTooltip": "Balas pesan ini",
+    "forkTooltip": "Cabangkan obrolan dari pesan ini",
+    "forkFailed": "Obrolan tidak dapat dicabangkan.",
     "copyTooltip": "Salin pesan",
     "copiedTooltip": "Tersalin!"
   },

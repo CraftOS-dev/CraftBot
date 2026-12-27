@@ -505,6 +505,20 @@ class BrowserChatComponent(ChatComponentProtocol):
             self._storage.close_ui_artifact, session_id, artifact_id
         )
 
+    async def load_session(self, session_id: str) -> List[ChatMessage]:
+        """Load the recent messages of a session that was created in storage
+        (a fork), as init loads every session's."""
+        if not self._storage:
+            return []
+        stored = await self.run_storage(
+            self._storage.get_recent_messages,
+            session_id=session_id,
+            limit=SESSION_BUFFER_LIMIT,
+        )
+        messages = [self._stored_to_chat_message(m) for m in stored]
+        self._messages.extend(messages)
+        return messages
+
     def drop_session_messages(self, session_id: str) -> None:
         """Drop a session's messages from memory only (storage already cleared
         by the caller — e.g. the /clear command or session_clear handler)."""
@@ -615,24 +629,38 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
             for stored in self._storage.get_recent_items_by_session(
                 self.RESTORE_PER_SESSION_LIMIT
             ):
-                self._items.append(
-                    ActionItem(
-                        id=stored.id,
-                        name=stored.name,
-                        status=stored.status,
-                        item_type=stored.item_type,
-                        session_id=stored.session_id,
-                        created_at=stored.created_at,
-                        completed_at=stored.completed_at,
-                        input_data=stored.input_data,
-                        output_data=stored.output_data,
-                        error_message=stored.error_message,
-                        description=stored.description,
-                    )
-                )
+                self._items.append(self._stored_to_item(stored))
         except Exception:
             # Storage may not be available, continue without persistence
             logger.exception("[ActionStorage] Failed to initialize activity storage")
+
+    @staticmethod
+    def _stored_to_item(stored) -> ActionItem:
+        return ActionItem(
+            id=stored.id,
+            name=stored.name,
+            status=stored.status,
+            item_type=stored.item_type,
+            session_id=stored.session_id,
+            created_at=stored.created_at,
+            completed_at=stored.completed_at,
+            input_data=stored.input_data,
+            output_data=stored.output_data,
+            error_message=stored.error_message,
+            description=stored.description,
+        )
+
+    async def load_session(self, session_id: str) -> List[ActionItem]:
+        """Load the recent items of a session that was created in storage
+        (a fork), as the start loads every session's."""
+        if not self._storage:
+            return []
+        stored = await asyncio.to_thread(
+            self._storage.get_items, session_id, self.RESTORE_PER_SESSION_LIMIT
+        )
+        items = [self._stored_to_item(item) for item in stored]
+        self._items.extend(items)
+        return items
 
     def _persist_item(self, item: ActionItem) -> None:
         """Write-through an item's full current state to storage (written on
@@ -1866,6 +1894,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # Session management (creation is lazy — see the "message" branch)
         elif msg_type == "session_delete":
             await self._handle_session_delete(data)
+
+        elif msg_type == "session_fork":
+            await self._handle_session_fork(data)
 
         elif msg_type == "session_rename":
             await self._handle_session_rename(data)
@@ -3937,6 +3968,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             is session,
             "shownAppKey": session.shown_app_key,
             "linkedAppKeys": session.linked_app_keys,
+            "forkedFrom": (
+                {"sessionId": session.forked_from, "at": session.forked_at}
+                if session.forked_from
+                else None
+            ),
             "reasoningEffort": session.reasoning_effort,
             # The last decision request, for the context menu's context and
             # cache readout; null until the session's first request.
@@ -4013,6 +4049,57 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
         except Exception as e:
             logger.error(f"[SESSION] Delete failed for {session_id}: {e}")
+
+    async def _handle_session_fork(self, data: Dict[str, Any]) -> None:
+        """Fork a session before one of its user messages (the message's fork
+        action). The client that asked opens the copy, with that message in
+        its input."""
+        session_id = (data.get("sessionId") or "").strip()
+        client_id = data.get("clientId")
+        try:
+            forked = await self.fork_session(
+                session_id, data.get("messageId"), client_id
+            )
+        except Exception as e:
+            logger.error(f"[SESSION] Fork failed for {session_id}: {e}", exc_info=True)
+            forked = None
+        if not forked:
+            await self._broadcast(
+                {"type": "session_fork_failed", "data": {"clientId": client_id}}
+            )
+
+    async def fork_session(
+        self,
+        session_id: str,
+        message_id: Optional[str] = None,
+        client_id: Optional[str] = None,
+    ) -> bool:
+        """Fork a session and show the copy: in the client that asked
+        (``client_id``), or, for the /fork command, wherever the original is
+        open. False when there is nothing to fork."""
+        session = await self._controller.agent.fork_session(session_id, message_id)
+        if session is None:
+            return False
+        # Before anything else runs: the event pump reads the new stream too.
+        self._controller.skip_events(session.id)
+        await self._broadcast(
+            {
+                "type": "session_forked",
+                "data": {
+                    "session": self._session_info(session),
+                    "sourceId": session_id,
+                    "clientId": client_id,
+                    "messages": [
+                        m.to_dict() for m in await self._chat.load_session(session.id)
+                    ],
+                    "actions": [
+                        BrowserActionPanelComponent._item_payload(item)
+                        for item in await self._action_panel.load_session(session.id)
+                    ],
+                },
+            }
+        )
+        return True
 
     async def _handle_session_rename(self, data: Dict[str, Any]) -> None:
         """Rename a session's sidebar title."""

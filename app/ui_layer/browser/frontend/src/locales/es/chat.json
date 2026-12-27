@@ -3,6 +3,10 @@
     "today": "Hoy",
     "yesterday": "Ayer"
   },
+  "fork": {
+    "from": "Bifurcado de {{title}}",
+    "fromUnknown": "Bifurcado de otro chat"
+  },
   "unread": {
     "aria": "Mensajes nuevos",
     "label": "Nuevo"
@@ -135,6 +139,8 @@
     "showMessage": "Mostrar mensaje",
     "selectResponse": "Selecciona una respuesta para continuar:",
     "replyTooltip": "Responder a este mensaje",
+    "forkTooltip": "Bifurcar el chat desde este mensaje",
+    "forkFailed": "No se pudo bifurcar el chat.",
     "copyTooltip": "Copiar mensaje",
     "copiedTooltip": "¡Copiado!"
   },

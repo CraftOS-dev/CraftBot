@@ -3,6 +3,10 @@
     "today": "今日",
     "yesterday": "昨日"
   },
+  "fork": {
+    "from": "{{title}} から分岐",
+    "fromUnknown": "別のチャットから分岐"
+  },
   "unread": {
     "aria": "新着メッセージ",
     "label": "新着"
@@ -135,6 +139,8 @@
     "showMessage": "メッセージを表示",
     "selectResponse": "続行するには回答を選択してください:",
     "replyTooltip": "このメッセージに返信",
+    "forkTooltip": "このメッセージからチャットを分岐",
+    "forkFailed": "チャットを分岐できませんでした。",
     "copyTooltip": "メッセージをコピー",
     "copiedTooltip": "コピーしました！"
   },

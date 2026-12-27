@@ -3,6 +3,10 @@
     "today": "今天",
     "yesterday": "昨天"
   },
+  "fork": {
+    "from": "分叉自 {{title}}",
+    "fromUnknown": "分叉自另一个聊天"
+  },
   "unread": {
     "aria": "新消息",
     "label": "新"
@@ -135,6 +139,8 @@
     "showMessage": "显示消息",
     "selectResponse": "请选择一个回复以继续：",
     "replyTooltip": "回复此消息",
+    "forkTooltip": "从此消息分叉聊天",
+    "forkFailed": "无法分叉聊天。",
     "copyTooltip": "复制消息",
     "copiedTooltip": "已复制！"
   },

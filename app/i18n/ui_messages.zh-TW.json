@@ -15,6 +15,10 @@
   "agentapp_app_id_name_required": "必須填寫應用程式 ID 與名稱",
   "agentapp_installing_marketplace": "正在從市集安裝…",
 
+  "session_fork_title": "{title}（分支）",
+  "session_fork_busy": "代理仍在工作。請在完成後再次使用 /fork。",
+  "session_fork_empty": "還沒有可以分支的內容。",
+
   "memory_disabled": "記憶已停用。請先啟用記憶模式。",
   "memory_no_unprocessed_events": "沒有等待處理的訊息。",
   "memory_processing_started": "記憶處理已開始",

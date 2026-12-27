@@ -15,6 +15,10 @@
   "agentapp_app_id_name_required": "El ID y el nombre de la app son obligatorios",
   "agentapp_installing_marketplace": "Instalando desde el marketplace...",
 
+  "session_fork_title": "{title} (bifurcación)",
+  "session_fork_busy": "El agente sigue trabajando. Prueba /fork de nuevo cuando termine.",
+  "session_fork_empty": "Todavía no hay nada que bifurcar.",
+
   "memory_disabled": "La memoria está desactivada. Activa primero el modo de memoria.",
   "memory_no_unprocessed_events": "No hay mensajes pendientes de procesar.",
   "memory_processing_started": "Procesamiento de memoria iniciado",

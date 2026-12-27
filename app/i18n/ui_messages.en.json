@@ -15,6 +15,10 @@
   "agentapp_app_id_name_required": "App ID and name are required",
   "agentapp_installing_marketplace": "Installing from marketplace...",
 
+  "session_fork_title": "{title} (fork)",
+  "session_fork_busy": "The agent is still working. Try /fork again when it is done.",
+  "session_fork_empty": "There is nothing to fork yet.",
+
   "memory_disabled": "Memory is disabled. Enable memory mode first.",
   "memory_no_unprocessed_events": "No messages are waiting to be processed.",
   "memory_processing_started": "Memory processing started",

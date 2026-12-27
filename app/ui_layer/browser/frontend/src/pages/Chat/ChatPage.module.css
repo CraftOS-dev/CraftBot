@@ -203,6 +203,16 @@
   font-size: var(--text-sm);
 }
 
+/* The chat a fork came from: a link like the ones in a message's text. */
+.forkSource {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.forkSource:hover {
+  color: var(--color-primary-hover);
+}
+
 /* Expandable details (e.g. the raw body of an incoming integration
    message behind the "📩 Incoming …" system stub). Toggle mirrors the
    activity chunk-header disclosure. */

@@ -42,7 +42,7 @@ import { rowStyle } from '../ui/selection'
 import stripAnsi from 'strip-ansi'
 import { renderMessage, renderSessionDivider, senderLine } from '../render/transcript'
 import { renderMarkdown } from '../render/markdown'
-import { isOpenChoice } from '../chat/timeline'
+import { isOpenChoice, messagesWithFork } from '../chat/timeline'
 import { commentsOf, requestHistory, setComments } from '../chat/intents'
 import { sessionTitle } from '../chat/transcriptWriter'
 import {
@@ -231,7 +231,11 @@ export function TranscriptScreen({ arg }: { arg?: string }) {
 
   const labels = useMemo(() => chunkLabels(tt), [tt])
   const renderBlock = useBlockRenderer(tt, labels)
-  const blocks = useMemo(() => buildBlocks(messages, activity), [messages, activity])
+  const sessions = useAppSelector(s => s.sessions.sessions)
+  const blocks = useMemo(
+    () => buildBlocks(messagesWithFork(messages, sessions, sessionId), activity),
+    [messages, activity, sessions, sessionId],
+  )
 
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const [anchor, setAnchor] = useState<Anchor | null>(null)
