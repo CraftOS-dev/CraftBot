@@ -43,6 +43,11 @@
     "language": "Bahasa",
     "languagePicker": "Bahasa antarmuka",
     "languageSaved": "Bahasa disimpan",
+    "keepAwake": "Jaga komputer tetap aktif",
+    "keepAwakeWorking": "Saat CraftBot bekerja",
+    "keepAwakeAlways": "Selalu",
+    "keepAwakeNever": "Tidak pernah",
+    "keepAwakeSaved": "Pengaturan disimpan",
     "saveFailed": "Tidak dapat menyimpan: {{error}}",
     "avatar": {
       "label": "Berkas avatar",

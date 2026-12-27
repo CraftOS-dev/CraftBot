@@ -348,7 +348,7 @@ def get_general_settings() -> Dict[str, Any]:
         Dict containing current settings
     """
     from app.onboarding import onboarding_manager
-    from app.config import get_ui_language
+    from app.config import get_keep_awake, get_ui_language
 
     picture_info = get_agent_profile_picture_info()
 
@@ -357,6 +357,7 @@ def get_general_settings() -> Dict[str, Any]:
         "agent_profile_picture_url": picture_info["url"],
         "agent_profile_picture_has_custom": picture_info["has_custom"],
         "language": get_ui_language(),
+        "keep_awake": get_keep_awake(),
         # Theme is handled client-side (stored in localStorage)
         # Add more settings here as needed
     }
@@ -372,7 +373,7 @@ def update_general_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
         Dict with 'success' and optional 'error' fields
     """
     from app.onboarding import onboarding_manager
-    from app.config import set_ui_language
+    from app.config import set_keep_awake, set_ui_language
 
     try:
         if "agent_name" in settings:
@@ -381,6 +382,9 @@ def update_general_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
 
         if "language" in settings:
             set_ui_language(settings["language"])
+
+        if "keep_awake" in settings:
+            set_keep_awake(settings["keep_awake"])
 
         return {"success": True}
     except Exception as e:

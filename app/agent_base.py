@@ -39,6 +39,7 @@ from agent_core.core.impl.action import AgentStep
 from agent_core.core.impl.action.reply_stream import chat_line
 from agent_core import settings_manager, config_watcher
 
+from app import supervisor
 from app.config import (
     AGENT_FILE_SYSTEM_PATH,
     AGENT_FILE_SYSTEM_TEMPLATE_PATH,
@@ -481,10 +482,6 @@ class AgentBase:
 
         # Log lines lose CraftBot's own secret values when "Redact logs" is on.
         redact.install()
-        from app.security import retention
-
-        # Deletes old logs and LLM-call records when a retention period is set.
-        retention.start()
         self.action_router = ActionRouter(
             self.action_library,
             self.llm,
@@ -720,6 +717,12 @@ class AgentBase:
         # Removing its event stream also deletes its Mini Browser and profile
         # (_on_stream_removed).
         deleted = self.session_manager.delete_session(session_id)
+        if deleted and session.type != SessionType.MEMORY:
+            # A memory run is not a chat the user deleted: its logs and LLM
+            # calls stay for the usual period.
+            from app.housekeeping import forget_chat
+
+            forget_chat(session_id)
         from app.agent_app.framework_host import get_host
 
         if get_host():
@@ -5084,6 +5087,11 @@ class AgentBase:
         # access. settings.json file_index.prewarm_all_drives opts back in.
         self._start_index_prewarm(all_drives=is_prewarm_all_drives_enabled())
 
+        # Old logs, unused indexes and empty database space (background).
+        from app import housekeeping
+
+        housekeeping.start(self.session_runtime.is_idle)
+
         # Configure integrations + start external comms manager
         step(6, 7, "Initializing integrations")
         await self._initialize_external_libraries()
@@ -5167,7 +5175,8 @@ class AgentBase:
                 self.framework_host.startup()
             )
 
-        if requeued:
+        # After a crash the interface says so itself, in one message.
+        if requeued and not supervisor.new_reports():
             try:
                 await self.trigger_service.emit(
                     TriggerSpec(
@@ -5240,6 +5249,7 @@ class AgentBase:
             for drive in drives:
                 try:
                     file_index.build_index(drive)
+                    file_index.mark_used(drive)
                     file_index.start_watcher(drive)
                 except Exception as e:
                     logger.warning(
@@ -5275,6 +5285,12 @@ class AgentBase:
 
         import sys
 
+        from app.config import get_keep_awake
+        from app.keep_awake import KeepAwake
+
+        # Open runs, those that wait for a background task included.
+        keep_awake = KeepAwake(get_keep_awake, lambda: bool(self.busy_sessions))
+
         sys.stdout.flush()
         sys.stderr.flush()
 
@@ -5287,8 +5303,10 @@ class AgentBase:
                 default_api_key=api_key,
             )
 
+            keep_awake.start()
             await interface.start()
         finally:
+            keep_awake.stop()
             # Stop the per-session loops first so no turn is mid-flight while
             # we persist (claimed rows re-deliver at next boot regardless).
             self.is_running = False

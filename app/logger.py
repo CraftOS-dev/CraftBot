@@ -6,7 +6,10 @@ Standard logger for the agent framework. Should be moved to utils
 """
 
 import re
+import shutil
+import time
 from datetime import datetime
+from pathlib import Path
 from loguru import logger as _logger
 from agent_core.utils.logger import _patch_record
 from app.config import PROJECT_ROOT
@@ -46,6 +49,73 @@ def _sanitize(s: str) -> str:
     return s.strip("._-") or "session"
 
 
+def logs_root() -> Path:
+    """The folder that holds one log folder per process run."""
+    return PROJECT_ROOT / "logs"
+
+
+def _run_log_dirs(root: Path) -> list[Path]:
+    """The log folders of process runs under ``root``, this run's included.
+    Anything else someone put into ``root`` is not ours to manage."""
+    if not root.is_dir():
+        return []
+    return [
+        path
+        for path in root.iterdir()
+        if re.fullmatch(r"(?:.+_)?\d{14}", path.name)
+        and path.is_dir()
+        and not path.is_symlink()
+    ]
+
+
+def prune_run_logs(root: Path, max_age_days: int, max_bytes: int) -> int:
+    """Delete the log folders of earlier runs that were last written more than
+    ``max_age_days`` ago, then the oldest ones until all logs fit
+    ``max_bytes``. This run's folder always stays. Returns bytes freed."""
+    runs = []  # (last write, size, folder), earlier runs only
+    total = 0
+    for folder in _run_log_dirs(root):
+        size, last_write = 0, 0.0
+        for path in folder.rglob("*"):
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            if path.is_file():
+                size += stat.st_size
+                last_write = max(last_write, stat.st_mtime)
+        total += size
+        if folder != _run_log_dir:
+            runs.append((last_write or folder.stat().st_mtime, size, folder))
+    freed = 0
+    cutoff = time.time() - max_age_days * 86400
+    for last_write, size, folder in sorted(runs, key=lambda run: run[0]):
+        if last_write >= cutoff and total <= max_bytes:
+            break
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            total -= size
+            freed += size
+    return freed
+
+
+def delete_session_logs(session_id: str) -> None:
+    """Delete a deleted session's log folder from every run. A sub-agent that
+    is still stopping holds its file open for a moment, so this retries."""
+    name = _sanitize(session_id)
+    if name == _MAIN_SESSION_ID:
+        return
+    left = [run / name for run in _run_log_dirs(logs_root()) if (run / name).is_dir()]
+    for attempt in range(10):
+        for folder in left:
+            shutil.rmtree(folder, ignore_errors=True)
+        left = [folder for folder in left if folder.exists()]
+        if not left:
+            return
+        time.sleep(1 + attempt)
+    logger.warning(f"[LOGGER] {len(left)} log folder(s) of {session_id} are in use")
+
+
 def _session_log_dir(session_id: str):
     """Return (creating if needed) the log folder for a session."""
     session_dir = _run_log_dir / _sanitize(session_id)
@@ -63,7 +133,7 @@ def define_log_level(print_level="ERROR", logfile_level="DEBUG", name: str = Non
     global _print_level, _run_log_dir
 
     # One folder per process run: logs/<name_>?<timestamp>/
-    logs_dir = PROJECT_ROOT / "logs"
+    logs_dir = logs_root()
     timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
     run_name = f"{name}_{timestamp}" if name else timestamp
     run_dir = logs_dir / run_name

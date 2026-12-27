@@ -313,8 +313,36 @@ async def main_async() -> None:
     )
 
 
+def _trace_native_crashes() -> None:
+    """Have a crash in native code leave its traceback for the crash report
+    (app/supervisor.py). It holds file names and lines, never values."""
+    import faulthandler
+
+    from app import supervisor
+
+    try:
+        supervisor.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        # Kept open for the life of the process: faulthandler writes to the
+        # descriptor while the process dies.
+        faulthandler.enable(open(supervisor.NATIVE_TRACEBACK_FILE, "w"))
+    except OSError as e:
+        logger.warning(f"[STARTUP] Native crash tracing is off: {e}")
+
+
 def main() -> None:
-    asyncio.run(main_async())
+    _trace_native_crashes()
+    try:
+        asyncio.run(main_async())
+    except Exception as e:
+        # The crash report ends with the last log lines: the error that ended
+        # the process has to be one of them, and the log writer is a thread
+        # that dies with it.
+        logger.critical(
+            f"[CRASH] CraftBot stopped: {type(e).__name__}: {e}\n"
+            f"{traceback.format_exc().rstrip()}"
+        )
+        logger.complete()
+        raise
 
 
 if __name__ == "__main__":

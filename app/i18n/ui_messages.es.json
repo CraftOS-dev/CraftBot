@@ -5,6 +5,7 @@
   "model_no_model_specified": "No se ha especificado ningún modelo",
   "model_test_failed": "La prueba falló",
   "model_api_key_in_use": "Esta clave es la única credencial de {provider}, tu proveedor de modelos activo. Elige otro proveedor antes de quitarla.",
+  "settings_file_unreadable": "No se puede leer el archivo de configuración, por lo que CraftBot usa la configuración predeterminada. El archivo y sus claves de API no se han modificado, y no se podrán guardar cambios hasta que se corrija el archivo.\n\nArchivo: {path}\nMotivo: {reason}",
 
   "agentapp_project_created": "Proyecto creado, iniciando el desarrollo...",
   "agentapp_dev_run_failed": "Error al iniciar la ejecución de desarrollo",
@@ -42,6 +43,7 @@
   "update_done": "CraftBot se actualizó de v{current} a v{version}.",
   "update_rolled_back": "La actualización a v{version} no se completó. CraftBot volvió a v{current}.\n\nMotivo: {reason}\nRegistro: {log}",
   "update_failed": "Error al actualizar: {error}",
+  "crash_restarted": "CraftBot se detuvo de forma inesperada y se ha vuelto a iniciar. El trabajo pendiente continúa.",
 
   "onboarding_intro_title": "Encantado de conocerte, ¡soy CraftBot!",
   "onboarding_intro_desc": "Encantado de conocerte, ¡soy CraftBot! Estoy aquí para ayudarte con el trabajo o la vida. Ahora, antes de empezar, hay algunos ajustes básicos que debemos configurar.",

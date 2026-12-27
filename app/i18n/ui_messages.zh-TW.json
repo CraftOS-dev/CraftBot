@@ -5,6 +5,7 @@
   "model_no_model_specified": "未指定模型",
   "model_test_failed": "測試失敗",
   "model_api_key_in_use": "此金鑰是目前模型供應商 {provider} 的唯一憑證。請先選擇其他供應商，再移除它。",
+  "settings_file_unreadable": "無法讀取設定檔，CraftBot 正在使用預設設定。該檔案及其中的 API 金鑰未被變更。修復檔案之前，無法儲存新的設定。\n\n檔案：{path}\n原因：{reason}",
 
   "agentapp_project_created": "專案已建立，正在開始開發…",
   "agentapp_dev_run_failed": "無法開始開發執行",
@@ -42,6 +43,7 @@
   "update_done": "CraftBot 已從 v{current} 更新到 v{version}。",
   "update_rolled_back": "更新到 v{version} 未能完成。CraftBot 已還原到 v{current}。\n\n原因：{reason}\n記錄：{log}",
   "update_failed": "更新失敗：{error}",
+  "crash_restarted": "CraftBot 意外停止，現已重新啟動。未完成的工作將繼續進行。",
 
   "onboarding_intro_title": "很高興認識你，我是 CraftBot！",
   "onboarding_intro_desc": "很高興認識你，我是 CraftBot！我在這裡協助你處理工作或生活。現在，在我們開始之前，有一些基本設定需要先完成。",

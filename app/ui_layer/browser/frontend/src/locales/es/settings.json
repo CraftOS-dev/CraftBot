@@ -26,6 +26,13 @@
       "label": "Idioma",
       "hint": "El idioma de la interfaz de CraftBot"
     },
+    "keepAwake": {
+      "label": "Mantener el equipo activo",
+      "hint": "Evita la suspensión por inactividad. La pantalla puede apagarse y, al cerrar la tapa, el portátil se suspende como siempre.",
+      "working": "Mientras CraftBot trabaja",
+      "always": "Siempre",
+      "never": "Nunca"
+    },
     "tour": {
       "label": "Tour del producto",
       "button": "Iniciar el tour",

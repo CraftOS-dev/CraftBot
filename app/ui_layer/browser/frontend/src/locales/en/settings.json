@@ -26,6 +26,13 @@
       "label": "Language",
       "hint": "The language of the CraftBot interface"
     },
+    "keepAwake": {
+      "label": "Keep the computer awake",
+      "hint": "Prevents sleep caused by inactivity. The screen can still turn off, and closing the lid still puts a laptop to sleep.",
+      "working": "While CraftBot works",
+      "always": "Always",
+      "never": "Never"
+    },
     "tour": {
       "label": "Product Tour",
       "button": "Take the tour",

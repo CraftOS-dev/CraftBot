@@ -5,6 +5,7 @@
   "model_no_model_specified": "No model specified",
   "model_test_failed": "Test failed",
   "model_api_key_in_use": "This key is the only credential for {provider}, your active model provider. Choose another provider before removing it.",
+  "settings_file_unreadable": "The settings file cannot be read, so CraftBot uses default settings. The file and its API keys are not changed, and new settings cannot be saved until the file is corrected.\n\nFile: {path}\nReason: {reason}",
 
   "agentapp_project_created": "Project created, starting development...",
   "agentapp_dev_run_failed": "Failed to start development run",
@@ -42,6 +43,7 @@
   "update_done": "CraftBot was updated from v{current} to v{version}.",
   "update_rolled_back": "The update to v{version} did not complete. CraftBot returned to v{current}.\n\nReason: {reason}\nLog: {log}",
   "update_failed": "Update failed: {error}",
+  "crash_restarted": "CraftBot stopped unexpectedly and was started again. Unfinished work continues.",
 
   "onboarding_intro_title": "Nice to meet you, I'm CraftBot!",
   "onboarding_intro_desc": "Nice to meet you, I am CraftBot! I am here to help you with work or life. Now before we begin, there are some baseline settings we need to configure.",

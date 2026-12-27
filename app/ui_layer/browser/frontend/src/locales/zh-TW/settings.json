@@ -26,6 +26,13 @@
       "label": "語言",
       "hint": "CraftBot 介面的語言"
     },
+    "keepAwake": {
+      "label": "讓電腦保持喚醒",
+      "hint": "防止電腦因閒置而進入睡眠。螢幕仍可關閉，闔上筆記型電腦的上蓋仍會使其睡眠。",
+      "working": "CraftBot 工作時",
+      "always": "一律",
+      "never": "永不"
+    },
     "tour": {
       "label": "產品導覽",
       "button": "開始導覽",

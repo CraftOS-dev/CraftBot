@@ -120,7 +120,7 @@ export function GeneralTab() {
   const [busyFile, setBusyFile] = useState<AgentFile | null>(null)
   // This tab's own requests in flight; replies to other clients' requests
   // only update data.
-  const savingSettings = useRef<'name' | 'language' | null>(null)
+  const savingSettings = useRef<'name' | 'language' | 'keepAwake' | null>(null)
   const savingFile = useRef<{ name: AgentFile; content: string } | null>(null)
   const restoringFile = useRef<AgentFile | null>(null)
 
@@ -140,7 +140,7 @@ export function GeneralTab() {
     if (!which) return
     savingSettings.current = null
     const d = data as { success: boolean; error?: string }
-    if (d.success) say(which === 'name' ? t('general.nameSaved') : t('general.languageSaved'), 'success')
+    if (d.success) say(t(`general.${which}Saved`), 'success')
     else say(t('general.saveFailed', { error: d.error ?? '' }), 'error')
   })
   useInbound('update_progress', data => {
@@ -193,6 +193,11 @@ export function GeneralTab() {
     setUiLanguage(code)
     savingSettings.current = 'language'
     send('settings_update', { settings: { language: code } })
+  }
+
+  const chooseKeepAwake = (mode: string) => {
+    savingSettings.current = 'keepAwake'
+    send('settings_update', { settings: { keepAwake: mode } })
   }
 
   const uploadAvatar = (input: string) => {
@@ -366,6 +371,18 @@ export function GeneralTab() {
       picker: true,
       pickerTitle: t('general.languagePicker'),
       onChange: chooseLanguage,
+    },
+    {
+      kind: 'choice',
+      id: 'keepAwake',
+      label: t('general.keepAwake'),
+      value: saved?.keepAwake || 'working',
+      options: [
+        { value: 'working', label: t('general.keepAwakeWorking') },
+        { value: 'always', label: t('general.keepAwakeAlways') },
+        { value: 'never', label: t('general.keepAwakeNever') },
+      ],
+      onChange: chooseKeepAwake,
     },
     avatarOpen
       ? {

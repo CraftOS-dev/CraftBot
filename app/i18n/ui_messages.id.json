@@ -5,6 +5,7 @@
   "model_no_model_specified": "Tidak ada model yang ditentukan",
   "model_test_failed": "Pengujian gagal",
   "model_api_key_in_use": "Kunci ini adalah satu-satunya kredensial untuk {provider}, penyedia model aktif Anda. Pilih penyedia lain sebelum menghapusnya.",
+  "settings_file_unreadable": "Berkas pengaturan tidak dapat dibaca, sehingga CraftBot memakai pengaturan bawaan. Berkas dan kunci API di dalamnya tidak diubah, dan pengaturan baru tidak dapat disimpan sampai berkas diperbaiki.\n\nBerkas: {path}\nAlasan: {reason}",
 
   "agentapp_project_created": "Proyek dibuat, memulai pengembangan...",
   "agentapp_dev_run_failed": "Gagal memulai proses pengembangan",
@@ -42,6 +43,7 @@
   "update_done": "CraftBot diperbarui dari v{current} ke v{version}.",
   "update_rolled_back": "Pembaruan ke v{version} tidak selesai. CraftBot kembali ke v{current}.\n\nAlasan: {reason}\nLog: {log}",
   "update_failed": "Pembaruan gagal: {error}",
+  "crash_restarted": "CraftBot berhenti secara tidak terduga dan telah dimulai kembali. Pekerjaan yang belum selesai dilanjutkan.",
 
   "onboarding_intro_title": "Senang bertemu dengan Anda, saya CraftBot!",
   "onboarding_intro_desc": "Senang bertemu dengan Anda, saya CraftBot! Saya di sini untuk membantu Anda dalam pekerjaan maupun kehidupan. Nah, sebelum kita mulai, ada beberapa pengaturan dasar yang perlu kita konfigurasikan.",
