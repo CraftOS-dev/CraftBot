@@ -6,22 +6,17 @@ calls (prompts and responses kept for debugging). Chats, memory and the
 security audit log are never deleted by this: they are the user's data or
 the record auditors need.
 
-Runs once at startup and then every few hours on a background thread.
+Runs with the other housekeeping (app/housekeeping.py).
 """
 
 from __future__ import annotations
 
-import threading
-import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, Optional
 
 from agent_core.utils.logger import logger
 from app.security.policy import get_policy
-
-_INTERVAL_S = 6 * 3600
-_started = False
 
 
 def prune(days: int, *, logs_dir: Optional[Path] = None, now: Optional[datetime] = None) -> Dict[str, int]:
@@ -54,25 +49,12 @@ def prune(days: int, *, logs_dir: Optional[Path] = None, now: Optional[datetime]
     return removed
 
 
-def _loop() -> None:
-    while True:
-        try:
-            days = get_policy().retention_days
-            if days > 0:
-                removed = prune(days)
-                if any(removed.values()):
-                    logger.info(f"[SECURITY] Retention removed {removed}")
-                    from app.security import audit
+def run() -> int:
+    """Apply the user's retention period. Returns how many records went."""
+    days = get_policy().retention_days
+    removed = prune(days)
+    if any(removed.values()):
+        from app.security import audit
 
-                    audit.record("retention_pruned", days=days, **removed)
-        except Exception as exc:
-            logger.warning(f"[SECURITY] Retention run failed: {exc}")
-        time.sleep(_INTERVAL_S)
-
-
-def start() -> None:
-    global _started
-    if _started:
-        return
-    _started = True
-    threading.Thread(target=_loop, name="security-retention", daemon=True).start()
+        audit.record("retention_pruned", days=days, **removed)
+    return sum(removed.values())

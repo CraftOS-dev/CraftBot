@@ -9,14 +9,19 @@ Provides functions for managing model configuration including:
 All settings are stored in settings.json (not .env).
 """
 
-import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
 from app.config import SETTINGS_CONFIG_PATH
-from app.settings_store import settings_transaction, settings_write_lock, write_settings
+from app.settings_store import (
+    SettingsUnreadableError,
+    load_settings,
+    settings_transaction,
+    settings_write_lock,
+    write_settings,
+)
 from app.models import (
     MODEL_REGISTRY,
     InterfaceType,
@@ -39,8 +44,9 @@ PROVIDER_INFO = _derive_provider_info()
 @settings_transaction
 def _load_settings() -> Dict[str, Any]:
     """Load settings from settings.json."""
-    if not SETTINGS_CONFIG_PATH.exists():
-        return {
+    return load_settings(
+        SETTINGS_CONFIG_PATH,
+        {
             "proactive": {"enabled": True},
             "memory": {"enabled": True},
             "general": {"agent_name": "CraftBot"},
@@ -50,23 +56,8 @@ def _load_settings() -> Dict[str, Any]:
             },
             "api_keys": {},
             "endpoints": {},
-        }
-
-    try:
-        with open(SETTINGS_CONFIG_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {
-            "proactive": {"enabled": True},
-            "memory": {"enabled": True},
-            "general": {"agent_name": "CraftBot"},
-            "model": {
-                "llm_provider": "anthropic",
-                "vlm_provider": "anthropic",
-            },
-            "api_keys": {},
-            "endpoints": {},
-        }
+        },
+    )
 
 
 def _save_settings(settings: Dict[str, Any]) -> bool:
@@ -74,6 +65,8 @@ def _save_settings(settings: Dict[str, Any]) -> bool:
     try:
         write_settings(SETTINGS_CONFIG_PATH, settings)
         return True
+    except SettingsUnreadableError:
+        raise
     except Exception:
         return False
 

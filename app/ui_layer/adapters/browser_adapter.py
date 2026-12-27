@@ -1370,6 +1370,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         get_resource_notifier().bind(asyncio.get_running_loop(), self._broadcast)
         if self._mini_browser_ws is not None:
             self._mini_browser_ws.on_start()
+        await self._report_unreadable_settings()
         # Changes the agent and background jobs make outside UI handlers.
         try:
             self._change_detection = ChangeDetection(self._controller.event_bus)
@@ -1400,6 +1401,24 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # Keep running
         while self._running and self._controller.agent.is_running:
             await asyncio.sleep(1)
+
+    async def _report_unreadable_settings(self) -> None:
+        """Tell the user, in the main chat, that settings.json was not loaded."""
+        from app.config import SETTINGS_CONFIG_PATH
+        from app.settings_store import unreadable_reason
+
+        reason = unreadable_reason(SETTINGS_CONFIG_PATH)
+        if reason is None:
+            return
+        await self._display_chat_message(
+            "Error",
+            tui(
+                "settings_file_unreadable",
+                path=str(SETTINGS_CONFIG_PATH),
+                reason=reason,
+            ),
+            "error",
+        )
 
     async def _on_stop(self) -> None:
         """Stop the browser interface."""

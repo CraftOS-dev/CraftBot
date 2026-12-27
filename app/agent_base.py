@@ -481,10 +481,6 @@ class AgentBase:
 
         # Log lines lose CraftBot's own secret values when "Redact logs" is on.
         redact.install()
-        from app.security import retention
-
-        # Deletes old logs and LLM-call records when a retention period is set.
-        retention.start()
         self.action_router = ActionRouter(
             self.action_library,
             self.llm,
@@ -720,6 +716,12 @@ class AgentBase:
         # Removing its event stream also deletes its Mini Browser and profile
         # (_on_stream_removed).
         deleted = self.session_manager.delete_session(session_id)
+        if deleted and session.type != SessionType.MEMORY:
+            # A memory run is not a chat the user deleted: its logs and LLM
+            # calls stay for the usual period.
+            from app.housekeeping import forget_chat
+
+            forget_chat(session_id)
         from app.agent_app.framework_host import get_host
 
         if get_host():
@@ -5084,6 +5086,11 @@ class AgentBase:
         # access. settings.json file_index.prewarm_all_drives opts back in.
         self._start_index_prewarm(all_drives=is_prewarm_all_drives_enabled())
 
+        # Old logs, unused indexes and empty database space (background).
+        from app import housekeeping
+
+        housekeeping.start(self.session_runtime.is_idle)
+
         # Configure integrations + start external comms manager
         step(6, 7, "Initializing integrations")
         await self._initialize_external_libraries()
@@ -5240,6 +5247,7 @@ class AgentBase:
             for drive in drives:
                 try:
                     file_index.build_index(drive)
+                    file_index.mark_used(drive)
                     file_index.start_watcher(drive)
                 except Exception as e:
                     logger.warning(
