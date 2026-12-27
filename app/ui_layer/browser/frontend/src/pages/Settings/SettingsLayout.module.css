@@ -699,3 +699,35 @@ div.inModal {
 .dotError {
   background: var(--color-error);
 }
+
+/* ─── Narrow screen ───────────────────────────────────────────────── */
+
+/* Actions of a row: side by side, or one above the other on a narrow screen. */
+.stackedActions {
+  display: contents;
+}
+
+/* Header actions that do not fit beside the title go below it, instead of
+   over it. */
+@media (max-width: 768px) {
+  .panelHeader {
+    flex-wrap: wrap;
+  }
+
+  .panelActions {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .sectionHeading {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .stackedActions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+}

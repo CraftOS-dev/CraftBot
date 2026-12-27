@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DatabaseZap, FoldVertical, Gauge, Loader2, Timer } from 'lucide-react'
+import { ChevronDown, DatabaseZap, FoldVertical, Gauge, Loader2, Timer } from 'lucide-react'
 import type { LastFold, LastRequest, ReasoningChoice } from '../../types'
 import { useWebSocket } from '../../contexts/WebSocketContext'
 import { isDraftSession } from '../../features/agentApps/frameworkIdentity'
@@ -184,6 +184,8 @@ function ContextRing({ fill, folding }: { fill: number; folding: boolean }) {
 interface ContextButtonProps {
   /** The chat this composer belongs to ('new' for the draft view). */
   sessionId: string
+  /** A row of the "+" menu (a narrow screen): the readout opens below it. */
+  row?: boolean
 }
 
 /**
@@ -193,7 +195,7 @@ interface ContextButtonProps {
  * typed command runs. The budget follows the chat's reasoning choice, as the
  * reasoning picker shows it.
  */
-export function ContextButton({ sessionId }: ContextButtonProps) {
+export function ContextButton({ sessionId, row = false }: ContextButtonProps) {
   const { t } = useTranslation(['chat', 'common'])
   const { foldSession } = useWebSocket()
   useResource(RESOURCES.reasoningOptions)
@@ -204,19 +206,24 @@ export function ContextButton({ sessionId }: ContextButtonProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!open) return
+    // A row stays open until it or its menu is closed: closing it on a press
+    // elsewhere in the menu would move the rows under the finger.
+    if (!open || row) return
     const handler = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false)
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
-  }, [open])
+  }, [open, row])
+
+  const wrapClass = `${styles.wrap}${row ? ` ${styles.asRow}` : ''}`
 
   if (!options) {
     return (
-      <div className={styles.wrap}>
+      <div className={wrapClass}>
         <button type="button" className={styles.button} disabled aria-label={t('chat:contextWindow.title')}>
           <ContextRing fill={0} folding={false} />
+          {row && <span>{t('chat:contextWindow.title')}</span>}
         </button>
       </div>
     )
@@ -234,7 +241,7 @@ export function ContextButton({ sessionId }: ContextButtonProps) {
   const fill = used === null ? 0 : used.tokens / budget
 
   return (
-    <div className={styles.wrap} ref={wrapRef}>
+    <div className={wrapClass} ref={wrapRef}>
       <button
         type="button"
         className={styles.button}
@@ -253,6 +260,11 @@ export function ContextButton({ sessionId }: ContextButtonProps) {
         aria-expanded={open}
       >
         <ContextRing fill={fill} folding={folding} />
+        {row && <>
+          <span>{t('chat:contextWindow.title')}</span>
+          <span className={styles.asRowValue}>{percent(fill)}</span>
+          <ChevronDown size={12} />
+        </>}
       </button>
       {open && (
         <div className={styles.menu} role="menu">

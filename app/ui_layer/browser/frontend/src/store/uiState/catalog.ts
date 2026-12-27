@@ -27,6 +27,9 @@ export type ThemePreference = 'dark' | 'light' | 'system'
  *  newest Generative UI output, else nothing; 'closed' = conversation only. */
 export type ChatPanelMode = 'auto' | 'output' | 'browser' | 'apps' | 'closed'
 
+/** The memory page's views on a narrow screen. */
+export type MemoryMobileView = 'list' | 'graph' | 'files'
+
 /** What the panel beside an Agent App shows. */
 export type AppPanelTab = 'sessions' | 'settings' | 'info'
 
@@ -181,6 +184,10 @@ export const UI_STATE = {
       isValid: value => value === null || typeof value === 'string',
     }),
     search: defineUiState('memory.search', '', 'session'),
+    /** What a narrow screen shows: one view at a time. */
+    mobileView: defineUiState<MemoryMobileView>('memory.mobileView', 'list', 'session', {
+      isValid: value => value === 'list' || value === 'graph' || value === 'files',
+    }),
     fileTreeScrollTop: defineUiState('memory.fileTreeScrollTop', 0, 'session'),
   },
 

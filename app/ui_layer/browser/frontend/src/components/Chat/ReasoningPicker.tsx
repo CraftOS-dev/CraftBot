@@ -32,6 +32,8 @@ interface ReasoningPickerProps {
   /** A narrow composer: the button shows only its icon (the level is its
    *  tooltip), so the send button keeps its place. */
   compact?: boolean
+  /** A row of the "+" menu (a narrow screen): its choices open below it. */
+  row?: boolean
 }
 
 /**
@@ -48,7 +50,7 @@ interface ReasoningPickerProps {
  * A model whose reasoning is not adjustable still opens the menu, to say so.
  * The chat's context and cache readout lives in the context button.
  */
-export function ReasoningPicker({ sessionId, compact = false }: ReasoningPickerProps) {
+export function ReasoningPicker({ sessionId, compact = false, row = false }: ReasoningPickerProps) {
   const { t } = useTranslation(['chat', 'common'])
   const { setSessionReasoning } = useWebSocket()
   useResource(RESOURCES.reasoningOptions)
@@ -64,13 +66,15 @@ export function ReasoningPicker({ sessionId, compact = false }: ReasoningPickerP
     isDraftSession(sessionId) ? draftChoice : (session?.reasoningEffort ?? null)
 
   useEffect(() => {
-    if (!open) return
+    // A row stays open until it or its menu is closed: closing it on a press
+    // elsewhere in the menu would move the rows under the finger.
+    if (!open || row) return
     const handler = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false)
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
-  }, [open])
+  }, [open, row])
 
   const choiceLabel = (value: ReasoningChoice): string => t(CHOICE_LABEL_KEYS[value])
 
@@ -78,13 +82,14 @@ export function ReasoningPicker({ sessionId, compact = false }: ReasoningPickerP
   // provider deciding the amount itself.
   const levelLabel = (value: string): string =>
     isReasoningChoice(value) ? choiceLabel(value) : t('chat:reasoning.dynamic')
-  const wrapClass = `${styles.wrap}${compact ? ` ${styles.compact}` : ''}`
+  const wrapClass = `${styles.wrap}${compact ? ` ${styles.compact}` : ''}${row ? ` ${styles.row}` : ''}`
+  const iconSize = row ? 15 : 14
 
   if (!options) {
     return (
       <div className={wrapClass}>
         <button type="button" className={styles.button} disabled aria-label={t('chat:reasoning.picker')}>
-          <Brain size={14} />
+          <Brain size={iconSize} />
           <span>{t('chat:reasoning.title')}</span>
         </button>
       </div>
@@ -103,7 +108,7 @@ export function ReasoningPicker({ sessionId, compact = false }: ReasoningPickerP
           aria-haspopup="menu"
           aria-expanded={open}
         >
-          <Brain size={14} />
+          <Brain size={iconSize} />
           <span>{t('chat:reasoning.title')}</span>
           <ChevronDown size={12} />
         </button>
@@ -146,8 +151,9 @@ export function ReasoningPicker({ sessionId, compact = false }: ReasoningPickerP
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <Brain size={14} />
-        <span>{summary(effective)}</span>
+        <Brain size={iconSize} />
+        {row && <span>{t('chat:reasoning.title')}</span>}
+        <span className={row ? styles.rowValue : undefined}>{summary(effective)}</span>
         <ChevronDown size={12} />
       </button>
       {open && (

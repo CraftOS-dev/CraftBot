@@ -761,6 +761,91 @@
     padding: var(--space-2);
     padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
   }
+
+  /* The input: "+", the text, the mic and send on one line. The text grows
+     upward as it wraps; what comes with the message (files, a quote) takes
+     its own lines above. */
+  .inputShell {
+    flex-flow: row wrap;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .inputShell > * {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+
+  .inputShell > .inputControls {
+    display: contents;
+  }
+
+  .controlsLeft {
+    order: 1;
+  }
+
+  .inputShell > .input {
+    order: 2;
+    flex: 1 1 0;
+    width: 0;
+    min-height: 32px;
+    padding: 6px 4px;
+    font-size: var(--text-base);
+    line-height: 20px;
+  }
+
+  .controlsRight {
+    order: 3;
+    gap: 6px;
+  }
+
+  .plusBtn,
+  .sendBtn,
+  .micGroup,
+  .micCombo {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    corner-shape: round;
+  }
+
+  .micGroup {
+    justify-content: center;
+  }
+
+  /* Running tasks and comments, above the input while there are any. */
+  .composerPills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 6px;
+  }
+
+  .composerPills:empty {
+    display: none;
+  }
+
+  .plusMenu {
+    width: 250px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .plusMenuDivider {
+    height: 1px;
+    margin: 4px;
+    background: var(--border-primary);
+  }
+
+  .plusMenuValue {
+    margin-left: auto;
+    color: var(--text-tertiary);
+  }
+
+  .langList {
+    padding: 0 0 4px 13px;
+  }
 }
 
 /* "First unread" divider — marks where new messages begin when the session

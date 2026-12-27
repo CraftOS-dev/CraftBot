@@ -23,6 +23,7 @@ import { selectOpenQuestionSets } from '../../store/selectors/messages'
 import { selectAppBuild, selectSessionById } from '../../store/selectors/sessions'
 import { phoneId } from '../../utils/connection'
 import type { AgentAppBuildEvent, BuildSnapshot, FrameworkRegistryApp } from '../../types'
+import { MobileBar } from '../../components/layout/MobileBar'
 import surface from '../../features/agentApps/AgentAppSurface.module.css'
 import workspaceStyles from './AgentAppPage.module.css'
 import styles from './FrameworkAppPage.module.css'
@@ -152,10 +153,13 @@ function AppWorkspace({ path, appId }: { path: string; appId: string }) {
   const location = useLocation()
   const app = useAppSelector(state => state.agentApp.framework.apps.find(item => item.path === path && item.id === appId))
   const themeRequest = (location.state as AppPageState | null)?.openTheme ? location.key : undefined
-  return <AgentAppWorkspace labels={{ hide: t('panel.hide'), show: t('panel.show') }} reveal={themeRequest}
-    panel={visible => app && <AppPanel app={app} visible={visible} themeRequest={themeRequest} />}>
-    {moving => <FrameworkView path={path} appId={appId} moving={moving} />}
-  </AgentAppWorkspace>
+  return <>
+    <MobileBar title={app?.name ?? t('registry.view.title')} />
+    <AgentAppWorkspace labels={{ hide: t('panel.hide'), show: t('panel.show') }} reveal={themeRequest}
+      panel={visible => app && <AppPanel app={app} visible={visible} themeRequest={themeRequest} />}>
+      {moving => <FrameworkView path={path} appId={appId} moving={moving} />}
+    </AgentAppWorkspace>
+  </>
 }
 
 /** The chat of a session that belongs to one app: outputs and the session's

@@ -563,22 +563,24 @@ export function GeneralSettings() {
             onChange={handleProfileFileSelected}
             style={{ display: 'none' }}
           />
-          <Button
-            variant="secondary"
-            onClick={() => profileImportInputRef.current?.click()}
-            disabled={isApplyingImport}
-            icon={<PackageOpen size={14} />}
-          >
-            {t('settings:general.profile.import')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={handleExportProfile}
-            disabled={isExportingProfile}
-            icon={isExportingProfile ? <Loader2 size={14} className={styles.spinning} /> : <Download size={14} />}
-          >
-            {isExportingProfile ? t('common:status.exporting') : t('settings:general.profile.export')}
-          </Button>
+          <div className={layout.stackedActions}>
+            <Button
+              variant="secondary"
+              onClick={() => profileImportInputRef.current?.click()}
+              disabled={isApplyingImport}
+              icon={<PackageOpen size={14} />}
+            >
+              {t('settings:general.profile.import')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={handleExportProfile}
+              disabled={isExportingProfile}
+              icon={isExportingProfile ? <Loader2 size={14} className={styles.spinning} /> : <Download size={14} />}
+            >
+              {isExportingProfile ? t('common:status.exporting') : t('settings:general.profile.export')}
+            </Button>
+          </div>
         </SettingsRow>
         <SettingsRow label={t('settings:general.reset.title')} tip={t('settings:general.reset.description')}>
           <Button

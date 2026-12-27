@@ -41,6 +41,15 @@
   white-space: nowrap;
 }
 
+/* A narrow screen: the phone's name keeps its place, the time is cut. */
+@media (max-width: 768px) {
+  span.meta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 .problem {
   color: var(--color-error);
 }

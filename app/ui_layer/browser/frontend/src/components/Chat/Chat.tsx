@@ -1,6 +1,7 @@
 import { usePanelApps } from '../../features/agentApps/usePanelApps'
 import { messageAppView } from '../../features/agentApps/appView'
 import { isDraftSession } from '../../features/agentApps/frameworkIdentity'
+import { useNarrowScreen } from '../../features/agentApps/appSplit'
 import { ReferencePicker } from '../References/ReferencePicker'
 import { ReferenceChip } from '../References/ReferenceChip'
 import { ReferenceAutocomplete, type ReferenceAutocompleteHandle } from '../References/ReferenceAutocomplete'
@@ -10,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import i18n from '../../i18n/config'
 import { formatDate } from '../../i18n/format'
-import { Send, Square, Paperclip, Plus, X, Loader2, File, AlertCircle, Mic, MicOff, ChevronDown, ChevronRight, Sparkles, BookOpen } from 'lucide-react'
+import { Send, Square, Paperclip, Plus, X, Loader2, File, AlertCircle, Mic, MicOff, ChevronDown, ChevronRight, Sparkles, BookOpen, Languages } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useStore } from 'react-redux'
 import { useWebSocket } from '../../contexts/WebSocketContext'
@@ -588,6 +589,10 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
 
   // "+" menu inside the input shell (attach file / AI enhance)
   const [plusOpen, setPlusOpen] = useState(false)
+  // A narrow screen: the input is one line with "+", the mic and send. Its
+  // other controls are rows of the "+" menu, which gets the room above it.
+  const narrow = useNarrowScreen()
+  const [plusRoom, setPlusRoom] = useState(0)
   const plusMenuRef = useRef<HTMLDivElement>(null)
 
   // Playbook suggestion chips under the input + the full playbook browser.
@@ -853,9 +858,10 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     )
   }, [displayRows, firstUnreadMessageId])
 
-  // Close language dropdown when clicking outside
+  // Close language dropdown when clicking outside (as a row of the "+" menu
+  // it closes with that menu)
   useEffect(() => {
-    if (!langOpen) return
+    if (!langOpen || narrow) return
     const handler = (e: MouseEvent) => {
       if (langDropdownRef.current && !langDropdownRef.current.contains(e.target as Node)) {
         setLangOpen(false)
@@ -863,7 +869,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
-  }, [langOpen])
+  }, [langOpen, narrow])
 
   // Close the "+" menu when clicking outside
   useEffect(() => {
@@ -1120,6 +1126,18 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     const container = parentRef.current
     if (container) container.scrollTop = container.scrollHeight
   }, [totalContentSize])
+
+  // A narrow screen: the keyboard and a growing input take their room from the
+  // timeline, which then stays at its newest message.
+  useEffect(() => {
+    const container = parentRef.current
+    if (!narrow || !container) return
+    const observer = new ResizeObserver(() => {
+      if (hasInitialScrolled.current && stickToBottomRef.current) container.scrollTop = container.scrollHeight
+    })
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [narrow])
 
   const adjustTextareaHeight = useCallback(() => {
     const textarea = inputRef.current
@@ -1624,6 +1642,33 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     })
   }
 
+  // Shown only while there are any.
+  const composerPills = <>
+    {!isDraft && (
+      <BackgroundTasksButton
+        sessionId={sessionId}
+        compact={composerCompact && !narrow}
+        onStop={stopBackgroundTask}
+      />
+    )}
+    <CommentsButton
+      comments={comments}
+      onRemove={index => setComments(previous => previous.filter((_, i) => i !== index))}
+      onClear={() => setComments([])}
+      compact={composerCompact && !narrow}
+    />
+  </>
+  const micLanguageOptions = MIC_LANGUAGES.map(lang => (
+    <button
+      key={lang.code}
+      className={`${styles.langOption}${micLang === lang.code ? ` ${styles.langOptionActive}` : ''}`}
+      onClick={() => { setMicLang(lang.code); setLangOpen(false) }}
+    >
+      <span className={styles.langCode}>{lang.label}</span>
+      <span className={styles.langFull}>{lang.full}</span>
+    </button>
+  ))
+
   const chat = (
     <div className={composerOnly ? styles.composerOnly : styles.chat}>
       {/* Draft hero backdrop: sky along the top of the panel, grass along
@@ -1830,6 +1875,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
             the agent. */}
         <ApprovalCards sessionId={sessionId} />
         <input ref={fileInputRef} type="file" multiple className={styles.hiddenFileInput} onChange={handleFileSelect} />
+        {narrow && <div className={styles.composerPills}>{composerPills}</div>}
         <div
           ref={inputShellRef}
           className={`${styles.inputShell}${isDragOver ? ` ${styles.inputShellDragOver}` : ''}`}
@@ -1920,7 +1966,12 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                 <button
                   type="button"
                   className={styles.plusBtn}
-                  onClick={() => { setReferencePickerOpen(false); setPlusOpen(o => !o) }}
+                  onClick={event => {
+                    setPlusRoom(event.currentTarget.getBoundingClientRect().top - 60)
+                    setLangOpen(false)
+                    setReferencePickerOpen(false)
+                    setPlusOpen(o => !o)
+                  }}
                   title={t('chat:composer.attachAndTools')}
                   aria-label={t('chat:composer.attachAndTools')}
                   aria-expanded={plusOpen}
@@ -1931,7 +1982,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                      : <Plus size={18} />}
                 </button>
                 {plusOpen && (
-                  <div className={styles.plusMenu}>
+                  <div className={styles.plusMenu} style={narrow ? { maxHeight: plusRoom } : undefined}>
                     <button
                       className={styles.plusMenuItem}
                       onClick={() => { setPlusOpen(false); handleAttachClick() }}
@@ -1963,27 +2014,30 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         : <Sparkles size={15} />}
                       <span>{enhancing ? t('chat:composer.enhancing') : t('chat:composer.aiEnhance')}</span>
                     </button>
+                    {narrow && <>
+                      <div className={styles.plusMenuDivider} />
+                      <ReasoningPicker sessionId={sessionId} row />
+                      <ContextButton sessionId={sessionId} row />
+                      <button type="button" className={styles.plusMenuItem} aria-expanded={langOpen}
+                        onClick={() => setLangOpen(o => !o)} disabled={isListening}>
+                        <Languages size={15} />
+                        <span>{t('chat:composer.speechLanguage')}</span>
+                        <span className={styles.plusMenuValue}>{MIC_LANGUAGES.find(l => l.code === micLang)?.label ?? 'EN'}</span>
+                        <ChevronDown size={12} />
+                      </button>
+                      {langOpen && <div className={styles.langList}>{micLanguageOptions}</div>}
+                    </>}
                   </div>
                 )}
               </div>
-              <ReasoningPicker sessionId={sessionId} compact={composerCompact} />
-              {!isDraft && (
-                <BackgroundTasksButton
-                  sessionId={sessionId}
-                  compact={composerCompact}
-                  onStop={stopBackgroundTask}
-                />
-              )}
-              <CommentsButton
-                comments={comments}
-                onRemove={index => setComments(previous => previous.filter((_, i) => i !== index))}
-                onClear={() => setComments([])}
-                compact={composerCompact}
-              />
+              {!narrow && <>
+                <ReasoningPicker sessionId={sessionId} compact={composerCompact} />
+                {composerPills}
+              </>}
             </div>
 
             <div className={styles.controlsRight}>
-              <ContextButton sessionId={sessionId} />
+              {!narrow && <ContextButton sessionId={sessionId} />}
               <div className={styles.micGroup} ref={langDropdownRef}>
                 <button
                   type="button"
@@ -1997,28 +2051,17 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                     {isListening && <span className={styles.micPulseRing} />}
                   </span>
                 </button>
-                <button
-                  className={`${styles.langBtn}${isListening ? ` ${styles.langBtnActive}` : ''}`}
-                  onClick={() => !isListening && setLangOpen(o => !o)}
-                  title={t('chat:composer.speechLanguage')}
-                  disabled={isListening}
-                >
-                  {MIC_LANGUAGES.find(l => l.code === micLang)?.label ?? 'EN'}
-                </button>
-                {langOpen && (
-                  <div className={styles.langDropdown}>
-                    {MIC_LANGUAGES.map(lang => (
-                      <button
-                        key={lang.code}
-                        className={`${styles.langOption}${micLang === lang.code ? ` ${styles.langOptionActive}` : ''}`}
-                        onClick={() => { setMicLang(lang.code); setLangOpen(false) }}
-                      >
-                        <span className={styles.langCode}>{lang.label}</span>
-                        <span className={styles.langFull}>{lang.full}</span>
-                      </button>
-                    ))}
-                  </div>
+                {!narrow && (
+                  <button
+                    className={`${styles.langBtn}${isListening ? ` ${styles.langBtnActive}` : ''}`}
+                    onClick={() => !isListening && setLangOpen(o => !o)}
+                    title={t('chat:composer.speechLanguage')}
+                    disabled={isListening}
+                  >
+                    {MIC_LANGUAGES.find(l => l.code === micLang)?.label ?? 'EN'}
+                  </button>
                 )}
+                {langOpen && !narrow && <div className={styles.langDropdown}>{micLanguageOptions}</div>}
               </div>
               {showStopButton ? (
                 <button

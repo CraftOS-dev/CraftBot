@@ -32,6 +32,12 @@
     "fitView": "Fit view",
     "refreshGraph": "Refresh graph"
   },
+  "view": {
+    "list": "Memories",
+    "graph": "Graph",
+    "files": "Files",
+    "label": "Memory views"
+  },
   "empty": {
     "title": "No memories yet",
     "body": "As you chat, CraftBot distills what matters into memory and it appears here as a living graph."
