@@ -43,7 +43,7 @@
     "signingIn": "请在浏览器中完成 {{name}} 的登录。按 s 取消。",
     "signedIn": "已登录 {{name}}",
     "signedOut": "已退出 {{name}}",
-    "signInFailed": "登录失败：{{error}}",
+    "signInFailed": "未能登录 {{name}}。请重试。",
     "confirmRemove": "移除 MCP 服务器 {{name}}？",
     "removed": "服务器已移除",
     "removeFailed": "无法移除服务器",

@@ -102,10 +102,10 @@ export function MCPSettings() {
         if (!d.success) showToast('error', d.error || t('settings:mcp.toast.disableFailed'))
       }),
       onMessage('mcp_sign_in', (data: unknown) => {
-        const d = data as { success: boolean; name: string; error?: string | null }
+        const d = data as { success: boolean; cancelled: boolean; name: string }
         setSigningIn(names => names.filter(name => name !== d.name))
         if (d.success) showToast('success', t('settings:mcp.signedIn', { name: d.name }))
-        else if (d.error) showToast('error', t('settings:mcp.signInFailed', { name: d.name, error: d.error }))
+        else if (!d.cancelled) showToast('error', t('settings:mcp.signInFailed', { name: d.name }))
       }),
       onMessage('mcp_remove', (data: unknown) => {
         const d = data as { success: boolean; message?: string; error?: string }

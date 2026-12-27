@@ -273,12 +273,13 @@ Examples:
         adapter = self._controller.active_adapter
 
         async def finish() -> None:
-            success, error = await adapter.mcp_sign_in(name)
-            if success:
+            signed_in = await adapter.mcp_sign_in(name)
+            if signed_in:
                 self.emit_message(f"Signed in to {name}.", session_id=session_id)
-            elif error:
+            elif signed_in is False:
                 self.emit_message(
-                    f"Sign-in to {name} failed: {error}", "error", session_id=session_id
+                    f"The sign-in to {name} did not work. Try again.",
+                    session_id=session_id,
                 )
 
         self._sign_in_task = asyncio.create_task(finish())

@@ -645,7 +645,7 @@
     "cancelSignIn": "Batalkan masuk",
     "signOut": "Keluar",
     "signedIn": "Berhasil masuk ke {{name}}",
-    "signInFailed": "Gagal masuk ke {{name}}: {{error}}",
+    "signInFailed": "Proses masuk ke {{name}} tidak berhasil. Coba lagi.",
     "addServer": "Tambah Server",
     "addHint": "Tambahkan server MCP baru dengan konfigurasi JSON",
     "toast": {

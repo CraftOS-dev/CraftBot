@@ -43,7 +43,7 @@
     "signingIn": "Termine de iniciar sesión en {{name}} en el navegador. Pulse s para cancelar.",
     "signedIn": "Sesión iniciada en {{name}}",
     "signedOut": "Sesión cerrada en {{name}}",
-    "signInFailed": "No se pudo iniciar sesión: {{error}}",
+    "signInFailed": "El inicio de sesión en {{name}} no funcionó. Inténtalo de nuevo.",
     "confirmRemove": "¿Quitar el servidor MCP {{name}}?",
     "removed": "Servidor quitado",
     "removeFailed": "No se pudo quitar el servidor",

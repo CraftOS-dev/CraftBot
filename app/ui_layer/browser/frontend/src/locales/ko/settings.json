@@ -645,7 +645,7 @@
     "cancelSignIn": "로그인 취소",
     "signOut": "로그아웃",
     "signedIn": "{{name}}에 로그인했습니다",
-    "signInFailed": "{{name}} 로그인 실패: {{error}}",
+    "signInFailed": "{{name}}에 로그인하지 못했습니다. 다시 시도하세요.",
     "addServer": "서버 추가",
     "addHint": "JSON 구성으로 새 MCP 서버를 추가합니다",
     "toast": {

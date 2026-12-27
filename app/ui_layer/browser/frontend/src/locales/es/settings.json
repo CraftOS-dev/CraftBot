@@ -645,7 +645,7 @@
     "cancelSignIn": "Cancelar el inicio de sesión",
     "signOut": "Cerrar sesión",
     "signedIn": "Sesión iniciada en {{name}}",
-    "signInFailed": "No se pudo iniciar sesión en {{name}}: {{error}}",
+    "signInFailed": "El inicio de sesión en {{name}} no funcionó. Inténtalo de nuevo.",
     "addServer": "Añadir servidor",
     "addHint": "Añade un nuevo servidor MCP con configuración JSON",
     "toast": {

@@ -15,7 +15,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
 from aiohttp.client_exceptions import ClientConnectionResetError
 
@@ -6700,18 +6700,22 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
     async def _handle_mcp_sign_in(self, name: str) -> None:
         """Open a server's sign-in page and connect the server afterwards."""
-        success, error = await self.mcp_sign_in(name)
+        signed_in = await self.mcp_sign_in(name)
         await self._broadcast(
             {
                 "type": "mcp_sign_in",
-                "data": {"success": success, "name": name, "error": error},
+                "data": {
+                    "success": signed_in is True,
+                    "cancelled": signed_in is None,
+                    "name": name,
+                },
             }
         )
 
-    async def mcp_sign_in(self, name: str) -> Tuple[bool, Optional[str]]:
-        """Sign the user in to an MCP server in the browser. Returns success
-        and the reason of a failure (None when it was cancelled). Asked again
-        for the same server, it starts over with a new page."""
+    async def mcp_sign_in(self, name: str) -> Optional[bool]:
+        """Sign the user in to an MCP server in the browser. Returns whether
+        it worked, None when it was cancelled. Asked again for the same
+        server, it starts over with a new page."""
         from app.mcp import mcp_client
 
         self._cancel_mcp_sign_in(name)
@@ -6720,15 +6724,15 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         try:
             await task
         except asyncio.CancelledError:
-            return False, None
+            return None
         except Exception as e:
             logger.warning(f"[MCP] Sign-in to '{name}' failed: {e}")
-            return False, str(e)
+            return False
         finally:
             if self._mcp_sign_ins.get(name) is task:
                 del self._mcp_sign_ins[name]
         self._schedule_mcp_refresh()
-        return True, None
+        return True
 
     def _cancel_mcp_sign_in(self, name: str) -> None:
         task = self._mcp_sign_ins.pop(name, None)

@@ -645,7 +645,7 @@
     "cancelSignIn": "取消登录",
     "signOut": "退出登录",
     "signedIn": "已登录 {{name}}",
-    "signInFailed": "登录 {{name}} 失败：{{error}}",
+    "signInFailed": "未能登录 {{name}}。请重试。",
     "addServer": "添加服务器",
     "addHint": "添加一个带 JSON 配置的新 MCP 服务器",
     "toast": {

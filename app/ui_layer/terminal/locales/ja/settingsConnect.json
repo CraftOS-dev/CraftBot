@@ -43,7 +43,7 @@
     "signingIn": "ブラウザーで {{name}} へのサインインを完了してください。s キーでキャンセルします。",
     "signedIn": "{{name}} にサインインしました",
     "signedOut": "{{name}} からサインアウトしました",
-    "signInFailed": "サインインに失敗しました: {{error}}",
+    "signInFailed": "{{name}} にサインインできませんでした。もう一度お試しください。",
     "confirmRemove": "MCP サーバー {{name}} を削除しますか？",
     "removed": "サーバーを削除しました",
     "removeFailed": "サーバーを削除できませんでした",

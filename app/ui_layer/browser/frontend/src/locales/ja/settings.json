@@ -645,7 +645,7 @@
     "cancelSignIn": "サインインをキャンセル",
     "signOut": "サインアウト",
     "signedIn": "{{name}} にサインインしました",
-    "signInFailed": "{{name}} へのサインインに失敗しました: {{error}}",
+    "signInFailed": "{{name}} にサインインできませんでした。もう一度お試しください。",
     "addServer": "サーバーを追加",
     "addHint": "JSON 設定で新しい MCP サーバーを追加します",
     "toast": {

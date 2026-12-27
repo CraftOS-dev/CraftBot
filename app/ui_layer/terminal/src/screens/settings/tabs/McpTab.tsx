@@ -125,7 +125,7 @@ export function McpTab() {
       if (d.name !== signingIn) return
       setSigningIn(null)
       if (ok) showNotice(t('mcp.signedIn', { name: signingIn }), 'success')
-      else showNotice(error ? t('mcp.signInFailed', { error }) : '', 'error', null)
+      else showNotice(d.cancelled ? '' : t('mcp.signInFailed', { name: signingIn }), 'error', null)
     } else if (type === 'mcp_remove') {
       showNotice(ok ? str(d.message) || t('mcp.removed') : error || t('mcp.removeFailed'), ok ? 'success' : 'error')
     } else if (type === 'mcp_add_json') {

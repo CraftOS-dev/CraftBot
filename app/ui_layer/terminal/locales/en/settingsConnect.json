@@ -43,7 +43,7 @@
     "signingIn": "Finish signing in to {{name}} in your browser. Press s to cancel.",
     "signedIn": "Signed in to {{name}}",
     "signedOut": "Signed out of {{name}}",
-    "signInFailed": "Sign-in failed: {{error}}",
+    "signInFailed": "The sign-in to {{name}} did not work. Try again.",
     "confirmRemove": "Remove the MCP server {{name}}?",
     "removed": "Server removed",
     "removeFailed": "Could not remove the server",

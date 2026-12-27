@@ -43,7 +43,7 @@
     "signingIn": "Selesaikan proses masuk ke {{name}} di peramban. Tekan s untuk membatalkan.",
     "signedIn": "Berhasil masuk ke {{name}}",
     "signedOut": "Keluar dari {{name}}",
-    "signInFailed": "Gagal masuk: {{error}}",
+    "signInFailed": "Proses masuk ke {{name}} tidak berhasil. Coba lagi.",
     "confirmRemove": "Hapus server MCP {{name}}?",
     "removed": "Server dihapus",
     "removeFailed": "Tidak dapat menghapus server",
