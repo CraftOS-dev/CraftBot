@@ -1403,30 +1403,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         while self._running and self._controller.agent.is_running:
             await asyncio.sleep(1)
 
-    async def _report_crashes(self) -> None:
-        """Tell the user, in the main chat, about each crash since the last
-        start, with the end of its report."""
-        from app import supervisor
-
-        def read() -> list[tuple[Path, str]]:
-            return [
-                (path, path.read_text(encoding="utf-8", errors="replace"))
-                for path in supervisor.take_new_reports()
-            ]
-
-        try:
-            reports = await asyncio.to_thread(read)
-        except OSError as e:
-            logger.warning(f"[CRASH] Reports not read: {e}")
-            return
-        for path, report in reports:
-            await self._display_chat_message(
-                "Error",
-                tui("crash_restarted", path=str(path)),
-                "error",
-                details=report,
-            )
-
     async def _on_stop(self) -> None:
         """Stop the browser interface."""
         if getattr(self, "_framework_host", None):
@@ -1468,6 +1444,30 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         if self._runner:
             await self._runner.cleanup()
             self._runner = None
+
+    async def _report_crashes(self) -> None:
+        """Tell the user, in the main chat, about each crash since the last
+        start, with the end of its report."""
+        from app import supervisor
+
+        def read() -> list[tuple[Path, str]]:
+            return [
+                (path, path.read_text(encoding="utf-8", errors="replace"))
+                for path in supervisor.take_new_reports()
+            ]
+
+        try:
+            reports = await asyncio.to_thread(read)
+        except OSError as e:
+            logger.warning(f"[CRASH] Reports not read: {e}")
+            return
+        for path, report in reports:
+            await self._display_chat_message(
+                "Error",
+                tui("crash_restarted", path=str(path)),
+                "error",
+                details=report,
+            )
 
     async def _websocket_handler(
         self, request: "web.Request"
