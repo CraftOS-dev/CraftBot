@@ -242,6 +242,35 @@ def test_main_becomes_an_ordinary_chat(agent):
     )
 
 
+def test_the_copied_events_do_not_appear_as_new_messages(agent, chat):
+    from app.ui_layer.controller.event_cursor import EventStreamCursors
+    from app.ui_layer.controller.ui_controller import UIController
+    from app.ui_layer.state.store import UIStateStore
+
+    emitted = []
+    controller = object.__new__(UIController)
+    controller._agent = agent
+    controller._cursors = EventStreamCursors()
+    controller._state_store = UIStateStore()
+    controller._event_bus = SimpleNamespace(emit=emitted.append)
+
+    copy = asyncio.run(agent.fork_session(chat.id))
+    stream = agent.event_stream_manager.get_stream_by_id(copy.id)
+    controller.skip_events(copy.id)
+    controller._drain_stream(copy.id, stream, controller._cursors)
+    assert emitted == []
+    # A fold gives the stream a new list, which is read from the start.
+    stream.tail_events = [
+        EventRecord.from_dict(record.to_dict()) for record in stream.tail_events
+    ]
+    controller._drain_stream(copy.id, stream, controller._cursors)
+    assert emitted == []
+    # What is said in the fork itself does appear.
+    stream.tail_events.append(_record(2000, EventType.AGENT_MESSAGE, "And now?"))
+    controller._drain_stream(copy.id, stream, controller._cursors)
+    assert len(emitted) == 1
+
+
 def test_unknown_chats_and_messages_are_refused(agent, chat):
     count = len(agent.session_manager.sessions)
     assert _fork(agent, "nope") is None

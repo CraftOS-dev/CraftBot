@@ -565,6 +565,16 @@ class UIController:
                     f"action_id={getattr(event, 'action_id', None)})"
                 )
 
+    def skip_events(self, session_id: str) -> None:
+        """Count what a session's stream holds now as seen. A fork starts with
+        a copy of another chat's events, and the chat got the same messages
+        and steps with its history: they must not appear once more."""
+        stream = self._agent.event_stream_manager.get_stream_by_id(session_id)
+        for event in self._cursors.new_events(session_id, stream):
+            self._state_store.dispatch(
+                "MARK_EVENT_SEEN", event_dedup_key(session_id, event)
+            )
+
     def _on_stream_removed(self, task_id: str, stream) -> None:
         """Drain a stream that is about to be dropped.
 

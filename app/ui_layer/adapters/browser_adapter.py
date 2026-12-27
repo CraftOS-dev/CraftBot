@@ -3993,6 +3993,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         session = await self._controller.agent.fork_session(session_id, message_id)
         if session is None:
             return False
+        # Before anything else runs: the event pump reads the new stream too.
+        self._controller.skip_events(session.id)
         await self._broadcast(
             {
                 "type": "session_forked",
