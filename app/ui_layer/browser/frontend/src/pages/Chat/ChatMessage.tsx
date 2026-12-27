@@ -161,19 +161,13 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               className={styles.detailsToggle}
               onClick={() => setDetailsExpanded(v => !v)}
               aria-expanded={detailsExpanded}
-              title={isAgent ? undefined : detailsExpanded ? t('chat:message.hideReceived') : t('chat:message.showReceived')}
+              title={detailsExpanded ? t('chat:message.hideReceived') : t('chat:message.showReceived')}
             >
               <ChevronRight
                 size={14}
                 className={`${styles.detailsChevron} ${detailsExpanded ? styles.detailsChevronOpen : ''}`}
               />
-              <span>
-                {/* CraftBot's own details are a crash report; a system
-                    message's are the message that came in. */}
-                {isAgent
-                  ? detailsExpanded ? t('chat:message.hideReport') : t('chat:message.showReport')
-                  : detailsExpanded ? t('chat:message.hideMessage') : t('chat:message.showMessage')}
-              </span>
+              <span>{detailsExpanded ? t('chat:message.hideMessage') : t('chat:message.showMessage')}</span>
             </button>
             {detailsExpanded && (
               <div className={styles.detailsBody}>{message.details}</div>

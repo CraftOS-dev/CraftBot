@@ -167,8 +167,6 @@
     "showReceived": "Show received message",
     "hideMessage": "Hide message",
     "showMessage": "Show message",
-    "hideReport": "Hide report",
-    "showReport": "Show report",
     "selectResponse": "Please select a response to continue:",
     "replyTooltip": "Reply to this message",
     "copyTooltip": "Copy message",

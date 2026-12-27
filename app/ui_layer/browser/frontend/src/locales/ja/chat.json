@@ -133,8 +133,6 @@
     "showReceived": "受信メッセージを表示",
     "hideMessage": "メッセージを非表示",
     "showMessage": "メッセージを表示",
-    "hideReport": "レポートを隠す",
-    "showReport": "レポートを表示",
     "selectResponse": "続行するには回答を選択してください:",
     "replyTooltip": "このメッセージに返信",
     "copyTooltip": "メッセージをコピー",

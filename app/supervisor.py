@@ -12,7 +12,8 @@ fail again). Nothing is restarted or reported either once the CraftBot that
 started this process is gone or was replaced (app/instance.py).
 
 Reports are text files in ``STATE_ROOT/crash_reports``; the newest
-``MAX_REPORTS`` are kept. The next start shows the new ones in the main chat.
+``MAX_REPORTS`` are kept. The next start says in the main chat that CraftBot
+is back; the reports themselves stay in the folder.
 
 Standard library only: main.py imports this before the agent's dependencies.
 """

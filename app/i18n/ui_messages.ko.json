@@ -38,7 +38,7 @@
   "update_launching": "새 창에서 업데이터를 실행하는 중 ({branch} 가져오는 중)...",
   "update_shutting_down": "종료하는 중입니다. 업데이터가 곧 CraftBot을 다시 실행합니다.",
   "update_failed": "업데이트 실패: {error}",
-  "crash_restarted": "CraftBot이 예기치 않게 중지되어 다시 시작되었습니다. 완료되지 않은 작업은 계속됩니다.\n\n충돌 보고서: {path}",
+  "crash_restarted": "CraftBot이 예기치 않게 중지되어 다시 시작되었습니다. 완료되지 않은 작업은 계속됩니다.",
 
   "onboarding_intro_title": "만나서 반가워요, 저는 CraftBot이에요!",
   "onboarding_intro_desc": "만나서 반가워요, 저는 CraftBot이에요! 일이든 삶이든 당신을 돕기 위해 왔어요. 자, 시작하기 전에 구성해야 할 몇 가지 기본 설정이 있어요.",
