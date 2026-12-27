@@ -9,6 +9,7 @@ import {
   Trash2,
   PackageOpen,
   Compass,
+  Import,
 } from 'lucide-react'
 import {
   Button,
@@ -44,6 +45,7 @@ import {
   SettingsInput,
   settingsLayoutStyles as layout,
 } from './SettingsLayout'
+import { ImportAgentModal } from './ImportAgentModal'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { RemoteChangeHint } from './RemoteChangeHint'
 import type { RootState } from '../../store'
@@ -131,6 +133,7 @@ export function GeneralSettings() {
   const [importError, setImportError] = useState<string | null>(null)
   const [isApplyingImport, setIsApplyingImport] = useState(false)
   const profileImportInputRef = useRef<HTMLInputElement | null>(null)
+  const [showImportAgent, setShowImportAgent] = useState(false)
 
   // Keep local preview in sync with the central context value (e.g. after reconnect)
   useEffect(() => {
@@ -580,6 +583,11 @@ export function GeneralSettings() {
             {isExportingProfile ? t('common:status.exporting') : t('settings:general.profile.export')}
           </Button>
         </SettingsRow>
+        <SettingsRow label={t('settings:agentImport.title')} tip={t('settings:agentImport.tip')}>
+          <Button variant="secondary" onClick={() => setShowImportAgent(true)} icon={<Import size={14} />}>
+            {t('settings:agentImport.import')}
+          </Button>
+        </SettingsRow>
         <SettingsRow label={t('settings:general.reset.title')} tip={t('settings:general.reset.description')}>
           <Button
             variant="danger"
@@ -609,6 +617,8 @@ export function GeneralSettings() {
         onConfirm={handleResetConfirm}
         onCancel={() => setShowResetModal(false)}
       />
+
+      {showImportAgent && <ImportAgentModal onClose={() => setShowImportAgent(false)} />}
 
       <ImportProfileModal
         isOpen={showImportModal}

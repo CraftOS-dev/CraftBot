@@ -28,7 +28,7 @@ from agent_core.core.impl.memory.tuning import (
 from agent_core.core.models.reasoning import ReasoningChoice
 from agent_core.core.session import SessionType
 from agent_core.utils.logger import logger
-from app.config import AGENT_WORKSPACE_ROOT, APP_DATA_PATH
+from app.config import AGENT_FILE_SYSTEM_PATH, AGENT_WORKSPACE_ROOT, APP_DATA_PATH
 from app.i18n import tui
 from app.ui_layer.adapters.base import InterfaceAdapter
 from app.ui_layer.settings import (
@@ -150,6 +150,7 @@ from contextvars import ContextVar
 from app.ui_layer.events.change_detection import ChangeDetection
 
 from app.ui_layer.events.resource_changes import (
+    Resource,
     get_notifier as get_resource_notifier,
     notify_resource_changed,
     resource_changes_for_message,
@@ -157,6 +158,7 @@ from app.ui_layer.events.resource_changes import (
 from app.agent_app.broadcast import make_todo_broadcast_hook
 
 if TYPE_CHECKING:
+    from app.agent_import import AgentImport
     from app.ui_layer.controller.ui_controller import UIController
     from aiohttp import web
 
@@ -1397,6 +1399,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
         )
 
+        self._agent_import_offer = asyncio.create_task(self._offer_agent_import())
+
         # Keep running
         while self._running and self._controller.agent.is_running:
             await asyncio.sleep(1)
@@ -1962,6 +1966,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "agent_profile_picture_remove":
             await self._handle_agent_profile_picture_remove()
+
+        elif isinstance(msg_type, str) and msg_type.startswith("agent_import_"):
+            await self._handle_agent_import_message(msg_type, data, ws)
 
         elif msg_type == "reset":
             await self._handle_reset(data)
@@ -4199,6 +4206,94 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
+    # ── Import from another agent (Settings > General) ──
+
+    @functools.cached_property
+    def _agent_import(self) -> "AgentImport":
+        from app.agent_import import AgentImport
+        from app.ui_layer.settings.memory_settings import is_memory_enabled
+
+        agent = self._controller.agent
+        return AgentImport(
+            files=AGENT_FILE_SYSTEM_PATH,
+            record=APP_DATA_PATH / "agent_imports.json",
+            remember=agent.event_stream_manager.queue_for_memory,
+            proactive_manager=agent.proactive_manager,
+            memory_enabled=is_memory_enabled,
+        )
+
+    async def _handle_agent_import_message(
+        self, msg_type: str, data: Dict[str, Any], ws: Any
+    ) -> None:
+        """Find agents of other apps, show what one would bring, bring it."""
+        from app.agent_import import ImportRefused
+        from app.agent_import.service import Choice
+
+        service, path = self._agent_import, str(data.get("path") or "")
+        reply: Dict[str, Any] = {"success": True}
+        try:
+            if msg_type == "agent_import_find":
+                folder = str(data.get("folder") or "")
+                reply["agents"] = await asyncio.to_thread(service.find, folder)
+            elif msg_type == "agent_import_plan":
+                reply["plan"] = await asyncio.to_thread(service.plan, path)
+            elif msg_type == "agent_import_apply":
+                choice = Choice.from_dict(data.get("choice"))
+                reply["result"] = await asyncio.to_thread(service.apply, path, choice)
+                await self._after_agent_import(reply["result"])
+            else:
+                return
+        except ImportRefused as e:
+            reply = {"success": False, "error": str(e)}
+        except Exception as e:
+            logger.error(f"[AGENT IMPORT] {msg_type} failed: {e}", exc_info=True)
+            reply = {"success": False, "error": str(e)}
+        await self._send_to(ws, {"type": msg_type, "data": reply})
+
+    async def _after_agent_import(self, result: Dict[str, Any]) -> None:
+        """Let the agent and every window use what an import brought."""
+        agent = self._controller.agent
+        if result.get("persona") or result.get("about"):
+            await asyncio.to_thread(agent.memory_manager.update)
+            notify_resource_changed(Resource.AGENT_FILES)
+        if result.get("name"):
+            await self._handle_settings_update({"agentName": result["name"]})
+        if result.get("skills", {}).get("added"):
+            reload_skills()
+            notify_resource_changed(Resource.SKILLS)
+        if result.get("schedules", {}).get("added"):
+            notify_resource_changed(Resource.PROACTIVE)
+        if result.get("tools", {}).get("added"):
+            notify_resource_changed(Resource.MCP_SERVERS)
+        if result.get("memory"):
+            try:
+                await agent.start_memory_run("manual")
+            except Exception as e:
+                # The notes wait in the queue for the next run.
+                logger.warning(f"[AGENT IMPORT] Memory run not started: {e}")
+
+    async def _offer_agent_import(self) -> None:
+        """Say once, in the main chat, that agents of other apps are here."""
+        from app.onboarding import onboarding_manager
+
+        if (
+            onboarding_manager.needs_hard_onboarding
+            or onboarding_manager.needs_soft_onboarding
+        ):
+            return
+        try:
+            found = await asyncio.to_thread(self._agent_import.first_offer)
+        except OSError as e:
+            logger.warning(f"[AGENT IMPORT] Could not look for agents: {e}")
+            return
+        if found:
+            names = [
+                a.name if a.name == a.app else f"{a.name} ({a.app})" for a in found[:5]
+            ]
+            await self._display_chat_message(
+                "System", tui("agent_import_found", agents=", ".join(names)), "system"
+            )
+
     async def _handle_settings_update(self, settings: Dict[str, Any]) -> None:
         """Update settings."""
         try:
@@ -4357,6 +4452,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         }
 
         result = await reset_agent_state(self._controller, components=components)
+
+        if result.get("success") and (components is None or "memory" in components):
+            await asyncio.to_thread(self._agent_import.forget_memory)
 
         if result.get("success"):
             # Chats (id "sessions", plus the "conversation" alias):

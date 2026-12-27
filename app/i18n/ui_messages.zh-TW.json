@@ -18,6 +18,9 @@
   "memory_no_unprocessed_events": "沒有等待處理的訊息。",
   "memory_processing_started": "記憶處理已開始",
   "memory_processing_running": "記憶處理已在執行中。",
+  "agent_import_folder_empty": "此資料夾中沒有可匯入的內容。",
+  "agent_import_gone": "該代理已不在原處，請重新搜尋。",
+  "agent_import_found": "CraftBot 在此電腦上發現了其他代理：{agents}。若要匯入其個性、記憶、技能與排程，請開啟「設定 > 一般 > 從其他代理匯入」。",
 
   "schedule_not_found": "找不到排程",
 

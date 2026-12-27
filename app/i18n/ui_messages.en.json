@@ -18,6 +18,9 @@
   "memory_no_unprocessed_events": "No messages are waiting to be processed.",
   "memory_processing_started": "Memory processing started",
   "memory_processing_running": "Memory processing is already running.",
+  "agent_import_folder_empty": "Nothing to import was found in this folder.",
+  "agent_import_gone": "This agent is no longer there. Search again.",
+  "agent_import_found": "Found on this computer: {agents}. To bring the personality, memory, skills and schedules of an agent into CraftBot, open Settings > General > Import from another agent.",
 
   "schedule_not_found": "Schedule not found",
 

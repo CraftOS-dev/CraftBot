@@ -17,7 +17,7 @@ timestamp order (see app/memory/unprocessed_queue.py).
 from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 import threading
 
 from agent_core.core.impl.event_stream.event_stream import EventStream
@@ -279,6 +279,27 @@ class EventStreamManager:
                     event_file.write_text("", encoding="utf-8")
             except OSError as e:
                 logger.warning(f"[EventStreamManager] Failed to clear EVENT.md: {e}")
+
+    def queue_for_memory(self, notes: List[Tuple[Optional[str], str]]) -> bool:
+        """Hand notes that are no part of a conversation to long-term memory,
+        as (day "YYYY-MM-DD" or None for now, one line of text) pairs. They
+        wait in the main session's queue for the next memory run. False when
+        memory is off."""
+        folder = self._streams[MAIN_SESSION_ID].temp_dir
+        if folder is None or self._should_skip_unprocessed():
+            return False
+        now = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
+        lines = [
+            f"[{f'{day} 12:00:00' if day else now}] [user message]: {text}\n"
+            for day, text in notes
+        ]
+        queue = Path(folder) / "EVENT_UNPROCESSED.md"
+        with self._file_lock:
+            if not queue.exists():
+                queue.write_text(UNPROCESSED_HEADER, encoding="utf-8")
+            with open(queue, "a", encoding="utf-8") as f:
+                f.writelines(lines)
+        return True
 
     def _log_to_files(
         self,
