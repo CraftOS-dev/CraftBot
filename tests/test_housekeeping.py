@@ -269,6 +269,24 @@ def test_unused_indexes_go_and_are_built_again_on_demand(tmp_path, indexes):
     assert {os.path.basename(p) for p in found} == {"report.txt", "new.txt"}
 
 
+def test_an_index_in_use_stays_and_is_checked_at_the_next_search(
+    tmp_path, indexes, monkeypatch
+):
+    folder = _folder(tmp_path, "docs")
+    file_index.find_files(str(folder), "*.txt", True)
+    _age(folder, 15)
+
+    def in_use(*args):
+        raise PermissionError("in use")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(file_index.os, "replace", in_use)
+        assert file_index.remove_unused(14) == 0
+    (folder / "new.txt").write_text("y")
+    found = file_index.find_files(str(folder), "*.txt", True)["matches"]
+    assert {os.path.basename(p) for p in found} == {"report.txt", "new.txt"}
+
+
 def test_a_leftover_of_an_interrupted_removal_is_cleared(tmp_path, indexes):
     leftover = indexes / "c_1234.removed"
     leftover.mkdir(parents=True)

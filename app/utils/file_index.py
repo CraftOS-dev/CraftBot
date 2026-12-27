@@ -662,13 +662,15 @@ def _remove_index(index_dir: str, root: str | None) -> int:
         # Renamed first: with a file still open this fails as a whole
         # instead of leaving half an index.
         doomed = index_dir + _REMOVED_SUFFIX
+        if root is not None:
+            # Nobody watches the folder any more. If the index stays, the
+            # next search has to check it against the folder.
+            _pop_pending_changes(root)
+            _verified_roots.discard(key)
         try:
             os.replace(index_dir, doomed)
         except OSError:
             return 0
-        if root is not None:
-            _pop_pending_changes(root)
-            _verified_roots.discard(key)
     shutil.rmtree(doomed, ignore_errors=True)
     return size
 
