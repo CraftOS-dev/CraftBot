@@ -110,6 +110,7 @@ class LLMErrorInfo:
 _PROVIDER_DISPLAY: Dict[str, str] = {
     "openai": "OpenAI",
     "openrouter": "OpenRouter",
+    "trustedrouter": "TrustedRouter",
     "anthropic": "Anthropic",
     "gemini": "Gemini",
     "google": "Gemini",
@@ -123,6 +124,11 @@ _PROVIDER_DISPLAY: Dict[str, str] = {
     "remote": "Ollama",
     "bedrock": "AWS Bedrock",
 }
+
+
+_TRUSTEDROUTER_CREDITS_URL = (
+    "https://trustedrouter.com/console/credits?utm_source=craftbot"
+)
 
 
 def provider_display_name(provider: Optional[str]) -> str:
@@ -967,6 +973,8 @@ def _append_hint(
             return f"{base}."
         if provider == "openrouter":
             return f"{base}. Top up at https://openrouter.ai/credits."
+        if provider == "trustedrouter":
+            return f"{base}. Top up at {_TRUSTEDROUTER_CREDITS_URL}."
         if provider == "openai":
             return f"{base}. Manage billing at https://platform.openai.com/account/billing."
         if provider == "anthropic":
@@ -1038,6 +1046,10 @@ def _default_actions(
         if provider == "openrouter":
             actions.append(
                 ErrorAction(label="Top up credits", url="https://openrouter.ai/credits")
+            )
+        elif provider == "trustedrouter":
+            actions.append(
+                ErrorAction(label="Top up credits", url=_TRUSTEDROUTER_CREDITS_URL)
             )
         elif provider == "openai":
             actions.append(

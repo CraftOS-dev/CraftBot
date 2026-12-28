@@ -25,7 +25,8 @@
         "openrouter": "openrouter",
         "perplexity": "perplexity",
         "qwen": "alibaba",
-        "together": "togetherai"
+        "together": "togetherai",
+        "trustedrouter": "trustedrouter"
       }
     },
     {
@@ -76,6 +77,8 @@
     "openai/gpt-6-astra": {"cache_lifetime": {"kind": "exact", "seconds": 1800}},
     "openai/gpt-6.1-sol": {"cache_lifetime": {"kind": "exact", "seconds": 1800}},
     "gemini/gemini-nano-banana-3": {"context_window": 131072, "note": "Input token limit, https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3; models.dev lists it only under openrouter."},
-    "gemini/gemini-nano-banana-2.1": {"context_window": 131072, "note": "Input token limit, https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-2.1; models.dev lists it only under openrouter."}
+    "gemini/gemini-nano-banana-2.1": {"context_window": 131072, "note": "Input token limit, https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-2.1; models.dev lists it only under openrouter."},
+    "trustedrouter/trustedrouter/synth": {"context_window": 200000, "note": "Context length, https://api.trustedrouter.com/v1/models; models.dev gives 1000000."},
+    "trustedrouter/trustedrouter/synth-code": {"context_window": 200000, "note": "Context length, https://api.trustedrouter.com/v1/models; models.dev gives 1000000."}
   }
 }
