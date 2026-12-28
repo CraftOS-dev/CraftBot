@@ -21,6 +21,7 @@ def default_providers() -> List[Provider]:
     first, with related tools together. A group sits where its most used tool
     belongs."""
     from .composio import ComposioProvider
+    from .clickup import ClickUpProvider
     from .discord import DiscordProvider
     from .apollo import ApolloProvider
     from .dropbox import DropboxProvider
@@ -104,6 +105,7 @@ def default_providers() -> List[Provider]:
         EvernoteProvider(),
         # Work and projects
         JiraProvider(),
+        ClickUpProvider(),
         MondayProvider(),
         LarkProvider(),
         LarkCalendarProvider(),
