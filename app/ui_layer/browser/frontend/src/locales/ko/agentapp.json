@@ -255,7 +255,7 @@
     }
   },
   "registry": {
-    "view": { "onComputer": "이 앱은 컴퓨터에서만 열립니다. 휴대폰에서 사용하려면 공개 링크로 공유하세요." },
+    "view": { "onPhone": "이 앱은 컴퓨터에서 실행됩니다.", "openHere": "이 휴대폰에서 열기", "openingHere": "앱을 여는 중입니다. 1분 정도 걸릴 수 있습니다.", "hereFailed": "이 휴대폰에서 앱을 열지 못했습니다. 다시 시도하세요.", "ownWindow": "이 휴대폰에서는 앱이 별도의 창에 표시됩니다.", "openWindow": "앱 열기" },
     "lifecycle": {
       "start": "시작",
       "stop": "중지",

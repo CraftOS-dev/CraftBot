@@ -255,7 +255,7 @@
     }
   },
   "registry": {
-    "view": { "onComputer": "此应用只能在电脑上打开。要在手机上使用，请通过公开链接分享它。" },
+    "view": { "onPhone": "此应用在您的电脑上运行。", "openHere": "在此手机上打开", "openingHere": "正在打开应用，可能需要一分钟。", "hereFailed": "应用未能在此手机上打开。请重试。", "ownWindow": "此手机会在单独的窗口中显示该应用。", "openWindow": "打开应用" },
     "lifecycle": {
       "start": "启动",
       "stop": "停止",

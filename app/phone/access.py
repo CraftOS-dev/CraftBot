@@ -27,6 +27,7 @@ from app.agent_app.sharing import TunnelChannel
 from app.i18n import tui
 from app.logger import logger
 from app.phone import push
+from app.phone.apps import PhoneApps
 from app.phone.devices import DeviceStore
 from app.phone.relay import PhoneRelay, entry_url
 
@@ -114,6 +115,8 @@ class PhoneAccess:
         self._changed = changed
         self._chat_title = chat_title
         self._tunnel = tunnel or TunnelChannel(_end_process)
+        #: The Agent Apps that phones have open.
+        self.apps = PhoneApps(self._tunnel)
         # What the tunnel class needs to know of its owner: a name, and where
         # its log goes.
         self._project = SimpleNamespace(id="phone-access", path=str(PROJECT_ROOT))
@@ -205,6 +208,7 @@ class PhoneAccess:
         if run is not None:
             run.cancel()
             await asyncio.gather(run, return_exceptions=True)
+        await self.apps.close()
         await self._tunnel._disconnect(self._project)
         relay, self._relay = self._relay, None
         if relay is not None:
@@ -271,8 +275,9 @@ class PhoneAccess:
             misses = 0 if connected else misses + 1
 
     async def _announce(self, origin: str) -> None:
-        """Tell every phone the new address. For a phone it is a new site, so
-        it gets a new key along with it."""
+        """Tell every phone the new address, with a key for it. The phone
+        keeps its page and its icon at the address it started with, and asks
+        at the new one from there (sw.js)."""
         self._entries = {
             device_id: entry_url(origin, key)
             for device_id in self.store.subscriptions()
@@ -324,6 +329,7 @@ class PhoneAccess:
             return
         if self._relay is not None:
             self._relay.disconnect(device_id)
+        self.apps.forget(device_id)
         _audit("phone_removed", name=device.name)
         self._changed()
 

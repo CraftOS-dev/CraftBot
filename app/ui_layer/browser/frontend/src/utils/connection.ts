@@ -34,6 +34,19 @@ function backendPort(): string | undefined {
 }
 
 /**
+ * On a phone, where the computer is once its automatic address changed. The
+ * phone's page stays at the address it started with, and what it asks for is
+ * passed on (app/phone/sw.js), but not a WebSocket: that goes there directly,
+ * with the phone's key.
+ */
+async function newestAddress(): Promise<URL | null> {
+  if (!phoneId || !('caches' in window)) return null
+  const saved = await caches.match('/phone/entry', { cacheName: 'craftbot-phone' })
+  const entry = saved ? new URL(await saved.text()) : null
+  return entry && entry.origin !== window.location.origin ? entry : null
+}
+
+/**
  * Resolve the WebSocket URL for connecting to the backend.
  *
  * In development (Vite dev server), the proxy forwards /ws to the backend,
@@ -43,7 +56,9 @@ function backendPort(): string | undefined {
  * different port than the backend, so it connects to the backend port
  * directly.
  */
-export function getWsUrl(): string {
+export async function getWsUrl(): Promise<string> {
+  const elsewhere = await newestAddress()
+  if (elsewhere) return `${elsewhere.protocol === 'https:' ? 'wss:' : 'ws:'}//${elsewhere.host}/ws`
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   const port = backendPort()
   if (port && port !== window.location.port) {
@@ -66,7 +81,12 @@ export async function getWsProtocols(): Promise<string[]> {
   const resp = await fetch('/api/session-token', { cache: 'no-store' })
   if (!resp.ok) throw new Error(`session token request failed: ${resp.status}`)
   const { token } = (await resp.json()) as { token: string }
-  return ['craftbot', `craftbot-auth.${token}`]
+  const elsewhere = await newestAddress()
+  return [
+    'craftbot',
+    `craftbot-auth.${token}`,
+    ...(elsewhere ? [`craftbot-key.${elsewhere.searchParams.get('k')}`] : []),
+  ]
 }
 
 /**

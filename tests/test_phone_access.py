@@ -7,11 +7,20 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.agent_app.framework_origins import RequestOrigins
 from app.phone import access as access_module
+from app.phone import apps as apps_module
 from app.phone import push
 from app.phone.access import PhoneAccess, PhoneError, own_address, preview
 from app.phone.devices import CODE_ATTEMPTS, CODE_LIFETIME_S, DeviceStore
-from app.phone.relay import COOKIE, DEVICE_HEADER, device_name, local_path
+from app.phone.relay import (
+    COOKIE,
+    DEVICE_HEADER,
+    KEY_HEADER,
+    KEY_PROTOCOL,
+    device_name,
+    local_path,
+)
 
 IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1"
 # RFC 8291, Appendix A.
@@ -393,6 +402,207 @@ def test_another_site_cannot_use_a_connected_phone(store):
         assert away.headers["Location"] == "/"
 
     asyncio.run(with_phone_access(store, body))
+
+
+def test_a_phone_at_an_earlier_address_asks_with_its_key(store):
+    """Its page stays where it started; the key comes in a header."""
+    earlier = {"Origin": "https://earlier.example"}
+
+    async def body(access, http, requests):
+        key = store.pair(store.new_code().code, "iPhone")
+        asked = {**earlier, "Access-Control-Request-Method": "PUT"}
+        may = await http.options(
+            "/api/x",
+            headers={**asked, "Access-Control-Request-Headers": KEY_HEADER.lower()},
+        )
+        assert may.status == 204
+        assert may.headers["Access-Control-Allow-Origin"] == earlier["Origin"]
+        assert may.headers["Access-Control-Allow-Headers"] == KEY_HEADER.lower()
+        assert requests == []
+
+        for method, path in (("GET", "/"), ("PUT", "/api/x")):
+            answer = await http.request(
+                method, path, headers={**earlier, KEY_HEADER: key}
+            )
+            assert answer.status == 200
+            assert answer.headers["Access-Control-Allow-Origin"] == earlier["Origin"]
+            assert "Set-Cookie" not in answer.headers
+            assert requests[-1].headers[DEVICE_HEADER] == store.devices()[0].id
+            assert KEY_HEADER not in requests[-1].headers
+
+        ws = await http.ws_connect(
+            "/ws", headers=earlier, protocols=("craftbot", KEY_PROTOCOL + key)
+        )
+        await ws.send_str("hi")
+        assert (await ws.receive_str()) == "hi"
+        assert requests[-1].headers["Sec-WebSocket-Protocol"] == "craftbot"
+        await ws.close()
+
+        # Its cookie alone, or no key, is no way in from another address.
+        seen = len(requests)
+        assert (
+            await http.put("/api/x", headers={**earlier, **cookie(key)})
+        ).status == 403
+        access.remove(store.devices()[0].id)
+        gone = await http.get("/", headers={**earlier, KEY_HEADER: key})
+        assert gone.status == 401 and "any more" in await gone.text()
+        assert gone.headers["Access-Control-Allow-Origin"] == earlier["Origin"]
+        icon = await http.get("/phone/icon-180.png", headers={KEY_HEADER: key})
+        assert icon.status == 200
+        assert len(requests) == seen
+
+    asyncio.run(with_phone_access(store, body))
+
+
+def test_the_phones_worker_carries_its_waiting_page():
+    from app.phone import pages
+
+    worker = pages.service_worker()
+    assert "__WAITING_PAGE__" not in worker
+    assert "CraftBot does not answer" in worker
+
+
+# ── Agent Apps on a phone ───────────────────────────────────────────────
+
+
+class AppHost:
+    """The app list of one app, which records what it was asked."""
+
+    def __init__(self, tmp_path, port, status="running"):
+        self.store = SimpleNamespace(path=tmp_path / "host.sqlite3")
+        self.origins = RequestOrigins()
+        self.row = {
+            "path": "C:/apps/notes",
+            "id": "notes",
+            "status": status,
+            "port": port,
+        }
+
+    async def selected(self, path, app_id):
+        assert (path, app_id) == ("C:/apps/notes", "notes")
+        return self.row
+
+    async def changed(self):
+        pass
+
+
+async def with_app(tmp_path, monkeypatch, body, status="running"):
+    """Run ``body(apps, host, http)`` with a small app and a tunnel that leads
+    to its relay here."""
+    import aiohttp
+    from aiohttp import web
+
+    async def page(request):
+        answer = web.Response(
+            text="<html><head></head><body>app</body></html>", content_type="text/html"
+        )
+        answer.set_cookie("session", request.cookies.get("session", "new"))
+        return answer
+
+    app = web.Application()
+    app.router.add_route("*", "/{path:.*}", page)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    host = AppHost(tmp_path, site._server.sockets[0].getsockname()[1], status)
+    monkeypatch.setattr(
+        apps_module.framework, "configured_cli", lambda: SimpleNamespace(home=tmp_path)
+    )
+
+    class Tunnel(FakeTunnel):
+        async def _connect(self, project, port):
+            await super()._connect(project, port)
+            return f"http://127.0.0.1:{port}"
+
+    apps = apps_module.PhoneApps(Tunnel())
+    try:
+        async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as http:
+            await body(apps, host, http)
+    finally:
+        await apps.close()
+        await runner.cleanup()
+
+
+NOTES = ("C:/apps/notes", "notes")
+
+
+def test_an_app_opens_on_a_phone_when_asked(tmp_path, monkeypatch):
+    async def body(apps, host, http):
+        assert await apps.address(host, *NOTES, "phone", open_it=False) is None
+        url = await apps.address(host, *NOTES, "phone", open_it=True)
+        assert await apps.address(host, *NOTES, "phone", open_it=False) == url
+        origin = url.split("/__craftbot")[0]
+
+        # Nobody gets in without the key of a phone.
+        assert (await http.get(origin + "/")).status == 401
+        assert (await http.get(url[:-3] + "abc")).status == 401
+        entered = await http.get(url)
+        assert entered.status == 200
+        given = entered.headers["Set-Cookie"]
+        for needed in ("HttpOnly", "Secure", "SameSite=None", "Partitioned"):
+            assert needed in given
+        inside = {"Cookie": given.split(";")[0]}
+
+        shown = await http.get(origin + "/", headers={**inside, "Accept": "text/html"})
+        assert "/__craftbot/view.js" in await shown.text()
+        # The app's own cookie works inside CraftBot's page too, and comes back.
+        kept = shown.headers["Set-Cookie"]
+        assert kept.endswith("SameSite=None; Secure; Partitioned")
+        again = await http.get(
+            origin + "/",
+            headers={"Cookie": f"{inside['Cookie']}; {kept.split(';')[0]}"},
+        )
+        assert "=new" in again.headers["Set-Cookie"]
+        script = await (
+            await http.get(origin + "/__craftbot/view.js", headers=inside)
+        ).text()
+        assert 'flags = "SameSite=None; Secure; Partitioned"' in script
+
+        # Another site may not write through it.
+        evil = {**inside, "Origin": "https://evil.example"}
+        assert (await http.post(origin + "/", headers=evil)).status == 403
+
+        # A removed phone is out; another one stays in.
+        other = await apps.address(host, *NOTES, "other", open_it=False)
+        apps.forget("phone")
+        assert (await http.get(origin + "/", headers=inside)).status == 401
+        assert (await http.get(other)).status == 200
+
+    asyncio.run(with_app(tmp_path, monkeypatch, body))
+
+
+def test_an_open_app_follows_the_app_list(tmp_path, monkeypatch):
+    async def body(apps, host, http):
+        url = await apps.address(host, *NOTES, "phone", open_it=True)
+        origin = url.split("/__craftbot")[0]
+        inside = {"Cookie": (await http.get(url)).headers["Set-Cookie"].split(";")[0]}
+        await apps.sync([{**host.row, "status": "stopped"}])
+        assert (await http.get(origin + "/", headers=inside)).status == 502
+        await apps.sync([host.row])
+        assert (await http.get(origin + "/", headers=inside)).status == 200
+        await apps.sync([])
+        assert await apps.address(host, *NOTES, "phone", open_it=False) is None
+
+    asyncio.run(with_app(tmp_path, monkeypatch, body))
+
+
+def test_a_stopped_app_is_started_first(tmp_path, monkeypatch):
+    async def body(apps, host, http):
+        started = []
+
+        async def change(path, app_id, operation, *, reason):
+            started.append(operation)
+            host.row["status"] = "running"
+            return {"status": "success"}
+
+        monkeypatch.setattr(apps_module.framework, "change_app_state", change)
+        assert await apps.address(host, *NOTES, "phone", open_it=False) is None
+        assert started == []
+        assert await apps.address(host, *NOTES, "phone", open_it=True)
+        assert started == ["start"]
+
+    asyncio.run(with_app(tmp_path, monkeypatch, body, status="stopped"))
 
 
 def test_removing_a_phone_ends_what_it_has_open(store):

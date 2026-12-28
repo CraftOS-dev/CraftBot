@@ -123,6 +123,7 @@ class LanRelay:
         )
         app = web.Application(client_max_size=1024**3)
         app.router.add_route("*", "/{tail:.*}", self._answer)
+        app.on_response_prepare.append(self._prepare)
         self._runner = web.AppRunner(
             app,
             access_log=None,
@@ -165,9 +166,17 @@ class LanRelay:
             pass
         loop.call_soon_threadsafe(loop.stop)
 
+    async def _prepare(self, request, response) -> None:
+        """Called before the headers of any answer go out."""
+
     def _upstream_cookie(self, name: str) -> Optional[str]:
         """The app's name for a cookie the browser sent; None keeps it back."""
         return name
+
+    def _protocols(self, request) -> Tuple[str, ...]:
+        """The WebSocket protocols the caller offers the app."""
+        offered = request.headers.get("Sec-WebSocket-Protocol", "").split(",")
+        return tuple(p.strip() for p in offered if p.strip())
 
     def _forward_headers(self, request, drop=()) -> Dict[str, str]:
         dropped = {"forwarded", "origin", "referer", "cookie", *HOP_HEADERS, *drop}
@@ -245,11 +254,7 @@ class LanRelay:
         import aiohttp
         from aiohttp import web
 
-        protocols = tuple(
-            p.strip()
-            for p in request.headers.get("Sec-WebSocket-Protocol", "").split(",")
-            if p.strip()
-        )
+        protocols = self._protocols(request)
         headers = self._forward_headers(
             request,
             drop=(

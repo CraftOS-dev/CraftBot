@@ -18,7 +18,9 @@ export type ReconnectScheduledHandler = (attempt: number, delayMs: number) => vo
 export type LivenessHandler = (busy: boolean) => void
 
 export interface SocketClientOptions {
-  url: string
+  /** Where to connect. A function is asked before every attempt: on a phone
+   *  the address can change. */
+  url: string | (() => string | Promise<string>)
   initialBackoffMs?: number
   maxBackoffMs?: number
   /** How long a queued outbound payload may wait for a connection. */

@@ -255,7 +255,7 @@
     }
   },
   "registry": {
-    "view": { "onComputer": "Aplikasi ini hanya terbuka di komputer. Untuk memakainya di ponsel ini, bagikan dengan tautan publik." },
+    "view": { "onPhone": "Aplikasi ini berjalan di komputer Anda.", "openHere": "Buka di ponsel ini", "openingHere": "Membuka aplikasi. Ini bisa memakan waktu satu menit.", "hereFailed": "Aplikasi tidak terbuka di ponsel ini. Coba lagi.", "ownWindow": "Ponsel ini menampilkan aplikasi di jendela sendiri.", "openWindow": "Buka aplikasi" },
     "lifecycle": {
       "start": "Mulai",
       "stop": "Hentikan",

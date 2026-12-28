@@ -13,6 +13,7 @@ import { FrameworkAppControls } from '../../features/agentApps/FrameworkAppContr
 import { FrameworkRequestFeedback, useFrameworkRequests } from '../../features/agentApps/FrameworkRequestFeedback'
 import { frameUrl, frameworkFrameId, keepsFrame, removeIframe, setFrameSession } from '../../features/agentApps/frameHost'
 import { useRelayReach } from '../../features/agentApps/useRelayReach'
+import { usePhoneAppView } from '../../features/agentApps/usePhoneAppView'
 import { usePersistentAppFrame } from '../../features/agentApps/useAgentAppFrame'
 import { frameworkRequest } from '../../features/agentApps/frameworkApi'
 import { BuildCheckpoints, waitingForPerson } from '../../features/agentApps/BuildCheckpoints'
@@ -32,7 +33,6 @@ const errors = {
   stopped: 'registry.view.stopped', missing: 'registry.view.missing', unreachable: 'registry.view.unreachable',
   not_registered: 'registry.view.notRegistered', identity_changed: 'registry.view.identityChanged',
   separate_view: 'registry.view.separateView', query_failed: 'registry.view.failed',
-  on_computer: 'registry.view.onComputer',
 } as const
 const NO_BUILD_EVENTS: AgentAppBuildEvent[] = []
 const LOCAL_HOSTS = ['127.0.0.1', 'localhost']
@@ -76,6 +76,21 @@ function FrameworkFrame({ id, url, name, blocked, moving, retry }: { id: string;
   </div>
 }
 
+/** An app of the computer, before it shows on this phone: opening it here. */
+function PhoneAppState({ view, connected }: { view: ReturnType<typeof usePhoneAppView>; connected: boolean }) {
+  const { t } = useTranslation('agentapp')
+  const { status, url, open } = view
+  const waiting = status === 'opening' || status === 'checking'
+  return <div className={surface.state} role={status === 'failed' ? 'alert' : 'status'}>
+    {status === 'opening' ? <CraftBotMascot state="launching" size={96} />
+      : status === 'checking' ? <Loader2 size={28} className={surface.spinner} /> : <Box size={28} />}
+    <p>{t(status === 'opening' ? 'registry.view.openingHere' : status === 'checking' ? 'registry.view.loading'
+      : status === 'failed' ? 'registry.view.hereFailed' : status === 'refused' ? 'registry.view.ownWindow' : 'registry.view.onPhone')}</p>
+    {status === 'refused' && url ? <Button onClick={() => window.open(url, '_blank')}>{t('registry.view.openWindow')}</Button>
+      : !waiting && <Button disabled={!connected} onClick={open}>{t('registry.view.openHere')}</Button>}
+  </div>
+}
+
 export function FrameworkView({ path, appId, sessionId, blocked = false, moving = false }: {
   path: string
   appId: string
@@ -103,25 +118,35 @@ export function FrameworkView({ path, appId, sessionId, blocked = false, moving 
   // Only an app connected by URL can be reachable where its relay is not: a
   // local app is on the same machine as its relay.
   const relayed = useRelayReach(app?.connection ? app.viewUrl : null, frameAttempt)
-  const address = app && keepsFrame(app.status) && !app.separateView && relayed !== null ? appAddress(app, relayed) : null
+  // On a phone, an app of the computer is at an address opened for phones.
+  const ofComputer = !!phoneId && !!app && !app.connection && !app.separateView && (keepsFrame(app.status) || app.status === 'stopped')
+  const phoneView = usePhoneAppView(path, appId, ofComputer)
+  const opensHere = ofComputer && (app.status === 'stopped' || phoneView.status !== 'open')
+  const address = ofComputer ? phoneView.url
+    : app && keepsFrame(app.status) && !app.separateView && relayed !== null ? appAddress(app, relayed) : null
   // The relay is on this machine, whichever host the app itself is on.
-  const url = address ? usableFrameUrl(address, relayed && app?.viewUrl ? undefined : app?.connection?.origin) : null
+  const url = address ? usableFrameUrl(address, ofComputer ? address : relayed && app?.viewUrl ? undefined : app?.connection?.origin) : null
   const code = !path || !appId ? 'not_registered'
     : !listed ? (listFailed ? 'query_failed' : null)
     : !app ? (replaced ? 'identity_changed' : 'not_registered')
     : app.separateView ? 'separate_view'
     : app.status === 'stopped' || app.status === 'missing' ? app.status
-    : phoneId && url && LOCAL_HOSTS.includes(new URL(url).hostname) ? 'on_computer'
     : !url && relayed !== null ? 'unreachable' : null
   const message = code ? t(errors[code]) : null
-  const framed = url && !message && !busy ? url : null
+  const framed = url && !message && !busy && !opensHere ? url : null
   const name = app?.name || t('registry.view.title')
-  const retry = () => { removeIframe(frameworkFrameId(path, appId)); setFrameAttempt(value => value + 1); resourceSync.refresh(RESOURCES.agentAppsList) }
+  const retry = () => {
+    removeIframe(frameworkFrameId(path, appId))
+    setFrameAttempt(value => value + 1)
+    if (ofComputer) phoneView.check()
+    resourceSync.refresh(RESOURCES.agentAppsList)
+  }
 
   return <section className={surface.surface} aria-label={t('registry.view.title')} style={blocked ? { pointerEvents: 'none' } : undefined}>
     <FrameworkRequestFeedback name={name} state={requests} remote={!!app?.connection} />
     {framed && !connected && <div className={styles.connectionNotice} role="status">{t('registry.disconnected')}</div>}
     {framed ? <FrameworkFrame key={`${framed}:${frameAttempt}`} id={frameworkFrameId(path, appId)} url={framed} name={name} blocked={blocked || requests.open} moving={moving} retry={retry} />
+      : opensHere && !busy ? <PhoneAppState view={phoneView} connected={connected} />
       : <div className={surface.state} role={message ? 'alert' : 'status'}>
         {busy && job.operation === 'start' ? <CraftBotMascot state="launching" size={96} />
           : code === 'stopped' ? <CraftBotMascot state="stopped" size={96} />

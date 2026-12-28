@@ -4,12 +4,14 @@ and on a phone that is not let in yet."""
 
 from __future__ import annotations
 
+import base64
 import html
 import json
 import secrets
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from app.config import get_ui_language
 from app.i18n import tui
 
 ASSETS = Path(__file__).parent / "assets"
@@ -85,8 +87,6 @@ def manifest(key: str) -> Dict[str, Any]:
 def _page(
     title: str, body: str, script: str, data: Dict[str, Any], manifest: bool
 ) -> Tuple[str, Dict[str, str]]:
-    from app.config import get_ui_language
-
     nonce = secrets.token_urlsafe(16)
     # "<" cannot end the script element early from inside a JSON string.
     values = json.dumps(data).replace("<", "\\u003c")
@@ -219,3 +219,31 @@ def welcome_page(sender_key: str) -> Tuple[str, Dict[str, str]]:
     return _page(
         tui("phone_connected_title"), body, _WELCOME_SCRIPT, data, manifest=True
     )
+
+
+def removed_page() -> Tuple[str, Dict[str, str]]:
+    """For a phone that is not connected any more, at an earlier address: a
+    code works only at the newest one."""
+    body = f"<h1>{_t('phone_removed_title')}</h1><p>{_t('phone_removed_text')}</p>"
+    return _page(tui("phone_removed_title"), body, "", {}, manifest=False)
+
+
+def _waiting_page() -> str:
+    """What the phone itself shows while nothing answers. It tries again until
+    something does. Everything is in it: there is nowhere to load from."""
+    icon = base64.b64encode((ASSETS / "icon-180.png").read_bytes()).decode()
+    return (
+        f'<!DOCTYPE html><html lang="{html.escape(get_ui_language())}"><head>'
+        '<meta charset="utf-8"><meta name="viewport" '
+        'content="width=device-width, initial-scale=1, viewport-fit=cover">'
+        f"<title>CraftBot</title><style>{_STYLE}</style></head><body><main>"
+        f'<img src="data:image/png;base64,{icon}" alt="">'
+        f"<h1>{_t('phone_waiting_title')}</h1><p>{_t('phone_waiting_text')}</p></main>"
+        "<script>setTimeout(() => location.reload(), 4000)</script></body></html>"
+    )
+
+
+def service_worker() -> str:
+    """sw.js with the page it shows on its own."""
+    text = (ASSETS.parent / "sw.js").read_text(encoding="utf-8")
+    return text.replace("__WAITING_PAGE__", json.dumps(_waiting_page()))

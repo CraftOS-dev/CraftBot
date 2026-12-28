@@ -3195,7 +3195,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
     async def _handle_framework_request(self, data: Dict[str, Any], ws) -> None:
         try:
-            result = await self._framework_host.request(data)
+            if data.get("operation") == "phone_view":
+                result = await self._phone_app_view(data, ws)
+            else:
+                result = await self._framework_host.request(data)
             response = {"status": "success", "result": result}
         except Exception as exc:
             response = {"status": "error", "message": str(exc)}
@@ -3206,6 +3209,25 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 "data": {"requestId": data.get("requestId"), **response},
             },
         )
+
+    async def _phone_app_view(self, data: Dict[str, Any], ws) -> Dict[str, Any]:
+        """Where the phone that asks opens an app (app/phone/apps.py)."""
+        phone = self._phone_clients.get(ws)
+        if phone is None:
+            raise ValueError("Only a connected phone opens an app this way.")
+        path, app_id = str(data.get("path") or ""), str(data.get("appId") or "")
+        try:
+            url = await self._phone.apps.address(
+                self._framework_host,
+                path,
+                app_id,
+                phone,
+                open_it=data.get("open") is True,
+            )
+        except Exception as exc:
+            logger.warning(f"[PHONE] {app_id} did not open on a phone: {exc!r}")
+            raise
+        return {"url": url}
 
     async def _handle_framework_app_lifecycle(self, data: Dict[str, Any], ws) -> None:
         from app.agent_app.framework import change_app_state
@@ -3329,6 +3351,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     views = await host.views.sync(result["data"]["apps"])
                 except Exception as error:
                     logger.warning(f"[AGENT_APP:VIEW] Relays unavailable: {error}")
+            phone = getattr(self, "_phone", None)
+            if phone is not None:
+                await phone.apps.sync(result["data"]["apps"])
             if version < self._framework_app_list_version:
                 return
             apps = [
