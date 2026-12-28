@@ -37,6 +37,10 @@
     "today": "Today",
     "yesterday": "Yesterday"
   },
+  "fork": {
+    "from": "Forked from {{title}}",
+    "fromUnknown": "Forked from another chat"
+  },
   "unread": {
     "aria": "New messages",
     "label": "New"
@@ -110,9 +114,19 @@
       "noExpiry": "No fixed expiry"
     }
   },
-  "reply": {
-    "replyingTo": "Replying to: <1>{{name}}</1>",
-    "cancel": "Cancel reply"
+  "quote": {
+    "add": "Add to chat",
+    "label": "Quoted text",
+    "remove": "Remove quote",
+    "commentLabel": "Comment on the selected text",
+    "commentPlaceholder": "Add a comment…",
+    "addComment": "Add comment",
+    "commentsLabel": "Comments to send",
+    "commentItem": "Comment",
+    "removeComment": "Remove comment",
+    "comments_one": "{{count}} comment",
+    "comments_other": "{{count}} comments",
+    "clearAll": "Clear all"
   },
   "scrollToLatest": "Scroll to latest message",
   "dismiss": "Dismiss",
@@ -159,6 +173,8 @@
     "showMessage": "Show message",
     "selectResponse": "Please select a response to continue:",
     "replyTooltip": "Reply to this message",
+    "forkTooltip": "Fork the chat from this message",
+    "forkFailed": "The chat could not be forked.",
     "copyTooltip": "Copy message",
     "copiedTooltip": "Copied!"
   },
@@ -177,15 +193,8 @@
     "session": "Sessions",
     "agent_app": "Agent apps",
     "noMatches": "No matches",
-    "done": "Done",
-    "preview": "Preview reference",
     "remove": "Remove reference: {{name}}",
-    "captured": "Captured: {{time}}",
-    "truncated": "This excerpt omits source content. The agent can read more using read_reference.",
-    "captureOnSend": "Context will be captured when this message is sent.",
-    "retention": "Captured excerpts remain in this chat if the source is deleted.",
     "unavailable": "Source unavailable",
-    "openSource": "Open source",
     "limit": "Select at most 8 references.",
     "retry": "Retry message",
     "edit": "Edit message",
@@ -200,7 +209,6 @@
     "viewTimeout": "The app view is taking longer to load. Retry or open the full app.",
     "viewUnavailable": "This app view is unavailable or already open in another surface.",
     "retry": "Retry",
-    "openPanel": "Open in panel",
     "show": "Show an agent app",
     "title": "Agent apps",
     "noInstalled": "No installed apps.",
@@ -213,5 +221,39 @@
     "button_other": "{{count}} tasks",
     "stop": "Stop task",
     "stopAria": "Stop {{name}}"
+  },
+  "approval": {
+    "aria": "Approval request",
+    "title": "{{action}} needs your approval",
+    "inSession": "In {{session}}",
+    "highRisk": "This action can {{effects}}.",
+    "untrusted": "The agent read outside content ({{detail}}) before asking to do this.",
+    "untrustedNoDetail": "The agent read outside content before asking to do this.",
+    "risky": "This command looks risky: {{detail}}.",
+    "effects": {
+      "execute": "run commands or code",
+      "write_files": "create or change files",
+      "send_external": "send messages or change outside services",
+      "change_agent": "change CraftBot's own setup, schedules or tools",
+      "use_credentials": "use stored credentials"
+    },
+    "inputs": "Inputs",
+    "showAll_one": "Show all {{count}} line",
+    "showAll_other": "Show all {{count}} lines",
+    "showLess": "Show less",
+    "expiresIn": "Denied automatically in {{time}}",
+    "expired": "Timed out",
+    "allowOnce": "Allow once",
+    "allowSession": "Allow for this session",
+    "allowSessionHint": "Don't ask again for {{action}} in this chat until CraftBot restarts",
+    "allowSessionHintCommand": "Don't ask again for this exact command in this chat until CraftBot restarts",
+    "allowSessionHintFiles": "Don't ask again for file changes in this chat until CraftBot restarts",
+    "deny": "Deny",
+    "notConnected": "Not connected, so your answer was not sent. Try again once CraftBot is back.",
+    "waitingIn_one": "An action in {{session}} is waiting for your approval",
+    "waitingIn_other": "{{count}} actions in {{session}} are waiting for your approval",
+    "open": "Open",
+    "waitingNotice": "{{action}} is waiting for your approval",
+    "unknownSession": "another chat"
   }
 }

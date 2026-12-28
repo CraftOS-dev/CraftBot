@@ -2,7 +2,6 @@
   "items": {
     "main": "Utama",
     "newChat": "Tugas Baru",
-    "dashboard": "Dasbor",
     "memory": "Memori",
     "workspace": "Ruang Kerja",
     "settings": "Pengaturan"
@@ -63,15 +62,7 @@
     "backendBusy": "CraftBot sedang sibuk — pembaruan akan dilanjutkan secara otomatis"
   },
   "agentStatus": {
-    "waiting": "Agen menunggu balasan Anda",
-    "running_one": "Agen menjalankan {{names}}",
-    "running_other": "Agen menjalankan {{names}}",
-    "thinking": "Agen sedang berpikir",
-    "working": "Agen sedang bekerja",
-    "idle": "Agen sedang diam",
-    "ready": "Siap",
-    "background_one": "{{count}} tugas latar belakang berjalan",
-    "background_other": "{{count}} tugas latar belakang berjalan"
+    "ready": "Siap"
   },
   "workspace": {
     "failedToNavigate": "Gagal menavigasi",

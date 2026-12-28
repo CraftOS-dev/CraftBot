@@ -43,8 +43,17 @@
       "editor": "editor",
       "back": "kembali",
       "keep": "pertahankan",
-      "clear": "bersihkan"
-    }
+      "clear": "bersihkan",
+      "comment": "komentari",
+      "writeComment": "tulis komentar",
+      "addComment": "tambahkan komentar",
+      "movePassage": "pindah",
+      "morePassage": "perluas pilihan"
+    },
+    "commentOnlyAgent": "Hanya pesan agen yang bisa dikomentari",
+    "commentAdded_one": "Komentar ditambahkan. Akan dikirim bersama pesan berikutnya.",
+    "commentAdded_other": "{{count}} komentar akan dikirim bersama pesan berikutnya.",
+    "commentLabel": "Komentar"
   },
   "browser": {
     "title": "Peramban · {{session}}",

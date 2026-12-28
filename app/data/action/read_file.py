@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="read_file",
+    effects=[],
     description="Reads a file and returns its contents with line numbers. PDF files are returned as their extracted text (text layer only, one '## Page N' heading per page). By default reads up to 2000 lines from the beginning. Use offset and limit parameters to read specific sections of large files. To read text exactly, including lines too long to show whole (such as a saved long user message), pass char_offset instead: the text then comes back as is, by character, without line numbers. For searching within files, use grep_files instead.",
     mode="CLI",
     action_sets=["core"],
@@ -101,7 +102,6 @@ from agent_core import action
         "limit": 2000,
         "simulated_mode": True,
     },
-    display_param="file_path",
     icon="FileText",
 )
 def read_file(input_data: dict) -> dict:
@@ -177,6 +177,20 @@ def read_file(input_data: dict) -> dict:
             "offset": 0,
             "has_more": False,
             "message": "file_path is required.",
+        }
+
+    from app.security.paths import check_file_access
+
+    refused = check_file_access(file_path, write=False)
+    if refused:
+        return {
+            "status": "error",
+            "content": "",
+            "total_lines": 0,
+            "lines_returned": 0,
+            "offset": 0,
+            "has_more": False,
+            "message": refused,
         }
 
     if not os.path.isfile(file_path):

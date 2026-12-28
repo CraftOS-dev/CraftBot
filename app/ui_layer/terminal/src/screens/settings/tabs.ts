@@ -11,7 +11,9 @@ import { McpTab } from './tabs/McpTab'
 import { SkillsTab } from './tabs/SkillsTab'
 import { IntegrationsTab } from './tabs/IntegrationsTab'
 import { CredentialsTab } from './tabs/CredentialsTab'
+import { SecurityTab } from './tabs/SecurityTab'
 import { AgentAppsTab } from './tabs/AgentAppsTab'
+import { StatisticsTab } from './tabs/StatisticsTab'
 
 export type SettingsTabId =
   | 'general'
@@ -22,7 +24,9 @@ export type SettingsTabId =
   | 'skills'
   | 'integrations'
   | 'credentials'
+  | 'security'
   | 'agentApps'
+  | 'statistics'
 
 export interface SettingsTab {
   id: SettingsTabId
@@ -40,5 +44,7 @@ export const SETTINGS_TABS: SettingsTab[] = [
   { id: 'skills', label: 'settings.tabs.skills', component: SkillsTab },
   { id: 'integrations', label: 'settings.tabs.integrations', component: IntegrationsTab },
   { id: 'credentials', label: 'settings.tabs.credentials', component: CredentialsTab },
+  { id: 'security', label: 'settings.tabs.security', component: SecurityTab },
   { id: 'agentApps', label: 'settings.tabs.agentApps', component: AgentAppsTab },
+  { id: 'statistics', label: 'settings.tabs.statistics', component: StatisticsTab },
 ]

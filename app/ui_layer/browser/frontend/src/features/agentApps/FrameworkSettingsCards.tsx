@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AlertTriangle, Download, ExternalLink, Loader2, Package, Trash2 } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Package } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/ui/Button'
@@ -10,9 +10,9 @@ import { useAppSelector } from '../../store/hooks'
 import { frameworkAppKey } from '../../store/slices/agentAppSlice'
 import type { FrameworkLifecycleResult, FrameworkRegistryApp } from '../../types'
 import { frameworkKey, frameworkRoute } from './frameworkIdentity'
+import { useAppState } from './useAppState'
 import { FrameworkAppActions, useFrameworkAppSettings } from './FrameworkAppActions'
 import { FrameworkAppControls } from './FrameworkAppControls'
-import { FrameworkAppDelete } from './FrameworkAppDialogs'
 import { AppSettingsInfo } from '../../pages/Settings/AgentAppSettingsCard'
 import {
   SettingsBlock,
@@ -22,32 +22,7 @@ import {
   SettingsSection,
   settingsLayoutStyles as layout,
 } from '../../pages/Settings/SettingsLayout'
-import settingsStyles from '../../pages/Settings/SettingsPage.module.css'
 import tabStyles from '../../pages/Settings/AgentAppSettings.module.css'
-
-/** How an app reads right now: its status text, its dot, and what needs attention. */
-function useAppState(app: FrameworkRegistryApp, job: FrameworkLifecycleResult | undefined, stale: boolean) {
-  const { t } = useTranslation(['settings', 'agentapp'])
-  const busy = job?.status === 'running'
-  const launching = busy && job?.operation === 'start'
-  const stopping = busy && job?.operation === 'stop'
-  const status = launching ? t('settings:agentApp.status.launching')
-    : app.status === 'stopped' || stopping ? t('settings:agentApp.status.notRunning')
-    : t(`agentapp:registry.status.${app.status}`)
-  const dot = launching ? layout.dotWarn
-    : app.status === 'running' && !stopping ? layout.dotOn
-    : app.status === 'unreachable' || app.status === 'missing' ? layout.dotError : ''
-  // A missing or unreachable app, a status that may be out of date, or a
-  // lifecycle command that failed or left something running.
-  const warning = [
-    ...(app.status === 'missing' || app.status === 'unreachable' ? [t(`agentapp:registry.status.${app.status}`)] : []),
-    ...(stale ? [t('agentapp:registry.lastKnown', { status })] : []),
-    ...(job?.status === 'error' ? [job.message || t('agentapp:registry.lifecycle.failed')] : []),
-    ...(job?.status === 'unknown' ? [t('agentapp:registry.lifecycle.unknown')] : []),
-    ...(job?.remaining && job.operation === 'stop' && job.status !== 'running' ? [t('agentapp:registry.lifecycle.remaining')] : []),
-  ]
-  return { busy, launching, status, dot, warning, active: app.status === 'running' || launching }
-}
 
 /** The app's screenshot (its thumbnail.png), or a neutral tile without one. */
 function AppThumbnail({ app, className }: { app: FrameworkRegistryApp; className: string }) {
@@ -93,8 +68,6 @@ function AppPage({ app, job, stale, onBack, onDeleted }: {
   const state = useAppState(app, job, stale)
   const present = app.status !== 'missing'
   const settings = useFrameworkAppSettings(app.path, app.id, present, app.status, !!app.connection)
-  const [deleting, setDeleting] = useState(false)
-  const locked = stale || state.busy || settings.busy
   return (
     <SettingsPanel title={app.name} parent={{ label: t('settings:nav.agent_app'), onClick: onBack }}>
       <SettingsSection>
@@ -138,29 +111,7 @@ function AppPage({ app, job, stale, onBack, onDeleted }: {
           ]}
         />
       )}
-      {present && <FrameworkAppActions app={app} settings={settings} />}
-
-      <SettingsSection title={t('settings:agentApp.sections.data')}>
-        {present && !app.connection && (
-          <SettingsRow label={t('settings:agentApp.exportProject')}>
-            <Button
-              variant="secondary"
-              icon={settings.busy ? <Loader2 size={14} className={settingsStyles.spinning} /> : <Download size={14} />}
-              disabled={locked}
-              onClick={() => void settings.manage('export')}
-            >
-              {t('settings:agentApp.export')}
-            </Button>
-          </SettingsRow>
-        )}
-        <SettingsRow label={app.connection ? 'Disconnect app' : t('settings:agentApp.deleteProject')}>
-          <Button variant="danger" icon={<Trash2 size={14} />} disabled={locked} onClick={() => setDeleting(true)}>
-            {app.connection ? t('common:actions.disconnect') : t('common:actions.delete')}
-          </Button>
-        </SettingsRow>
-      </SettingsSection>
-
-      {deleting && <FrameworkAppDelete app={app} onClose={() => setDeleting(false)} onDeleted={() => { setDeleting(false); onDeleted() }} />}
+      <FrameworkAppActions app={app} settings={settings} stale={stale} onDeleted={onDeleted} />
     </SettingsPanel>
   )
 }

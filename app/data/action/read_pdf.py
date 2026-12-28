@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="read_pdf",
+    effects=[],
     description=(
         "Reads a PDF and returns its content. "
         "mode='text' (default): returns plain text and tables — use for summarising, "
@@ -87,7 +88,6 @@ from agent_core import action
         "file_path": "C:/path/to/form.pdf",
         "simulated_mode": True,
     },
-    display_param="file_path",
     icon="FileText",
 )
 def read_pdf_file(input_data: dict) -> dict:

@@ -43,8 +43,17 @@
       "editor": "編輯器",
       "back": "返回",
       "keep": "保留",
-      "clear": "清除"
-    }
+      "clear": "清除",
+      "comment": "留言",
+      "writeComment": "撰寫留言",
+      "addComment": "新增留言",
+      "movePassage": "移動",
+      "morePassage": "擴大範圍"
+    },
+    "commentOnlyAgent": "只能對代理的訊息留言",
+    "commentAdded_one": "已新增留言，將隨你的下一則訊息送出。",
+    "commentAdded_other": "{{count}} 則留言將隨你的下一則訊息送出。",
+    "commentLabel": "留言"
   },
   "browser": {
     "title": "瀏覽器 · {{session}}",

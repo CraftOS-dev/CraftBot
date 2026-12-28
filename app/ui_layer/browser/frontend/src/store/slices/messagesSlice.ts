@@ -27,8 +27,12 @@ interface SessionMessages {
   historyStatus: HistoryStatus
 }
 
+/** The newest message of a session whose messages are not loaded. */
+export type SessionPreview = Pick<ChatMessage, 'style' | 'content' | 'timestamp'>
+
 interface MessagesState {
   bySession: Record<string, SessionMessages>
+  previews: Record<string, SessionPreview>
   // sessionId → sequence number of the last new agent-side message that
   // arrived live (not from init or history). The sidebar moves the chat to
   // the top when it rises. Never reset, so numbers only grow.
@@ -38,6 +42,7 @@ interface MessagesState {
 
 const initialState: MessagesState = {
   bySession: {},
+  previews: {},
   agentUpdates: {},
   agentUpdateSeq: 0,
 }
@@ -182,12 +187,18 @@ const messagesSlice = createSlice({
       const { sessionId } = action.payload
       if (sessionId === null) {
         state.bySession = {}
+        state.previews = {}
       } else {
         delete state.bySession[sessionId]
+        delete state.previews[sessionId]
       }
     },
     dropSession(state, action: PayloadAction<{ sessionId: string }>) {
       delete state.bySession[action.payload.sessionId]
+      delete state.previews[action.payload.sessionId]
+    },
+    receivePreviews(state, action: PayloadAction<Record<string, SessionPreview>>) {
+      Object.assign(state.previews, action.payload)
     },
     setLoadingOlder(state, action: PayloadAction<{ sessionId: string; loading: boolean }>) {
       bucketFor(state, action.payload.sessionId).loadingOlder = action.payload.loading
@@ -249,6 +260,7 @@ export const {
   historyRequested,
   clearSession,
   dropSession,
+  receivePreviews,
   setLoadingOlder,
   uiArtifactClosed,
   markOptionSelected,
@@ -264,6 +276,10 @@ register('init', (data, dispatch) => {
   dispatch(setInitial({ messages: d?.messages || [] }))
 })
 
+register('session_previews', (data, dispatch) => {
+  dispatch(receivePreviews((data as { previews: Record<string, SessionPreview> }).previews))
+})
+
 register('chat_message', (data, dispatch) => {
   dispatch(addOrReconcile(data as ChatMessage))
 })
@@ -276,6 +292,12 @@ register('chat_history', (data, dispatch) => {
     messages: d.messages || [],
     hasMore: !!d.hasMore,
   }))
+})
+
+// A fork arrives with its recent messages, like every session does in `init`.
+register('session_forked', (data, dispatch) => {
+  const d = data as { session: { id: string }; messages: ChatMessage[] }
+  dispatch(prependMany({ sessionId: d.session.id, messages: d.messages, hasMore: true }))
 })
 
 // Progress may belong to an output outside the loaded/paginated history.
@@ -312,7 +334,6 @@ register('session_deleted', (data, dispatch, getState) => {
   const d = data as { sessionId?: string } | undefined
   if (d?.sessionId) {
     resetArtifactProgress(d.sessionId, dispatch, getState())
-    dispatch(resetUiState(UI_STATE.chat.panelApp(d.sessionId)))
     dispatch(dropSession({ sessionId: d.sessionId }))
   }
 })

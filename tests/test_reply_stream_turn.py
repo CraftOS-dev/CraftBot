@@ -15,19 +15,13 @@ import asyncio
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-import pytest
-
 from agent_core.core.event_stream.event import Event, EventType
 
 
-def _agent(isolated=False):
+def _agent():
     from app.agent_base import AgentBase
 
-    agent = AgentBase.__new__(AgentBase)
-    agent.session_manager = SimpleNamespace(
-        get=lambda sid: SimpleNamespace(isolated_app_task=isolated)
-    )
-    return agent
+    return AgentBase.__new__(AgentBase)
 
 
 def _trigger(payload=None, is_self=False):
@@ -39,22 +33,12 @@ def _trigger(payload=None, is_self=False):
 
 
 def test_ordinary_turns_start_actions_early():
-    assert _agent()._early_start_allowed(_trigger(), "main")
+    assert _agent()._early_start_allowed(_trigger())
 
 
-@pytest.mark.parametrize(
-    "agent_kwargs,trigger_kwargs",
-    [
-        ({"isolated": True}, {}),
-        ({}, {"payload": {"integration_type": "telegram_bot"}, "is_self": False}),
-    ],
-)
-def test_turns_a_batch_check_could_refuse_wait_for_the_whole_reply(
-    agent_kwargs, trigger_kwargs
-):
-    assert not _agent(**agent_kwargs)._early_start_allowed(
-        _trigger(**trigger_kwargs), "main"
-    )
+def test_a_turn_a_batch_check_could_refuse_waits_for_the_whole_reply():
+    trigger = _trigger({"integration_type": "telegram_bot"}, is_self=False)
+    assert not _agent()._early_start_allowed(trigger)
 
 
 def test_an_agent_app_task_waits_for_the_whole_reply():
@@ -62,7 +46,7 @@ def test_an_agent_app_task_waits_for_the_whole_reply():
 
     token = task_authority.set(SimpleNamespace(active=True))
     try:
-        assert not _agent()._early_start_allowed(_trigger(), "main")
+        assert not _agent()._early_start_allowed(_trigger())
     finally:
         task_authority.reset(token)
 

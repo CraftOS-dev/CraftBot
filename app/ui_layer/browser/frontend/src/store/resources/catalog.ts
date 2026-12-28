@@ -28,6 +28,26 @@ export const RESOURCES = {
     pushedOnConnect: true,
     request: (send) => send({ type: 'session_list' }),
   },
+  // ── Security ──
+  /** Settings → Security: level, Auto mode and every protection. */
+  securityState: {
+    key: 'securityState',
+    resource: 'security',
+    request: (send) => send({ type: 'security_get' }),
+  },
+  /** Approval cards waiting for an answer; refetched on every reconnect. */
+  securityApprovals: {
+    key: 'securityApprovals',
+    resource: 'security',
+    liveness: 'always',
+    request: (send) => send({ type: 'security_approvals_list' }),
+  },
+  /** Settings → Security → Security check. */
+  securityChecks: {
+    key: 'securityChecks',
+    resource: 'security',
+    request: (send) => send({ type: 'security_check_run' }),
+  },
   // ── Proactive ──
   proactiveMode: {
     key: 'proactiveMode',
@@ -169,6 +189,16 @@ export const RESOURCES = {
     key: 'reasoningOptions',
     resource: 'model_settings',
     request: (send) => send({ type: 'reasoning_options_get' }),
+  },
+
+  // ── Data & Statistics ──
+  /** Uptime and LLM usage per period. Usage grows as the agent works and
+   *  nothing announces it, so it is polled while shown. */
+  usageStats: {
+    key: 'usageStats',
+    resource: 'static',
+    pollWhileVisible: 10_000,
+    request: (send) => send({ type: 'usage_stats_get' }),
   },
 
   // ── Mini Browser ──

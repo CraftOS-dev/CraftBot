@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="cron_job_list",
+    effects=[],
     description="List the cron jobs in PROACTIVE.md with their schedule, state, next run and recent outcomes. Use it to see what is configured before adding or changing a job.",
     action_sets=["proactive"],
     input_schema={
@@ -33,7 +34,6 @@ from agent_core import action
             "description": "Total number of jobs (before filtering)",
         },
     },
-    display_param="frequency",
     icon="CalendarDays",
 )
 def cron_job_list(input_data: dict) -> dict:

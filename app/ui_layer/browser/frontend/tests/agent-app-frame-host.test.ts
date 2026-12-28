@@ -1,7 +1,14 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+/** The page once it has its app list: that list disposes frames of apps it
+ *  does not name, such as the ones these tests make. */
+async function openHost(page: Page) {
+  await page.goto('/tests/panel-agent-apps.html')
+  await page.waitForFunction(() => 'panelReceive' in window)
+}
 
 test('leases protect owners, survive stale releases, and evict only idle frames', async ({ page }) => {
-  await page.goto('/tests/panel-agent-apps.html')
+  await openHost(page)
   const result = await page.evaluate(async () => {
     const host = await import('/src/features/agentApps/frameHost.ts')
     const url = 'http://localhost:7935/tests/fixtures/panel-app.html'
@@ -26,7 +33,7 @@ test('leases protect owners, survive stale releases, and evict only idle frames'
 })
 
 test('a frame that loads while no surface holds it is reported as loaded', async ({ page }) => {
-  await page.goto('/tests/panel-agent-apps.html')
+  await openHost(page)
   const result = await page.evaluate(async () => {
     const host = await import('/src/features/agentApps/frameHost.ts')
     const lease = host.acquireIframe('background', 'http://localhost:7935/tests/fixtures/panel-app.html?background')!
@@ -42,7 +49,7 @@ test('a frame that loads while no surface holds it is reported as loaded', async
 })
 
 test('themes reach active and parked apps, survive reload, and clear custom overrides', async ({ page }) => {
-  await page.goto('/tests/panel-agent-apps.html')
+  await openHost(page)
   await page.evaluate(async () => {
     const host = await import('/src/features/agentApps/frameHost.ts')
     const apps = ['one', 'two'].map(id => ({ id, path: `C:/theme/${id}`, uiTheme: { themeId: id === 'one' ? 'ocean' : 'forest' } }))
@@ -78,7 +85,7 @@ test('themes reach active and parked apps, survive reload, and clear custom over
 })
 
 test('theme replay accepts only the registered frame and its exact origin', async ({ page }) => {
-  await page.goto('/tests/panel-agent-apps.html')
+  await openHost(page)
   await page.evaluate(async () => {
     const host = await import('/src/features/agentApps/frameHost.ts')
     host.syncFrameworkThemes('dark', [{ path: 'C:/theme/one', id: 'one', uiTheme: { themeId: 'forest' } }])

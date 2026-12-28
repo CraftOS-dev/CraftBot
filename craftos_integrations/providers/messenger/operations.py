@@ -88,7 +88,6 @@ def build_operations() -> List[Operation]:
                 },
                 "reply_to": _REPLY_TO,
             },
-            display_param="text",
         ),
         client_op(
             "send_messenger_file",
@@ -116,7 +115,6 @@ def build_operations() -> List[Operation]:
                 },
                 "reply_to": _REPLY_TO,
             },
-            display_param="file_path",
         ),
         client_op(
             "forward_messenger_message",
@@ -128,7 +126,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("messenger_messages", _EVERYDAY),
             input_schema={"message_id": _MESSAGE_ID, "to": _TO},
-            display_param="to",
         ),
         client_op(
             "react_to_messenger_message",
@@ -145,7 +142,6 @@ def build_operations() -> List[Operation]:
                     "example": "\U0001f44d",
                 },
             },
-            display_param="reaction",
         ),
         client_op(
             "unreact_messenger_message",
@@ -154,7 +150,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("messenger_messages",),
             input_schema={"message_id": _MESSAGE_ID},
-            display_param="message_id",
         ),
         client_op(
             "edit_messenger_message",
@@ -171,7 +166,6 @@ def build_operations() -> List[Operation]:
                     "example": "Running 15 minutes late, see you at 7.",
                 },
             },
-            display_param="text",
         ),
         client_op(
             "unsend_messenger_message",
@@ -181,7 +175,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("messenger_messages", _EVERYDAY),
             input_schema={"message_id": _MESSAGE_ID},
-            display_param="message_id",
         ),
         client_op(
             "set_messenger_typing",
@@ -198,7 +191,6 @@ def build_operations() -> List[Operation]:
                     "example": True,
                 },
             },
-            display_param="to",
         ),
         client_op(
             "mark_messenger_chat_read",
@@ -207,7 +199,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("messenger_messages", _EVERYDAY),
             input_schema={"chat": _CHAT},
-            display_param="chat",
         ),
         # ── messenger_chats ─────────────────────────────────────────────
         client_op(
@@ -227,7 +218,6 @@ def build_operations() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param=None,
         ),
         client_op(
             "read_messenger_chat",
@@ -238,7 +228,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("messenger_chats", _EVERYDAY),
             input_schema={"chat": _CHAT, "limit": _LIMIT},
-            display_param="chat",
         ),
         client_op(
             "get_messenger_message",
@@ -246,7 +235,6 @@ def build_operations() -> List[Operation]:
             description="One message in full, by id.",
             tags=("messenger_chats", _EVERYDAY),
             input_schema={"message_id": _MESSAGE_ID},
-            display_param="message_id",
         ),
         client_op(
             "search_messenger_messages",
@@ -266,7 +254,6 @@ def build_operations() -> List[Operation]:
                 "chat": {**_CHAT, "required": False},
                 "limit": _LIMIT,
             },
-            display_param="text",
         ),
         client_op(
             "download_messenger_attachment",
@@ -288,7 +275,6 @@ def build_operations() -> List[Operation]:
                     "example": 0,
                 },
             },
-            display_param="message_id",
         ),
         client_op(
             "list_messenger_message_requests",
@@ -296,7 +282,6 @@ def build_operations() -> List[Operation]:
             description="Message requests from people you are not connected with.",
             tags=("messenger_chats", _EVERYDAY),
             input_schema={},
-            display_param=None,
         ),
         # ── messenger_people ────────────────────────────────────────────
         client_op(
@@ -315,7 +300,6 @@ def build_operations() -> List[Operation]:
                     "example": "Ada",
                 },
             },
-            display_param="name",
         ),
         client_op(
             "get_messenger_person",
@@ -323,7 +307,6 @@ def build_operations() -> List[Operation]:
             description="A person's name, username and profile link.",
             tags=("messenger_people", _EVERYDAY),
             input_schema={"person": _PERSON},
-            display_param="person",
         ),
         client_op(
             "block_messenger_person",
@@ -333,7 +316,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("messenger_people",),
             input_schema={"person": _PERSON},
-            display_param="person",
         ),
         client_op(
             "unblock_messenger_person",
@@ -342,7 +324,6 @@ def build_operations() -> List[Operation]:
             parallelizable=False,
             tags=("messenger_people",),
             input_schema={"person": _PERSON},
-            display_param="person",
         ),
         # ── messenger_groups ────────────────────────────────────────────
         client_op(
@@ -351,7 +332,6 @@ def build_operations() -> List[Operation]:
             description="Who is in a group chat.",
             tags=("messenger_groups",),
             input_schema={"chat": _CHAT},
-            display_param="chat",
         ),
         client_op(
             "rename_messenger_group",
@@ -368,7 +348,6 @@ def build_operations() -> List[Operation]:
                     "example": "Friday dinner",
                 },
             },
-            display_param="name",
         ),
         client_op(
             "set_messenger_nickname",
@@ -389,7 +368,6 @@ def build_operations() -> List[Operation]:
                     "example": "Captain",
                 },
             },
-            display_param="nickname",
         ),
         client_op(
             "set_messenger_chat_emoji",
@@ -406,7 +384,6 @@ def build_operations() -> List[Operation]:
                     "example": "\U0001f525",
                 },
             },
-            display_param="emoji",
         ),
         client_op(
             "list_messenger_themes",
@@ -414,7 +391,6 @@ def build_operations() -> List[Operation]:
             description="Chat themes available for set_messenger_chat_theme.",
             tags=("messenger_groups",),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "set_messenger_chat_theme",
@@ -431,7 +407,6 @@ def build_operations() -> List[Operation]:
                     "example": "Love",
                 },
             },
-            display_param="theme",
         ),
         client_op(
             "set_messenger_group_admin",
@@ -449,7 +424,6 @@ def build_operations() -> List[Operation]:
                     "example": True,
                 },
             },
-            display_param="person",
         ),
         # ── messenger_account ───────────────────────────────────────────
         client_op(
@@ -461,7 +435,6 @@ def build_operations() -> List[Operation]:
             ),
             tags=("messenger_account", _EVERYDAY),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "get_messenger_note",
@@ -469,7 +442,6 @@ def build_operations() -> List[Operation]:
             description="Whether you have a Messenger Note (the 24-hour status line) up now.",
             tags=("messenger_account",),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "create_messenger_note",
@@ -491,7 +463,6 @@ def build_operations() -> List[Operation]:
                     "example": "friends",
                 },
             },
-            display_param="text",
         ),
         client_op(
             "delete_messenger_note",
@@ -508,6 +479,5 @@ def build_operations() -> List[Operation]:
                     "example": "1234567890",
                 },
             },
-            display_param="note_id",
         ),
     ]

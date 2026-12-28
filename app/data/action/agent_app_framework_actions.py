@@ -7,6 +7,7 @@ from app.subagent.definitions.framework_walk_verify import VERDICTS
 
 @action(
     name="agent_app_framework_verification",
+    effects=[],
     description="Read independent verification status for an app. Use agent_app_framework_workflow(activity='verify') to await a verifier subagent; CraftBot records its verdict. Report is reserved for already-assigned legacy verifier runs. A pass must cover the current upstream validation stamp.",
     default=False,
     mode="CLI",
@@ -28,7 +29,6 @@ from app.subagent.definitions.framework_walk_verify import VERDICTS
         "message": {"type": "string"},
     },
     test_payload={"simulated_mode": True},
-    display_param="operation",
     icon="ShieldCheck",
 )
 async def agent_app_framework_verification(input_data: dict) -> dict:
@@ -60,6 +60,7 @@ async def agent_app_framework_verification(input_data: dict) -> dict:
 
 @action(
     name="agent_app_framework_workflow",
+    effects=["execute"],
     description="Start the unchanged Agent-App creator, modify or importer workflow. Use the a2app action set to connect to or operate existing apps. For activity='verify', run the installed walk-verify skill in an independent CraftBot subagent and WAIT for its verdict in this action's verification field. It creates no separate chat. Run validate first. Repair defects, validate again and re-run verify before promotion; never treat queued/running/blocked/incomplete as pass.",
     default=False,
     mode="CLI",
@@ -83,7 +84,6 @@ async def agent_app_framework_verification(input_data: dict) -> dict:
         "message": {"type": "string"},
     },
     test_payload={"simulated_mode": True},
-    display_param="request",
     icon="Workflow",
 )
 async def agent_app_framework_workflow(input_data: dict) -> dict:
@@ -119,6 +119,7 @@ async def agent_app_framework_workflow(input_data: dict) -> dict:
 
 @action(
     name="agent_app_command",
+    effects=["execute"],
     description=(
         "Build, evolve and manage apps through the bundled unchanged agent-app CLI: "
         "scaffold/dev/validate/promote/serve/stop/backup/restore/export/bridge/"
@@ -152,7 +153,6 @@ async def agent_app_framework_workflow(input_data: dict) -> dict:
         "message": {"type": "string"},
     },
     test_payload={"simulated_mode": True},
-    display_param="args",
     icon="AppWindow",
 )
 async def agent_app_command(input_data: dict) -> dict:
@@ -168,6 +168,7 @@ async def agent_app_command(input_data: dict) -> dict:
 
 @action(
     name="a2app_command",
+    effects=["execute"],
     description=(
         "Connect to, inspect and control apps through the bundled unchanged a2app CLI. "
         "Discover modules and operations, read current context, invoke operations, "
@@ -203,7 +204,6 @@ async def agent_app_command(input_data: dict) -> dict:
         "message": {"type": "string"},
     },
     test_payload={"simulated_mode": True},
-    display_param="args",
     icon="Box",
 )
 async def a2app_command(input_data: dict) -> dict:
@@ -218,7 +218,71 @@ async def a2app_command(input_data: dict) -> dict:
 
 
 @action(
+    name="agent_app_request_session",
+    effects=["change_agent"],
+    description=(
+        "Choose where one kind of request an Agent App sends CraftBot is worked. "
+        "Requests that begin in a chat stay in it; all others, such as an app's "
+        "daily routines, go to the app's main session. Use this only when the user "
+        "asks to get one of them in this chat, or to send it back."
+    ),
+    default=False,
+    mode="CLI",
+    action_sets=["a2app"],
+    parallelizable=False,
+    input_schema={
+        "path": {
+            "type": "string",
+            "description": "The app's exact registry path.",
+            "required": True,
+        },
+        "app_id": {
+            "type": "string",
+            "description": "The app's exact registry id.",
+            "required": True,
+        },
+        "request": {
+            "type": "string",
+            "description": "The kind of request, as the app names it, e.g. morning_brief.",
+            "required": True,
+        },
+        "here": {
+            "type": "boolean",
+            "description": "True: in this chat from now on. False: in the app's main session.",
+            "required": True,
+        },
+    },
+    output_schema={
+        "status": {"type": "string", "description": "'success' or 'error'."},
+        "message": {"type": "string", "description": "Failure explanation."},
+    },
+    test_payload={"simulated_mode": True},
+    icon="Route",
+)
+async def agent_app_request_session(input_data: dict) -> dict:
+    if input_data.get("simulated_mode"):
+        return {"status": "success"}
+    from app.agent_app.framework_host import get_host
+    from agent_core.core.state.session import StateSession
+
+    host, state = get_host(), StateSession.bound()
+    if host is None or state is None:
+        return {"status": "error", "message": "The native app host is unavailable."}
+    try:
+        await host.choose_request_session(
+            input_data["path"],
+            input_data["app_id"],
+            input_data["request"],
+            state.session_id if input_data["here"] else None,
+        )
+        return {"status": "success"}
+    except Exception as exc:
+        return {"status": "error", "message": str(exc)}
+
+
+@action(
     name="agent_app_framework_list",
+    effects=[],
     description=(
         "List apps in the Agent-App framework registry, including canonical app "
         "IDs, paths, derived status and connected apps. Uses CraftBot's "
@@ -244,7 +308,6 @@ async def a2app_command(input_data: dict) -> dict:
         "message": {"type": "string", "description": "Failure explanation."},
     },
     test_payload={"simulated_mode": True},
-    display_param=None,
     icon="LayoutGrid",
 )
 async def agent_app_framework_list(input_data: dict) -> dict:

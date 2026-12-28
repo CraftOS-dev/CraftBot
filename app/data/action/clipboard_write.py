@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="clipboard_write",
+    effects=[],
     description="Write text content to the system clipboard.",
     mode="GUI",
     action_sets=["core"],
@@ -28,7 +29,6 @@ from agent_core import action
     },
     requirement=["pyperclip"],
     test_payload={"content": "Test clipboard content", "simulated_mode": True},
-    display_param="content",
     icon="ClipboardCopy",
 )
 def clipboard_write(input_data: dict) -> dict:

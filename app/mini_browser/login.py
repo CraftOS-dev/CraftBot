@@ -38,6 +38,7 @@ from urllib.parse import urlsplit
 from app.logger import logger
 from app.mini_browser import human, ops
 from app.mini_browser.errors import MiniBrowserError, action_error, scrub
+from app.mini_browser.user_steps import do_in_tab
 from app.mini_browser.observe import is_context_destroyed
 from app.mini_browser.types import EVENT_NOTICE
 
@@ -958,23 +959,21 @@ def _outcome_message(outcome: str, kind: str, who: str, title: str) -> str:
     if outcome == "captcha":
         return (
             f"Submitted the saved login for {who}, but the site shows a CAPTCHA. "
-            "Never try to solve it yourself: tell the user (send_message) to solve "
-            "it in this chat's browser panel and press Hand back, "
-            f"{_WAIT_FOR_USER}."
+            "Never try to solve it yourself: tell the user (send_message) to "
+            f"{do_in_tab('solve it')}, {_WAIT_FOR_USER}."
         )
     if outcome == "needs_verification" and kind == "code":
         return (
             f"Submitted the saved login for {who}; the site now asks for a "
             "verification code. Ask the user for it (never guess it) and type it "
-            "in, or tell them to enter it in this chat's browser panel and press Hand "
-            f"back, {_WAIT_FOR_USER}."
+            f"in, or tell them to {do_in_tab('enter it')}, {_WAIT_FOR_USER}."
         )
     if outcome == "needs_verification":
         return (
             f"Submitted the saved login for {who}; the site now wants the user to "
             f"confirm the sign-in (the page shows{shows}; for example approving a "
             "prompt on their phone). Ask the user to do that. If they have to act "
-            "in this chat's browser panel, tell them to press Hand back when done, "
+            f"in the page, tell them to {do_in_tab('do it')}, "
             f"{_WAIT_FOR_USER}; otherwise check again with mini_browser_wait "
             "(text=...) or mini_browser_read."
         )

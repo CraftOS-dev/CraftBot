@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="send_message_with_attachment",
+    effects=[],
     irreversible=True,
     description="Send a message to the user with one or more file attachments. Use this when you need to share files (documents, images, reports, etc.) with the user. All files must exist at the specified paths.",
     default=True,
@@ -13,7 +14,7 @@ from agent_core import action
             "type": "string",
             "required": True,
             "example": "Here are the files you requested.",
-            "description": "The chat message to accompany the attachments. Explain what the files are and any relevant context.",
+            "description": "The chat message to accompany the attachments, formatted like send_message's message. Explain what the files are and any relevant context.",
         },
         "file_paths": {
             "type": "array",
@@ -64,7 +65,6 @@ from agent_core import action
         "continue_work": False,
         "simulated_mode": True,
     },
-    display_param="message",
     icon="Paperclip",
 )
 async def send_message_with_attachment(input_data: dict) -> dict:

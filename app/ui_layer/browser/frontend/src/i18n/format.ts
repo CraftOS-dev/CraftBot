@@ -7,22 +7,44 @@ function activeLocale(): string {
   return i18n.language || 'en'
 }
 
+// Building an Intl formatter costs far more than using one, and the chat
+// timeline formats a time for every message and a date for every day
+// divider each time it renders. One formatter is built per locale and set
+// of options, and reused.
+const formatters = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>()
+
+function formatterFor<T extends Intl.NumberFormat | Intl.DateTimeFormat>(
+  kind: string, options: object | undefined, build: (locale: string) => T,
+): T {
+  const locale = activeLocale()
+  const key = kind + '|' + locale + '|' + JSON.stringify(options ?? null)
+  let formatter = formatters.get(key) as T | undefined
+  if (!formatter) {
+    formatter = build(locale)
+    formatters.set(key, formatter)
+  }
+  return formatter
+}
+
+const dateFormatter = (options: Intl.DateTimeFormatOptions) =>
+  formatterFor('date', options, locale => new Intl.DateTimeFormat(locale, options))
+
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
-  return new Intl.NumberFormat(activeLocale(), options).format(value)
+  return formatterFor('number', options, locale => new Intl.NumberFormat(locale, options)).format(value)
 }
 
 export function formatDate(
   value: Date | number,
   options: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'long', day: 'numeric' },
 ): string {
-  return new Intl.DateTimeFormat(activeLocale(), options).format(value)
+  return dateFormatter(options).format(value)
 }
 
 export function formatTime(
   value: Date | number,
   options: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' },
 ): string {
-  return new Intl.DateTimeFormat(activeLocale(), options).format(value)
+  return dateFormatter(options).format(value)
 }
 
 export function formatDateTime(
@@ -35,7 +57,7 @@ export function formatDateTime(
     minute: '2-digit',
   },
 ): string {
-  return new Intl.DateTimeFormat(activeLocale(), options).format(value)
+  return dateFormatter(options).format(value)
 }
 
 /** Locale-aware string comparison for sorting user-facing lists. */

@@ -27,11 +27,11 @@ ONLY_SOUL_AND_ROLE = {
     "user_profile": False,
     "soul": True,
     "role": True,
-    "language_instruction": False,
     "policy": False,
     "environment": False,
     "file_system": False,
-    "capability_catalog": False,
+    "action_set_catalog": False,
+    "skill_catalog": False,
 }
 
 

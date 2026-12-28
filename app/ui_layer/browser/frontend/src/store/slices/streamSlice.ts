@@ -21,8 +21,9 @@ export interface StreamAction {
   /** The parameters written so far, as JSON. */
   input: string
   done: boolean
-  /** How its row shows it, as the real row will (see ActionItem). */
-  displayParam?: string | null
+  /** Its row's line once the reply wrote it whole, and its icon, as the
+   *  real row will show them (see ActionItem). */
+  description?: string | null
   icon?: string
   integration?: string
 }

@@ -3,7 +3,6 @@
  * (no color, no ANSI), so callers color them with ink.* and measure them
  * with text/width.ts like any other text.
  *
- *   sparkline([3, 0, 8, 5], 20)   one row, one cell per value:  "▃▁█▆"
  *   bars(hourly, 48, 4)           `height` rows, top row first, for <Text> per row
  *   meter(0.42, 10)               "████░░░░░░"
  *   compactNumber(1532532)        "1.5M"
@@ -15,8 +14,8 @@
  * - Values below zero, NaN and Infinity count as 0. Scales start at 0, so a
  *   flat series of equal values is a full bar, not an empty one; pass `max`
  *   to share one scale between several charts.
- * - A zero is drawn as the lowest mark and any value above zero as at least
- *   the next one, so "nothing" and "a little" never look the same.
+ * - Any value above zero gets at least the smallest mark, so "nothing" and
+ *   "a little" never look the same.
  * - Marks come from the active glyph set (theme.ts): block eighths on modern
  *   terminals, coarser blocks on the classic console, ASCII with `ascii`.
  */
@@ -50,25 +49,6 @@ function merge(values: number[], count: number): number[] {
     out[Math.min(count - 1, Math.floor((i * count) / values.length))] += v
   })
   return out
-}
-
-/**
- * One row of block marks, one cell per value. With more values than `width`
- * the newest (rightmost) `width` are shown; with fewer, the string is shorter
- * than `width` (no padding).
- */
-export function sparkline(values: number[], width: number, opts?: ChartOptions): string {
-  if (width <= 0 || values.length === 0) return ''
-  const shown = values.slice(-width).map(clean)
-  const top = scaleTop(shown, opts)
-  const spark = marks(opts).spark
-  return shown
-    .map(v => {
-      if (v <= 0 || top <= 0) return spark[0]
-      const level = Math.ceil(Math.min(1, v / top) * (spark.length - 1))
-      return spark[Math.max(1, level)]
-    })
-    .join('')
 }
 
 /**

@@ -43,8 +43,17 @@
       "editor": "エディター",
       "back": "戻る",
       "keep": "確定",
-      "clear": "クリア"
-    }
+      "clear": "クリア",
+      "comment": "コメント",
+      "writeComment": "コメントを書く",
+      "addComment": "コメントを追加",
+      "movePassage": "移動",
+      "morePassage": "範囲を広げる"
+    },
+    "commentOnlyAgent": "コメントできるのはエージェントのメッセージだけです",
+    "commentAdded_one": "コメントを追加しました。次のメッセージと一緒に送られます。",
+    "commentAdded_other": "コメント {{count}} 件が次のメッセージと一緒に送られます。",
+    "commentLabel": "コメント"
   },
   "browser": {
     "title": "ブラウザ · {{session}}",

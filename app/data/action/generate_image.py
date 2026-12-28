@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="generate_image",
+    effects=["write_files"],
     description="""Generates an image from a text prompt using the configured image generation provider (OpenAI GPT Image or Google Gemini).
 - The provider is determined by 'image_gen_provider' in settings.json (default: openai). Supported: openai, gemini.
 - Saves the result as a PNG file to output_path, or a timestamped temp file if omitted.
@@ -84,7 +85,6 @@ from agent_core import action
         "number_of_images": 1,
         "simulated_mode": True,
     },
-    display_param="prompt",
     icon="ImagePlus",
 )
 def generate_image(input_data: dict) -> dict:

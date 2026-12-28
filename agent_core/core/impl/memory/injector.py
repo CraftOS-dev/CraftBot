@@ -52,29 +52,19 @@ def inject_memory_event(query: str, session_id: Optional[str] = None) -> None:
         session_id: Target task/event-stream id. When None, the main
             (conversation) stream is used.
     """
-    message = memory_event_message(query, session_id)
+    message = memory_event_message(query)
     if message:
         log_memory_event(message, session_id)
 
 
-def memory_event_message(query: str, session_id: Optional[str] = None) -> Optional[str]:
+def memory_event_message(query: str) -> Optional[str]:
     """The `relevant_memories` event text for `query`, or None when memory is
-    off, `session_id` is an isolated app task, or nothing passes the threshold.
+    off or nothing passes the threshold.
 
     Blocking (embedding + vector search): callers on the event loop run it in
     a worker thread and log the result with log_memory_event.
     """
     if not query or not query.strip():
-        return None
-
-    from agent_core.core.state import get_session_or_none
-
-    state = get_session_or_none(session_id)
-    if (
-        state
-        and state.current_session
-        and getattr(state.current_session, "isolated_app_task", False)
-    ):
         return None
 
     if not _is_memory_enabled():
@@ -91,6 +81,13 @@ def memory_event_message(query: str, session_id: Optional[str] = None) -> Option
     except Exception as e:
         logger.warning(f"[MEMORY] inject_memory_event retrieval failed: {e}")
         return None
+
+    try:
+        from app.security.memory_guard import filter_pointers
+    except ImportError:
+        pass
+    else:
+        pointers = filter_pointers(pointers)
 
     if not pointers:
         return None

@@ -3,6 +3,10 @@
     "today": "今天",
     "yesterday": "昨天"
   },
+  "fork": {
+    "from": "分叉自 {{title}}",
+    "fromUnknown": "分叉自另一个聊天"
+  },
   "unread": {
     "aria": "新消息",
     "label": "新"
@@ -76,9 +80,19 @@
       "noExpiry": "无固定有效期"
     }
   },
-  "reply": {
-    "replyingTo": "正在回复：<1>{{name}}</1>",
-    "cancel": "取消回复"
+  "quote": {
+    "add": "添加到聊天",
+    "label": "引用的文字",
+    "remove": "移除引用",
+    "commentLabel": "评论所选文字",
+    "commentPlaceholder": "添加评论…",
+    "addComment": "添加评论",
+    "commentsLabel": "待发送的评论",
+    "commentItem": "评论",
+    "removeComment": "移除评论",
+    "comments_one": "{{count}} 条评论",
+    "comments_other": "{{count}} 条评论",
+    "clearAll": "全部清除"
   },
   "scrollToLatest": "滚动到最新消息",
   "dismiss": "关闭",
@@ -125,6 +139,8 @@
     "showMessage": "显示消息",
     "selectResponse": "请选择一个回复以继续：",
     "replyTooltip": "回复此消息",
+    "forkTooltip": "从此消息分叉聊天",
+    "forkFailed": "无法分叉聊天。",
     "copyTooltip": "复制消息",
     "copiedTooltip": "已复制！"
   },
@@ -143,15 +159,8 @@
     "session": "对话",
     "agent_app": "Agent App",
     "noMatches": "无匹配项",
-    "done": "完成",
-    "preview": "预览引用",
     "remove": "移除引用：{{name}}",
-    "captured": "捕获时间：{{time}}",
-    "truncated": "此摘录省略了部分来源内容。智能体可以通过 read_reference 读取更多内容。",
-    "captureOnSend": "发送此消息时将捕获上下文。",
-    "retention": "即使来源被删除，已捕获的摘录仍会保留在此对话中。",
     "unavailable": "来源不可用",
-    "openSource": "打开来源",
     "limit": "最多选择 8 个引用。",
     "retry": "重新发送消息",
     "edit": "编辑消息",
@@ -166,7 +175,6 @@
     "viewTimeout": "应用加载时间较长。请重试或打开完整应用。",
     "viewUnavailable": "此应用视图不可用，或已在其他位置打开。",
     "retry": "重试",
-    "openPanel": "在面板中打开",
     "show": "显示 Agent App",
     "title": "Agent App",
     "noInstalled": "没有已安装的应用。",
@@ -179,5 +187,39 @@
     "button_other": "{{count}} 个任务",
     "stop": "停止任务",
     "stopAria": "停止 {{name}}"
+  },
+  "approval": {
+    "aria": "批准请求",
+    "title": "{{action}} 需要你的批准",
+    "inSession": "在 {{session}} 中",
+    "highRisk": "此操作可能会{{effects}}。",
+    "untrusted": "智能体在请求执行此操作前读取了外部内容（{{detail}}）。",
+    "untrustedNoDetail": "智能体在请求执行此操作前读取了外部内容。",
+    "risky": "此命令看起来有风险：{{detail}}。",
+    "effects": {
+      "execute": "运行命令或代码",
+      "write_files": "创建或更改文件",
+      "send_external": "发送消息或更改外部服务",
+      "change_agent": "更改 CraftBot 自身的设置、计划或工具",
+      "use_credentials": "使用已保存的凭据"
+    },
+    "inputs": "输入",
+    "showAll_one": "显示全部 {{count}} 行",
+    "showAll_other": "显示全部 {{count}} 行",
+    "showLess": "收起",
+    "expiresIn": "{{time}} 后自动拒绝",
+    "expired": "已超时",
+    "allowOnce": "允许一次",
+    "allowSession": "在此会话中允许",
+    "allowSessionHint": "在 CraftBot 重启前，此聊天中不再就 {{action}} 询问",
+    "allowSessionHintCommand": "在 CraftBot 重启前，此聊天中不再询问这条命令",
+    "allowSessionHintFiles": "在 CraftBot 重启前，此聊天中的文件更改不再询问",
+    "deny": "拒绝",
+    "notConnected": "未连接，因此你的回复没有发送。请在 CraftBot 恢复后重试。",
+    "waitingIn_one": "{{session}} 中有一个操作正在等待你的批准",
+    "waitingIn_other": "{{session}} 中有 {{count}} 个操作正在等待你的批准",
+    "open": "打开",
+    "waitingNotice": "{{action}} 正在等待你的批准",
+    "unknownSession": "另一个聊天"
   }
 }

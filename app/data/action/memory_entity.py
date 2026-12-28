@@ -46,6 +46,7 @@ _OUTPUT_SCHEMA = {
 
 @action(
     name="memory_entity",
+    effects=[],
     description="Look up everything the agent's memory knows about one entity (a person, project, tool, or concept): all facts mentioning it, related entities, and indexed files that reference it. Use this instead of memory_search when the subject is a specific named thing.",
     mode="ALL",
     platforms=["linux", "windows", "darwin"],
@@ -53,7 +54,6 @@ _OUTPUT_SCHEMA = {
     input_schema=_INPUT_SCHEMA,
     output_schema=_OUTPUT_SCHEMA,
     test_payload={"name": "CraftBot", "simulated_mode": True},
-    display_param="name",
     icon="Brain",
 )
 def memory_entity(input_data: dict) -> dict:

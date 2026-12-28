@@ -3,6 +3,10 @@
     "today": "Hari ini",
     "yesterday": "Kemarin"
   },
+  "fork": {
+    "from": "Dicabangkan dari {{title}}",
+    "fromUnknown": "Dicabangkan dari obrolan lain"
+  },
   "unread": {
     "aria": "Pesan baru",
     "label": "Baru"
@@ -76,9 +80,19 @@
       "noExpiry": "Tanpa batas waktu tetap"
     }
   },
-  "reply": {
-    "replyingTo": "Membalas: <1>{{name}}</1>",
-    "cancel": "Batalkan balasan"
+  "quote": {
+    "add": "Tambahkan ke obrolan",
+    "label": "Teks kutipan",
+    "remove": "Hapus kutipan",
+    "commentLabel": "Komentari teks yang dipilih",
+    "commentPlaceholder": "Tambahkan komentar…",
+    "addComment": "Tambahkan komentar",
+    "commentsLabel": "Komentar yang akan dikirim",
+    "commentItem": "Komentar",
+    "removeComment": "Hapus komentar",
+    "comments_one": "{{count}} komentar",
+    "comments_other": "{{count}} komentar",
+    "clearAll": "Hapus semua"
   },
   "scrollToLatest": "Gulir ke pesan terbaru",
   "dismiss": "Tutup",
@@ -125,6 +139,8 @@
     "showMessage": "Tampilkan pesan",
     "selectResponse": "Silakan pilih respons untuk melanjutkan:",
     "replyTooltip": "Balas pesan ini",
+    "forkTooltip": "Cabangkan obrolan dari pesan ini",
+    "forkFailed": "Obrolan tidak dapat dicabangkan.",
     "copyTooltip": "Salin pesan",
     "copiedTooltip": "Tersalin!"
   },
@@ -143,15 +159,8 @@
     "session": "Obrolan",
     "agent_app": "Agent App",
     "noMatches": "Tidak ada yang cocok",
-    "done": "Selesai",
-    "preview": "Pratinjau referensi",
     "remove": "Hapus referensi: {{name}}",
-    "captured": "Diambil: {{time}}",
-    "truncated": "Kutipan ini menghilangkan sebagian isi sumber. Agen dapat membaca lebih lanjut dengan read_reference.",
-    "captureOnSend": "Konteks akan diambil saat pesan ini dikirim.",
-    "retention": "Kutipan yang diambil tetap ada di obrolan ini meskipun sumbernya dihapus.",
     "unavailable": "Sumber tidak tersedia",
-    "openSource": "Buka sumber",
     "limit": "Pilih paling banyak 8 referensi.",
     "retry": "Kirim ulang pesan",
     "edit": "Edit pesan",
@@ -166,7 +175,6 @@
     "viewTimeout": "Aplikasi memerlukan waktu lebih lama untuk dimuat. Coba lagi atau buka aplikasi penuh.",
     "viewUnavailable": "Tampilan aplikasi tidak tersedia atau sudah terbuka di tempat lain.",
     "retry": "Coba lagi",
-    "openPanel": "Buka di panel",
     "show": "Tampilkan Agent App",
     "title": "Agent App",
     "noInstalled": "Tidak ada aplikasi terpasang.",
@@ -179,5 +187,39 @@
     "button_other": "{{count}} tugas",
     "stop": "Hentikan tugas",
     "stopAria": "Hentikan {{name}}"
+  },
+  "approval": {
+    "aria": "Permintaan persetujuan",
+    "title": "{{action}} memerlukan persetujuan Anda",
+    "inSession": "Di {{session}}",
+    "highRisk": "Tindakan ini dapat {{effects}}.",
+    "untrusted": "Agen membaca konten luar ({{detail}}) sebelum meminta untuk melakukan ini.",
+    "untrustedNoDetail": "Agen membaca konten luar sebelum meminta untuk melakukan ini.",
+    "risky": "Perintah ini tampak berisiko: {{detail}}.",
+    "effects": {
+      "execute": "menjalankan perintah atau kode",
+      "write_files": "membuat atau mengubah berkas",
+      "send_external": "mengirim pesan atau mengubah layanan luar",
+      "change_agent": "mengubah pengaturan, jadwal, atau alat CraftBot sendiri",
+      "use_credentials": "menggunakan kredensial tersimpan"
+    },
+    "inputs": "Input",
+    "showAll_one": "Tampilkan semua {{count}} baris",
+    "showAll_other": "Tampilkan semua {{count}} baris",
+    "showLess": "Tampilkan lebih sedikit",
+    "expiresIn": "Ditolak otomatis dalam {{time}}",
+    "expired": "Waktu habis",
+    "allowOnce": "Izinkan sekali",
+    "allowSession": "Izinkan untuk sesi ini",
+    "allowSessionHint": "Jangan tanya lagi untuk {{action}} di chat ini sampai CraftBot dimulai ulang",
+    "allowSessionHintCommand": "Jangan tanya lagi untuk perintah persis ini di chat ini sampai CraftBot dimulai ulang",
+    "allowSessionHintFiles": "Jangan tanya lagi untuk perubahan file di chat ini sampai CraftBot dimulai ulang",
+    "deny": "Tolak",
+    "notConnected": "Tidak tersambung, jadi jawaban Anda tidak terkirim. Coba lagi setelah CraftBot kembali.",
+    "waitingIn_one": "Sebuah tindakan di {{session}} menunggu persetujuan Anda",
+    "waitingIn_other": "{{count}} tindakan di {{session}} menunggu persetujuan Anda",
+    "open": "Buka",
+    "waitingNotice": "{{action}} menunggu persetujuan Anda",
+    "unknownSession": "chat lain"
   }
 }

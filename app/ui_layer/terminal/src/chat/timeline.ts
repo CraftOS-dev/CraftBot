@@ -9,8 +9,9 @@
  * a message follows it or the run went idle with nothing still running. Final
  * units go into the terminal's scrollback once; the live region shows the rest.
  */
-import type { ActionItem, ChatMessage } from '../../../browser/frontend/src/types'
-import { mergeTimeline } from '../../../browser/frontend/src/components/Chat/timeline'
+import type { ActionItem, ChatMessage, SessionInfo } from '../../../browser/frontend/src/types'
+import i18n from '../platform/i18n'
+import { forkedFromText, mergeTimeline, withForkMark } from '../../../browser/frontend/src/components/Chat/timeline'
 import { inBackground, isChatSend } from './activity'
 
 export type Unit =
@@ -26,6 +27,14 @@ export type Unit =
     }
 
 const LIVE: ReadonlySet<string> = new Set(['running', 'waiting', 'paused', 'pending'])
+
+/** A session's messages; a fork's with the message that names where it came from. */
+export function messagesWithFork(messages: ChatMessage[], sessions: SessionInfo[], sessionId: string): ChatMessage[] {
+  const forkedFrom = sessions.find(session => session.id === sessionId)?.forkedFrom
+  if (!forkedFrom) return messages
+  const source = sessions.find(session => session.id === forkedFrom.sessionId)
+  return withForkMark(messages, sessionId, forkedFrom, forkedFromText(source, (key, options) => i18n.t(key, options)))
+}
 
 /** An agent's open set of questions, or a blocking choice the user has not answered yet. */
 export function isOpenChoice(message: ChatMessage): boolean {

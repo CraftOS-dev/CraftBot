@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="remove_scheduled_task",
+    effects=["change_agent"],
     description="Remove a scheduled task from the scheduler by its ID.",
     action_sets=["scheduler", "core", "proactive"],
     input_schema={
@@ -23,7 +24,6 @@ from agent_core import action
             "description": "True if the schedule was removed, False if not found",
         },
     },
-    display_param="schedule_id",
     icon="CalendarX",
 )
 def remove_scheduled_task(input_data: dict) -> dict:

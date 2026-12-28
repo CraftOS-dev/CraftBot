@@ -2,9 +2,9 @@ from agent_core import action
 
 
 _STYLE_DESC = (
-    "Optional style overrides applied on top of FORMAT.md (and on top of the existing PDF's saved "
-    "style when updating an existing file). Pass ONLY the keys you want to change; omit entirely "
-    "to use FORMAT.md / keep the existing look. Themed formats (markdown/text/csv/xlsx/images) honor "
+    "Optional style overrides applied on top of the house style (and on top of the existing PDF's "
+    "saved style when updating an existing file). Pass ONLY the keys you want to change; omit "
+    "entirely to use the house style / keep the existing look. Themed formats (markdown/text/csv/xlsx/images) honor "
     "all keys; html/url honor only page-level keys (HTML's own styling wins) and accept `css` to "
     "inject a raw stylesheet; office formats (docx/odt/rtf/pptx) ignore style entirely (native "
     "fidelity is preserved by LibreOffice).\n"
@@ -21,13 +21,14 @@ _STYLE_DESC = (
 
 @action(
     name="convert_to_pdf",
+    effects=["write_files"],
     description=(
         "Universal source-to-PDF converter. Reads from `source_path`, an inline `content` string, "
         "`url` (live web page), or `image_paths` (list of images, one per page) and writes a PDF "
         "to `output_path`. Format is auto-detected from the input (source extension / which input "
         "key you pass); pass `source_format` to override.\n\n"
         "Supported formats:\n"
-        "  - markdown (.md or inline) — themed via FORMAT.md; first # becomes the banner title; "
+        "  - markdown (.md or inline) — themed; first # becomes the banner title; "
         "    supports headings, lists, bold/italic, code, tables, blockquotes. Pass `subtitle` "
         "    for a line below the banner.\n"
         "  - text (.txt or inline) — themed; rendered literally (markdown NOT interpreted); pass "
@@ -182,7 +183,6 @@ _STYLE_DESC = (
         "source_format": "markdown",
         "simulated_mode": True,
     },
-    display_param="output_path",
     icon="FileInput",
 )
 def convert_to_pdf(input_data: dict) -> dict:
@@ -199,6 +199,12 @@ def convert_to_pdf(input_data: dict) -> dict:
     image_paths = input_data.get("image_paths") or []
     if isinstance(image_paths, str):
         image_paths = [image_paths]
+
+    from app.security.paths import first_refusal
+
+    refused = first_refusal([(source_path, False), (output_path, True)] + [(p, False) for p in image_paths])
+    if refused:
+        return {"status": "error", "message": refused}
     content = input_data.get("content")
     source_format = str(input_data.get("source_format", "")).strip().lower()
     title = str(input_data.get("title", "")).strip()

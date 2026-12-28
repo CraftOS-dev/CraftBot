@@ -48,6 +48,7 @@ _OUTPUT_SCHEMA = {
 
 @action(
     name="memory_search",
+    effects=[],
     description="Search the agent's memory for relevant information based on a semantic query. Returns memory pointers with file paths, section paths, titles, summaries, and relevance scores. Use this to recall past events, user preferences, decisions, and learned facts.",
     mode="ALL",
     platforms=["linux", "windows", "darwin"],
@@ -55,7 +56,6 @@ _OUTPUT_SCHEMA = {
     input_schema=_INPUT_SCHEMA,
     output_schema=_OUTPUT_SCHEMA,
     test_payload={"query": "user preferences", "top_k": 5, "simulated_mode": True},
-    display_param="query",
     icon="Brain",
 )
 def memory_search(input_data: dict) -> dict:

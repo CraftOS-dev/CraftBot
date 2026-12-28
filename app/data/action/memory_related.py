@@ -48,6 +48,7 @@ _OUTPUT_SCHEMA = {
 
 @action(
     name="memory_related",
+    effects=[],
     description="Find how two entities (people, projects, tools, concepts) are connected in the agent's memory: returns the shortest chain of facts and files linking them. Use this to answer questions like 'what does X have to do with Y'.",
     mode="ALL",
     platforms=["linux", "windows", "darwin"],
@@ -55,7 +56,6 @@ _OUTPUT_SCHEMA = {
     input_schema=_INPUT_SCHEMA,
     output_schema=_OUTPUT_SCHEMA,
     test_payload={"name_a": "John", "name_b": "CraftBot", "simulated_mode": True},
-    display_param="name_a",
     icon="Brain",
 )
 def memory_related(input_data: dict) -> dict:

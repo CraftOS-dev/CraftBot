@@ -10,7 +10,12 @@ import shutil
 from datetime import datetime
 from typing import Dict, Any, Optional, List
 
-from app.settings_store import settings_transaction, write_settings
+from app.settings_store import (
+    SettingsUnreadableError,
+    load_settings,
+    settings_transaction,
+    write_settings,
+)
 from app.config import (
     AGENT_FILE_SYSTEM_PATH,
     AGENT_FILE_SYSTEM_TEMPLATE_PATH,
@@ -90,22 +95,14 @@ _CANDIDATE_SKIP_DIRS = {
 @settings_transaction
 def _load_settings() -> Dict[str, Any]:
     """Load settings from settings.json."""
-    if not SETTINGS_CONFIG_PATH.exists():
-        return {
+    return load_settings(
+        SETTINGS_CONFIG_PATH,
+        {
             "proactive": {"enabled": True},
             "memory": {"enabled": True},
             "general": {"agent_name": "CraftBot"},
-        }
-
-    try:
-        with open(SETTINGS_CONFIG_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {
-            "proactive": {"enabled": True},
-            "memory": {"enabled": True},
-            "general": {"agent_name": "CraftBot"},
-        }
+        },
+    )
 
 
 def _save_settings(settings: Dict[str, Any]) -> bool:
@@ -113,6 +110,8 @@ def _save_settings(settings: Dict[str, Any]) -> bool:
     try:
         write_settings(SETTINGS_CONFIG_PATH, settings)
         return True
+    except SettingsUnreadableError:
+        raise
     except Exception:
         return False
 
@@ -455,6 +454,10 @@ def _write_memory_file(header: str, items_content: str) -> bool:
     try:
         full_content = header + "\n\n" + items_content + "\n"
         memory_path.write_text(full_content, encoding="utf-8")
+        from app.security.memory_guard import record_owner_write
+
+        # An item edit: the user did not see the whole file.
+        record_owner_write(memory_path, whole_file=False)
         return True
     except Exception:
         return False
@@ -650,6 +653,9 @@ def reset_memory() -> Dict[str, Any]:
 
         # Copy template to target
         shutil.copy(template_path, target_path)
+        from app.security.memory_guard import record_owner_write
+
+        record_owner_write(target_path, whole_file=True)
 
         # Read restored content
         content = target_path.read_text(encoding="utf-8")

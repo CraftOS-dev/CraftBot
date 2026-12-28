@@ -3,11 +3,12 @@
 
 The decision reply is one JSON object::
 
-    {"reasoning": "...", "status": "...", "actions": [{"action_name": "...", "parameters": {...}}, ...]}
+    {"reasoning": "...", "status": "...", "actions": [{"action_name": "...", "description": "...", "parameters": {...}}, ...]}
 
 ``ReplyParser`` reads it piece by piece as the provider streams it. It
 knows where the reasoning text is, the status line (what the step does, for
-the user), where each action object starts, and the moment an action object
+the user), where each action object starts (and its description, the
+action's line for the user, once written), and the moment an action object
 closes (its text then parses on its own, so the action is complete).
 
 ``ReplyStream`` follows one turn's decision. Its router asks it for a sink
@@ -62,9 +63,10 @@ HIDDEN_ACTIONS = frozenset({"end_turn"})
 _UNSET = object()
 
 
-def status_line(value: Any) -> Optional[str]:
-    """A reply's "status" as the chat shows it: its first line, trimmed;
-    None when the reply gave none."""
+def chat_line(value: Any) -> Optional[str]:
+    """A line the reply writes for the chat (its "status", an action's
+    "description") as the chat shows it: its first line, trimmed; None when
+    the reply gave none."""
     if not isinstance(value, str):
         return None
     line = value.strip().split("\n", 1)[0].strip()
@@ -292,9 +294,7 @@ class ReplyParser:
             self.reasoning_end = i
         elif self._str_role == "status":
             try:
-                self.status = status_line(
-                    json.loads(self.text[self._str_start : i + 1])
-                )
+                self.status = chat_line(json.loads(self.text[self._str_start : i + 1]))
             except ValueError:
                 self.status = None
         self._str_role = None
@@ -324,20 +324,23 @@ class ReplyParser:
         return value if isinstance(value, str) else None
 
     def action_view(self, record: ActionRecord) -> Dict[str, Any]:
-        """An action as written so far: its name once complete, and its
-        parameters (strings cut where the reply is)."""
+        """An action as written so far: its name and description once each
+        is complete, and its parameters (strings cut where the reply is)."""
         if record.closed:
             obj = record.obj or {}
             name = obj.get("action_name")
+            description = obj.get("description")
             params = obj.get("parameters")
         else:
             segment = self.text[record.start :]
             whole = _partial(segment, "on")
             cut = _partial(segment, "trailing-strings")
             name = whole.get("action_name") if isinstance(whole, dict) else None
+            description = whole.get("description") if isinstance(whole, dict) else None
             params = cut.get("parameters") if isinstance(cut, dict) else None
         return {
             "name": name if isinstance(name, str) else None,
+            "description": chat_line(description),
             "params": params if isinstance(params, dict) else {},
             "done": record.closed,
         }
@@ -471,9 +474,10 @@ class ReplyAttempt:
                 {
                     "id": record.run_id,
                     "name": name,
+                    "description": seen["description"],
                     "input": rendered,
                     "done": seen["done"],
-                    # Shown as its real row will be (icon, display param).
+                    # Shown as its real row will be (its icon).
                     **action_row_display(name),
                 }
             )
@@ -612,7 +616,7 @@ class ReplyStream:
         self._closed = True
         body: Dict[str, Any] = {"phase": "end", "keep": keep}
         if status is not _UNSET:
-            body["status"] = status_line(status)
+            body["status"] = chat_line(status)
         self._emit(body)
 
     # ── event loop: updates and early starts ─────────────────────────

@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="sub_task_end",
+    effects=[],
     description=(
         "End your sub-agent run. ONLY sub-agents may call this. Set "
         "status='completed' if you produced a useful result, or 'failed' if "
@@ -59,7 +60,6 @@ from agent_core import action
         "result": "Test result string.",
         "simulated_mode": True,
     },
-    display_param="result",
     icon="Flag",
 )
 def sub_task_end(input_data: dict) -> dict:

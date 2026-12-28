@@ -71,10 +71,6 @@ export interface BehaviorOutputs {
   reaction: ReactionKind | null
   /** True while a beacon episode plays (phase === 'beacon'). */
   beacon: boolean
-  /** Which side of the mascot a peripheral overlay (speech bubble) should
-   *  anchor to so it doesn't clip against the stage edges. Derived from
-   *  the mascot's target X — bubble sits opposite the mascot's drift. */
-  bubbleSide: 'left' | 'right'
   /** True iff the FSM is in 'resting' phase with idleMode === 'track'.
    *  Drives the cursor eye-tracking hook on the consumer side. */
   isEyeTracking: boolean
@@ -506,26 +502,12 @@ export function useMascotBehavior(inputs: BehaviorInputs): BehaviorOutputs {
     dispatch({ type: 'CLICK', currentVisualX: currentX })
   }, [state.phase, inputs])
 
-  // Bubble side derivation. While hopping, we use the hop's destination
-  // rather than the (pre-hop) rest position — so when the mascot leaps
-  // toward an edge, the bubble pre-switches to the safe side and is
-  // already there as the mascot lands. Outside of hopping, state.position
-  // is the current rest position.
-  const effectiveX = state.phase === 'hopping' ? state.hopTarget : state.position
-  // Threshold at 0 (stage midpoint). The mascot's amplitude is symmetric
-  // around 0 so any positive X means "right of center" → bubble on the
-  // left, and vice versa. No hysteresis needed because hop crossings of
-  // center are infrequent and the bubble swap happens during the hop's
-  // own motion, masking any visual snap.
-  const bubbleSide: 'left' | 'right' = effectiveX > 0 ? 'left' : 'right'
-
   return {
     wanderRef,
     phase: state.phase,
     facing: (state as EngineState).facing,
     reaction: state.phase === 'reacting' ? state.reactionKind : null,
     beacon: state.phase === 'beacon',
-    bubbleSide,
     isEyeTracking: state.phase === 'resting' && state.idleMode === 'track',
     handleClick,
   }

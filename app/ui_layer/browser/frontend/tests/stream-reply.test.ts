@@ -94,16 +94,20 @@ test('an open work block shows the step being written below its rows', async ({ 
   await expect(page.getByText('Now the forecast')).toBeVisible()
   await send(page, 'agent_stream', update({
     reasoning: { id: R, text: 'Now the forecast.', done: true },
-    actions: [{ id: A1, name: 'web_search', input: '{"query": "Tokyo weather"}', done: false }],
+    actions: [{ id: A1, name: 'web_search', description: 'Searched for the Tokyo weather', input: '{"query": "Tokyo weather"}', done: false }],
   }))
-  await expect(page.getByText('Tokyo weather')).toBeVisible()
+  // The row says what the action does, then which action it is.
+  const step = page.locator('[id="transcript-item-' + A1 + '"]')
+  await expect(step.locator('[class*="actionRowLine"]')).toHaveText('Searched for the Tokyo weather')
+  // Muted beside it: the action only, never its input.
+  await expect(step.locator('[class*="actionRowPreview"]')).toHaveText('with web search')
 
   // The real rows take over in place: each shows once, nothing vanishes.
   await send(page, 'action_add', { id: R, name: 'Reasoning', status: 'completed', itemType: 'reasoning', sessionId: S, createdAt: START + 100, output: 'Now the forecast.' })
-  await send(page, 'action_add', { id: A1, name: 'Web search', status: 'running', itemType: 'action', sessionId: S, createdAt: START + 200, input: '{"query": "Tokyo weather"}' })
+  await send(page, 'action_add', { id: A1, name: 'Web search', status: 'running', itemType: 'action', sessionId: S, createdAt: START + 200, input: '{"query": "Tokyo weather"}', description: 'Searched for the Tokyo weather' })
   await settle(page)
   await expect(page.getByText('Now the forecast.')).toHaveCount(1)
-  await expect(page.getByText('Tokyo weather')).toHaveCount(1)
+  await expect(page.getByText('Searched for the Tokyo weather')).toHaveCount(1)
 })
 
 test('the reply bubble appears at its final width and only grows downward', async ({ page }) => {

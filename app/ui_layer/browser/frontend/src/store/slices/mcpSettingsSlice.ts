@@ -43,6 +43,8 @@ export interface MCPServerConfig {
   invalid?: boolean
   error?: string | null
   status?: MCPServerStatus | null
+  /** Why Settings > Security did not start it, or "". */
+  held_back?: string
 }
 
 interface McpSettingsState {

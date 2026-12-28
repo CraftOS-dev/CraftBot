@@ -8,9 +8,12 @@
  * renderer never falls back to clearing the screen.
  *
  * One input handler routes every key: global shortcuts first, then the
- * slash and @ popup, the question box or a rejected message when it has
- * focus, and the composer. `@` offers other chats and Agent Apps (given to
- * the agent as context with the message) before files on this computer.
+ * slash and @ popup, the approval box, the question box or a rejected
+ * message when it has focus, and the composer. An action waiting for the
+ * user's approval (Settings > Security, Auto mode off) pins its box above
+ * the question box, the open chat's request first. `@` offers other chats
+ * and Agent Apps (given to the agent as context with the message) before
+ * files on this computer.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Box, Text, useApp, useInput, usePaste, useStdout, useWindowSize, type Key } from 'ink'
@@ -29,16 +32,21 @@ import { takeTranscriptDump } from '../screens/TranscriptScreen'
 import { selectLastMessageIdBySession } from '../../../browser/frontend/src/store/selectors/messages'
 import { clearPendingPrefill, setDraftText } from '../../../browser/frontend/src/store/slices/chatInputSlice'
 import { RESOURCES, useResource } from '../../../browser/frontend/src/store/resources'
-import { markSeen, sendChat, stopSession } from './intents'
+import { answerApproval, markSeen, sendChat, setComments, stopSession } from './intents'
+import { selectUiState } from '../../../browser/frontend/src/store/selectors/ui'
+import { UI_STATE, type ChatComment } from '../../../browser/frontend/src/store/uiState'
 import { choiceKey, rejectedKey, useSessionLive } from './sessionLive'
 import type { QuestionAnswer } from '../../../browser/frontend/src/types'
 import { RejectedBlock, REJECTED_ROWS } from './RejectedBlock'
 import { latestTodos } from './activity'
-import { pendingScrollback, reopenActiveSession } from './transcriptWriter'
+import { pendingScrollback, reopenActiveSession, sessionTitle } from './transcriptWriter'
 import { WorkingBlock, workingBlockHeight } from './WorkingBlock'
-import { BackgroundTasks, backgroundTasksHeight } from './BackgroundTasks'
+import { BackgroundTasks, backgroundTasksHeight, useTaskPicker } from './BackgroundTasks'
+import { CommentsLine } from './CommentsLine'
 import { DraftReplyBlock, draftReplyHeight } from './DraftReply'
 import { ChoiceBox, choiceBoxHeight } from './ChoiceBox'
+import { ApprovalBox, approvalBoxHeight } from './ApprovalBox'
+import { approvalKey, approvalQueue } from './approval'
 import { StatusLine } from './StatusLine'
 import { COMPOSER_CHROME_ROWS, ComposerView, composerTextColumns } from '../input/ComposerView'
 import { applyKey, applyPaste, EMPTY_MODEL, modelFromText, submittedText, type ComposerModel } from '../input/composer'
@@ -70,7 +78,7 @@ const MAX_REFERENCES = 8
 const PATH_LIKE = /^(\.|~|[A-Za-z]:|.*[\\/])/
 
 export function ChatRoot() {
-  const { t } = useTranslation('tui')
+  const { t, i18n } = useTranslation('tui')
   const dispatch = useAppDispatch()
   const store = useStore<RootState>()
   const { write } = useStdout()
@@ -88,11 +96,14 @@ export function ChatRoot() {
   const commands = useAppSelector(s => s.commandsSettings.commands)
   const skills = useAppSelector(s => s.skillsSettings.skills)
   const lastMessageId = useAppSelector(s => selectLastMessageIdBySession(s)[sessionId])
+  const approvals = useAppSelector(s => s.security.approvals)
 
   useResource(RESOURCES.commands)
   useResource(RESOURCES.skills)
   // The welcome card names the model.
   useResource(RESOURCES.modelSettings)
+  // Approvals waiting for an answer (always live: refetched on every reconnect).
+  useResource(RESOURCES.securityApprovals)
   const replyTarget = useSyncExternalStore(subscribeReplyTarget, () => getReplyTarget(sessionId))
 
   // --- composer state ------------------------------------------------------
@@ -106,6 +117,13 @@ export function ChatRoot() {
   const [popupClosed, setPopupClosed] = useState(false)
   const [questionFocus, setQuestionFocus] = useState(false)
   const [rejectedFocus, setRejectedFocus] = useState(false)
+  const [approvalFocus, setApprovalFocus] = useState(false)
+  const [approvalIndex, setApprovalIndex] = useState(0)
+  // Approvals answered here, hidden until the backend reports them resolved.
+  const [answered, setAnswered] = useState<string[]>([])
+  const taskPicker = useTaskPicker(sessionId, backgroundTasks)
+  // Comments on passages, written in the transcript (key c).
+  const comments = useAppSelector(s => selectUiState(s, UI_STATE.chat.comments(sessionId))) as ChatComment[]
   // Chats and apps given as context with the next message.
   const [references, setReferences] = useState<Reference[]>([])
   const [optionIndex, setOptionIndex] = useState(0)
@@ -127,6 +145,7 @@ export function ChatRoot() {
     setModel(modelFromText(store.getState().chatInput.drafts[sessionId] ?? ''))
     setQuestionFocus(false)
     setRejectedFocus(false)
+    setApprovalFocus(false)
     setReferences([])
   }, [sessionId, dispatch, setModel, store])
 
@@ -188,6 +207,10 @@ export function ChatRoot() {
 
   // --- derived live state ----------------------------------------------------
   const todos = todoOpen ? latestTodos(activity) : null
+  const approvalList = approvalQueue(approvals, sessionId, answered)
+  const approval = approvalList[0]
+  const approvalHere = approval?.session_id === sessionId
+  const approvalSession = approval?.session_id && !approvalHere ? sessionTitle(store.getState(), approval.session_id) : undefined
   const mention = mentionAt(model.buffer.text, model.buffer.cursor)
   const referenceItems: PopupItem[] =
     mention && !PATH_LIKE.test(mention.path) && references.length < MAX_REFERENCES
@@ -234,15 +257,29 @@ export function ChatRoot() {
   useEffect(() => {
     if (!rejected) setRejectedFocus(false)
   }, [rejected?.clientId])
+  useEffect(() => {
+    if (!approval) setApprovalFocus(false)
+    setApprovalIndex(0)
+  }, [approval?.id])
+  // Forget answers once the backend has removed their requests.
+  useEffect(() => {
+    setAnswered(prev => (prev.every(id => approvals.some(a => a.id === id)) ? prev : prev.filter(id => approvals.some(a => a.id === id))))
+  }, [approvals])
+  // An answer the backend refused (the request had already ended, say).
+  useEffect(() => onInboundMessage(msg => {
+    if (msg.type !== 'security_approval_answer') return
+    const d = (msg.data ?? {}) as { success?: boolean; error?: string }
+    if (d.success === false) dispatch(pushToast(t('approval.answerFailed', { error: d.error ?? '' }), 'error'))
+  }), [dispatch, t])
 
   // --- actions -----------------------------------------------------------------
   const submit = useCallback(async (raw: string) => {
     const { text, removed } = submittedText({ ...modelRef.current, buffer: { text: raw, cursor: raw.length } })
     const trimmed = text.trim()
     const refs = references
-    // References alone make a message too (the backend names them as its text).
-    if (!trimmed && refs.length === 0) return
-    remember(trimmed)
+    // References alone make a message too (the backend names them as its text), and so do comments.
+    if (!trimmed && refs.length === 0 && comments.length === 0) return
+    if (trimmed) remember(trimmed)
     if (showFirstRun) {
       localStorage.setItem(FIRST_RUN_KEY, '1')
       setShowFirstRun(false)
@@ -251,7 +288,7 @@ export function ChatRoot() {
     dispatch(setDraftText({ sessionId, text: '' }))
     if (removed > 0) dispatch(pushToast(t('composer.invisibleRemoved', { count: removed }), 'info'))
 
-    const local = trimmed.startsWith('/') && refs.length === 0 ? LOCAL_COMMANDS.find(c => `/${c.name}` === trimmed.split(/\s+/)[0]) : undefined
+    const local = trimmed.startsWith('/') && refs.length === 0 && comments.length === 0 ? LOCAL_COMMANDS.find(c => `/${c.name}` === trimmed.split(/\s+/)[0]) : undefined
     if (local) {
       if (local.screen) dispatch(openScreen({ id: local.screen }))
       else if (local.action === 'newChat') startNewChat()
@@ -280,7 +317,7 @@ export function ChatRoot() {
     } catch (err) {
       dispatch(pushToast(t('composer.sendFailed', { error: String((err as Error).message ?? err) }), 'error'))
     }
-  }, [dispatch, sessionId, setModel, t, exit, showFirstRun, references])
+  }, [comments.length, dispatch, sessionId, setModel, t, exit, showFirstRun, references])
 
   const runLeader = useCallback((input: string) => {
     const binding = LEADER_BINDINGS.find(b => b.key === input)
@@ -335,8 +372,9 @@ export function ChatRoot() {
         setModel(EMPTY_MODEL)
         return
       }
-      if (questionFocus) {
+      if (questionFocus || approvalFocus) {
         setQuestionFocus(false)
+        setApprovalFocus(false)
         return
       }
       if (quitArmedAt && now - quitArmedAt < QUIT_WINDOW_MS) {
@@ -378,7 +416,7 @@ export function ChatRoot() {
     }
 
     // The slash popup takes Up/Down/Tab/Enter/Esc while it is open.
-    if (popupOpen && !questionFocus) {
+    if (popupOpen && !questionFocus && !approvalFocus) {
       if (key.upArrow) {
         setPopupIndex(i => (i - 1 + popupItems.length) % popupItems.length)
         return
@@ -417,7 +455,20 @@ export function ChatRoot() {
       }
     }
 
-    // The pinned question box, when focused, takes every key.
+    // The approval box, when focused, takes every key.
+    if (approvalFocus && approval) {
+      const result = approvalKey(approvalIndex, input, key)
+      if (result.kind === 'move') setApprovalIndex(result.index)
+      else if (result.kind === 'blur') setApprovalFocus(false)
+      else if (result.kind === 'answer') {
+        answerApproval(approval.id, result.decision)
+        const id = approval.id
+        setAnswered(prev => [...prev, id])
+        setApprovalFocus(false)
+      }
+      return
+    }
+    // So does the pinned question box.
     if (questionFocus && choice) {
       const result = choiceKey(choice, optionIndex, input, key, stepAnswers, ticked)
       if (result.kind === 'move') setOptionIndex(result.index)
@@ -441,6 +492,14 @@ export function ChatRoot() {
       return
     }
 
+    if (taskPicker.index !== null) {
+      taskPicker.key(input, key)
+      return
+    }
+    if (key.tab && approval && !popupOpen) {
+      setApprovalFocus(true)
+      return
+    }
     if (key.tab && choice && !popupOpen) {
       setQuestionFocus(true)
       return
@@ -449,7 +508,12 @@ export function ChatRoot() {
       setRejectedFocus(true)
       return
     }
-    // Backspace in an empty composer takes back the last reference.
+    if (key.tab && !popupOpen && taskPicker.focus()) return
+    // Backspace in an empty composer takes back the last comment, then the last reference.
+    if (key.backspace && !modelRef.current.buffer.text && comments.length > 0) {
+      setComments(sessionId, comments.slice(0, -1))
+      return
+    }
     if (key.backspace && !modelRef.current.buffer.text && references.length > 0) {
       setReferences(prev => prev.slice(0, -1))
       return
@@ -474,7 +538,7 @@ export function ChatRoot() {
       setPopupClosed(false)
     }
     if (result.effect?.kind === 'submit') void submit(result.effect.text)
-  }, [busy, choice, columns, dispatch, exit, optionIndex, stepAnswers, ticked, popupItems, popupOpen, questionFocus, quitArmedAt, redraw, references, rejected, rejectedFocus, runLeader, runState, selectedSuggestion, sessionId, setModel, submit, t])
+  }, [approval, approvalFocus, approvalIndex, busy, choice, columns, comments, dispatch, exit, optionIndex, stepAnswers, ticked, popupItems, popupOpen, questionFocus, quitArmedAt, redraw, references, rejected, rejectedFocus, runLeader, runState, selectedSuggestion, sessionId, setModel, submit, t, taskPicker])
 
   useInput(handleKey)
   usePaste(text => {
@@ -496,7 +560,7 @@ export function ChatRoot() {
   }, [model.buffer.text, sessionId, dispatch])
 
   // --- layout --------------------------------------------------------------------
-  // Top to bottom: the reply being written, the working block, the to-do list, the pinned question,
+  // Top to bottom: the reply being written, the working block, the to-do list, the approval box, the pinned question,
   // toasts (or the slash popup while it is open), the composer rule and
   // text, the footer. The popup sits above the rule, so the composer never
   // moves. The region stays well under the viewport: the composer gets what
@@ -509,15 +573,18 @@ export function ChatRoot() {
   const draftMax = Math.max(2, Math.min(6, Math.floor(rows / 4)))
   const draftRows = draftReplyHeight(drafts, columns, draftMax)
   const choiceRows = choice ? choiceBoxHeight(choice, columns, choiceBody) : 0
+  const approvalInputs = Math.max(1, Math.min(4, rows - 22))
+  const approvalOptions = { language: i18n.language, sessionLabel: approvalSession }
+  const approvalRows = approval ? approvalBoxHeight(approval, columns, approvalInputs, t, approvalOptions) : 0
   const todoRows = todos ? Math.min(6, todos.length + 1) : 0
   const backgroundRows = backgroundTasksHeight(backgroundTasks)
   const toastRows = popupOpen ? 0 : toasts.length
   const firstRunRows = showFirstRun && !popupOpen ? 1 : 0
   const replyRows = replyTarget ? 1 : 0
   const rejectedRows = rejected ? REJECTED_ROWS : 0
-  const referenceRows = references.length > 0 ? 1 : 0
+  const referenceRows = (references.length > 0 ? 1 : 0) + (comments.length > 0 ? 1 : 0)
   const popupRows = popupOpen ? popupItems.length : 0
-  const above = 1 + draftRows + workingRows + todoRows + backgroundRows + choiceRows + rejectedRows + toastRows + popupRows + firstRunRows + replyRows + referenceRows
+  const above = 1 + draftRows + workingRows + todoRows + backgroundRows + approvalRows + choiceRows + rejectedRows + toastRows + popupRows + firstRunRows + replyRows + referenceRows
   const composerRows = Math.max(1, Math.min(6, budget - above - 1 - COMPOSER_CHROME_ROWS))
   const quitHint = quitArmedAt !== null && Date.now() - quitArmedAt < QUIT_WINDOW_MS
   const labelWidth = Math.min(26, Math.max(10, ...popupItems.map(item => width(item.label))) + 2)
@@ -529,7 +596,7 @@ export function ChatRoot() {
         <WorkingBlock
           startedAt={runStart}
           stopping={runState === 'stopping'}
-          waiting={!!choice}
+          waiting={!!choice || approvalHere}
           status={stepStatus}
           waitingTasks={waitingTasks}
           items={workingItems}
@@ -558,7 +625,18 @@ export function ChatRoot() {
           })}
         </Box>
       ) : null}
-      <BackgroundTasks tasks={backgroundTasks} columns={columns} />
+      <BackgroundTasks tasks={backgroundTasks} columns={columns} picked={taskPicker.index} />
+      {approval ? (
+        <ApprovalBox
+          request={approval}
+          total={approvalList.length}
+          focused={approvalFocus}
+          selected={approvalIndex}
+          columns={columns}
+          maxInputLines={approvalInputs}
+          sessionLabel={approvalSession}
+        />
+      ) : null}
       {choice ? (
         <ChoiceBox
           message={choice}
@@ -609,12 +687,13 @@ export function ChatRoot() {
           </Text>
         </Text>
       ) : null}
+      <CommentsLine comments={comments} columns={columns} />
       <ComposerView
         buffer={model.buffer}
         columns={columns}
         placeholder={t('composer.placeholder')}
         maxRows={composerRows}
-        focused={!questionFocus && !rejectedFocus}
+        focused={!questionFocus && !rejectedFocus && !approvalFocus && taskPicker.index === null}
         offsetTop={above}
       />
       <StatusLine

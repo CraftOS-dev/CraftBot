@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="update_todos",
+    effects=[],
     description=(
         "Update the todo list for the current run of this session. Use todos whenever the work "
         "takes more than a couple of actions. The todo list follows a structured workflow:\n"
@@ -54,7 +55,6 @@ from agent_core import action
         ],
         "simulated_mode": True,
     },
-    display_param="todos",
     icon="ListTodo",
 )
 def update_todos(input_data: dict) -> dict:

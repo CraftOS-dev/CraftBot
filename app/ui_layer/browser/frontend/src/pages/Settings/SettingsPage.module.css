@@ -14,7 +14,9 @@
 /* Category rail — flush against the content, no separate background or
    border. Just a compact vertical list of icon+label buttons. */
 .sidebar {
-  width: 180px;
+  /* Wider only when a tab's label needs it (a long name, a long language). */
+  width: max-content;
+  min-width: 180px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;

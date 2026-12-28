@@ -12,11 +12,14 @@ import fnmatch
 import hashlib
 import os
 import re
+import shutil
 import sqlite3
 import stat
 import threading
 import time
+from contextlib import closing
 from dataclasses import dataclass
+from pathlib import Path
 
 from app.config import APP_DATA_PATH
 
@@ -37,6 +40,9 @@ _DEBOUNCE_SECONDS = 5.0
 _DB_NAME = "findindex.db"
 _META_ROOT = "indexed_root"
 _META_BUILT_AT = "built_at"
+_META_USED_AT = "used_at"
+# Marks an index folder that is being deleted.
+_REMOVED_SUFFIX = ".removed"
 
 _SKIP_DIR_NAMES = {
     ".craftbot",
@@ -593,10 +599,87 @@ def _search_single(
     return matches
 
 
+def mark_used(root: str) -> None:
+    """Note that *root*'s index is in use (see remove_unused)."""
+    with closing(_connect(os.path.abspath(root))) as conn, conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)",
+            (_META_USED_AT, str(time.time())),
+        )
+
+
+def _read_meta(index_dir: str) -> dict[str, str]:
+    """An index's meta table; empty when there is no readable index."""
+    try:
+        uri = f"{Path(index_dir, _DB_NAME).as_uri()}?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as conn:
+            return dict(conn.execute("SELECT key, value FROM meta"))
+    except sqlite3.Error:
+        return {}
+
+
+def remove_unused(max_idle_days: float) -> int:
+    """Delete the indexes of folders that are gone, and those nobody searched
+    for *max_idle_days*. A later search builds its index again. Returns the
+    bytes freed."""
+    if not os.path.isdir(_INDEX_STORAGE_ROOT):
+        return 0
+    freed = 0
+    cutoff = time.time() - max_idle_days * 86400
+    for entry in list(os.scandir(_INDEX_STORAGE_ROOT)):
+        if not entry.is_dir(follow_symlinks=False):
+            continue
+        if entry.name.endswith(_REMOVED_SUFFIX):
+            shutil.rmtree(entry.path, ignore_errors=True)
+            continue
+        meta = _read_meta(entry.path)
+        root = meta.get(_META_ROOT)
+        used_at = float(
+            meta.get(_META_USED_AT)
+            or meta.get(_META_BUILT_AT)
+            or entry.stat().st_mtime
+        )
+        if used_at >= cutoff and (root is None or os.path.isdir(root)):
+            continue
+        freed += _remove_index(entry.path, root)
+    return freed
+
+
+def _remove_index(index_dir: str, root: str | None) -> int:
+    """Stop watching *root* and delete its index. Returns the bytes freed, 0
+    when the index is in use."""
+    if root is not None:
+        key = os.path.normcase(root)
+        with _watcher_lock:
+            watcher = _watchers.pop(key, None)
+        if watcher is not None:
+            watcher.stop()
+        lock = _get_build_lock(root)
+    else:
+        lock = threading.Lock()
+    with lock:
+        size = sum(f.stat().st_size for f in os.scandir(index_dir) if f.is_file())
+        # Renamed first: with a file still open this fails as a whole
+        # instead of leaving half an index.
+        doomed = index_dir + _REMOVED_SUFFIX
+        if root is not None:
+            # Nobody watches the folder any more. If the index stays, the
+            # next search has to check it against the folder.
+            _pop_pending_changes(root)
+            _verified_roots.discard(key)
+        try:
+            os.replace(index_dir, doomed)
+        except OSError:
+            return 0
+    shutil.rmtree(doomed, ignore_errors=True)
+    return size
+
+
 def search(root: str, pattern: str, limit: int | None = None) -> list[str]:
     """Return all paths under *root* whose basename matches *pattern*."""
     root = os.path.abspath(root)
     build_index(root, force=False)
+    mark_used(root)
 
     patterns = _split_or_patterns(pattern)
     conn = _connect(root)
@@ -789,12 +872,24 @@ class _RootWatcher:
         self._observer = Observer()
         handler = _IndexEventHandler(self._on_change)
         self._observer.schedule(handler, self.root, recursive=True)
-        self._observer.start()
         self._is_running = True
+        self._observer.start()
         return True
 
+    def stop(self) -> None:
+        """Stop watching; a change not applied yet is dropped."""
+        self._is_running = False
+        with self._lock:
+            self._pending = False
+            if self._debounce_timer:
+                self._debounce_timer.cancel()
+                self._debounce_timer = None
+        if self._observer is not None:
+            self._observer.stop()
+            self._observer.join(timeout=5)
+
     def _on_change(self, path: str, event_type: str) -> None:
-        if _is_skip_path(path):
+        if not self._is_running or _is_skip_path(path):
             return
         if event_type == "dir_changed":
             # A single directory-level event (rename/move/delete of a whole

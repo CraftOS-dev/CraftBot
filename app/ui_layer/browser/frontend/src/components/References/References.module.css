@@ -1,15 +1,28 @@
-.picker { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.picker input, .picker select, .picker button { font: inherit; color: var(--text-primary); background: var(--bg-secondary); border: 1px solid var(--border-primary); border-radius: 6px; padding: 8px; }
 .chip { display: inline-flex; align-items: center; height: 28px; max-width: 220px; margin: 0 6px 6px 0; padding: 0 3px 0 0; border: 1px solid var(--border-primary); border-radius: 7px; background: var(--bg-tertiary); vertical-align: middle; transition: border-color .15s; }
 .chip:hover { border-color: var(--border-hover); }
 .chip button { display: inline-flex; align-items: center; background: transparent; border: 0; cursor: pointer; font: inherit; }
-.chip .chipLabel { gap: 6px; min-width: 0; height: 26px; padding: 0 7px; color: var(--text-secondary); font-size: 12px; }
+.chip .chipLabel { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 26px; padding: 0 7px; color: var(--text-secondary); font-size: 12px; }
 .chipLabel svg { flex-shrink: 0; color: var(--text-tertiary); }
 .chipText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chipRemove { flex-shrink: 0; width: 20px; height: 20px; padding: 3px; justify-content: center; border-radius: 4px; color: var(--text-tertiary); }
 .chipRemove:hover { color: var(--text-primary); background: var(--bg-hover); }
 .chip button:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
-.excerpt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 350px; overflow-y: auto; font-size: 12px; }
+
+/* A reference inside a message bubble: the message it replied to, or a chat
+   or an Agent App it points at. One look for all of them. The tones are
+   taken from the bubble's own text colour, so they suit any bubble. */
+.inMessage { display: flex; align-items: flex-start; gap: 6px; width: 100%; min-width: 0; margin: 0; padding: 5px 8px; border: 0; border-left: 3px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: var(--radius-sm); background: color-mix(in srgb, currentColor 5%, transparent); color: inherit; font: inherit; font-size: var(--text-xs); line-height: 18px; text-align: left; }
+button.inMessage { cursor: pointer; transition: background var(--transition-fast); }
+button.inMessage:hover:enabled { background: color-mix(in srgb, currentColor 10%, transparent); }
+button.inMessage:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+/* The chat or the app it pointed at is gone. */
+button.inMessage:disabled { cursor: default; opacity: .6; }
+.inMessageIcon { flex-shrink: 0; margin-top: 2.5px; opacity: .7; }
+.inMessageText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The quoted message: one line that fills the bubble without widening it.
+   The floor keeps a readable line under a short reply. */
+.inMessageReply { min-width: 260px; }
+.inMessagePreview { flex: 1 1 0; width: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 
 /* A compact flyout using the same visual weight as the parent + menu. */

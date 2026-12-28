@@ -13,6 +13,7 @@ import {
   formatBytes,
   formatRemaining,
   groupJobs,
+  hourAxis,
   intervalLabel,
   jobWhen,
   labelWidth,
@@ -26,6 +27,7 @@ import {
   runsToday,
   scheduleUpdate,
   scrollTop,
+  uptimeParts,
 } from '../../src/screens/settings/coreLogic'
 import { resolveCursor, stepCursor, type FormRow } from '../../src/screens/settings/coreForm'
 import { width } from '../../src/text/width'
@@ -145,6 +147,19 @@ describe('time text', () => {
     expect(formatBytes(2048)).toBe('2 KB')
     expect(formatBytes(5 * 1_048_576)).toBe('5 MB')
     expect(formatBytes(3 * 1_073_741_824)).toBe('3.0 GB')
+  })
+})
+
+describe('data and statistics', () => {
+  it('breaks uptime into parts', () => {
+    expect(uptimeParts(90061)).toEqual({ days: 1, hours: 1, minutes: 1 })
+    expect(uptimeParts(-5)).toEqual({ days: 0, hours: 0, minutes: 0 })
+  })
+
+  it('labels the hours under the bars', () => {
+    expect(hourAxis(24)).toBe('0     6     12    18    ')
+    expect(hourAxis(48).startsWith('0           6')).toBe(true)
+    expect(width(hourAxis(30))).toBe(30)
   })
 })
 

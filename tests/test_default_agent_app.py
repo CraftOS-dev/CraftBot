@@ -291,6 +291,74 @@ def test_bundle_contains_app_and_license_without_runtime_state():
         assert metadata["ref"] == "main"
 
 
+def repository(app_toolkit, *, kit=False):
+    """A repository archive as GitHub serves it, with or without the kit."""
+    root = "agent-app-collection-0123456/"
+    entry = {"id": "kanban-board", "folder": "kanban-board", "toolkit": app_toolkit}
+    files = {
+        "LICENSE": "license",
+        "catalogue.json": json.dumps({"apps": [entry, {"id": "other"}]}),
+        "kanban-board/manifest.json": '{"agentAppVersion": "0.1.0"}',
+        "kanban-board/.a2app/toolkit.json": json.dumps({"id": app_toolkit}),
+        "other/manifest.json": "{}",
+    }
+    if kit:
+        folder = "toolkits/blueprint-pocketbase-kit/"
+        files[folder + "a2app.toolkit.json"] = '{"id": "blueprint-pocketbase-kit"}'
+        files[folder + "template/pb-serve.mjs"] = "serve"
+        files["toolkits/another/a2app.toolkit.json"] = '{"id": "another"}'
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as archive:
+        archive.writestr(root, "")
+        for name, text in files.items():
+            archive.writestr(root + name, text)
+    return data.getvalue()
+
+
+@pytest.mark.parametrize(
+    "app_toolkit", ["blueprint-pocketbase-kit", "blueprint-pocketbase-react"]
+)
+def test_bundle_keeps_the_kit_when_the_marketplace_no_longer_has_it(app_toolkit):
+    sys.path.insert(0, str(CODE_ROOT / "scripts"))
+    import bundle_default_agent_app as script
+
+    bundle = script.build_bundle(
+        repository(app_toolkit), repository("any", kit=True), "blueprint-pocketbase-kit"
+    )
+    with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+        assert set(archive.namelist()) == {
+            "catalogue.json",
+            "kanban-board/.a2app/toolkit.json",
+            "kanban-board/LICENSE",
+            "kanban-board/manifest.json",
+            "toolkits/blueprint-pocketbase-kit/LICENSE",
+            "toolkits/blueprint-pocketbase-kit/a2app.toolkit.json",
+            "toolkits/blueprint-pocketbase-kit/template/pb-serve.mjs",
+        }
+        (app,) = json.loads(archive.read("catalogue.json"))["apps"]
+        assert app["toolkit"] == app_toolkit
+
+
+def test_bundle_refuses_an_app_whose_toolkit_nothing_ships():
+    sys.path.insert(0, str(CODE_ROOT / "scripts"))
+    import bundle_default_agent_app as script
+
+    with pytest.raises(ValueError, match="neither this bundle"):
+        script.build_bundle(
+            repository("blueprint-unknown"),
+            repository("any", kit=True),
+            "blueprint-pocketbase-kit",
+        )
+
+
+def test_bundle_records_the_commit_its_kit_comes_from():
+    bundle = CODE_ROOT / default.BUNDLE_DIR
+    kit = json.loads((bundle / "source.json").read_text())["toolkit"]
+    assert len(kit["revision"]) == 40
+    with zipfile.ZipFile(bundle / "kanban-board.zip") as archive:
+        assert f"toolkits/{kit['id']}/a2app.toolkit.json" in archive.namelist()
+
+
 def test_native_install_and_interrupted_retry_reuse_registered_app(
     tmp_path, monkeypatch
 ):
@@ -661,8 +729,11 @@ def test_bundle_builder_is_repeatable_and_rejects_user_data():
                 archive.writestr(extra, "private")
         return data.getvalue()
 
-    assert build_bundle(source()) == build_bundle(source())
-    with zipfile.ZipFile(io.BytesIO(build_bundle(source()))) as archive:
+    def build(archive):
+        return build_bundle(archive, archive, "blueprint-pocketbase-kit")
+
+    assert build(source()) == build(source())
+    with zipfile.ZipFile(io.BytesIO(build(source()))) as archive:
         assert (
             archive.read("kanban-board/manifest.json")
             == b'{"agentAppVersion": "0.1.0"}'
@@ -671,11 +742,11 @@ def test_bundle_builder_is_repeatable_and_rejects_user_data():
             "toolkits/blueprint-pocketbase-kit/a2app.toolkit.json" in archive.namelist()
         )
     with pytest.raises(ValueError, match="legacy format"):
-        build_bundle(source(version=2))
+        build(source(version=2))
     with pytest.raises(ValueError, match="runtime state"):
-        build_bundle(source("upstream/kanban-board/pb/pb_data/data.db"))
+        build(source("upstream/kanban-board/pb/pb_data/data.db"))
     with pytest.raises(ValueError, match="runtime state"):
-        build_bundle(
+        build(
             source(
                 "upstream/toolkits/blueprint-pocketbase-kit/template/credentials.json"
             )
@@ -687,9 +758,18 @@ def test_one_off_bundle_ref_does_not_change_future_main_updates(tmp_path, monkey
     import bundle_default_agent_app as builder
 
     config = tmp_path / "source.json"
-    config.write_text('{"repository":"CraftOS-dev/living-ui-marketplace","ref":"main"}')
+    kit = {"id": "blueprint-pocketbase-kit", "revision": "kit-commit"}
+    config.write_text(
+        json.dumps(
+            {
+                "repository": "CraftOS-dev/living-ui-marketplace",
+                "ref": "main",
+                "toolkit": kit,
+            }
+        )
+    )
     monkeypatch.setattr(builder, "DESTINATION", tmp_path)
-    monkeypatch.setattr(builder, "build_bundle", lambda _: b"checked bundle")
+    monkeypatch.setattr(builder, "build_bundle", lambda *_: b"checked bundle")
     monkeypatch.setenv("CRAFTBOT_MARKETPLACE_REF", "staging")
     urls = []
 
@@ -709,7 +789,11 @@ def test_one_off_bundle_ref_does_not_change_future_main_updates(tmp_path, monkey
     monkeypatch.setattr(sys, "argv", ["bundle"])
     builder.main()
     assert urls[0].endswith("/commits/staging")
-    assert urls[2].endswith("/commits/main")
+    assert urls[1].endswith("/zip/pinned-commit")
+    assert urls[3].endswith("/commits/main")
+    # The kit stays at its own commit, whichever commit the app comes from.
+    assert urls[2] == urls[5] and urls[2].endswith("/zip/kit-commit")
+    assert json.loads(config.read_text())["toolkit"] == kit
     assert json.loads(config.read_text())["sourceRef"] == "main"
 
 

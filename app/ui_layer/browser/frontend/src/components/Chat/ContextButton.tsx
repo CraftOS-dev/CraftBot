@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { DatabaseZap, FoldVertical, Gauge, Loader2, Timer } from 'lucide-react'
 import type { LastFold, LastRequest, ReasoningChoice } from '../../types'
 import { useWebSocket } from '../../contexts/WebSocketContext'
+import { isDraftSession } from '../../features/agentApps/frameworkIdentity'
 import { usePersistedState } from '../../hooks'
 import { formatNumber } from '../../i18n/format'
 import { useAppSelector } from '../../store/hooks'
@@ -198,7 +199,7 @@ export function ContextButton({ sessionId }: ContextButtonProps) {
   useResource(RESOURCES.reasoningOptions)
   const options = useAppSelector(selectReasoningOptions)
   const session = useAppSelector(state => selectSessionById(state, sessionId))
-  const [draftChoice] = usePersistedState(UI_STATE.chat.draftReasoningEffort)
+  const [draftChoice] = usePersistedState(UI_STATE.chat.draftReasoningEffort(sessionId))
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
 
@@ -224,7 +225,7 @@ export function ContextButton({ sessionId }: ContextButtonProps) {
   const lastRequest = session?.lastRequest ?? null
   const folding = session?.folding ?? false
   const stored: ReasoningChoice | null =
-    sessionId === 'new' ? draftChoice : (session?.reasoningEffort ?? null)
+    isDraftSession(sessionId) ? draftChoice : (session?.reasoningEffort ?? null)
   const choice: ReasoningChoice = options.configurable
     ? (stored ?? options.defaultLevel)
     : 'provider_default'
@@ -263,7 +264,7 @@ export function ContextButton({ sessionId }: ContextButtonProps) {
               role="menuitem"
               className={`${styles.item}${folding ? ` ${styles.busy}` : ''}`}
               onClick={() => foldSession(sessionId)}
-              disabled={folding || sessionId === 'new'}
+              disabled={folding || isDraftSession(sessionId)}
               title={t('chat:contextWindow.foldHint')}
             >
               {folding

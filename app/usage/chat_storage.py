@@ -14,11 +14,15 @@ import logging
 import re
 import shutil
 import sqlite3
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
 
 from agent_core.core.session import MAIN_SESSION_ID
+
+if TYPE_CHECKING:
+    from app.session.fork import Cut
 
 try:
     from app.logger import logger
@@ -332,6 +336,63 @@ class ChatStorage:
             )
             conn.commit()
             return cursor.lastrowid
+
+    def copy_session(
+        self,
+        source_id: str,
+        target_id: str,
+        cut: Optional["Cut"],
+        rewrite: Callable[[str], str],
+    ) -> List[StoredChatMessage]:
+        """Copy a session's messages, before ``cut`` (None: all), with the
+        images they show. ``rewrite`` is applied to everything they say about
+        files. Returns the copies, oldest first."""
+        source_key, target_key = _ui_session_key(source_id), _ui_session_key(target_id)
+        images = self._ui_images_dir / source_key
+        if images.is_dir():
+            shutil.copytree(
+                images, self._ui_images_dir / target_key, dirs_exist_ok=True
+            )
+        with sqlite3.connect(self._db_path) as conn:
+            rows = conn.execute(
+                f"SELECT {_ROW_COLUMNS} FROM chat_messages "
+                "WHERE session_id = ? AND timestamp < ? "
+                "AND (style != 'user' OR timestamp < ?) ORDER BY timestamp, id",
+                (
+                    source_id,
+                    cut.read_at if cut else float("inf"),
+                    cut.said_at if cut else float("inf"),
+                ),
+            ).fetchall()
+            copies = []
+            for row in rows:
+                message_id, sender, content, style, timestamp, *rest = row
+                copies.append(
+                    (
+                        uuid.uuid4().hex,
+                        sender,
+                        rewrite(content),
+                        style,
+                        timestamp,
+                        *(
+                            rewrite(value).replace(source_key, target_key)
+                            if isinstance(value, str)
+                            else value
+                            for value in rest
+                        ),
+                    )
+                )
+            session_column = _ROW_COLUMNS.split(", ").index("session_id")
+            copies = [
+                (*row[:session_column], target_id, *row[session_column + 1 :])
+                for row in copies
+            ]
+            conn.executemany(
+                f"INSERT INTO chat_messages ({_ROW_COLUMNS}) "
+                f"VALUES ({', '.join('?' * len(_ROW_COLUMNS.split(', ')))})",
+                copies,
+            )
+        return [_row_to_message(row) for row in copies]
 
     def get_message_by_id(
         self, session_id: str, message_id: str
@@ -668,6 +729,30 @@ class ChatStorage:
             # Reverse to get chronological order
             messages.reverse()
             return messages
+
+    def get_latest_messages(self, session_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+        """The newest message of each session, by session id: {style, content,
+        timestamp}, its text cut to a line's worth."""
+        latest = {}
+        with sqlite3.connect(self._db_path) as conn:
+            for session_id in session_ids:
+                row = conn.execute(
+                    """
+                    SELECT style, substr(content, 1, 300), timestamp
+                    FROM chat_messages
+                    WHERE session_id = ?
+                    ORDER BY timestamp DESC, id DESC
+                    LIMIT 1
+                """,
+                    (session_id,),
+                ).fetchone()
+                if row:
+                    latest[session_id] = {
+                        "style": row[0],
+                        "content": row[1],
+                        "timestamp": row[2],
+                    }
+        return latest
 
     def clear_messages(self, session_id: Optional[str] = None) -> int:
         """

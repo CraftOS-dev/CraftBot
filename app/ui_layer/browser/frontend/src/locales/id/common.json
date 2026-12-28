@@ -37,7 +37,6 @@
     "install": "Instal",
     "connect": "Sambungkan",
     "disconnect": "Putuskan",
-    "learnMore": "Pelajari selengkapnya",
     "viewAll": "Lihat semua",
     "showMore": "Tampilkan lebih banyak",
     "showLess": "Tampilkan lebih sedikit"
@@ -66,7 +65,6 @@
     "enabled": "Aktif",
     "disabled": "Nonaktif",
     "connected": "Tersambung",
-    "disconnected": "Terputus",
     "comingSoon": "Segera hadir"
   },
   "errorCategory": {

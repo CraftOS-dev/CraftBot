@@ -75,6 +75,10 @@ def save_mcp_config(config: MCPConfig) -> bool:
     """Save MCP configuration to file."""
     try:
         config.save(MCP_CONFIG_PATH)
+        from app.security.mcp_trust import record
+
+        # Saved through Settings / the /mcp command: these are the user's.
+        record(config.mcp_servers)
         logger.info(f"Saved MCP config to {MCP_CONFIG_PATH}")
         return True
     except Exception as e:
@@ -174,7 +178,15 @@ def list_mcp_servers() -> List[Dict[str, Any]]:
     except Exception as exc:
         logger.error(f"Failed to load MCP config: {exc}")
         return []
-    servers = [describe_server(server) for server in config.mcp_servers]
+    from app.security.mcp_trust import held_back
+
+    held = held_back()
+    servers = []
+    for server in config.mcp_servers:
+        entry = describe_server(server)
+        # Settings > Security did not start it, and why.
+        entry["held_back"] = (held.get(server.name) or {}).get("reason", "")
+        servers.append(entry)
     for entry in config.invalid_servers:
         raw = entry.raw if isinstance(entry.raw, dict) else {}
         servers.append(
@@ -201,6 +213,7 @@ def list_mcp_servers() -> List[Dict[str, Any]]:
                 "platform_blocked": False,
                 "invalid": True,
                 "error": entry.error,
+                "held_back": "",
             }
         )
     return servers

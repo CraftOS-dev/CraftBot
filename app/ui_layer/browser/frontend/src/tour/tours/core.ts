@@ -45,7 +45,7 @@ export const coreTour: TourDefinition = {
       },
     },
     // Open the "Add Agent App" modal and walk its three creation methods, one
-    // per tab. The modal is closed again by the Dashboard step below.
+    // per tab. The modal is closed again by the Memory step below.
     {
       id: 'living-ui-marketplace',
       env: ['openAgentAppModal', { id: 'openAgentAppTab', arg: 'marketplace' }],
@@ -73,24 +73,14 @@ export const coreTour: TourDefinition = {
         align: 'end',
       },
     },
-    // These steps open a destination and show the real page. Dashboard and
+    // These steps open a destination and show the real page. Memory and
     // Workspace also highlight their sidebar button; Settings highlights an
     // element on the page itself.
-    {
-      id: 'dashboard',
-      route: '/dashboard',
-      anchor: 'nav-dashboard',
-      env: ['closeAgentAppModal', 'ensureSidebarVisible'],
-      popover: {
-        side: 'right',
-        align: 'start',
-      },
-    },
     {
       id: 'memory',
       route: '/memory',
       anchor: 'nav-memory',
-      env: ['ensureSidebarVisible'],
+      env: ['closeAgentAppModal', 'ensureSidebarVisible'],
       popover: {
         side: 'right',
         align: 'start',

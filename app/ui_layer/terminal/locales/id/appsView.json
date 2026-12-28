@@ -20,7 +20,9 @@
     "ops": "Operasi",
     "records": "Entri",
     "requests": "Permintaan",
-    "settings": "Pengaturan"
+    "settings": "Pengaturan",
+    "sessions": "Sesi",
+    "info": "Info"
   },
   "hint": {
     "back": "kembali",
@@ -39,7 +41,8 @@
     "stop": "hentikan",
     "launch": "luncurkan",
     "allow": "izinkan",
-    "decline": "jangan izinkan"
+    "decline": "jangan izinkan",
+    "newSession": "sesi baru"
   },
   "fieldError": {
     "required": "wajib",

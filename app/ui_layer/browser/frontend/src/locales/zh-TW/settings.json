@@ -26,6 +26,13 @@
       "label": "語言",
       "hint": "CraftBot 介面的語言"
     },
+    "keepAwake": {
+      "label": "讓電腦保持喚醒",
+      "hint": "防止電腦因閒置而進入睡眠。螢幕仍可關閉，闔上筆記型電腦的上蓋仍會使其睡眠。",
+      "working": "CraftBot 工作時",
+      "always": "一律",
+      "never": "永不"
+    },
     "tour": {
       "label": "產品導覽",
       "button": "開始導覽",
@@ -46,6 +53,9 @@
       "updateButton": "更新至 v{{latestVersion}}",
       "updateToLatest": "更新至最新版本",
       "updatingButton": "更新中…",
+      "waiting_one": "正在等待 {{count}} 個聊天完成工作，之後開始更新。",
+      "waiting_other": "正在等待 {{count}} 個聊天完成工作，之後開始更新。",
+      "updateNow": "立即更新",
       "confirmTitle": "更新 CraftBot",
       "confirmMessage": "確定要將 CraftBot 更新至 v{{version}} 嗎？更新完成後，應用程式會自動重新啟動。",
       "confirmMessageMain": "確定要將 CraftBot 更新至 main 上的最新變更嗎？更新完成後，應用程式會自動重新啟動。",
@@ -101,6 +111,74 @@
       "advanced": "進階"
     }
   },
+  "agentImport": {
+    "title": "從其他代理匯入",
+    "tip": "從 OpenClaw、Hermes、Claude Code、ChatGPT 等匯入代理。原代理不會改變。",
+    "import": "匯入",
+    "from": "您要從哪個代理搬移？",
+    "here": "在此電腦上找到",
+    "elsewhere": "其他",
+    "other": "其他代理",
+    "yourAgent": "您的代理",
+    "which": "選擇哪一個？",
+    "searching": "正在搜尋代理",
+    "reading": "正在讀取代理",
+    "copy": "複製請求",
+    "copyButton": "複製",
+    "copied": "已複製",
+    "send": "傳送給 {{name}}",
+    "openButton": "開啟",
+    "dropFile": "將它產生的檔案拖到這裡",
+    "dropAny": "將它產生的檔案或其資料夾拖到這裡",
+    "choose": "或點擊選擇",
+    "chooseOrPaste": "或點擊選擇，或貼上回答",
+    "folder": "它的檔案或資料夾：拖到這裡，或輸入路徑",
+    "importedOn": "已於 {{date}} 匯入",
+    "planTitle": "從 {{name}} 匯入",
+    "doneTitle": "已匯入 {{name}}",
+    "comes": "將匯入",
+    "already": "已存在",
+    "staysTitle": "不會匯入",
+    "nothingNew": "沒有可匯入的新內容。",
+    "nothingDone": "未匯入任何內容。",
+    "failed": "未能匯入",
+    "failedOne": "未匯入：{{name}}",
+    "show": "顯示",
+    "persona": "個性",
+    "about": "它對您的了解",
+    "instructions": "您的指示",
+    "name": "使用它的名稱：{{name}}",
+    "memory_other": "{{count}} 則記憶",
+    "memoryOff": "記憶已關閉",
+    "problem": "操作未成功。請再試一次。",
+    "notes_other": "{{count}} 則每日筆記",
+    "skills_other": "{{count}} 個技能",
+    "schedules_other": "{{count}} 個排程",
+    "tools_other": "{{count}} 個工具",
+    "edited": "會取代您的修改",
+    "needsKey": "需要金鑰",
+    "when": {
+      "hourly": "每小時第 {{minute}} 分鐘",
+      "daily": "每天 {{time}}",
+      "weekly": "{{day}} {{time}}",
+      "monthly": "每月 {{day}} 日 {{time}}"
+    },
+    "stays": {
+      "often": "{{name}}：執行頻率超出定期任務的上限",
+      "once": "{{name}}：僅執行一次",
+      "event": "{{name}}：由事件觸發",
+      "script": "{{name}}：執行指令碼或命令",
+      "unclear": "{{name}}：無法轉換其執行時間",
+      "schedulesUnread": "排程：無法讀取 {{app}} 的資料",
+      "tools": "{{names}}：位址或命令中包含金鑰",
+      "channels": "{{names}}：請在「設定 > 整合」中重新連接",
+      "bundled_other": "{{app}} 內建的 {{count}} 個技能",
+      "secrets_other": "{{count}} 行疑似金鑰或密碼的內容",
+      "always": "金鑰、登入資訊、聊天紀錄與模型設定"
+    },
+    "switchOn": "排程已關閉。請在另一個代理停止後再開啟。",
+    "showSchedules": "檢視排程"
+  },
   "nav": {
     "credentials": "認證資料",
     "general": "一般",
@@ -110,7 +188,9 @@
     "mcps": "MCP",
     "skills": "技能",
     "integrations": "整合",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "security": "安全性",
+    "statistics": "資料與統計"
   },
   "model": {
     "title": "模型設定",
@@ -174,7 +254,11 @@
       "updateClaudeCode": "更新 Claude Code",
       "installingClaudeCode": "正在安裝 Claude Code…",
       "updatingClaudeCode": "正在更新 Claude Code…",
-      "signInWith": "使用 {{provider}} 登入"
+      "signInWith": "使用 {{provider}} 登入",
+      "recoveryHint": "這個已儲存的訂閱仍處於選取狀態。中斷連接即可改用 API 金鑰，或重新登入。",
+      "claudeProfileNote": "請為 CraftBot 另外登入。中斷連接會登出此設定檔，不會影響你單獨使用的 Claude Code 登入。",
+      "disconnectFailed": "無法中斷訂閱連接。請再試一次。",
+      "connectFailed": "無法登入訂閱。請再試一次。"
     },
     "apiKey": {
       "label": "API 金鑰",
@@ -598,7 +682,8 @@
       "desc": "從本機目錄路徑或 Git 儲存庫網址安裝技能。",
       "label": "路徑或 Git 網址",
       "placeholder": "./my-skill 或 https://github.com/user/skill-repo",
-      "hint": "支援本機路徑與 GitHub／GitLab 網址"
+      "hint": "支援本機路徑與 GitHub／GitLab 網址",
+      "anyway": "仍要安裝"
     },
     "create": {
       "title": "建立新技能",
@@ -701,6 +786,63 @@
       "messengerConnected": "Facebook Messenger 已成功連接",
       "qrExpired": "QR 碼已過期 — 請再試一次。",
       "sessionFailed": "工作階段失敗"
+    },
+    "composio": {
+      "apps": "應用程式",
+      "search": "搜尋應用程式...",
+      "searchCount": "搜尋 {{total}} 個應用程式...",
+      "loading": "正在載入應用程式...",
+      "noMatch": "沒有符合搜尋的應用程式",
+      "connected": "{{name}} 已連接",
+      "disconnected": "已中斷 {{name}} 帳戶的連接",
+      "noSignIn": "無需登入",
+      "ownApp": "Composio 沒有 {{name}} 的共用登入。請先在 Composio 控制台中加入你自己的 OAuth 應用程式。",
+      "openSignIn": "開啟登入頁",
+      "opening": "正在開啟 {{name}} 登入頁…",
+      "signInRanOut": "{{name}} 登入未完成，請再試一次。",
+      "expired": "登入已過期。請重新加入該帳戶以繼續使用。",
+      "disconnectTitle": "中斷 {{name}} 的連接",
+      "disconnectMessage": "要從你的 Composio 帳戶的 {{name}} 中移除 {{account}} 嗎？使用該 Composio 的其他工具也將無法再使用它。",
+      "account": "Composio 帳戶",
+      "signInAgain": "重新登入",
+      "noAnswer": "Composio 沒有回應，請再試一次。",
+      "orKey": "或使用消費者 API 金鑰",
+      "connectWithKey": "使用金鑰連接",
+      "triggers": {
+        "title": "觸發器",
+        "tip": "當已連接的應用程式中有事發生（例如收到新郵件）時啟動代理。每個事件都會消耗 token。CraftBot 關閉期間的事件會錯過。",
+        "turnOn": "開啟",
+        "turnOff": "關閉",
+        "allowTitle": "在 Composio 中允許觸發器",
+        "allowMessage": "Composio 會顯示一組代碼。僅當它是 {{code}} 時才核准。這會給 CraftBot 一把可存取你整個 Composio 帳戶的金鑰，保存在這台電腦上，直到你關閉觸發器。",
+        "openPage": "開啟 Composio",
+        "waiting": "正在等待核准…",
+        "code": "代碼：{{code}}",
+        "allowed": "觸發器已開啟",
+        "ranOut": "觸發器未及時獲得核准，請再試一次。",
+        "turnOffTitle": "關閉觸發器",
+        "turnOffMessage": "要刪除 CraftBot 建立的所有觸發器，並收回它對你 Composio 帳戶的金鑰嗎？",
+        "turnedOff": "觸發器已關閉",
+        "lost": "Composio 不再接受該核准。請重新開啟觸發器；你的觸發器會保留。",
+        "listenOff": "收不到事件：此 Composio 帳戶的「{{setting}}」已關閉。請在「{{manage}}」中開啟。",
+        "count_one": "{{count}} 個觸發器",
+        "count_other": "{{count}} 個觸發器",
+        "add": "新增觸發器",
+        "loading": "正在載入事件...",
+        "noEvents": "{{name}} 沒有可監聽的事件",
+        "event": "當",
+        "chooseEvent": "選擇事件",
+        "appAccount": "帳戶",
+        "instructions": "代理要做什麼",
+        "instructionsPlaceholder": "留空則只通知你",
+        "example": "例如 {{value}}",
+        "tellsYou": "通知你",
+        "added": "已新增觸發器",
+        "restart": "重新開啟",
+        "deleteTitle": "刪除觸發器",
+        "deleteMessage": "不再回應 {{app}} 中的「{{name}}」嗎？",
+        "deleted": "已刪除觸發器"
+      }
     },
     "connect": {
       "title": "連接 {{name}}",
@@ -816,6 +958,26 @@
     },
     "sections": {
       "accounts": "帳戶"
+    },
+    "figma": {
+      "canvasTitle": "在 Figma 中設計",
+      "canvasIntro": "在瀏覽器中使用 Talk to Figma。CraftBot 會為你執行連線，不需要安裝桌面應用程式或額外的伺服器。",
+      "canvasAccount": "CraftBot 帳號",
+      "canvasStepStart": "在下方啟動連線。",
+      "canvasPluginLink": "開啟 Talk to Figma MCP 外掛程式",
+      "canvasStepPlugin": "（在目標 Figma 設計中開啟，然後在連接埠 3055 上點按 Connect。）",
+      "canvasStepChannel": "貼上外掛程式顯示的頻道，並將其連接到 CraftBot。",
+      "canvasConnected": "已連接到 {{page}} · 頻道 {{channel}}",
+      "canvasWaiting": "連線執行中 · 正在等待外掛程式頻道",
+      "canvasStopped": "畫布連線已停止",
+      "canvasStart": "啟動畫布連線",
+      "canvasChannel": "外掛程式頻道",
+      "canvasConnect": "連接頻道",
+      "canvasStop": "停止連線",
+      "canvasRefresh": "重新整理狀態",
+      "canvasTimeout": "連線檢查逾時。請先重新整理狀態再重試。",
+      "canvasTarget": "編輯會套用到外掛程式目前開啟的檔案和頁面。CraftBot 工作時請保持開啟；切換頁面或重新啟動後請重新連接。預設的 REST 檔案不會決定畫布。",
+      "canvasPrivacy": "這個社群外掛程式可以讀取和編輯目前開啟的設計，並聲明會收集使用情況分析。CraftBot 會將你的 Figma 權杖保存在本機。CraftBot 和 Figma 都必須在這台電腦上執行。"
     }
   },
   "agentApp": {
@@ -883,9 +1045,8 @@
     "scheduledBackupsDesc": "自動備份此應用程式的資料與檔案",
     "frequency": "頻率",
     "backupsToKeep": "要保留的備份數",
-    "backupsToKeepDesc": "超過此數量的最舊排程備份會被移除",
+    "backupsToKeepDesc": "只會移除排程備份，你自己建立的備份會保留",
     "lastBackupFailed": "上次備份失敗：{{error}}",
-    "lastBackupSummary": "上次備份 {{when}} · 已保留 {{value}} 個 · {{size}}",
     "noBackupsYet": "尚無備份",
     "backupNow": "立即備份",
     "restoreThisBackup": "還原此備份",
@@ -901,18 +1062,237 @@
     "createTunnel": "建立通道",
     "sections": {
       "details": "詳細資訊",
-      "data": "資料"
+      "data": "資料",
+      "code": "程式碼"
     },
     "export": "匯出",
-    "openSettings": "{{name}} 設定"
+    "openSettings": "{{name}} 設定",
+    "ownerToolsLabel": "擁有者使用本機工具",
+    "ownerToolsDesc": "你從此應用程式發出的請求可以用 CraftBot 的權限讀寫本機檔案並執行指令",
+    "lockCodeLabel": "鎖定應用程式的程式碼",
+    "lockCodeDesc": "CraftBot 仍可使用應用程式，但不能變更其運作方式",
+    "exportHint": "僅應用程式本身的 ZIP，不含你的資料、帳號或憑證",
+    "deleteHint": "其資料和備份會保留在此電腦上",
+    "disconnectApp": "中斷應用程式連線",
+    "disconnectHint": "應用程式及其資料仍保留在其主機上",
+    "nextBackup": "下次備份",
+    "backupsKept": "已保留 {{value}} 個，{{size}}",
+    "requestsDesc": "開啟後，應用程式可以為此處列出的工作發起工作階段",
+    "actionFailed": "應用程式無法完成此操作。",
+    "done": {
+      "backup": "已建立備份",
+      "export": "已匯出套件",
+      "restore": "已還原備份"
+    }
   },
   "credentials": {
     "sections": {
       "vault": "密碼庫"
     }
   },
+  "statistics": {
+    "period": "時間範圍",
+    "periods": {
+      "1h": "過去 1 小時",
+      "1d": "過去 24 小時",
+      "1w": "過去 7 天",
+      "1m": "過去 30 天",
+      "total": "所有時間"
+    },
+    "loading": "正在載入統計資料...",
+    "usage": {
+      "title": "使用模式",
+      "tip": "依一天中的時段（當地時間）統計的 LLM 請求數。",
+      "requests": "請求",
+      "peakHour": "尖峰時段",
+      "peakCount": "尖峰時段請求數",
+      "none": "無",
+      "barTooltip_one": "{{time}}：{{count}} 個請求",
+      "barTooltip_other": "{{time}}：{{count}} 個請求"
+    },
+    "tokens": {
+      "title": "Token 用量",
+      "tip": "輸入為新送出的提示 token，已快取為從供應商快取讀取的提示 token。",
+      "input": "輸入",
+      "output": "輸出",
+      "cached": "已快取"
+    },
+    "uptime": {
+      "title": "運行時間",
+      "sinceStart": "自上次啟動",
+      "dhm": "{{days}} 天 {{hours}} 小時 {{minutes}} 分",
+      "hm": "{{hours}} 小時 {{minutes}} 分",
+      "m": "{{minutes}} 分"
+    }
+  },
   "layout": {
     "about": "關於{{name}}",
     "attention": "{{name}}需要處理"
+  },
+  "security": {
+    "title": "安全性",
+    "subtitle": "保護你的電腦、金鑰和資料",
+    "loading": "正在載入安全性設定…",
+    "about": "關於{{name}}",
+    "autoMode": {
+      "label": "自動模式",
+      "desc": "無需詢問即可執行動作",
+      "askTitle": "執行前詢問",
+      "askAfterUntrusted": "讀取外部內容後的任何操作",
+      "askAfterUntrustedTip": "任務一旦讀取了電子郵件、網頁或他人的訊息，之後每個會做事的操作都會先詢問，而不只是勾選的那些。直到你開始新任務為止。",
+      "timeout": "無人回應時自動拒絕",
+      "seconds_one": "{{count}} 秒",
+      "seconds_other": "{{count}} 秒",
+      "minutes_one": "{{count}} 分鐘",
+      "minutes_other": "{{count}} 分鐘",
+      "hours_one": "{{count}} 小時",
+      "hours_other": "{{count}} 小時"
+    },
+    "effects": {
+      "execute": "執行命令",
+      "write_files": "變更檔案",
+      "send_external": "傳送訊息",
+      "change_agent": "變更 CraftBot 設定",
+      "use_credentials": "使用已儲存的憑證"
+    },
+    "level": {
+      "title": "安全性等級",
+      "custom": "自訂",
+      "reset": "重設",
+      "lowerTitle": "要將安全性降低到 {{level}} 嗎？",
+      "lowerMessage": "{{from}} 開啟的保護將會關閉。",
+      "lowerConfirm": "切換到 {{level}}",
+      "standard": {
+        "name": "標準",
+        "desc": "無額外限制"
+      },
+      "enhanced": {
+        "name": "增強",
+        "desc": "保護金鑰、網路和命令"
+      },
+      "strict": {
+        "name": "嚴格",
+        "desc": "執行前先詢問，並把檔案寫入限制在工作區內"
+      }
+    },
+    "groups": {
+      "files": "檔案",
+      "content": "內容",
+      "network": "網路",
+      "messages": "訊息",
+      "tools": "工具",
+      "logs": "日誌"
+    },
+    "fields": {
+      "verify_mcp_servers": {
+        "label": "封鎖在設定之外被修改的 MCP 伺服器",
+        "tip": "CraftBot 會記住每個在設定中儲存的 MCP 伺服器。如果其指令或位址透過其他方式（例如 Shell 指令）被修改，在你於安全性檢查中確認之前它不會啟動。"
+      },
+      "protect_secret_files": {
+        "label": "封鎖存取 CraftBot 的金鑰和設定",
+        "tip": "智慧代理的檔案工具無法開啟或編輯 CraftBot 的設定、API 金鑰、已儲存的登入資訊、MCP 設定或安全性檔案。Shell 指令仍可存取它們。"
+      },
+      "extra_protected_paths": {
+        "label": "另外封鎖",
+        "placeholder": "/path/to/file-or-folder"
+      },
+      "confine_writes": {
+        "label": "只允許在工作區內寫入檔案",
+        "tip": "檔案工具只能在智慧代理的工作區和你新增的資料夾中建立或編輯檔案。Shell 指令仍可寫入任何位置。"
+      },
+      "workspace_paths": {
+        "label": "另外允許寫入",
+        "placeholder": "/path/to/folder"
+      },
+      "network_guard": {
+        "label": "封鎖網頁工具存取你的區域網路",
+        "tip": "網頁請求和迷你瀏覽器無法連到這台電腦、你的區域網路或雲端中繼資料位址，經過重新導向也不行。不包括 Shell 指令。"
+      },
+      "allowed_domains": {
+        "label": "只允許這些網站",
+        "placeholder": "example.com",
+        "empty": "所有公開網站"
+      },
+      "allowed_local_hosts": {
+        "label": "允許這些本機位址",
+        "placeholder": "localhost",
+        "tip": "網頁工具和 Mini Browser 可以存取這台電腦或你網路中的這些位址，例如開發伺服器或 Ollama。填寫名稱或 IP 位址。"
+      },
+      "scrub_child_env": {
+        "label": "不向指令和 MCP 伺服器傳遞 API 金鑰",
+        "tip": "Shell 指令的環境中不含 CraftBot 的 API 金鑰。MCP 伺服器只取得基本的系統變數和其自身設定中的變數。"
+      },
+      "log_prompts": {
+        "label": "儲存完整的提示和回覆",
+        "tip": "傳送給 AI 模型的每則提示和回覆都會儲存在本機以便偵錯。關閉時只儲存模型、權杖數和耗時。"
+      },
+      "retention_days": {
+        "label": "記錄檔和已儲存提示的刪除時間",
+        "forever": "永不",
+        "days_one": "{{count}} 天",
+        "days_other": "{{count}} 天",
+        "tip": "早於此時間的記錄檔和已儲存的提示會被刪除。聊天、記憶和稽核記錄永不刪除。"
+      },
+      "email_allowed_senders": {
+        "label": "只處理以下寄件者的新郵件",
+        "placeholder": "name@example.com",
+        "empty": "所有寄件者",
+        "tip": "只有來自這些位址的新郵件會送達智慧代理（忽略名稱後的 +標籤）；留空則全部接收。你要求時，智慧代理仍可讀取收件匣。寄件者位址可以偽造，因此這只能篩選郵件，無法證明寄件者身分。"
+      },
+      "protect_os_credentials": {
+        "label": "封鎖編輯 SSH 和雲端憑證",
+        "tip": "檔案工具無法編輯 SSH 金鑰、雲端和套件登入資訊（AWS、gcloud、Docker、npm）或系統帳戶檔案。任務讀取外部內容後，也無法編輯 Shell 啟動檔案或讀取 .env 檔案。Shell 指令仍可存取它們。"
+      },
+      "guard_memory": {
+        "label": "暫扣來自外部內容的記憶修改",
+        "tip": "讀取過外部內容的任務修改 USER.md、SOUL.md、ROLE.md 或 MEMORY.md 時，該修改在你於安全性檢查中核准前不會載入智慧代理的提示，繼續使用最後核准的版本。"
+      },
+      "check_commands": {
+        "label": "執行前檢查危險指令",
+        "tip": "可能造成破壞的指令（如遞迴刪除、把下載內容直接交給 Shell 執行或含隱藏字元）需要你的核准。開啟自動模式時，另一個 AI 模型會檢查每個不只是讀取檔案的指令並核准或拒絕，且不會放行任何變更 CraftBot 本身安全設定的指令。"
+      },
+      "check_mcp_packages": {
+        "label": "封鎖被標記為惡意軟體的 MCP 套件",
+        "tip": "MCP 伺服器透過 npx、uvx 或 pipx 啟動前，會在 Google 的 OSV 惡意軟體資料庫中查詢其套件。只封鎖已確認的惡意軟體；查詢失敗時伺服器照常啟動。"
+      },
+      "scan_skills": {
+        "label": "封鎖含有害程式碼的技能",
+        "tip": "技能在安裝前會被掃描。嚴重問題（如外傳機密或開啟遠端 Shell）會阻止安裝，較輕的問題顯示為警告。"
+      },
+      "verify_downloads": {
+        "label": "驗證 CraftBot 下載的程式",
+        "tip": "CraftBot 下載 Node.js、Python、cloudflared 和 Ollama 安裝程式時，檔案必須與發行者的總和檢查碼一致，否則會被刪除。智慧代理為你下載的檔案不在檢查範圍內。"
+      },
+      "redact_tool_output": {
+        "label": "遮蔽智慧代理讀到的密碼和金鑰",
+        "tip": "指令輸出、檔案和其他工具結果中的 API 金鑰、權杖、密碼和私密金鑰，會在 AI 模型看到之前被遮蔽。"
+      },
+      "strip_chat_tokens": {
+        "label": "移除外部內容中的對話輪次標記",
+        "tip": "電子郵件、網頁和訊息可能帶有 <|im_start|> 之類的權杖，會讓本機模型（Ollama、LM Studio）把文字當成新指令。這些權杖會被替換為 [REMOVED_SPECIAL_TOKEN]。僅在 CraftBot 使用這台電腦或你網路中的模型時生效。"
+      },
+      "limit_third_party_runs": {
+        "label": "他人的訊息只讀取並通知我",
+        "tip": "當他人透過已連結的應用程式傳訊息給智慧代理時，該任務只能讀取並通知你。它不能執行指令、修改檔案或傳送任何內容，但在你允許自動回覆的地方可以回覆。"
+      }
+    },
+    "list": {
+      "add": "新增",
+      "remove": "移除 {{item}}",
+      "duplicate": "已新增"
+    },
+    "check": {
+      "title": "安全性檢查",
+      "runAgain": "重新執行",
+      "running": "檢查中…",
+      "fix": "修正",
+      "empty": "尚無結果。",
+      "status": {
+        "ok": "正常",
+        "info": "資訊",
+        "warn": "警告",
+        "fail": "問題"
+      }
+    }
   }
 }

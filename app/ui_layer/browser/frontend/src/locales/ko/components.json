@@ -3,6 +3,8 @@
     "clickToPreview": "클릭하여 미리 보기",
     "openFile": "파일 열기",
     "openFolder": "폴더 열기",
+    "playVideo": "동영상 재생",
+    "expandVideo": "크게 보기",
     "preview": "미리 보기",
     "source": "원본",
     "decodeFailed": "파일을 디코딩하지 못했습니다.",

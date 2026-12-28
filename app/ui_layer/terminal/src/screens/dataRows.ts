@@ -1,7 +1,7 @@
 /**
- * A tiny row model for screens that lay text out themselves (the dashboard's
- * columns, the memory detail pane): a row is a list of styled segments,
- * measured and cut in cells (text/width.ts), never in string length.
+ * A tiny row model for screens that lay text out themselves (the memory
+ * detail pane, the workspace): a row is a list of styled segments, measured
+ * and cut in cells (text/width.ts), never in string length.
  */
 import { truncate, width } from '../text/width'
 
@@ -49,32 +49,4 @@ export function fitRow(row: Row, max: number): Row {
   }
   if (used < max) out.push({ text: ' '.repeat(max - used) })
   return out
-}
-
-/**
- * Lay two stacks of rows side by side: the left fitted to `leftWidth`, then
- * `gap` spaces, then the right fitted to `rightWidth`. The shorter side is
- * padded with blank rows.
- */
-export function joinColumns(left: Row[], right: Row[], leftWidth: number, gap: number, rightWidth: number): Row[] {
-  const count = Math.max(left.length, right.length)
-  const rows: Row[] = []
-  for (let i = 0; i < count; i++) {
-    rows.push([
-      ...fitRow(left[i] ?? [], leftWidth),
-      { text: ' '.repeat(Math.max(0, gap)) },
-      ...fitRow(right[i] ?? [], rightWidth),
-    ])
-  }
-  return rows
-}
-
-/** Stack sections with one blank row between them. */
-export function stackSections(sections: Row[][]): Row[] {
-  const rows: Row[] = []
-  sections.forEach((section, i) => {
-    if (i > 0 && section.length) rows.push([])
-    rows.push(...section)
-  })
-  return rows
 }

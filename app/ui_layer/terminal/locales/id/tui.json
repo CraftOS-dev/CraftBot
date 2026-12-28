@@ -11,7 +11,9 @@
       "skills": "Keahlian",
       "integrations": "Integrasi",
       "credentials": "Kredensial",
-      "agentApps": "Agent App"
+      "security": "Keamanan",
+      "agentApps": "Agent App",
+      "statistics": "Data & Statistik"
     }
   },
   "actions": {
@@ -25,7 +27,6 @@
     "apps": "Agent App",
     "memory": "Memori",
     "workspace": "Ruang Kerja",
-    "dashboard": "Dasbor",
     "browser": "Peramban",
     "settings": "Pengaturan",
     "transcript": "Transkrip",
@@ -41,7 +42,7 @@
     "placeholder": "Tanyakan apa saja · / perintah · ? tombol",
     "moreAbove": "↑ {{count}} lagi",
     "moreBelow": "↓ {{count}} lagi",
-    "leaderHint": "s sesi · a aplikasi · m memori · w ruang kerja · d dasbor · b peramban · , pengaturan · n obrolan baru",
+    "leaderHint": "s sesi · a aplikasi · m memori · w ruang kerja · b peramban · , pengaturan · n obrolan baru",
     "invisibleRemoved_one": "Menghapus {{count}} karakter tak terlihat dari pesan Anda",
     "invisibleRemoved_other": "Menghapus {{count}} karakter tak terlihat dari pesan Anda",
     "sendFailed": "Tidak dapat mengirim: {{error}}",
@@ -56,7 +57,9 @@
     "attachTooLarge": "Total lampiran dibatasi 200 MB",
     "refChat": "obrolan",
     "refApp": "Agent App",
-    "references": "Bersama: {{list}}  (Backspace menghapus yang terakhir)"
+    "references": "Bersama: {{list}}  (Backspace menghapus yang terakhir)",
+    "comments_one": "{{count}} komentar: {{newest}} · Backspace menariknya",
+    "comments_other": "{{count}} komentar, terbaru: {{newest}} · Backspace menariknya"
   },
   "connect": {
     "connecting": "Memulai CraftBot...",
@@ -66,7 +69,7 @@
     "seeLog": "Log-nya: {{path}}",
     "stopHint": "Tekan Ctrl+C untuk keluar, lalu jalankan: python craftbot.py stop",
     "legacyConsole": "Ini konsol Windows klasik. CraftBot bekerja lebih baik di Windows Terminal (gambar ulang lebih mulus, Shift+Enter, tempel).",
-    "wrongEdition": "CraftBot berjalan sebagai edisi {{edition}}. Mulai ulang untuk terminal: python craftbot.py restart --tui"
+    "sharedWithBrowser": "Terhubung ke CraftBot yang dipakai browser Anda: obrolan tampil di keduanya, dan halaman yang dibuatnya hanya tampil di browser."
   },
   "working": {
     "label": "Bekerja",
@@ -94,10 +97,39 @@
     "skipped": "Dilewati",
     "notAnswered": "Tidak dijawab"
   },
+  "approval": {
+    "title": "Perlu persetujuan · {{action}}",
+    "timeLeft": "{{time}} lagi",
+    "timeLeftCount": "{{index}} dari {{total}} · {{time}} lagi",
+    "hint": "Tab untuk menjawab · tidak menjawab tepat waktu dianggap Tolak",
+    "focusedHint": "1-3 atau panah memilih · Enter menjawab · a izinkan sekali · s izinkan untuk sesi · d tolak · Esc kembali mengetik",
+    "allowOnce": "Izinkan sekali",
+    "allowSession": "Izinkan untuk sesi ini",
+    "deny": "Tolak",
+    "reasonHighRisk": "Mode otomatis nonaktif, dan tindakan ini dapat {{effects}}.",
+    "reasonGeneric": "Mode otomatis nonaktif, dan tindakan ini memerlukan persetujuan Anda.",
+    "reasonUntrusted": "Agen membaca konten luar lebih dulu ({{detail}}), jadi agen bertanya sebelum bertindak.",
+    "reasonRisky": "Perintah ini tampak berisiko: {{detail}}.",
+    "outsideContent": "halaman web, email, atau berkas dari orang lain",
+    "effects": {
+      "execute": "menjalankan perintah atau kode",
+      "write_files": "membuat atau mengubah berkas",
+      "send_external": "mengirim pesan atau mengubah layanan luar",
+      "change_agent": "mengubah pengaturan, jadwal, atau alat CraftBot sendiri",
+      "use_credentials": "menggunakan kredensial tersimpan"
+    },
+    "inSession": "Di {{session}}",
+    "noInputs": "Tidak ada input",
+    "moreLines_one": "({{count}} baris lagi)",
+    "moreLines_other": "({{count}} baris lagi)",
+    "answerFailed": "Persetujuan tidak terkirim: {{error}}",
+    "waitingToast": "{{action}} memerlukan persetujuan Anda. Tekan q untuk kembali ke obrolan."
+  },
   "notify": {
     "question": "{{session}} menunggu jawaban Anda",
     "done": "{{session}} selesai",
-    "needsYou": "{{count}} menunggu Anda"
+    "needsYou": "{{count}} menunggu Anda",
+    "approval": "{{action}} memerlukan persetujuan Anda"
   },
   "firstRun": {
     "keys": "Enter kirim · Ctrl+J baris baru · Esc hentikan · / perintah · Ctrl+X layar · Ctrl+P palet · ? tombol · Ctrl+C dua kali keluar"
@@ -177,7 +209,11 @@
     "lineEnds": "Awal dan akhir baris",
     "wordMove": "Pindah per kata",
     "deleteWord": "Hapus kata sebelumnya",
-    "killLine": "Hapus sampai awal atau akhir baris"
+    "killLine": "Hapus sampai awal atau akhir baris",
+    "comment": "Mengomentari bagian dari balasan",
+    "stopTask": "Menghentikan tugas latar belakang (Tab, lalu x)",
+    "appNewSession": "Tab Sesi: memulai sesi baru",
+    "appCheck": "Tab Info: menjalankan pemeriksaan keamanan"
   },
   "hint": {
     "back": "kembali",
@@ -191,7 +227,9 @@
     "delete": "hapus",
     "makeSkill": "buat keahlian",
     "confirm": "y konfirmasi · tombol lain membatalkan",
-    "help": "bantuan"
+    "help": "bantuan",
+    "pin": "sematkan",
+    "unpin": "lepas sematan"
   },
   "sessions": {
     "count_one": "{{count}} percakapan",
@@ -199,7 +237,8 @@
     "mainNote": "Utama menerima semua yang terjadi dengan sendirinya: jadwal, integrasi, pemberitahuan.",
     "confirmClear": "Bersihkan semua pesan di {{title}}?",
     "confirmDelete": "Hapus {{title}} secara permanen?",
-    "skillRequested": "Mengubah percakapan ini menjadi keahlian..."
+    "skillRequested": "Mengubah percakapan ini menjadi keahlian...",
+    "pinned": "disematkan"
   },
   "palette": {
     "placeholder": "Ketik untuk mencari layar, obrolan, aplikasi, perintah",
@@ -246,6 +285,8 @@
   },
   "background": {
     "title_one": "{{count}} tugas latar belakang",
-    "title_other": "{{count}} tugas latar belakang"
+    "title_other": "{{count}} tugas latar belakang",
+    "hint": "Tab untuk menghentikan",
+    "pickedHint": "x menghentikan · panah memilih · Esc kembali mengetik"
   }
 }

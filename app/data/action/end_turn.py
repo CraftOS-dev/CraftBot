@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="end_turn",
+    effects=[],
     description=(
         "End the current run without sending any message. Use this when the "
         "incoming message or event requires no response and no further work "
@@ -26,7 +27,6 @@ from agent_core import action
         },
     },
     test_payload={"simulated_mode": True},
-    display_param=None,
     icon="StopCircle",
 )
 def end_turn(input_data: dict) -> dict:

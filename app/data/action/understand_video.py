@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="understand_video",
+    effects=[],
     description="Uses the configured VLM model (default: Gemini 1.5 Pro) for native video understanding when a Google API key is configured. Falls back to keyframe extraction via OpenCV if no Google API key is available.",
     mode="CLI",
     action_sets=["document_processing", "image", "video"],
@@ -60,7 +61,6 @@ from agent_core import action
         "max_frames": 8,
         "simulated_mode": True,
     },
-    display_param="video_path",
     icon="Film",
 )
 def understand_video(input_data: dict) -> dict:

@@ -37,7 +37,7 @@ store.dispatch(setConnected(true))
 dispatchInbound({ type: 'session_list', data: { sessions: [
   { id: 'dest', type: 'chat', title: 'Current session', createdAt: '2026-10-26', lastActiveAt: '2026-10-26' },
   { id: 'pricing', type: 'chat', title: 'Pricing discussion', createdAt: '2026-10-25', lastActiveAt: '2026-10-25' },
-  { id: 'weather-build', type: 'agent_app', title: 'Weather dashboard', createdAt: '2026-10-26', lastActiveAt: '2026-10-26' },
+  { id: 'weather-build', type: 'agent_app', agentAppFrameworkPending: true, title: 'Weather dashboard', createdAt: '2026-10-26', lastActiveAt: '2026-10-26' },
   { id: 'research', type: 'chat', title: 'Research notes', createdAt: '2026-10-24', lastActiveAt: '2026-10-24' },
 ] } }, store.dispatch, store.getState)
 dispatchInbound({ type: 'agent_app_framework_list', data: { status: 'success', data: { connected: [], apps: [

@@ -2,7 +2,6 @@
   "items": {
     "main": "メイン",
     "newChat": "新規タスク",
-    "dashboard": "ダッシュボード",
     "memory": "メモリー",
     "workspace": "ワークスペース",
     "settings": "設定"
@@ -63,15 +62,7 @@
     "backendBusy": "CraftBot は処理中です。更新は自動的に再開されます"
   },
   "agentStatus": {
-    "waiting": "エージェントがあなたの返信を待っています",
-    "running_one": "エージェントが {{names}} を実行中",
-    "running_other": "エージェントが {{names}} を実行中",
-    "thinking": "エージェントが思考中",
-    "working": "エージェントが作業中",
-    "idle": "エージェントは待機中",
-    "ready": "準備完了",
-    "background_one": "バックグラウンドタスク {{count}} 件を実行中",
-    "background_other": "バックグラウンドタスク {{count}} 件を実行中"
+    "ready": "準備完了"
   },
   "workspace": {
     "failedToNavigate": "移動に失敗しました",

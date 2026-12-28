@@ -20,6 +20,7 @@ arguments, which are evaluated once at import time.
 """
 
 from agent_core import action
+from app.mini_browser import user_steps
 
 _SET = ["mini_browser"]
 # Browser actions an agent may chain in one reply (run in order, stopping at
@@ -78,6 +79,9 @@ _RESULT = {
 
 @action(
     name="mini_browser_navigate",
+    address_param="url",
+    effects=[],
+    result_source="network",
     description=(
         "Open a page in the Mini Browser: a real Chromium that keeps the "
         "user's cookies and saved logins, which the user can watch live and "
@@ -123,7 +127,6 @@ _RESULT = {
     },
     output_schema=_RESULT,
     test_payload={"url": "https://example.com", "simulated_mode": True},
-    display_param="url",
     icon="Compass",
 )
 async def mini_browser_navigate(input_data: dict) -> dict:
@@ -146,6 +149,8 @@ async def mini_browser_navigate(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_read",
+    effects=[],
+    result_source="network",
     description=(
         "Read your current page in full: every visible interactive element "
         "(numbered) plus the page text, more than the compact 'page' that "
@@ -218,7 +223,6 @@ async def mini_browser_navigate(input_data: dict) -> dict:
         "error_code": _ERROR_CODE,
     },
     test_payload={"simulated_mode": True},
-    display_param=None,
     icon="BookOpenText",
 )
 async def mini_browser_read(input_data: dict) -> dict:
@@ -242,6 +246,8 @@ async def mini_browser_read(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_click",
+    effects=["send_external"],
+    result_source="network",
     description=(
         "Click an element by its number from the latest page observation "
         "(the mouse moves there like a person's). Returns the updated page; "
@@ -280,7 +286,6 @@ async def mini_browser_read(input_data: dict) -> dict:
     },
     output_schema=_RESULT,
     test_payload={"element_id": 0, "simulated_mode": True},
-    display_param=None,
     icon="MousePointerClick",
 )
 async def mini_browser_click(input_data: dict) -> dict:
@@ -301,6 +306,8 @@ async def mini_browser_click(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_type",
+    effects=["send_external"],
+    result_source="network",
     description=(
         "Type text into an input, textarea or editable element (number from "
         "the latest page observation), with a human typing rhythm. The field "
@@ -353,7 +360,6 @@ async def mini_browser_click(input_data: dict) -> dict:
         "submit": True,
         "simulated_mode": True,
     },
-    display_param="text",
     icon="TextCursorInput",
 )
 async def mini_browser_type(input_data: dict) -> dict:
@@ -374,6 +380,8 @@ async def mini_browser_type(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_press_key",
+    effects=["send_external"],
+    result_source="network",
     description=(
         "Press a key or key combination in your tab, optionally after "
         "focusing an element. Useful for keyboard-driven widgets, closing "
@@ -409,7 +417,6 @@ async def mini_browser_type(input_data: dict) -> dict:
     },
     output_schema=_RESULT,
     test_payload={"keys": "Enter", "simulated_mode": True},
-    display_param="keys",
     icon="Keyboard",
 )
 async def mini_browser_press_key(input_data: dict) -> dict:
@@ -430,6 +437,8 @@ async def mini_browser_press_key(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_select_option",
+    effects=["send_external"],
+    result_source="network",
     description=(
         "Choose an option in a dropdown <select> (number from the latest page "
         "observation) by its value or visible label. For custom dropdowns "
@@ -457,7 +466,6 @@ async def mini_browser_press_key(input_data: dict) -> dict:
     },
     output_schema=_RESULT,
     test_payload={"element_id": 0, "value": "M", "simulated_mode": True},
-    display_param="value",
     icon="ListChecks",
 )
 async def mini_browser_select_option(input_data: dict) -> dict:
@@ -478,6 +486,8 @@ async def mini_browser_select_option(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_hover",
+    effects=[],
+    result_source="network",
     description=(
         "Move the mouse over an element (number from the latest page "
         "observation) to reveal hover menus or tooltips. Returns the updated "
@@ -499,7 +509,6 @@ async def mini_browser_select_option(input_data: dict) -> dict:
     },
     output_schema=_RESULT,
     test_payload={"element_id": 0, "simulated_mode": True},
-    display_param=None,
     icon="MousePointer2",
 )
 async def mini_browser_hover(input_data: dict) -> dict:
@@ -520,6 +529,8 @@ async def mini_browser_hover(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_scroll",
+    effects=[],
+    result_source="network",
     description=(
         "Scroll your page like a mouse wheel: 'down' / 'up' (most of a "
         "screen, or 'amount' pixels), 'top' or 'bottom'. The returned page "
@@ -558,7 +569,6 @@ async def mini_browser_hover(input_data: dict) -> dict:
         "at_bottom": {"type": "boolean", "description": "True at the end of the page."},
     },
     test_payload={"direction": "down", "simulated_mode": True},
-    display_param="direction",
     icon="ArrowDownUp",
 )
 async def mini_browser_scroll(input_data: dict) -> dict:
@@ -579,6 +589,8 @@ async def mini_browser_scroll(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_wait",
+    effects=[],
+    result_source="network",
     description=(
         "Wait in your tab, then return the fresh page: for 'seconds', until "
         "'text' appears (e.g. after a slow submit), or with for_user=true "
@@ -586,7 +598,7 @@ async def mini_browser_scroll(input_data: dict) -> dict:
         "(if they already control it, until they hand it back). Use for_user "
         "after an action is refused because the user took control, or after "
         "telling the user (send_message, continue_work=true) to do a step "
-        "only they can do in this chat's browser panel (a CAPTCHA, a sign-in). "
+        f"only they can do (a CAPTCHA, a sign-in): {user_steps.do_in_tab('do it')}. "
         "It returns early if the tab or browser is closed, and when the user "
         "sends a message in the chat (read it before going on). With no "
         "argument it waits for the page to settle."
@@ -632,7 +644,6 @@ async def mini_browser_scroll(input_data: dict) -> dict:
     },
     output_schema=_RESULT,
     test_payload={"seconds": 1, "simulated_mode": True},
-    display_param="text",
     icon="Hourglass",
 )
 async def mini_browser_wait(input_data: dict) -> dict:
@@ -653,6 +664,8 @@ async def mini_browser_wait(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_upload_file",
+    effects=["send_external"],
+    result_source="network",
     description=(
         "Attach files to a file-upload input (number from the latest page "
         "observation). Only files inside the agent workspace can be uploaded."
@@ -683,7 +696,6 @@ async def mini_browser_wait(input_data: dict) -> dict:
         "paths": ["C:/workspace/report.pdf"],
         "simulated_mode": True,
     },
-    display_param="paths",
     icon="Upload",
 )
 async def mini_browser_upload_file(input_data: dict) -> dict:
@@ -699,11 +711,19 @@ async def mini_browser_upload_file(input_data: dict) -> dict:
         }
     from app.mini_browser.actions_api import run_action
 
+    from app.security.paths import first_refusal
+
+    # Uploading sends a file to a website: protected files never leave.
+    refused = first_refusal((path, False) for path in input_data.get("paths") or [])
+    if refused:
+        return {"status": "error", "message": refused}
     return await run_action("upload_file", input_data)
 
 
 @action(
     name="mini_browser_login",
+    effects=["use_credentials", "send_external"],
+    result_source="network",
     description=(
         "Sign in on the CURRENT page with a login the user saved in the Mini "
         "Browser password vault. Open the site's sign-in page first; the "
@@ -716,9 +736,8 @@ async def mini_browser_upload_file(input_data: dict) -> dict:
         "Two-step sign-ins (email first, then password) are handled. The "
         "result's outcome (signed_in, needs_verification, captcha or unknown) "
         "and message say what to do next; never assume success on unknown. "
-        "If no saved login matches the site, ask the user to add one under "
-        "Passwords in the browser panel or to sign in themselves in the live "
-        "view; never ask for a password in chat."
+        "If no saved login matches the site, ask the user to "
+        f"{user_steps.add_login()}; never ask for a password in chat."
     ),
     mode="ALL",
     execution_mode="internal",
@@ -776,7 +795,6 @@ async def mini_browser_upload_file(input_data: dict) -> dict:
         },
     },
     test_payload={"simulated_mode": True},
-    display_param="login_name",
     icon="LogIn",
 )
 async def mini_browser_login(input_data: dict) -> dict:
@@ -799,6 +817,8 @@ async def mini_browser_login(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_screenshot",
+    effects=[],
+    result_source="network",
     description=(
         "Save a PNG screenshot of your tab (the visible area, or the whole "
         "page with full_page=true) and return its file_path, e.g. as evidence "
@@ -830,7 +850,6 @@ async def mini_browser_login(input_data: dict) -> dict:
         },
     },
     test_payload={"simulated_mode": True},
-    display_param=None,
     icon="Camera",
 )
 async def mini_browser_screenshot(input_data: dict) -> dict:
@@ -847,6 +866,8 @@ async def mini_browser_screenshot(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_extract",
+    effects=[],
+    result_source="network",
     description=(
         "Collect rows of data from your current page in one call: result "
         "cards, list items, table rows. items = a CSS selector for the "
@@ -906,7 +927,6 @@ async def mini_browser_screenshot(input_data: dict) -> dict:
         },
     },
     test_payload={"simulated_mode": True},
-    display_param="items",
     icon="Table",
 )
 async def mini_browser_extract(input_data: dict) -> dict:
@@ -924,6 +944,11 @@ async def mini_browser_extract(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_script",
+    # Its navigate steps open web addresses, so a run a third party started
+    # may not run a script at all.
+    address_param="steps",
+    effects=["send_external"],
+    result_source="network",
     description=(
         "Run several known steps in your tab in one call, when you already "
         "know them: steps = [{op, ...}] with op navigate, back, click, type, "
@@ -974,7 +999,6 @@ async def mini_browser_extract(input_data: dict) -> dict:
         "page": _PAGE,
     },
     test_payload={"simulated_mode": True},
-    display_param=None,
     icon="ListOrdered",
 )
 async def mini_browser_script(input_data: dict) -> dict:
@@ -987,6 +1011,9 @@ async def mini_browser_script(input_data: dict) -> dict:
 
 @action(
     name="mini_browser_tabs",
+    address_param="url",
+    effects=[],
+    result_source="network",
     description=(
         "Manage your Mini Browser tabs. action='list' shows the open tabs: "
         "yours (mine=true, with url and title), other agents' (owner "
@@ -1044,7 +1071,6 @@ async def mini_browser_script(input_data: dict) -> dict:
         "error_code": _ERROR_CODE,
     },
     test_payload={"action": "list", "simulated_mode": True},
-    display_param="action",
     icon="Layers",
 )
 async def mini_browser_tabs(input_data: dict) -> dict:

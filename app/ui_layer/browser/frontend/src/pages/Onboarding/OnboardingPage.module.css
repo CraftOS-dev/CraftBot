@@ -159,6 +159,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-3);
   font-size: var(--text-lg);
   font-weight: var(--font-semibold);
   color: var(--text-primary);

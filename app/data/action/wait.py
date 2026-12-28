@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="wait",
+    effects=[],
     description="Pause for a specified duration. Useful for waiting for UI elements to load or introducing delays in workflows. It runs in the background: the call returns a task_id at once and you are notified when the time is up. To pause until then, do what its handle says (end your turn, or task_output with block=true in a sub-agent). It ends early when the user sends a message in the chat (read it before going on).",
     mode="ALL",
     action_sets=["core"],
@@ -29,7 +30,6 @@ from agent_core import action
     },
     test_payload={"seconds": 0.1, "simulated_mode": True},
     background="always",
-    display_param="seconds",
     icon="Timer",
 )
 def wait(input_data: dict) -> dict:

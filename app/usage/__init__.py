@@ -3,7 +3,8 @@
 app.usage
 
 Local usage tracking module for CraftBot.
-Provides SQLite-based storage for LLM/VLM token usage and task history.
+Provides SQLite-based storage for LLM/VLM token usage, chat history and
+LLM call capture.
 """
 
 from app.usage.storage import (
@@ -18,12 +19,6 @@ from app.usage.reporter import (
     report_usage,
 )
 
-from app.usage.task_storage import (
-    TaskEvent,
-    TaskStorage,
-    get_task_storage,
-)
-
 from app.usage.chat_storage import (
     StoredChatMessage,
     ChatStorage,
@@ -34,11 +29,6 @@ from app.usage.action_storage import (
     StoredActionItem,
     ActionStorage,
     get_action_storage,
-)
-
-from app.usage.skill_storage import (
-    SkillStorage,
-    get_skill_storage,
 )
 
 from app.usage.llm_call_storage import (
@@ -56,10 +46,6 @@ __all__ = [
     "UsageReporter",
     "get_usage_reporter",
     "report_usage",
-    # Task Storage
-    "TaskEvent",
-    "TaskStorage",
-    "get_task_storage",
     # Chat Storage
     "StoredChatMessage",
     "ChatStorage",
@@ -68,9 +54,6 @@ __all__ = [
     "StoredActionItem",
     "ActionStorage",
     "get_action_storage",
-    # Skill Storage
-    "SkillStorage",
-    "get_skill_storage",
     # LLM Call Storage (prompt profiler / eval)
     "LLMCallRow",
     "LLMCallStorage",

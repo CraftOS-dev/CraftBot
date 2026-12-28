@@ -15,13 +15,14 @@ import { selectOpenQuestionSets, selectSessionMessages } from '../../../browser/
 import { selectSessionActivity, sessionBackgroundTasks } from '../../../browser/frontend/src/store/selectors/activity'
 import { selectSessionRunState, selectSessionWaitingOn } from '../../../browser/frontend/src/store/selectors/agent'
 import { selectSessionStatus, selectSessionStream } from '../../../browser/frontend/src/store/slices/streamSlice'
-import { buildUnits, isOpenChoice, liveChunk, type Unit } from './timeline'
+import { buildUnits, isOpenChoice, liveChunk, messagesWithFork, type Unit } from './timeline'
 import { answerQuestions, clickOption, editSubmission, retrySubmission, type Reference } from './intents'
 import type { SubagentRow } from './WorkingBlock'
 
 export function useSessionLive(sessionId: string) {
   const messages = useAppSelector(s => selectSessionMessages(s, sessionId))
   const activity = useAppSelector(s => selectSessionActivity(s, sessionId))
+  const sessions = useAppSelector(s => s.sessions.sessions)
   const runState = useAppSelector(s => selectSessionRunState(s, sessionId))
   const pending = useAppSelector(s => selectOpenQuestionSets(s, sessionId))
   const subagentLinks = useAppSelector(s => s.tui.subagents)
@@ -32,7 +33,7 @@ export function useSessionLive(sessionId: string) {
   const backgroundTasks = sessionBackgroundTasks(activityBySession, sessionId)
   const waitingOn = useAppSelector(s => selectSessionWaitingOn(s, sessionId))
 
-  const units: Unit[] = buildUnits(messages, activity, busy)
+  const units: Unit[] = buildUnits(messagesWithFork(messages, sessions, sessionId), activity, busy)
   const running = liveChunk(units)
   const choice: ChatMessage | undefined = pending[0] ?? [...messages].reverse().find(m => !m.questions?.length && isOpenChoice(m))
   const runStart = (() => {
@@ -69,7 +70,7 @@ export function useSessionLive(sessionId: string) {
           itemType: 'action',
           sessionId,
           input: a.input,
-          displayParam: a.displayParam,
+          description: a.description,
           icon: a.icon,
           integration: a.integration,
         }))

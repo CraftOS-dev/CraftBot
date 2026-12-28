@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="list_folder",
+    effects=[],
     description="Lists the contents of a specified folder/directory. Use absolute paths.",
     mode="CLI",
     action_sets=["core"],
@@ -31,7 +32,6 @@ from agent_core import action
         },
     },
     test_payload={"path": "C:/Users/user/Documents", "simulated_mode": True},
-    display_param="path",
     icon="FolderOpen",
 )
 def list_folder(input_data: dict) -> dict:

@@ -142,7 +142,6 @@ def _designs() -> List[Operation]:
                 "limit": _LIMIT,
                 "continuation": _CONTINUATION,
             },
-            display_param="query",
         ),
         client_op(
             "get_canva_design",
@@ -153,7 +152,6 @@ def _designs() -> List[Operation]:
             ),
             tags=(_D, _U),
             input_schema={"design_id": _DESIGN_ID},
-            display_param="design_id",
         ),
         client_op(
             "read_canva_design",
@@ -182,7 +180,6 @@ def _designs() -> List[Operation]:
                     "description": "Read the draft of an open edit instead of the saved design.",
                 },
             },
-            display_param="design_id",
         ),
         client_op(
             "list_canva_design_pages",
@@ -199,7 +196,6 @@ def _designs() -> List[Operation]:
                 },
                 "limit": {**_LIMIT, "description": "Pages to return, 1-100."},
             },
-            display_param="design_id",
         ),
         client_op(
             "resolve_canva_shortlink",
@@ -214,7 +210,6 @@ def _designs() -> List[Operation]:
                     "example": "https://canva.link/abc123",
                 }
             },
-            display_param="shortlink",
         ),
         client_op(
             "create_canva_design",
@@ -277,7 +272,6 @@ def _designs() -> List[Operation]:
                 },
                 "wait": _wait(True, "the design"),
             },
-            display_param="brief",
         ),
         client_op(
             "create_canva_design_from_candidate",
@@ -302,7 +296,6 @@ def _designs() -> List[Operation]:
                     "example": "",
                 },
             },
-            display_param="candidate_id",
         ),
         client_op(
             "check_canva_job",
@@ -338,7 +331,6 @@ def _designs() -> List[Operation]:
                     "example": 60,
                 },
             },
-            display_param="job_id",
         ),
         client_op(
             "copy_canva_design",
@@ -347,7 +339,6 @@ def _designs() -> List[Operation]:
             parallelizable=False,
             tags=(_D,),
             input_schema={"design_id": _DESIGN_ID, "page_numbers": _PAGES},
-            display_param="design_id",
         ),
         client_op(
             "resize_canva_design",
@@ -379,7 +370,6 @@ def _designs() -> List[Operation]:
                     "example": 1920,
                 },
             },
-            display_param="design_id",
         ),
         client_op(
             "merge_canva_designs",
@@ -422,7 +412,6 @@ def _designs() -> List[Operation]:
                     "description": "The design to change (modify_existing_design).",
                 },
             },
-            display_param="type",
         ),
         client_op(
             "import_canva_design_from_url",
@@ -454,7 +443,6 @@ def _designs() -> List[Operation]:
                     "example": "presentation",
                 },
             },
-            display_param="name",
         ),
     ]
 
@@ -509,7 +497,6 @@ def _images() -> List[Operation]:
                 "wait": _wait(True, "the image"),
                 "save_dir": _SAVE_DIR,
             },
-            display_param="prompt",
         ),
         client_op(
             "cut_out_canva_background",
@@ -529,7 +516,6 @@ def _images() -> List[Operation]:
                 },
                 "save_dir": _SAVE_DIR,
             },
-            display_param="media_id",
         ),
         client_op(
             "separate_canva_image_layers",
@@ -556,7 +542,6 @@ def _images() -> List[Operation]:
                 },
                 "wait": _wait(True, "the design"),
             },
-            display_param="asset_id",
         ),
         client_op(
             "upload_file_to_canva",
@@ -575,7 +560,6 @@ def _images() -> List[Operation]:
                     "example": "C:/Users/me/Pictures/logo.png",
                 }
             },
-            display_param="file_path",
         ),
         client_op(
             "upload_canva_media_from_url",
@@ -600,7 +584,6 @@ def _images() -> List[Operation]:
                     "example": "Team photo",
                 },
             },
-            display_param="url",
         ),
         client_op(
             "get_canva_assets",
@@ -616,7 +599,6 @@ def _images() -> List[Operation]:
                     "example": [],
                 }
             },
-            display_param=None,
         ),
     ]
 
@@ -636,7 +618,6 @@ def _export() -> List[Operation]:
             ),
             tags=(_E, _U),
             input_schema={"design_id": _DESIGN_ID},
-            display_param="design_id",
         ),
         client_op(
             "export_canva_design",
@@ -706,7 +687,6 @@ def _export() -> List[Operation]:
                 },
                 "save_dir": _SAVE_DIR,
             },
-            display_param="design_id",
         ),
         client_op(
             "download_canva_file",
@@ -731,7 +711,6 @@ def _export() -> List[Operation]:
                     "example": "poster.png",
                 },
             },
-            display_param="url",
         ),
     ]
 
@@ -752,7 +731,6 @@ def _editing() -> List[Operation]:
             parallelizable=False,
             tags=(_ED, _U),
             input_schema={"design_id": _DESIGN_ID},
-            display_param="design_id",
         ),
         client_op(
             "edit_canva_design",
@@ -803,7 +781,6 @@ def _editing() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="transaction_id",
         ),
         client_op(
             "replace_canva_text",
@@ -827,7 +804,6 @@ def _editing() -> List[Operation]:
                     "example": "Summer Sale",
                 },
             },
-            display_param="element_id",
         ),
         client_op(
             "preview_canva_edit",
@@ -843,7 +819,6 @@ def _editing() -> List[Operation]:
                 },
                 "page_index": {**_PAGE_INDEX, "required": False},
             },
-            display_param="transaction_id",
         ),
         client_op(
             "save_canva_edit",
@@ -855,7 +830,6 @@ def _editing() -> List[Operation]:
             parallelizable=False,
             tags=(_ED, _U),
             input_schema={"transaction_id": _TXN},
-            display_param="transaction_id",
         ),
         client_op(
             "discard_canva_edit",
@@ -864,7 +838,6 @@ def _editing() -> List[Operation]:
             parallelizable=False,
             tags=(_ED,),
             input_schema={"transaction_id": _TXN},
-            display_param="transaction_id",
         ),
     ]
 
@@ -896,7 +869,6 @@ def _folders() -> List[Operation]:
                 "limit": _LIMIT,
                 "continuation": _CONTINUATION,
             },
-            display_param="query",
         ),
         client_op(
             "list_canva_folder_items",
@@ -923,7 +895,6 @@ def _folders() -> List[Operation]:
                 },
                 "continuation": _CONTINUATION,
             },
-            display_param="folder_id",
         ),
         client_op(
             "create_canva_folder",
@@ -943,7 +914,6 @@ def _folders() -> List[Operation]:
                     "description": "Where to create it; root is the top level.",
                 },
             },
-            display_param="name",
         ),
         client_op(
             "move_canva_item",
@@ -960,7 +930,6 @@ def _folders() -> List[Operation]:
                 },
                 "to_folder_id": {**_FOLDER_ID, "required": True},
             },
-            display_param="item_id",
         ),
     ]
 
@@ -986,7 +955,6 @@ def _comments() -> List[Operation]:
                 "limit": _LIMIT,
                 "continuation": _CONTINUATION,
             },
-            display_param="design_id",
         ),
         client_op(
             "list_canva_comment_replies",
@@ -999,7 +967,6 @@ def _comments() -> List[Operation]:
                 "limit": _LIMIT,
                 "continuation": _CONTINUATION,
             },
-            display_param="comment_id",
         ),
         client_op(
             "comment_on_canva_design",
@@ -1008,7 +975,6 @@ def _comments() -> List[Operation]:
             parallelizable=False,
             tags=(_C, _U),
             input_schema={"design_id": _DESIGN_ID, "message": _MESSAGE},
-            display_param="design_id",
         ),
         client_op(
             "reply_to_canva_comment",
@@ -1021,7 +987,6 @@ def _comments() -> List[Operation]:
                 "comment_id": _COMMENT_ID,
                 "message": _MESSAGE,
             },
-            display_param="comment_id",
         ),
     ]
 
@@ -1043,7 +1008,6 @@ def _brand() -> List[Operation]:
             description="The user's Brand Kits (colours, fonts, logos). Canva Pro or above.",
             tags=(_B,),
             input_schema={"limit": _LIMIT, "continuation": _CONTINUATION},
-            display_param=None,
         ),
         client_op(
             "search_canva_brand_templates",
@@ -1082,7 +1046,6 @@ def _brand() -> List[Operation]:
                 "limit": _LIMIT,
                 "continuation": _CONTINUATION,
             },
-            display_param="query",
         ),
         client_op(
             "get_canva_template_fields",
@@ -1096,7 +1059,6 @@ def _brand() -> List[Operation]:
                 "brand_template_id": {**_TEMPLATE_ID, "required": False},
                 "design_id": {**_DESIGN_ID, "required": False},
             },
-            display_param="brand_template_id",
         ),
         client_op(
             "create_canva_design_from_template",
@@ -1105,7 +1067,6 @@ def _brand() -> List[Operation]:
             parallelizable=False,
             tags=(_B,),
             input_schema={"brand_template_id": _TEMPLATE_ID, "page_numbers": _PAGES},
-            display_param="brand_template_id",
         ),
         client_op(
             "autofill_canva_design",
@@ -1143,7 +1104,6 @@ def _brand() -> List[Operation]:
                     "example": False,
                 },
             },
-            display_param="brand_template_id",
         ),
         client_op(
             "create_canva_template_draft",
@@ -1155,7 +1115,6 @@ def _brand() -> List[Operation]:
             parallelizable=False,
             tags=(_B,),
             input_schema={"brand_template_id": _TEMPLATE_ID},
-            display_param="brand_template_id",
         ),
         client_op(
             "publish_canva_brand_template",
@@ -1168,7 +1127,6 @@ def _brand() -> List[Operation]:
             parallelizable=False,
             tags=(_B,),
             input_schema={"design_id": _DESIGN_ID},
-            display_param="design_id",
         ),
     ]
 
@@ -1184,7 +1142,6 @@ def _tools() -> List[Operation]:
             description="Which Canva account and team this connection works in.",
             tags=(_X, _U),
             input_schema={},
-            display_param=None,
         ),
         client_op(
             "ask_canva_help",
@@ -1202,7 +1159,6 @@ def _tools() -> List[Operation]:
                     "example": "How do I add a QR code to a design?",
                 }
             },
-            display_param="question",
         ),
         client_op(
             "list_canva_tools",
@@ -1217,7 +1173,6 @@ def _tools() -> List[Operation]:
                     "example": "presenter",
                 }
             },
-            display_param="query",
         ),
         client_op(
             "describe_canva_tool",
@@ -1232,7 +1187,6 @@ def _tools() -> List[Operation]:
                     "example": "merge-designs",
                 }
             },
-            display_param="name",
         ),
         client_op(
             "call_canva_tool",
@@ -1259,7 +1213,6 @@ def _tools() -> List[Operation]:
                     "example": {},
                 },
             },
-            display_param="name",
         ),
     ]
 

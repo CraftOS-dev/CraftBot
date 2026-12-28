@@ -1,6 +1,7 @@
 import { createSelector } from '@reduxjs/toolkit'
 import type { RootState } from '../index'
 import type { ChatMessage } from '../../types'
+import type { SessionPreview } from '../slices/messagesSlice'
 
 const EMPTY_MESSAGES: ChatMessage[] = []
 
@@ -36,8 +37,15 @@ export const selectOpenQuestionSets = createSelector(
   (items): ChatMessage[] => items.filter(m => !!m.questions?.length && !m.questionResponse),
 )
 
-// The newest message across every session, for global consumers (mascot,
-// dashboard status) that only look at the latest message. Buckets are kept in
+/** A session's newest message: of its loaded ones, else the preview the panel
+ *  of an Agent App asked for. */
+export const selectSessionPreview = (state: RootState, sessionId: string): SessionPreview | undefined => {
+  const items = selectSessionMessages(state, sessionId)
+  return items[items.length - 1] ?? state.messages.previews[sessionId]
+}
+
+// The newest message across every session, for the mascot's agent state,
+// which only looks at the latest message. Buckets are kept in
 // timestamp order, so each bucket's last item is its newest; `>=` lets a later
 // session win ties, matching the last element of a stable sort of all messages.
 export const selectLatestMessage = createSelector(

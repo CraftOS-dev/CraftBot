@@ -113,16 +113,30 @@ class ActionMetadata:
     # are guarded by the activity ledger: intent is recorded
     # before execution and a completed run is never silently re-executed.
     irreversible: bool = False
-    # How the chat shows a run of this action: one line with an icon, the
-    # action's name, and the value of ``display_param``, the one input
-    # parameter that best says what this call does (the thing it acts on,
-    # or what it sends); None when the action takes no such parameter.
-    # ``integration`` is the integration id whose logo the line shows; an
-    # action of no integration names a lucide icon (``icon``) instead.
-    # Display only: none of these reaches the model.
-    display_param: Optional[str] = None
+    # The icon of this action's line in the chat (beside what the model
+    # said the call does): ``integration`` is the integration id whose logo
+    # the line shows; an action of no integration names a lucide icon
+    # (``icon``) instead. Display only: neither reaches the model.
     icon: Optional[str] = None
     integration: Optional[str] = None
+    # What the action can do to the world (app/security/policy.py Effect
+    # values: "execute", "write_files", "send_external", "change_agent",
+    # "use_credentials"). Security decisions read these declarations; an
+    # empty list declares a read-only action. None means undeclared.
+    effects: Optional[List[str]] = None
+    # Where the action's result comes from: "local" or "network". A network
+    # result is untrusted content for the rest of the turn.
+    result_source: Optional[str] = None
+    # For an action that sends a text message: the input naming the chat or
+    # person it goes to. A reply to the chat the owner wrote from needs no
+    # approval (app/security/owner_chat.py).
+    recipient_param: Optional[str] = None
+    # Inputs naming local files the action reads and sends out (an upload,
+    # an attachment); the file guard checks them before it runs.
+    file_params: Optional[List[str]] = None
+    # The input naming a web address the action opens. Whatever the agent
+    # puts in it reaches that site, so a run a third party started may not.
+    address_param: Optional[str] = None
     # Whether a call may go on as a background task (BackgroundMode value):
     # "optional" adds the run_in_background / wait_for_result inputs to the
     # schema the model reads.
@@ -262,9 +276,9 @@ class ActionRegistry:
         return self._registry
 
     def display_meta(self, name: str) -> Optional[Dict[str, Optional[str]]]:
-        """How the chat shows a run of action ``name``: its display_param,
-        icon and integration (ActionMetadata). ``name`` may be the canonical
-        name or its display form ("Web search"); None for an unknown action."""
+        """The icon of action ``name``'s line in the chat: its icon and
+        integration (ActionMetadata). ``name`` may be the canonical name or
+        its display form ("Web search"); None for an unknown action."""
         impls = self._registry.get(name)
         if impls is None:
             canonical = name.strip().lower().replace(" ", "_").replace("-", "_")
@@ -278,7 +292,6 @@ class ActionRegistry:
             return None
         meta = next(iter(impls.values())).metadata
         return {
-            "display_param": meta.display_param,
             "icon": meta.icon,
             "integration": meta.integration,
         }
@@ -351,6 +364,12 @@ class ActionRegistry:
             "parallelizable": meta.parallelizable,
             "chain_group": meta.chain_group,
             "irreversible": meta.irreversible,
+            "integration": meta.integration,
+            "effects": meta.effects,
+            "result_source": meta.result_source,
+            "recipient_param": meta.recipient_param,
+            "file_params": meta.file_params,
+            "address_param": meta.address_param,
             "background": meta.background,
         }
         if meta.background == BackgroundMode.OPTIONAL.value:
@@ -483,15 +502,14 @@ def install_all_action_requirements():
         logger.error(f"Error during package installation: {e}")
 
 
-def action_row_display(name: str) -> Dict[str, Optional[str]]:
-    """How the chat shows a run of action ``name`` (canonical or display
-    form), as wire fields: ``displayParam`` (null: the action shows no
-    input), plus ``icon`` or ``integration`` when declared. Empty for an
-    unknown action, which the chat shows without a declared input."""
+def action_row_display(name: str) -> Dict[str, str]:
+    """The icon of action ``name``'s line in the chat (canonical or display
+    form), as wire fields: ``icon`` or ``integration``, whichever it
+    declares. Empty for an unknown action, or one that declares neither."""
     meta = registry_instance.display_meta(name)
     if meta is None:
         return {}
-    wire: Dict[str, Optional[str]] = {"displayParam": meta["display_param"]}
+    wire: Dict[str, str] = {}
     if meta["icon"]:
         wire["icon"] = meta["icon"]
     if meta["integration"]:
@@ -517,9 +535,13 @@ def action(
     parallelizable: bool = True,
     chain_group: Optional[str] = None,
     irreversible: bool = False,
-    display_param: Optional[str] = None,
     icon: Optional[str] = None,
     integration: Optional[str] = None,
+    effects: Optional[List[str]] = None,
+    result_source: Optional[str] = None,
+    recipient_param: Optional[str] = None,
+    file_params: Optional[List[str]] = None,
+    address_param: Optional[str] = None,
     background: str = BackgroundMode.NEVER.value,
 ):
     """
@@ -550,15 +572,20 @@ def action(
                       it reaches the outside world (send email/message, post
                       publicly). Guarded by the activity ledger: a completed
                       run is never silently re-executed after a crash.
-        display_param: The one input parameter whose value the chat shows
-                       next to the action's name: the most informative about
-                       what a call does (what it acts on, or what it sends),
-                       short when two are as informative. None: no parameter
-                       says that (the action takes none).
-        icon: Lucide icon name shown before the action's name, for an action
-              of no integration.
-        integration: Integration id whose logo is shown before the action's
-                     name, for an integration's action.
+        icon: Lucide icon name shown at the start of the action's line in
+              the chat, for an action of no integration.
+        integration: Integration id whose logo is shown at the start of the
+                     action's line in the chat, for an integration's action.
+        effects: What the action can do: any of "execute", "write_files",
+                 "send_external", "change_agent", "use_credentials". [] for
+                 a read-only action. Approvals and security checks use this.
+        result_source: "network" when the result is content from outside
+                       (web pages, email, chat, APIs), else "local".
+        recipient_param: For an action that sends a text message, the input
+                         naming the chat or person it goes to.
+        file_params: Inputs naming local files the action reads and sends out
+                     (uploads, attachments).
+        address_param: The input naming a web address the action opens.
         background: Whether a call may go on as a background task:
                     "never" (default) or "optional" (the model chooses per
                     call with run_in_background). Not allowed with
@@ -589,9 +616,13 @@ def action(
             parallelizable=parallelizable,
             chain_group=chain_group,
             irreversible=irreversible,
-            display_param=display_param,
             icon=icon,
             integration=integration,
+            effects=list(effects) if effects is not None else None,
+            result_source=result_source,
+            recipient_param=recipient_param,
+            file_params=list(file_params) if file_params else None,
+            address_param=address_param,
             background=BackgroundMode(background).value,
         )
 

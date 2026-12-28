@@ -856,6 +856,9 @@ def test_post_from_the_browser_thread(env):
         env.mb.on_start()
         ws, channel = connect(env)
         await env.mb.handle(ws, "mini_browser_subscribe", {})
+        # Opening the panel also sends the browser's own state in the
+        # background; let that finish so it can't follow the one posted below.
+        await drain(env)
         loop_thread = threading.get_ident()
         channel.thread_ids.clear()
 
@@ -2190,12 +2193,11 @@ def _stub_ws_adapter(mini_browser) -> BrowserAdapter:
     adapter = BrowserAdapter.__new__(BrowserAdapter)
     adapter._ws_clients = {object()}  # not the first client: no onboarding hook
     adapter._channels = {}
-    adapter._metrics_subscribers = set()
     adapter._lane_locks = {}
     adapter._lane_tasks = set()
     adapter._started_at = 0.0
     adapter._ws_prepare_failures = 0
-    adapter._initial_state_reads = AsyncMock(return_value=(None, {}))
+    adapter._initial_state_reads = AsyncMock(return_value={})
     adapter._get_initial_state = lambda *reads: {"stub": True}
     adapter._get_skill_meta = lambda: {}
     adapter._agent_app_manager = SimpleNamespace(list_projects=lambda: [])

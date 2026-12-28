@@ -11,7 +11,7 @@ import connectionReducer from '../../../browser/frontend/src/store/slices/connec
 import messagesReducer from '../../../browser/frontend/src/store/slices/messagesSlice'
 import activityReducer from '../../../browser/frontend/src/store/slices/activitySlice'
 import sessionsReducer from '../../../browser/frontend/src/store/slices/sessionsSlice'
-import dashboardReducer from '../../../browser/frontend/src/store/slices/dashboardSlice'
+import usageStatsReducer from '../../../browser/frontend/src/store/slices/usageStatsSlice'
 import onboardingReducer from '../../../browser/frontend/src/store/slices/onboardingSlice'
 import localLlmReducer from '../../../browser/frontend/src/store/slices/localLlmSlice'
 import agentAppReducer from '../../../browser/frontend/src/store/slices/agentAppSlice'
@@ -22,6 +22,7 @@ import memorySettingsReducer from '../../../browser/frontend/src/store/slices/me
 import skillsSettingsReducer from '../../../browser/frontend/src/store/slices/skillsSettingsSlice'
 import commandsSettingsReducer from '../../../browser/frontend/src/store/slices/commandsSettingsSlice'
 import proactiveSettingsReducer from '../../../browser/frontend/src/store/slices/proactiveSettingsSlice'
+import securityReducer from '../../../browser/frontend/src/store/slices/securitySlice'
 import generalSettingsReducer from '../../../browser/frontend/src/store/slices/generalSettingsSlice'
 import modelSettingsReducer from '../../../browser/frontend/src/store/slices/modelSettingsSlice'
 import reasoningReducer from '../../../browser/frontend/src/store/slices/reasoningSlice'
@@ -46,7 +47,7 @@ export const store = configureStore({
     messages: messagesReducer,
     activity: activityReducer,
     sessions: sessionsReducer,
-    dashboard: dashboardReducer,
+    usageStats: usageStatsReducer,
     onboarding: onboardingReducer,
     localLlm: localLlmReducer,
     agentApp: agentAppReducer,
@@ -57,6 +58,7 @@ export const store = configureStore({
     skillsSettings: skillsSettingsReducer,
     commandsSettings: commandsSettingsReducer,
     proactiveSettings: proactiveSettingsReducer,
+    security: securityReducer,
     generalSettings: generalSettingsReducer,
     modelSettings: modelSettingsReducer,
     reasoning: reasoningReducer,

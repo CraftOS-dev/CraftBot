@@ -5,6 +5,7 @@
  * unmounted by React Router navigation. Visible surfaces hold exclusive leases.
  */
 
+import { frameworkKey } from './frameworkIdentity'
 import i18n from '../../i18n/config'
 import { buildThemeMessage, DEFAULT_CUSTOM_COLORS, type AgentAppTheme, type LegacyThemeSupport } from '../../pages/AgentApp/themeCatalog'
 
@@ -12,7 +13,8 @@ const MAX_POOL_SIZE = 5
 export const APP_FRAME_PERMISSIONS = 'microphone; camera; display-capture; clipboard-read; clipboard-write; fullscreen'
 
 const pool = new Map<string, HTMLIFrameElement>()
-export const frameworkFrameId = (path: string, appId: string) => `framework:${JSON.stringify([path, appId])}`
+/** An app's frame goes by the app's own key, so a chat's panel can name it. */
+export const frameworkFrameId = frameworkKey
 // Track access order for LRU eviction
 const accessOrder: string[] = []
 const owners = new Map<string, symbol>()
@@ -20,6 +22,61 @@ const listeners = new Set<() => void>()
 let themeMode: 'light' | 'dark' = 'dark'
 let themes = new Map<string, AgentAppTheme>()
 let legacyThemes = new Map<string, LegacyThemeSupport | undefined>()
+
+/**
+ * What the person has open in an app: its page's address inside the app, its
+ * title and its heading. CraftBot's own script reports it (`craftbot-view`)
+ * from the app's page, which CraftBot frames through its relay and adds the
+ * script to (app/agent_app/framework_view_relay.py). Apps carry nothing for this.
+ */
+export interface AppViewReport {
+  route?: string
+  title?: string
+  heading?: string
+}
+const VIEW_TEXT_LIMITS = { route: 300, title: 120, heading: 120 } as const
+const views = new Map<string, AppViewReport>()
+
+/** This CraftBot window. */
+export const WINDOW_ID = crypto.randomUUID()
+// The session beside each app; none in the app's own page.
+const besides = new Map<string, string>()
+
+/** Tell the app's page which session is beside it: what the person does there
+ *  is marked with it, so work the app then asks CraftBot for goes to that
+ *  session (app/agent_app/framework_view_relay.py). */
+function sendBeside(id: string) {
+  const frame = pool.get(id)
+  // Only a page that reports its view has CraftBot's script.
+  if (!frame?.contentWindow || !views.has(id)) return
+  frame.contentWindow.postMessage({ type: 'craftbot-beside', beside: `${WINDOW_ID} ${besides.get(id) ?? ''}` }, new URL(frame.src).origin)
+}
+
+export function setFrameSession(id: string, sessionId?: string) {
+  besides.set(id, sessionId ?? '')
+  sendBeside(id)
+}
+
+/** The report's fields on one line at their size limits; the server reduces
+ *  it again. Empty once the page is left: nothing is known about the next. */
+function readViewReport(data: Record<string, unknown>): AppViewReport {
+  const report: AppViewReport = {}
+  for (const key of Object.keys(VIEW_TEXT_LIMITS) as (keyof typeof VIEW_TEXT_LIMITS)[]) {
+    const value = data[key]
+    const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
+    if (text) report[key] = text.slice(0, VIEW_TEXT_LIMITS[key])
+  }
+  return report
+}
+
+/**
+ * The view an app last reported, while its frame is on screen. A parked or
+ * hidden frame is not what the person is looking at.
+ */
+export function visibleAppView(id: string): AppViewReport | null {
+  const frame = pool.get(id)
+  return frame && frame.style.visibility === 'visible' ? views.get(id) ?? null : null
+}
 
 function sendTheme(id: string) {
   const frame = pool.get(id)
@@ -57,10 +114,14 @@ function getContainer(): HTMLDivElement {
       'position:fixed;top:0;left:0;width:0;height:0;overflow:visible;z-index:0;pointer-events:none;'
     document.body.appendChild(container)
     window.addEventListener('message', event => {
-      if (event.data?.type !== 'craftbot-theme-request') return
+      const type = event.data?.type
+      if (type !== 'craftbot-theme-request' && type !== 'craftbot-view') return
       for (const [id, frame] of pool) {
         if (event.source === frame.contentWindow && event.origin === new URL(frame.src).origin) {
-          sendTheme(id)
+          if (type === 'craftbot-view') {
+            views.set(id, readViewReport(event.data))
+            sendBeside(id)
+          } else sendTheme(id)
           break
         }
       }
@@ -142,6 +203,8 @@ export function getOrCreateIframe(id: string, src: string): HTMLIFrameElement {
     // created — deploys landed on the server and never on screen.
     iframe.dataset.requestedSrc = src
     iframe.src = src
+    // The page it showed is gone; the new one reports its own view.
+    views.delete(id)
   }
   touchAccess(id)
   return iframe
@@ -177,6 +240,7 @@ export function removeIframe(id: string) {
     iframe.remove()
     pool.delete(id)
   }
+  views.delete(id)
   const idx = accessOrder.indexOf(id)
   if (idx !== -1) accessOrder.splice(idx, 1)
   owners.delete(id)

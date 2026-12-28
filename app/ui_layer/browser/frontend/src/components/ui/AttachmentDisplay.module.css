@@ -28,18 +28,8 @@
   overflow: hidden;
 }
 
-.thumbnail {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
 .fileIcon {
   color: var(--text-secondary);
-}
-
-.iconFallback .fileIcon {
-  display: flex;
 }
 
 .fileInfo {
@@ -57,11 +47,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.fileSize {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
 }
 
 .actions {
@@ -88,6 +73,124 @@
 
 .previewTrigger:hover .fileName {
   text-decoration: underline;
+}
+
+/* ── Pictures and videos ──────────────────────────────────────────────
+   Shown whole, never cropped. A row of them is as wide as the message's
+   other attachments. A tile's width and shape are set inline: it grows or
+   shrinks with the row, and its height follows from the shape. */
+.mediaRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.mediaTile {
+  position: relative;
+  display: block;
+  flex-shrink: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-primary);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+  color: inherit;
+  font: inherit;
+}
+
+.media {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* A picture opens in the viewer. */
+.imageButton {
+  cursor: pointer;
+  transition: border-color var(--transition-fast);
+}
+
+.imageButton:hover {
+  border-color: var(--text-muted);
+}
+
+.videoTile {
+  background: #000;
+}
+
+/* Covers the thumbnail, so a click anywhere on it starts the video. */
+.playButton {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.playGlyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  /* The triangle's weight sits left of its box: nudge it to look centered. */
+  padding-left: 3px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  transition: background var(--transition-fast);
+}
+
+.playButton:hover .playGlyph {
+  background: rgba(0, 0, 0, 0.85);
+}
+
+/* Opens the video in the viewer. Always shown, over the thumbnail and over
+   the playing video (the browser's own controls sit along the bottom). */
+.expandButton {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.expandButton:hover {
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.duration {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  pointer-events: none;
 }
 
 /* Pending attachment preview (for files not yet sent) */

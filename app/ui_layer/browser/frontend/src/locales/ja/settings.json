@@ -26,6 +26,13 @@
       "label": "言語",
       "hint": "CraftBot インターフェースの言語"
     },
+    "keepAwake": {
+      "label": "コンピューターのスリープを防ぐ",
+      "hint": "操作がないことによるスリープを防ぎます。画面はオフになることがあり、ノート PC のふたを閉じると通常どおりスリープします。",
+      "working": "CraftBot の作業中",
+      "always": "常に",
+      "never": "しない"
+    },
     "tour": {
       "label": "プロダクトツアー",
       "button": "ツアーを開始",
@@ -46,6 +53,9 @@
       "updateButton": "v{{latestVersion}} に更新",
       "updateToLatest": "最新に更新",
       "updatingButton": "更新中...",
+      "waiting_one": "{{count}} 件のチャットの作業が終わるのを待っています。その後に更新を開始します。",
+      "waiting_other": "{{count}} 件のチャットの作業が終わるのを待っています。その後に更新を開始します。",
+      "updateNow": "今すぐ更新",
       "confirmTitle": "CraftBot を更新",
       "confirmMessage": "CraftBot を v{{version}} に更新してもよろしいですか？更新後、アプリケーションは自動的に再起動します。",
       "confirmMessageMain": "CraftBot を main の最新の変更に更新してもよろしいですか？更新後、アプリケーションは自動的に再起動します。",
@@ -101,6 +111,74 @@
       "advanced": "詳細"
     }
   },
+  "agentImport": {
+    "title": "他のエージェントからインポート",
+    "tip": "OpenClaw、Hermes、Claude Code、ChatGPT などからエージェントを引き継ぎます。元のエージェントは変わりません。",
+    "import": "インポート",
+    "from": "どのエージェントから移りますか？",
+    "here": "このパソコンで見つかりました",
+    "elsewhere": "その他",
+    "other": "別のエージェント",
+    "yourAgent": "エージェント",
+    "which": "どのエージェントですか？",
+    "searching": "エージェントを検索しています",
+    "reading": "エージェントを読み取っています",
+    "copy": "依頼文をコピー",
+    "copyButton": "コピー",
+    "copied": "コピー済み",
+    "send": "{{name}} に送る",
+    "openButton": "開く",
+    "dropFile": "作成されたファイルをここにドロップ",
+    "dropAny": "作成されたファイル、またはフォルダーをここにドロップ",
+    "choose": "またはクリックして選択",
+    "chooseOrPaste": "クリックして選択、または回答を貼り付け",
+    "folder": "ファイルまたはフォルダー: ここにドロップするか、場所を入力",
+    "importedOn": "{{date}} にインポート済み",
+    "planTitle": "{{name}} からインポート",
+    "doneTitle": "{{name}} をインポートしました",
+    "comes": "引き継ぐもの",
+    "already": "すでにあるもの",
+    "staysTitle": "引き継がないもの",
+    "nothingNew": "新しくインポートできるものはありません。",
+    "nothingDone": "何もインポートされませんでした。",
+    "failed": "インポートできなかったもの",
+    "failedOne": "インポートできませんでした: {{name}}",
+    "show": "表示",
+    "persona": "性格",
+    "about": "あなたについての情報",
+    "instructions": "あなたの指示",
+    "name": "名前を使う: {{name}}",
+    "memory_other": "メモリー {{count}} 件",
+    "memoryOff": "メモリーがオフ",
+    "problem": "うまくいきませんでした。もう一度お試しください。",
+    "notes_other": "日々のメモ {{count}} 件",
+    "skills_other": "スキル {{count}} 個",
+    "schedules_other": "スケジュール {{count}} 件",
+    "tools_other": "ツール {{count}} 個",
+    "edited": "あなたの変更を置き換えます",
+    "needsKey": "キーが必要",
+    "when": {
+      "hourly": "毎時 {{minute}} 分",
+      "daily": "毎日 {{time}}",
+      "weekly": "{{day}} {{time}}",
+      "monthly": "毎月 {{day}} 日 {{time}}"
+    },
+    "stays": {
+      "often": "{{name}}: 定期タスクで設定できる頻度を超えています",
+      "once": "{{name}}: 1 回だけ実行されます",
+      "event": "{{name}}: イベントで開始されます",
+      "script": "{{name}}: スクリプトまたはコマンドを実行します",
+      "unclear": "{{name}}: 実行日時を変換できません",
+      "schedulesUnread": "スケジュール: {{app}} のデータを読み取れませんでした",
+      "tools": "{{names}}: アドレスまたはコマンドにキーが含まれています",
+      "channels": "{{names}}: 「設定 > 連携」でもう一度接続してください",
+      "bundled_other": "{{app}} に付属のスキル {{count}} 個",
+      "secrets_other": "キーやパスワードと思われる行 {{count}} 行",
+      "always": "キー、ログイン情報、チャット、モデルの設定"
+    },
+    "switchOn": "スケジュールはオフです。元のエージェントを止めてからオンにしてください。",
+    "showSchedules": "スケジュールを表示"
+  },
   "nav": {
     "credentials": "認証情報",
     "general": "一般",
@@ -110,7 +188,9 @@
     "mcps": "MCP",
     "skills": "スキル",
     "integrations": "連携",
-    "agent_app": "Agent App"
+    "agent_app": "Agent App",
+    "security": "セキュリティ",
+    "statistics": "データと統計"
   },
   "model": {
     "title": "モデル設定",
@@ -174,7 +254,11 @@
       "updateClaudeCode": "Claude Code を更新",
       "installingClaudeCode": "Claude Code をインストール中…",
       "updatingClaudeCode": "Claude Code を更新中…",
-      "signInWith": "{{provider}} でサインイン"
+      "signInWith": "{{provider}} でサインイン",
+      "recoveryHint": "この保存済みのサブスクリプションはまだ選択されています。API キーを使用するには切断するか、もう一度サインインしてください。",
+      "claudeProfileNote": "CraftBot 用に別途サインインしてください。切断するとこのプロファイルからサインアウトしますが、単体の Claude Code のログインには影響しません。",
+      "disconnectFailed": "サブスクリプションを切断できませんでした。もう一度お試しください。",
+      "connectFailed": "サブスクリプションにサインインできませんでした。もう一度お試しください。"
     },
     "apiKey": {
       "label": "API キー",
@@ -598,7 +682,8 @@
       "desc": "ローカルディレクトリのパスまたは Git リポジトリの URL からスキルをインストールします。",
       "label": "パスまたは Git URL",
       "placeholder": "./my-skill または https://github.com/user/skill-repo",
-      "hint": "ローカルパスと GitHub/GitLab の URL に対応しています"
+      "hint": "ローカルパスと GitHub/GitLab の URL に対応しています",
+      "anyway": "このままインストール"
     },
     "create": {
       "title": "新しいスキルを作成",
@@ -701,6 +786,63 @@
       "messengerConnected": "Facebook Messenger に接続しました",
       "qrExpired": "QR コードの有効期限が切れました — もう一度お試しください。",
       "sessionFailed": "セッションに失敗しました"
+    },
+    "composio": {
+      "apps": "アプリ",
+      "search": "アプリを検索...",
+      "searchCount": "{{total}} 個のアプリを検索...",
+      "loading": "アプリを読み込み中...",
+      "noMatch": "検索に一致するアプリはありません",
+      "connected": "{{name}} を接続しました",
+      "disconnected": "{{name}} のアカウントを切断しました",
+      "noSignIn": "サインイン不要",
+      "ownApp": "Composio には {{name}} 用の共通サインインがありません。先に Composio のダッシュボードで自分の OAuth アプリを追加してください。",
+      "openSignIn": "サインインを開く",
+      "opening": "{{name}} のサインインを開いています…",
+      "signInRanOut": "{{name}} のサインインが完了しませんでした。もう一度お試しください。",
+      "expired": "サインインの有効期限が切れました。使い続けるにはアカウントを追加し直してください。",
+      "disconnectTitle": "{{name}} を切断",
+      "disconnectMessage": "Composio アカウントの {{name}} から {{account}} を削除しますか？この Composio を使う他のツールからも使えなくなります。",
+      "account": "Composio アカウント",
+      "signInAgain": "もう一度サインイン",
+      "noAnswer": "Composio から応答がありません。もう一度お試しください。",
+      "orKey": "またはコンシューマー API キーを使用",
+      "connectWithKey": "キーで接続",
+      "triggers": {
+        "title": "トリガー",
+        "tip": "新着メールなど、接続したアプリで何かが起きたときにエージェントを起動します。イベントごとにトークンを消費します。CraftBot の停止中に起きたイベントは届きません。",
+        "turnOn": "オンにする",
+        "turnOff": "オフにする",
+        "allowTitle": "Composio でトリガーを許可",
+        "allowMessage": "Composio にコードが表示されます。{{code}} と一致する場合だけ承認してください。CraftBot は Composio アカウント全体のキーを受け取り、トリガーをオフにするまでこのコンピューターに保存します。",
+        "openPage": "Composio を開く",
+        "waiting": "承認を待っています…",
+        "code": "コード: {{code}}",
+        "allowed": "トリガーをオンにしました",
+        "ranOut": "時間内にトリガーが承認されませんでした。もう一度お試しください。",
+        "turnOffTitle": "トリガーをオフにする",
+        "turnOffMessage": "CraftBot が作成したトリガーをすべて削除し、Composio アカウントのキーを取り消しますか？",
+        "turnedOff": "トリガーをオフにしました",
+        "lost": "Composio が承認を受け付けなくなりました。もう一度トリガーをオンにしてください。作成済みのトリガーは残っています。",
+        "listenOff": "イベントが届きません。この Composio アカウントの「{{setting}}」がオフです。「{{manage}}」でオンにしてください。",
+        "count_one": "トリガー {{count}} 件",
+        "count_other": "トリガー {{count}} 件",
+        "add": "トリガーを追加",
+        "loading": "イベントを読み込み中...",
+        "noEvents": "{{name}} には監視できるイベントがありません",
+        "event": "きっかけ",
+        "chooseEvent": "イベントを選択",
+        "appAccount": "アカウント",
+        "instructions": "エージェントがすること",
+        "instructionsPlaceholder": "空欄なら知らせるだけです",
+        "example": "例: {{value}}",
+        "tellsYou": "お知らせ",
+        "added": "トリガーを追加しました",
+        "restart": "もう一度オンにする",
+        "deleteTitle": "トリガーを削除",
+        "deleteMessage": "{{app}} の「{{name}}」への反応をやめますか？",
+        "deleted": "トリガーを削除しました"
+      }
     },
     "connect": {
       "title": "{{name}} に接続",
@@ -816,6 +958,26 @@
     },
     "sections": {
       "accounts": "アカウント"
+    },
+    "figma": {
+      "canvasTitle": "Figma でデザイン",
+      "canvasIntro": "ブラウザで Talk to Figma を使用します。接続は CraftBot が実行するため、デスクトップアプリや追加のサーバーをインストールする必要はありません。",
+      "canvasAccount": "CraftBot アカウント",
+      "canvasStepStart": "下のボタンで接続を開始します。",
+      "canvasPluginLink": "Talk to Figma MCP プラグインを開く",
+      "canvasStepPlugin": "（対象の Figma デザインで開き、ポート 3055 の Connect をクリックします。）",
+      "canvasStepChannel": "プラグインに表示されたチャネルを貼り付けて、CraftBot に接続します。",
+      "canvasConnected": "{{page}} に接続済み · チャネル {{channel}}",
+      "canvasWaiting": "接続を実行中 · プラグインのチャネルを待機しています",
+      "canvasStopped": "キャンバス接続を停止しました",
+      "canvasStart": "キャンバス接続を開始",
+      "canvasChannel": "プラグインのチャネル",
+      "canvasConnect": "チャネルに接続",
+      "canvasStop": "接続を停止",
+      "canvasRefresh": "状態を更新",
+      "canvasTimeout": "接続の確認がタイムアウトしました。状態を更新してからもう一度お試しください。",
+      "canvasTarget": "編集はプラグインで開いているファイルとページに適用されます。CraftBot の作業中は開いたままにし、ページを切り替えたり再起動したりした後は再接続してください。デフォルトの REST ファイルはキャンバスの選択には使われません。",
+      "canvasPrivacy": "このコミュニティプラグインは開いているデザインを読み取り・編集でき、利用状況の分析を行うと表明しています。CraftBot は Figma トークンをローカルに保存します。CraftBot と Figma の両方をこのコンピューターで実行する必要があります。"
     }
   },
   "agentApp": {
@@ -883,9 +1045,8 @@
     "scheduledBackupsDesc": "このアプリのデータとファイルを自動的にバックアップします",
     "frequency": "頻度",
     "backupsToKeep": "保持するバックアップ数",
-    "backupsToKeepDesc": "この数を超えると、最も古いスケジュールバックアップが削除されます",
+    "backupsToKeepDesc": "消えるのは自動バックアップだけです。自分で取ったものは残ります",
     "lastBackupFailed": "前回のバックアップに失敗しました: {{error}}",
-    "lastBackupSummary": "前回のバックアップ {{when}} · {{value}} 件保持 · {{size}}",
     "noBackupsYet": "バックアップはまだありません",
     "backupNow": "今すぐバックアップ",
     "restoreThisBackup": "このバックアップを復元",
@@ -901,18 +1062,237 @@
     "createTunnel": "トンネルを作成",
     "sections": {
       "details": "詳細",
-      "data": "データ"
+      "data": "データ",
+      "code": "コード"
     },
     "export": "エクスポート",
-    "openSettings": "{{name}} の設定"
+    "openSettings": "{{name}} の設定",
+    "ownerToolsLabel": "オーナーによるローカルツールの利用",
+    "ownerToolsDesc": "このアプリからのあなた自身のリクエストは、CraftBot の権限でローカルファイルの読み書きとコマンドの実行ができます",
+    "lockCodeLabel": "アプリのコードをロック",
+    "lockCodeDesc": "CraftBot は引き続きアプリを使えますが、仕組みは変えられません",
+    "exportHint": "アプリ本体の ZIP です。データ、アカウント、認証情報は含みません",
+    "deleteHint": "データとバックアップはこのパソコンに残ります",
+    "disconnectApp": "アプリの接続を解除",
+    "disconnectHint": "アプリとデータは接続先に残ります",
+    "nextBackup": "次回のバックアップ",
+    "backupsKept": "{{value}} 件保存、{{size}}",
+    "requestsDesc": "オンにすると、ここにある仕事のためにアプリがセッションを始められます",
+    "actionFailed": "この操作を完了できませんでした。",
+    "done": {
+      "backup": "バックアップを作成しました",
+      "export": "パッケージを書き出しました",
+      "restore": "バックアップから復元しました"
+    }
   },
   "credentials": {
     "sections": {
       "vault": "保管庫"
     }
   },
+  "statistics": {
+    "period": "期間",
+    "periods": {
+      "1h": "直近 1 時間",
+      "1d": "直近 24 時間",
+      "1w": "直近 7 日間",
+      "1m": "直近 30 日間",
+      "total": "全期間"
+    },
+    "loading": "統計を読み込み中...",
+    "usage": {
+      "title": "利用パターン",
+      "tip": "LLM へのリクエスト数を時間帯ごと（ローカル時刻）に表示します。",
+      "requests": "リクエスト",
+      "peakHour": "ピーク時間帯",
+      "peakCount": "ピーク時間帯のリクエスト",
+      "none": "なし",
+      "barTooltip_one": "{{time}}: {{count}} 件のリクエスト",
+      "barTooltip_other": "{{time}}: {{count}} 件のリクエスト"
+    },
+    "tokens": {
+      "title": "トークン使用量",
+      "tip": "入力は新たに送信したプロンプトのトークン、キャッシュはプロバイダーのキャッシュから読み込んだプロンプトのトークンです。",
+      "input": "入力",
+      "output": "出力",
+      "cached": "キャッシュ"
+    },
+    "uptime": {
+      "title": "稼働時間",
+      "sinceStart": "前回の起動から",
+      "dhm": "{{days}}日 {{hours}}時間 {{minutes}}分",
+      "hm": "{{hours}}時間 {{minutes}}分",
+      "m": "{{minutes}}分"
+    }
+  },
   "layout": {
     "about": "{{name}}について",
     "attention": "{{name}}の確認が必要です"
+  },
+  "security": {
+    "title": "セキュリティ",
+    "subtitle": "コンピューター、キー、データを保護します",
+    "loading": "セキュリティ設定を読み込み中...",
+    "about": "{{name}} について",
+    "autoMode": {
+      "label": "自動モード",
+      "desc": "確認せずにアクションを実行",
+      "askTitle": "実行前に確認",
+      "askAfterUntrusted": "外部コンテンツを読んだ後のすべての操作",
+      "askAfterUntrustedTip": "タスクがメール、Web ページ、他人のメッセージを読むと、チェックした項目に限らず、何かを行う操作はすべて事前に確認します。新しいタスクを始めるまで続きます。",
+      "timeout": "未回答で自動拒否するまで",
+      "seconds_one": "{{count}} 秒",
+      "seconds_other": "{{count}} 秒",
+      "minutes_one": "{{count}} 分",
+      "minutes_other": "{{count}} 分",
+      "hours_one": "{{count}} 時間",
+      "hours_other": "{{count}} 時間"
+    },
+    "effects": {
+      "execute": "コマンドの実行",
+      "write_files": "ファイルの変更",
+      "send_external": "メッセージの送信",
+      "change_agent": "CraftBot の設定変更",
+      "use_credentials": "保存済み認証情報の使用"
+    },
+    "level": {
+      "title": "セキュリティレベル",
+      "custom": "カスタム",
+      "reset": "リセット",
+      "lowerTitle": "セキュリティを {{level}} に下げますか？",
+      "lowerMessage": "{{from}} で有効な保護がオフになります。",
+      "lowerConfirm": "{{level}} に切り替え",
+      "standard": {
+        "name": "標準",
+        "desc": "追加の制限なし"
+      },
+      "enhanced": {
+        "name": "強化",
+        "desc": "キー、Web、コマンドを保護"
+      },
+      "strict": {
+        "name": "厳格",
+        "desc": "実行前に確認し、ファイルの書き込みをワークスペース内に限定"
+      }
+    },
+    "groups": {
+      "files": "ファイル",
+      "content": "コンテンツ",
+      "network": "ネットワーク",
+      "messages": "メッセージ",
+      "tools": "ツール",
+      "logs": "ログ"
+    },
+    "fields": {
+      "verify_mcp_servers": {
+        "label": "設定以外で変更された MCP サーバーをブロック",
+        "tip": "CraftBot は「設定」で保存された各 MCP サーバーの内容を記録します。シェルコマンドなど別の方法でコマンドやアドレスが変わると、セキュリティチェックで確認するまで起動しません。"
+      },
+      "protect_secret_files": {
+        "label": "CraftBot のキーと設定へのアクセスをブロック",
+        "tip": "エージェントのファイルツールは、CraftBot の設定、API キー、保存済みログイン、MCP 設定、セキュリティファイルを開いたり編集したりできません。シェルコマンドからはアクセスできます。"
+      },
+      "extra_protected_paths": {
+        "label": "追加でブロック",
+        "placeholder": "/path/to/file-or-folder"
+      },
+      "confine_writes": {
+        "label": "ファイルの書き込みをワークスペース内に限定",
+        "tip": "ファイルツールがファイルを作成・編集できるのは、エージェントのワークスペースと追加したフォルダの中だけです。シェルコマンドはどこにでも書き込めます。"
+      },
+      "workspace_paths": {
+        "label": "書き込みも許可するフォルダ",
+        "placeholder": "/path/to/folder"
+      },
+      "network_guard": {
+        "label": "Web ツールからローカルネットワークをブロック",
+        "tip": "Web リクエストとミニブラウザは、リダイレクト経由でも、このコンピューター、ローカルネットワーク、クラウドのメタデータアドレスにアクセスできません。シェルコマンドは対象外です。"
+      },
+      "allowed_domains": {
+        "label": "これらのサイトのみ許可",
+        "placeholder": "example.com",
+        "empty": "すべての公開サイト"
+      },
+      "allowed_local_hosts": {
+        "label": "許可するローカルアドレス",
+        "placeholder": "localhost",
+        "tip": "Web ツールと Mini Browser は、開発サーバーや Ollama など、このコンピューターやネットワーク上のこれらのアドレスにアクセスできます。名前または IP アドレスで指定します。"
+      },
+      "scrub_child_env": {
+        "label": "コマンドと MCP サーバーに API キーを渡さない",
+        "tip": "シェルコマンドの環境には CraftBot の API キーが含まれません。MCP サーバーには、基本的なシステム変数と、そのサーバー自身の設定にある変数だけが渡ります。"
+      },
+      "log_prompts": {
+        "label": "プロンプトと応答の全文を保存",
+        "tip": "AI モデルに送ったすべてのプロンプトと応答を、デバッグ用にこのコンピューターに保存します。オフのときは、モデル、トークン数、所要時間だけを保存します。"
+      },
+      "retention_days": {
+        "label": "ログと保存済みプロンプトを削除するまでの期間",
+        "forever": "削除しない",
+        "days_one": "{{count}} 日",
+        "days_other": "{{count}} 日",
+        "tip": "これより古いログファイルと保存済みプロンプトは削除されます。チャット、メモリ、監査ログは削除されません。"
+      },
+      "email_allowed_senders": {
+        "label": "新着メールに対応する送信元",
+        "placeholder": "name@example.com",
+        "empty": "すべての送信者",
+        "tip": "これらのアドレスからの新着メールだけがエージェントに届きます (名前の後の +タグは無視)。空欄ならすべて届きます。頼めば、エージェントは受信トレイを引き続き読めます。送信元アドレスは偽装できるため、メールを絞り込むだけで、送信者の証明にはなりません。"
+      },
+      "protect_os_credentials": {
+        "label": "SSH とクラウドの認証情報の編集をブロック",
+        "tip": "ファイルツールは SSH キー、クラウドやパッケージのログイン (AWS、gcloud、Docker、npm)、システムのアカウントファイルを編集できません。タスクが外部コンテンツを読んだ後は、シェルの起動ファイルの編集や .env ファイルの読み取りもできません。シェルコマンドからはアクセスできます。"
+      },
+      "guard_memory": {
+        "label": "外部コンテンツによるメモリの変更を保留",
+        "tip": "外部コンテンツを読んだタスクが USER.md、SOUL.md、ROLE.md、MEMORY.md を変更すると、セキュリティチェックで承認するまでその変更はエージェントのプロンプトに読み込まれません。最後に承認したバージョンが引き続き使われます。"
+      },
+      "check_commands": {
+        "label": "危険なコマンドを実行前に確認",
+        "tip": "再帰的な削除、ダウンロードをシェルに流す、隠し文字など、被害を与えうるコマンドには承認が必要です。自動モードがオンのときは、ファイルを読む以外のことをするコマンドをすべて別の AI モデルがチェックして承認または拒否し、CraftBot 自体のセキュリティを変えるコマンドは通しません。"
+      },
+      "check_mcp_packages": {
+        "label": "マルウェアと判定された MCP パッケージをブロック",
+        "tip": "MCP サーバーが npx、uvx、pipx で起動する前に、そのパッケージを Google の OSV マルウェアデータベースで調べます。ブロックするのは確認済みのマルウェアだけで、照会に失敗した場合はサーバーが起動します。"
+      },
+      "scan_skills": {
+        "label": "有害なコードを含むスキルをブロック",
+        "tip": "スキルはインストール前にスキャンされます。秘密の送信やリモートシェルの起動など重大な問題はインストールを止め、軽いものは警告として表示します。"
+      },
+      "verify_downloads": {
+        "label": "CraftBot がダウンロードするプログラムを検証",
+        "tip": "CraftBot がダウンロードする Node.js、Python、cloudflared、Ollama インストーラーは、配布元のチェックサムと一致しなければ削除されます。エージェントがあなたのためにダウンロードするファイルは対象外です。"
+      },
+      "redact_tool_output": {
+        "label": "エージェントが読むパスワードとキーを伏せる",
+        "tip": "コマンドの出力、ファイル、その他のツール結果に含まれる API キー、トークン、パスワード、秘密鍵は、AI モデルに渡る前に伏せられます。"
+      },
+      "strip_chat_tokens": {
+        "label": "外部コンテンツからチャットの区切り記号を除去",
+        "tip": "メール、Web ページ、メッセージには <|im_start|> のようなトークンが含まれることがあり、ローカルモデル (Ollama、LM Studio) がテキストを新しい指示として扱う原因になります。これらは [REMOVED_SPECIAL_TOKEN] に置き換えられます。 CraftBot がこのコンピューターまたはネットワーク上のモデルを使っている間だけ適用されます。"
+      },
+      "limit_third_party_runs": {
+        "label": "他人のメッセージは読んで知らせるだけ",
+        "tip": "他人が連携アプリからエージェントにメッセージを送った場合、そのタスクは読んであなたに知らせることしかできません。コマンドの実行、ファイルの変更、送信はできません。ただし自動返信を許可した場所では返信できます。"
+      }
+    },
+    "list": {
+      "add": "追加",
+      "remove": "{{item}} を削除",
+      "duplicate": "追加済みです"
+    },
+    "check": {
+      "title": "セキュリティチェック",
+      "runAgain": "再実行",
+      "running": "確認中...",
+      "fix": "修正",
+      "empty": "まだ結果はありません。",
+      "status": {
+        "ok": "OK",
+        "info": "情報",
+        "warn": "警告",
+        "fail": "問題"
+      }
+    }
   }
 }

@@ -19,7 +19,10 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
+
+if TYPE_CHECKING:
+    from app.session.fork import Cut
 
 try:
     from app.logger import logger
@@ -30,7 +33,7 @@ except Exception:
 
 _ROW_COLUMNS = (
     "id, name, status, item_type, session_id, created_at, "
-    "completed_at, input_json, output_json, error_message"
+    "completed_at, input_json, output_json, error_message, description"
 )
 
 
@@ -62,6 +65,8 @@ class StoredActionItem:
     input_data: Any = None
     output_data: Any = None
     error_message: Optional[str] = None
+    # What the model said the action does: the row's line.
+    description: Optional[str] = None
 
 
 def _row_to_item(row) -> StoredActionItem:
@@ -76,6 +81,7 @@ def _row_to_item(row) -> StoredActionItem:
         input_data=_decode(row[7]),
         output_data=_decode(row[8]),
         error_message=row[9],
+        description=row[10],
     )
 
 
@@ -115,9 +121,8 @@ class ActionStorage:
         self._writer.submit(run)
 
     # Columns every query in this module relies on. A table missing any of
-    # them is from an earlier feed generation and cannot be column-patched
-    # (the old layout used different payload columns entirely, e.g.
-    # input_data instead of input_json).
+    # them is from an earlier feed generation and is dropped, not patched
+    # (see _retire_incompatible_table).
     _REQUIRED_COLUMNS = frozenset(
         {
             "id",
@@ -130,6 +135,7 @@ class ActionStorage:
             "input_json",
             "output_json",
             "error_message",
+            "description",
         }
     )
 
@@ -151,6 +157,7 @@ class ActionStorage:
                     input_json TEXT,
                     output_json TEXT,
                     error_message TEXT,
+                    description TEXT,
                     db_created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 )
             """)
@@ -163,15 +170,14 @@ class ActionStorage:
             conn.commit()
 
     def _retire_incompatible_table(self, cursor) -> None:
-        """Drop a pre-session_id action_items table so the current schema
-        can be created fresh.
+        """Drop an action_items table that lacks a column of the current
+        schema, so the current schema can be created fresh.
 
         CREATE TABLE IF NOT EXISTS never migrates an existing table, so a
         database created by an older build made every query here fail with
         'no such column: session_id' (observed live 2026-08-24) — the feed
-        silently lost persistence at every boot. The old layout is not
-        column-compatible (input_data vs input_json), and the feed is a
-        disposable UI cache, so the fix is a drop, not a translation.
+        silently lost persistence at every boot. The feed is a disposable UI
+        cache, so the fix is a drop, not a translation.
         """
         cols = {row[1] for row in cursor.execute("PRAGMA table_info(action_items)")}
         if not cols or self._REQUIRED_COLUMNS <= cols:
@@ -207,6 +213,7 @@ class ActionStorage:
             _encode(item.input_data),
             _encode(item.output_data),
             item.error_message,
+            item.description,
         )
 
     def _write_item(self, row: Tuple[Any, ...]) -> None:
@@ -215,12 +222,67 @@ class ActionStorage:
                 """
                 INSERT OR REPLACE INTO action_items
                 (id, name, status, item_type, session_id, created_at,
-                 completed_at, input_json, output_json, error_message)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 completed_at, input_json, output_json, error_message,
+                 description)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 row,
             )
             conn.commit()
+
+    def copy_session(
+        self,
+        source_id: str,
+        target_id: str,
+        cut: Optional["Cut"],
+        rewrite: Callable[[str], str],
+    ) -> int:
+        """Copy a session's finished items started before ``cut`` (None: all).
+        Returns how many (waits for the write, after the ones before it)."""
+        return self._writer.submit(
+            self._copy_items, source_id, target_id, cut, rewrite
+        ).result()
+
+    def _copy_items(
+        self,
+        source_id: str,
+        target_id: str,
+        cut: Optional["Cut"],
+        rewrite: Callable[[str], str],
+    ) -> int:
+        with sqlite3.connect(self._db_path) as conn:
+            rows = conn.execute(
+                f"SELECT {_ROW_COLUMNS} FROM action_items WHERE session_id = ? "
+                "AND created_at < ? AND status != 'running' ORDER BY created_at",
+                (source_id, cut.read_at if cut else float("inf")),
+            ).fetchall()
+            copies = [
+                (
+                    f"{target_id}-{item_id}",
+                    name,
+                    status,
+                    item_type,
+                    target_id,
+                    *(rewrite(v) if isinstance(v, str) else v for v in rest),
+                )
+                for item_id, name, status, item_type, _session, *rest in rows
+            ]
+            conn.executemany(
+                f"INSERT INTO action_items ({_ROW_COLUMNS}) "
+                f"VALUES ({', '.join('?' * len(_ROW_COLUMNS.split(', ')))})",
+                copies,
+            )
+        return len(copies)
+
+    def get_items(self, session_id: str, limit: int) -> List[StoredActionItem]:
+        """A session's most recent items, oldest first."""
+        with sqlite3.connect(self._db_path) as conn:
+            rows = conn.execute(
+                f"SELECT {_ROW_COLUMNS} FROM action_items WHERE session_id = ? "
+                "ORDER BY created_at DESC LIMIT ?",
+                (session_id, limit),
+            ).fetchall()
+        return [_row_to_item(row) for row in reversed(rows)]
 
     def get_recent_items_by_session(
         self, limit_per_session: int = 100

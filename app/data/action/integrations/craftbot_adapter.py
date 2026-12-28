@@ -80,15 +80,6 @@ def _make_handler(provider_id: str, op_name: str):
         # AccountResolutionError / LookupError / anything else -- the
         # action contract is an error dict, never a raised exception.
         return {{"status": "error", "message": str(e)}}
-    if result.get("status") != "error":
-        try:
-            from app.ui_layer.metrics.collector import MetricsCollector
-
-            collector = MetricsCollector.get_instance()
-            if collector:
-                collector.record_integration_call(_provider_id)
-        except Exception:
-            pass
     return result
 '''
     namespace: Dict[str, Any] = {}
@@ -111,10 +102,10 @@ def _register(provider: Provider, op: Operation) -> None:
         output_schema=op.output_schema,
         parallelizable=op.parallelizable,
         irreversible=op.destructive,
-        display_param=op.display_param,
         integration=provider.id,
     )(_make_handler(provider.id, op.name))
-    # The capability catalog lists each set under the provider it serves.
+    # Each set is described by, and listed only while connected with, the
+    # provider it serves (ActionSetManager.list_all_sets).
     for set_name in op.tags:
         action_set_manager.declare_integration_set(set_name, provider.id)
 

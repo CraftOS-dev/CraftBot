@@ -69,7 +69,7 @@
   list-style: none;
 }
 
-/* One line per task; the input it was started with is its tooltip. */
+/* One line per task; its whole line is its tooltip. */
 .task {
   display: flex;
   align-items: center;
@@ -89,15 +89,20 @@
   width: 16px;
 }
 
+/* What the task does, as its chat row says it; keeps its width before the
+   muted part beside it gives up any. */
 .taskName {
-  flex-shrink: 0;
-  font-weight: var(--font-medium);
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-primary);
 }
 
-/* What it is doing now; takes the room left and truncates. */
+/* "with <action>" and what it is doing now; takes the room left and
+   truncates first. */
 .taskDetail {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

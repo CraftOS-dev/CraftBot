@@ -19,6 +19,7 @@ from app.subagent import list_subagent_names, get_subagent_definition
 
 @action(
     name="spawn_subagent",
+    effects=[],
     description="\n".join(
         [
             "Spawn a sub-agent in an isolated context for ONE FOCUSED job; "
@@ -148,7 +149,6 @@ from app.subagent import list_subagent_names, get_subagent_definition
         "simulated_mode": True,
     },
     background="always",
-    display_param="query",
     icon="Bot",
 )
 async def spawn_subagent(input_data: dict) -> dict:

@@ -3,6 +3,8 @@ from agent_core import action
 
 @action(
     name="web_search",
+    effects=[],
+    result_source="network",
     description="""Performs web search and returns search result snippets with markdown hyperlinks.
 - Uses Google Custom Search API (if credentials exist) or DuckDuckGo fallback
 - Returns search result blocks with title, URL, and content snippets
@@ -54,7 +56,6 @@ from agent_core import action
         "num_results": 5,
         "simulated_mode": True,
     },
-    display_param="query",
     icon="Search",
 )
 def web_search(input_data: dict) -> dict:

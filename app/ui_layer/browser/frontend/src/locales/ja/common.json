@@ -37,7 +37,6 @@
     "install": "インストール",
     "connect": "接続",
     "disconnect": "切断",
-    "learnMore": "詳しく見る",
     "viewAll": "すべて表示",
     "showMore": "もっと見る",
     "showLess": "表示を減らす"
@@ -66,7 +65,6 @@
     "enabled": "有効",
     "disabled": "無効",
     "connected": "接続済み",
-    "disconnected": "未接続",
     "comingSoon": "近日公開"
   },
   "errorCategory": {

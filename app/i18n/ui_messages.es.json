@@ -5,6 +5,7 @@
   "model_no_model_specified": "No se ha especificado ningún modelo",
   "model_test_failed": "La prueba falló",
   "model_api_key_in_use": "Esta clave es la única credencial de {provider}, tu proveedor de modelos activo. Elige otro proveedor antes de quitarla.",
+  "settings_file_unreadable": "CraftBot no pudo leer su configuración, así que por ahora usa la predeterminada. Tu configuración y tus claves de API siguen guardadas.",
 
   "agentapp_project_created": "Proyecto creado, iniciando el desarrollo...",
   "agentapp_dev_run_failed": "Error al iniciar la ejecución de desarrollo",
@@ -14,10 +15,18 @@
   "agentapp_app_id_name_required": "El ID y el nombre de la app son obligatorios",
   "agentapp_installing_marketplace": "Instalando desde el marketplace...",
 
+  "session_fork_title": "{title} (bifurcación)",
+  "session_fork_busy": "El agente sigue trabajando. Prueba /fork de nuevo cuando termine.",
+  "session_fork_empty": "Todavía no hay nada que bifurcar.",
+
   "memory_disabled": "La memoria está desactivada. Activa primero el modo de memoria.",
   "memory_no_unprocessed_events": "No hay mensajes pendientes de procesar.",
   "memory_processing_started": "Procesamiento de memoria iniciado",
   "memory_processing_running": "El procesamiento de memoria ya está en curso.",
+  "agent_import_folder_empty": "No contiene ningún agente.",
+  "agent_import_too_large": "Esta carpeta es demasiado grande. Suelta solo la carpeta del agente.",
+  "agent_import_gone": "Este agente ya no está ahí. Vuelve a buscar.",
+  "agent_import_found": "Encontrado en este ordenador: {agents}. Para traer a CraftBot la personalidad, la memoria, las habilidades y las tareas programadas de un agente, abre Ajustes > General > Importar de otro agente.",
 
   "schedule_not_found": "Programación no encontrada",
 
@@ -35,9 +44,13 @@
   "update_up_to_date": "CraftBot está actualizado (v{current}).",
   "update_available": "Actualización disponible: v{current} → v{latest}",
   "update_available_starting": "Actualización disponible: v{current} → v{latest}. Iniciando la actualización...",
-  "update_launching": "Iniciando el actualizador en una nueva ventana (descargando {branch})...",
-  "update_shutting_down": "Cerrando; el actualizador volverá a abrir CraftBot en breve.",
-  "update_failed": "Error al actualizar: {error}",
+  "update_restarting": "CraftBot se cierra ahora y se vuelve a iniciar solo.",
+  "update_waiting": "Chats en curso: {sessions}. La actualización comienza cuando terminen.\nPara iniciarla ahora: /update --now. Para cancelarla: /update --cancel.",
+  "update_cancelled": "La actualización se canceló.",
+  "update_done": "CraftBot se ha actualizado. Ahora usa la versión v{version}.",
+  "update_rolled_back": "La actualización no se completó. CraftBot volvió a la versión v{version}.",
+  "update_failed": "La actualización no se inició. Inténtalo de nuevo más tarde.",
+  "crash_restarted": "CraftBot se detuvo de forma inesperada y se ha vuelto a iniciar. El trabajo pendiente continúa.",
 
   "onboarding_intro_title": "Encantado de conocerte, ¡soy CraftBot!",
   "onboarding_intro_desc": "Encantado de conocerte, ¡soy CraftBot! Estoy aquí para ayudarte con el trabajo o la vida. Ahora, antes de empezar, hay algunos ajustes básicos que debemos configurar.",

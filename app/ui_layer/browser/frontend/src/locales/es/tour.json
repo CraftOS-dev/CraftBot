@@ -29,10 +29,6 @@
       "title": "Importar",
       "description": "Trae una Agent App existente desde un ZIP, una carpeta o una URL de git."
     },
-    "dashboard": {
-      "title": "Panel de CraftBot",
-      "description": "Una sala de control en vivo para CraftBot, que hace seguimiento del uso, la actividad y el estado del sistema."
-    },
     "memory": {
       "title": "Memoria de CraftBot",
       "description": "Todo lo que CraftBot aprende sobre ti y tu trabajo vive aquí como un grafo navegable de recuerdos, entidades y archivos. Cuanto más uses CraftBot, mejor te recordará."

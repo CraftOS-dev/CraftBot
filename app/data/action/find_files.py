@@ -3,6 +3,7 @@ from agent_core import action
 
 @action(
     name="find_files",
+    effects=[],
     description="Finds files by name or pattern across the system. Supports wildcards and recursive search. Use absolute paths for base_directory.",
     mode="CLI",
     platforms=["linux", "darwin"],
@@ -57,7 +58,6 @@ from agent_core import action
         "base_directory": "/home/user/Documents",
         "simulated_mode": True,
     },
-    display_param="pattern",
     icon="FileSearch",
 )
 def find_file_by_name(input_data: dict) -> dict:
@@ -98,6 +98,7 @@ def find_file_by_name(input_data: dict) -> dict:
 
 @action(
     name="find_files",
+    effects=[],
     description="Finds files by name or pattern across the system. Supports wildcards and recursive search. Use absolute paths for base_directory.",
     mode="CLI",
     platforms=["windows"],
@@ -152,7 +153,6 @@ def find_file_by_name(input_data: dict) -> dict:
         "base_directory": "C:/Users/user/Documents",
         "simulated_mode": True,
     },
-    display_param="pattern",
     icon="FileSearch",
 )
 def find_file_by_name_windows(input_data: dict) -> dict:

@@ -3,7 +3,7 @@ import connectionReducer from './slices/connectionSlice'
 import messagesReducer from './slices/messagesSlice'
 import activityReducer from './slices/activitySlice'
 import sessionsReducer from './slices/sessionsSlice'
-import dashboardReducer from './slices/dashboardSlice'
+import usageStatsReducer from './slices/usageStatsSlice'
 import onboardingReducer from './slices/onboardingSlice'
 import localLlmReducer from './slices/localLlmSlice'
 import agentAppReducer from './slices/agentAppSlice'
@@ -14,6 +14,7 @@ import memorySettingsReducer from './slices/memorySettingsSlice'
 import skillsSettingsReducer from './slices/skillsSettingsSlice'
 import commandsSettingsReducer from './slices/commandsSettingsSlice'
 import proactiveSettingsReducer from './slices/proactiveSettingsSlice'
+import securityReducer from './slices/securitySlice'
 import generalSettingsReducer from './slices/generalSettingsSlice'
 import modelSettingsReducer from './slices/modelSettingsSlice'
 import reasoningReducer from './slices/reasoningSlice'
@@ -36,7 +37,6 @@ const LARGE_STATE_PATHS = [
   'messages',
   'activity',
   'agentApp',
-  'dashboard',
   'memorySettings',
   'workspace',
   'ui',
@@ -48,7 +48,7 @@ export const store = configureStore({
     messages: messagesReducer,
     activity: activityReducer,
     sessions: sessionsReducer,
-    dashboard: dashboardReducer,
+    usageStats: usageStatsReducer,
     onboarding: onboardingReducer,
     localLlm: localLlmReducer,
     agentApp: agentAppReducer,
@@ -59,6 +59,7 @@ export const store = configureStore({
     skillsSettings: skillsSettingsReducer,
     commandsSettings: commandsSettingsReducer,
     proactiveSettings: proactiveSettingsReducer,
+    security: securityReducer,
     generalSettings: generalSettingsReducer,
     modelSettings: modelSettingsReducer,
     reasoning: reasoningReducer,

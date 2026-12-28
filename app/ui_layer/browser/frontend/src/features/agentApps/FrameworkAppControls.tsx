@@ -9,7 +9,7 @@ import { IconButton } from '../../components/ui/IconButton'
 import navStyles from '../../components/layout/NavBar.module.css'
 import styles from './FrameworkAppList.module.css'
 
-export function FrameworkAppControls({ app, menu = false, compact = false }: { app: FrameworkRegistryApp; menu?: boolean; compact?: boolean }) {
+export function FrameworkAppControls({ app, menu = false, compact = false, panel = false }: { app: FrameworkRegistryApp; menu?: boolean; compact?: boolean; panel?: boolean }) {
   const { t } = useTranslation(['agentapp', 'settings'])
   const dispatch = useAppDispatch()
   const connected = useAppSelector(state => state.connection.connected)
@@ -34,7 +34,7 @@ export function FrameworkAppControls({ app, menu = false, compact = false }: { a
     'aria-label': t(operation === 'start' ? 'registry.lifecycle.startApp' : 'registry.lifecycle.stopApp', { name: app.name }),
     title: t(operation === 'start' ? 'registry.lifecycle.startHint' : 'registry.lifecycle.stopHint'),
   }
-  const iconSize = menu ? 13 : 16
+  const iconSize = panel ? 12 : menu ? 13 : 16
   const icon = busy ? <Loader2 size={iconSize} className={styles.spinner} />
     : operation === 'start' ? <Play size={iconSize} /> : <Square size={iconSize} />
   if (menu) return supported && <button className={navStyles.sessionMenuItem} {...props}>{icon}{label}</button>
@@ -44,6 +44,8 @@ export function FrameworkAppControls({ app, menu = false, compact = false }: { a
     const { title, ...rest } = props
     return supported && <IconButton {...rest} tooltip={title} icon={icon} />
   }
+  // The app's panel: its header says how the app runs, so only the button.
+  if (panel) return supported && <Button {...props} variant="ghost" size="sm" icon={icon}>{label}</Button>
   return <div className={styles.controls}>
     {supported && <Button {...props} icon={icon}>{label}</Button>}
     <FrameworkAppFeedback app={app} />
