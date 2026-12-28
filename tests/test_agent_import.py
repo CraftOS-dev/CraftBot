@@ -378,6 +378,11 @@ def test_claude_code(tmp_path):
     assert [path.name for path in content.skills] == ["deploy"]
     assert content.tools[0].needs == ["X_KEY"]
     assert "topsecret" not in repr(content)
+    # A long memory comes over in full.
+    fact = " ".join(f"fact-{n}" for n in range(12_000))
+    _write(memory / "port.md", fact)
+    first, *parts = _content(tmp_path, "Claude Code").memory
+    assert first == "Likes tea" and len(parts) > 1 and "".join(parts) == fact
 
 
 def test_codex(tmp_path):
@@ -990,6 +995,13 @@ def test_notes_reach_the_memory_queue(tmp_path, monkeypatch):
     first, second = unprocessed_queue._split_events(text)
     assert first == "[2026-01-02 12:00:00] [user message]: met Ana\n"
     assert second.endswith("[user message]: likes tea\n")
+    # A long note stays one event, in lines that read_file shows whole.
+    note = " ".join(f"[2026-01-02 10:00:00] fact-{n}" for n in range(1500))
+    assert streams.queue_for_memory([(None, note)])
+    text = (tmp_path / "EVENT_UNPROCESSED.md").read_text(encoding="utf-8")
+    *_, long = unprocessed_queue._split_events(text)
+    assert max(map(len, long.splitlines())) < 2000
+    assert " ".join(long.split()).endswith(f"[user message]: {note}")
     monkeypatch.setattr(module, "_is_memory_enabled", lambda: False)
     assert not streams.queue_for_memory([(None, "x")])
 

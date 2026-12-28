@@ -171,8 +171,8 @@ PROCESSING_THRESHOLD_MAX: Final[int] = 100
 
 # MEMORY.md size management: item cap that triggers pruning, the count
 # pruning shrinks down to, and the per-item word limit.
-MEMORY_MAX_ITEMS_DEFAULT: Final[int] = 200
-MEMORY_PRUNE_TARGET_DEFAULT: Final[int] = 135
+MEMORY_MAX_ITEMS_DEFAULT: Final[int] = 300
+MEMORY_PRUNE_TARGET_DEFAULT: Final[int] = 200
 MEMORY_ITEM_WORD_LIMIT_DEFAULT: Final[int] = 150
 
 # Default daily auto-processing time (24h clock).

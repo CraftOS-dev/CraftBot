@@ -35,8 +35,8 @@ _MAX_NOTE_DAYS = 30  # daily notes, newest first
 _MAX_SKILLS = 200
 _MAX_JOBS = 200
 _MAX_DATABASE_BYTES = 1024**3
-# One note: long enough for a paragraph, short enough to be judged alone.
-_NOTE_CHARS = 1500
+# One note, in full. A longer one comes over as several notes.
+_NOTE_CHARS = 50_000
 
 SKIPPED_FOLDERS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
 
@@ -180,6 +180,12 @@ def _document(text: str) -> str:
     return text[:_MAX_TEXT_CHARS] if written else ""
 
 
+def _pieces(note: str) -> List[str]:
+    return [
+        note[start : start + _NOTE_CHARS] for start in range(0, len(note), _NOTE_CHARS)
+    ]
+
+
 def _notes(text: str, separator: Optional[str] = None) -> List[str]:
     """A memory file as single notes: its bullets and paragraphs, each with
     the heading it stands under."""
@@ -198,11 +204,7 @@ def _notes(text: str, separator: Optional[str] = None) -> List[str]:
         block = re.sub(r"\s+", " ", re.sub(r"^\s*[-*]\s+", "", block)).strip()
         if not block or re.fullmatch(r"[-=_*\s]+|<!--.*-->", block):
             continue
-        note = f"{heading}: {block}" if heading else block
-        notes += [
-            note[start : start + _NOTE_CHARS]
-            for start in range(0, len(note), _NOTE_CHARS)
-        ]
+        notes += _pieces(f"{heading}: {block}" if heading else block)
     return notes
 
 
@@ -641,8 +643,7 @@ def _read_layout(agent: FoundAgent, layout: Layout, content: AgentContent) -> No
             other.parent == path.parent for other in files if other != path
         ):
             text = re.sub(r"\A---\n.*?\n---\n", "", read(path), flags=re.DOTALL)
-            if text := re.sub(r"\s+", " ", text).strip():
-                content.memory.append(text[:_NOTE_CHARS])
+            content.memory += _pieces(re.sub(r"\s+", " ", text).strip())
 
     content.skills, _ = _skills(places(*layout.skills), ())
     for file, keys in layout.servers:

@@ -1,5 +1,5 @@
 ---
-version: 18
+version: 19
 purpose: agent operations manual
 ---
 
@@ -1711,8 +1711,8 @@ proactive:
 
 memory:
   enabled: bool                  (master switch for memory_search and memory pipeline)
-  max_items: int                 (default 200; cap on MEMORY.md before pruning)
-  prune_target: int              (default 135; how many items remain after a prune)
+  max_items: int                 (default 300; cap on MEMORY.md before pruning)
+  prune_target: int              (default 200; how many items remain after a prune)
   item_word_limit: int           (default 150; words per stored memory item)
   processing_threshold: int      (default 25; min total unprocessed events before a memory run fires)
 
@@ -3350,12 +3350,12 @@ memory_search is for "what do I know about" questions. Grep is for "find this ex
 
 ### Memory pruning
 
-When MEMORY.md exceeds `memory.max_items` in settings.json (default 200), pruning kicks in:
+When MEMORY.md exceeds `memory.max_items` in settings.json (default 300), pruning kicks in:
 
 ```
 1. the pruning instruction is folded into the same memory-processing run
 2. processor keeps high-utility entries regardless of age, drops the least useful
-3. trims down to about memory.prune_target (default 135) items
+3. trims down to about memory.prune_target (default 200) items
 4. discarded entries are dropped (not archived)
 ```
 
@@ -3402,8 +3402,8 @@ In [app/config/settings.json](app/config/settings.json) `memory` block (see `## 
 memory.enabled            bool. If false, memory_search returns empty + no
                           pipeline runs. Pipeline trigger is skipped at the
                           react level (is_memory_enabled() check).
-memory.max_items          int (default 200). Trigger threshold for pruning.
-memory.prune_target       int (default 135). Target size after a prune.
+memory.max_items          int (default 300). Trigger threshold for pruning.
+memory.prune_target       int (default 200). Target size after a prune.
 memory.item_word_limit    int (default 150). Soft cap on words per stored item.
 memory.processing_threshold  int (default 25, max 100). Minimum unprocessed
                           events before the daily run proceeds; 0 = no minimum.
