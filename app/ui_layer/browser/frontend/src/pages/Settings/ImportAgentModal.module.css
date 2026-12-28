@@ -204,6 +204,50 @@ div.body.full {
   min-width: 76px;
 }
 
+/* What is copied, in full: it scrolls in its own box. */
+.request {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.request > span {
+  line-height: 32px;
+}
+
+.prompt {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  height: 128px;
+  padding: var(--space-1);
+  border: 1px solid var(--border-primary);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+  background: var(--bg-primary);
+}
+
+.prompt p {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  overflow-y: auto;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+
+.prompt p:focus-visible {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 2px;
+}
+
 .drop {
   display: flex;
   flex: 1;
@@ -211,7 +255,7 @@ div.body.full {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-height: 148px;
+  min-height: 104px;
   border: 1.5px dashed var(--border-secondary);
   border-radius: calc(var(--radius-xl) * var(--corner-scale));
   corner-shape: var(--corner-continuous);

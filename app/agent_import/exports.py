@@ -64,11 +64,13 @@ def _document(text: str) -> Optional[Dict[str, Any]]:
             data = json.loads(candidate)
         except ValueError:
             continue
-        if isinstance(data, dict) and _PARTS & data.keys():
+        # The request itself is no answer: pasted back, or repeated before one.
+        if isinstance(data, dict) and _PARTS & data.keys() and data != _EXAMPLE:
             return data
     return None
 
 
+_EXAMPLE = json.loads(_SHAPE)
 _PARTS = {"persona", "about_me", "memories", "skills", "schedules", "tools"}
 
 

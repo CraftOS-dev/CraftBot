@@ -525,6 +525,14 @@ def test_an_answer_that_is_no_copy(tmp_path, text):
     assert not list(tmp_path.iterdir())
 
 
+def test_the_request_is_no_answer(tmp_path):
+    request = SOURCES[0].request
+    assert not exports.unpack(request, tmp_path / "asked")
+    blocks = f"```json\n{exports._SHAPE}\n```\n```json\n{json.dumps(ANSWER)}\n```"
+    assert exports.unpack(blocks, tmp_path)
+    assert "I am calm." in (tmp_path / "SOUL.md").read_text(encoding="utf-8")
+
+
 def test_an_answer_cannot_write_elsewhere(tmp_path):
     skill = {"name": "../../../evil", "instructions": "x"}
     folder = tmp_path / "in" / "here"
@@ -812,6 +820,36 @@ def test_a_schedule_with_a_name_that_is_taken(craftbot):
     jobs = craftbot.manager.get_jobs(enabled_only=False)
     assert [job.instruction for job in jobs if job.name == "Brief"] == ["mine"]
     assert all(job["known"] for job in craftbot.plan("Molty")["schedules"])
+    # The user removes the one that was brought: it can come again.
+    (mine, *others) = jobs
+    for job in others:
+        craftbot.manager.remove_job(job.id)
+    assert not any(job["known"] for job in craftbot.plan("Molty")["schedules"])
+
+
+def test_two_schedules_with_one_name(craftbot, tmp_path):
+    jobs = [
+        {"name": "Check", "prompt": prompt, "schedule": "0 8 * * *"}
+        for prompt in ("mail", "calendar")
+    ]
+    file = _write(
+        tmp_path / "copy.json", json.dumps({"name": "Nova", "schedules": jobs})
+    )
+    (agent,) = craftbot.importer.take_file("chatgpt", file)
+    ids = [job["id"] for job in craftbot.importer.plan(agent["path"])["schedules"]]
+    result = craftbot.importer.apply(agent["path"], Choice(schedules=ids))
+    assert result["schedules"]["added"] == ["Check", "Check (Nova)"]
+
+
+def test_an_answer_with_other_words_brings_no_second_schedule(craftbot, tmp_path):
+    for words in ("Send it", "Please send it"):
+        jobs = [{"name": "Brief", "prompt": words, "schedule": "0 8 * * *"}]
+        file = _write(tmp_path / "copy.json", json.dumps({"schedules": jobs}))
+        (agent,) = craftbot.importer.take_file("chatgpt", file)
+        (job,) = craftbot.importer.plan(agent["path"])["schedules"]
+        assert job["known"] == (words != "Send it")
+        craftbot.importer.apply(agent["path"], Choice(schedules=[job["id"]]))
+    assert len(craftbot.manager.get_jobs(enabled_only=False)) == 1
 
 
 def test_a_section_the_user_changed_is_told_apart(craftbot):

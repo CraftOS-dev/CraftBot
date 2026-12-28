@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, Check, ChevronDown, Clock, Contact, ExternalLink, FileDown, Loader2, NotebookText, Package, Plug, Tag, UserRound, Waypoints } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, Clock, Contact, Copy, ExternalLink, FileDown, Loader2, NotebookText, Package, Plug, Tag, UserRound, Waypoints } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { AgentLogo } from '../../components/agents/AgentLogo'
 import { copyText } from '../../components/MiniBrowser/clipboard'
-import { Button, Modal, ModalBody, ModalFooter } from '../../components/ui'
+import { Button, IconButton, Modal, ModalBody, ModalFooter } from '../../components/ui'
 import { formatDate } from '../../i18n/format'
 import { useAppSelector } from '../../store/hooks'
 import { selectAgentProfilePictureUrl } from '../../store/selectors/agent'
@@ -47,6 +47,8 @@ const PART_ICONS = {
 }
 /** How often CraftBot looks for the file the other agent saves. */
 const LOOK_MS = 3000
+/** How long the copy button shows that it copied. */
+const COPIED_MS = 2000
 
 /** Settings > General > Import from another agent: say where the agent lives
  *  now, let CraftBot get it from there, choose what comes over. */
@@ -230,6 +232,8 @@ function Get({ source, name, onTake, look }: {
   look: () => void
 }) {
   const { t } = useTranslation('settings')
+  // The step stays done; its button can copy again.
+  const [sent, setSent] = useState(false)
   const [copied, setCopied] = useState(false)
   const [over, setOver] = useState(false)
   const latest = useRef({ onTake, look })
@@ -263,13 +267,29 @@ function Get({ source, name, onTake, look }: {
     }
   }, [])
 
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), COPIED_MS)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+
+  const copy = async () => {
+    if (!await copyText(source.request)) return
+    setSent(true)
+    setCopied(true)
+  }
+  const copyLabel = t(copied ? 'agentImport.copied' : 'agentImport.copyButton')
+
   return (
     <ol className={styles.steps}>
-      <li data-done={copied}>
-        <span>{t('agentImport.copy')}</span>
-        <Button variant={copied ? 'secondary' : 'primary'} size="sm" onClick={() => void copyText(source.request).then(setCopied)}>
-          {t(copied ? 'agentImport.copied' : 'agentImport.copyButton')}
-        </Button>
+      <li data-done={sent}>
+        <div className={styles.request}>
+          <span>{t('agentImport.copy')}</span>
+          <div className={styles.prompt}>
+            <p tabIndex={0}>{source.request}</p>
+            <IconButton size="sm" icon={copied ? <Check size={16} /> : <Copy size={16} />} tooltip={copyLabel} aria-label={copyLabel} onClick={() => void copy()} />
+          </div>
+        </div>
       </li>
       <li>
         <span>{t('agentImport.send', { name })}</span>

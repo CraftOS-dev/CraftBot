@@ -258,7 +258,7 @@ class AgentImport:
         before = self._load().get("agents", {}).get(agent.path, {})
         known_notes = set(before.get("notes") or [])
         installed, servers = _installed_skills(), _server_names()
-        jobs = self._existing_jobs(agent)
+        is_here = self._is_here(before)
         return {
             "app": agent.app,
             "name": agent.name,
@@ -280,7 +280,7 @@ class AgentImport:
                     "name": job.name,
                     "slots": job.slots,
                     "enabled": job.enabled,
-                    "known": all(key in jobs for key in _job_keys(job)),
+                    "known": all(map(is_here, _job_keys(job))),
                 }
                 for job in content.schedules
             ],
@@ -308,13 +308,14 @@ class AgentImport:
 
     # ── Importing ───────────────────────────────────────────────────────
 
-    def _existing_jobs(self, agent: FoundAgent) -> set:
-        """Name and instruction of each recurring task, with the name it has
-        in ``agent``."""
-        return {
-            (job.name.removesuffix(f" ({agent.name})"), job.instruction)
-            for job in self._manager.get_jobs(enabled_only=False)
-        }
+    def _is_here(self, before: Mapping[str, Any]) -> Callable[[Tuple[str, str]], bool]:
+        """Whether a recurring task (name and instruction) is here already. One
+        that was brought before is, also when the agent words it anew."""
+        jobs = self._manager.get_jobs(enabled_only=False)
+        same = {(job.name, job.instruction) for job in jobs}
+        names = {job.name for job in jobs}
+        brought = before.get("schedules") or {}
+        return lambda key: key in same or brought.get(key[0]) in names
 
     def apply(self, path: str, choice: Choice) -> Dict[str, Any]:
         """Bring the chosen parts over. A part that fails does not stop the
@@ -361,7 +362,9 @@ class AgentImport:
             attempt(
                 "schedules",
                 choice.schedules,
-                lambda: self._import_schedules(agent, content, choice.schedules),
+                lambda: self._import_schedules(
+                    agent, content.schedules, choice.schedules, entry
+                ),
             )
             attempt("tools", choice.tools, lambda: _import_tools(content, choice.tools))
             if choice.name:
@@ -406,18 +409,23 @@ class AgentImport:
         return len(new)
 
     def _import_schedules(
-        self, agent: FoundAgent, content: AgentContent, chosen: List[str]
+        self,
+        agent: FoundAgent,
+        schedules: List[Schedule],
+        chosen: List[str],
+        entry: Dict[str, Any],
     ) -> Dict[str, List[Any]]:
         from app.ui_layer.settings.proactive_settings import add_cron_job
 
-        existing = self._existing_jobs(agent)
+        is_here = self._is_here(entry)
+        brought = entry.setdefault("schedules", {})
         names = {job.name for job in self._manager.get_jobs(enabled_only=False)}
         added, failed = [], []
-        for job in content.schedules:
+        for job in schedules:
             if _job_id(job) not in chosen:
                 continue
             for slot, key in zip(job.slots, _job_keys(job)):
-                if key in existing:
+                if is_here(key):
                     continue
                 # Another task has this name: both stay, told apart by the agent.
                 name = f"{key[0]} ({agent.name})" if key[0] in names else key[0]
@@ -430,6 +438,8 @@ class AgentImport:
                 )
                 if result["success"]:
                     added.append(name)
+                    names.add(name)
+                    brought[key[0]] = name
                 else:
                     failed.append(_not_imported(name, result["error"]))
         return {"added": added, "failed": failed}
