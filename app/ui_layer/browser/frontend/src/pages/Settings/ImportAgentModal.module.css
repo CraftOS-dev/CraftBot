@@ -204,7 +204,7 @@ div.body.full {
   min-width: 76px;
 }
 
-/* What is copied, in full, as a quote: it is there to read and copy, never to type in. */
+/* What is copied, in full, as a code block: it is there to copy, never to type in. */
 .request {
   display: flex;
   flex: 1;
@@ -224,14 +224,18 @@ div.body.full {
 .prompt {
   max-height: 128px;
   margin: 0;
-  padding-left: var(--space-3);
-  border-left: 2px solid var(--border-secondary);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-secondary);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+  background: var(--bg-tertiary);
   overflow-y: auto;
   font-size: var(--text-xs);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--text-secondary);
+  cursor: default;
 }
 
 .prompt:focus-visible {

@@ -288,7 +288,7 @@ function Get({ source, name, onTake, look }: {
             <span>{t('agentImport.copy')}</span>
             <IconButton size="sm" icon={copied ? <Check size={16} /> : <Copy size={16} />} tooltip={copyLabel} aria-label={copyLabel} onClick={() => void copy()} />
           </div>
-          <p className={styles.prompt} tabIndex={0}>{source.request}</p>
+          <pre className={styles.prompt} tabIndex={0}>{source.request}</pre>
         </div>
       </li>
       <li>
