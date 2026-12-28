@@ -32,3 +32,11 @@ def test_logo_files_can_share_a_page():
             "http://www.w3.org/", ""
         )
         seen |= set(ids)
+
+
+def test_setup_providers_have_a_logo():
+    from app.onboarding.interfaces.steps import ProviderStep
+
+    icons = LOGOS.parent / "providers/icons"
+    for provider, *_ in ProviderStep.PROVIDERS:
+        assert (icons / f"{provider}.svg").is_file(), provider
