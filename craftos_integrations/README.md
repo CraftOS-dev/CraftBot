@@ -202,6 +202,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | lark              | token       | (none — user supplies App ID + App Secret from open.larksuite.com)       |
 | telegram_bot      | token       | optional `TELEGRAM_SHARED_BOT_TOKEN`, `TELEGRAM_SHARED_BOT_USERNAME` for `invite` flow |
 | telegram_user     | interactive | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`                                   |
+| typeform          | token → oauth | `TYPEFORM_SHARED_CLIENT_ID` (one-click; PKCE, no secret; the id is the https address of a small JSON file). Until set, users paste a personal token |
 | whatsapp_web      | interactive | (none — uses Node bridge + QR scan)                                      |
 | wechat            | interactive | (none — QR scan with WeChat; Tencent iLink bot API)                      |
 | messenger         | interactive | (none: Facebook sign-in window; personal account via fbchat-v2)           |

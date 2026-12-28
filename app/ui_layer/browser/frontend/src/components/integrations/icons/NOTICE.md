@@ -12,6 +12,7 @@ trademarks of their owners and are used here only to identify each service.
 | `higgsfield`, `jira`, `monday` | [SVG Logos](https://github.com/gilbarba/logos) (CC0) |
 | `lark` | [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0) |
 | `posthog` | PostHog's own logomark (`posthog.com/brand`); its black part follows the text colour, as in PostHog's white version |
+| `typeform` | The mark from the header of [typeform.com](https://www.typeform.com) |
 | `composio` | Composio's own mark (`logos.composio.dev`) |
 
 Titles, sizes and empty margins are removed, and the ids inside a file are made
