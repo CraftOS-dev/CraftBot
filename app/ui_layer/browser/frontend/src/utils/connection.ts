@@ -34,16 +34,18 @@ function backendPort(): string | undefined {
 }
 
 /**
- * On a phone, where the computer is once its automatic address changed. The
- * phone's page stays at the address it started with, and what it asks for is
- * passed on (app/phone/sw.js), but not a WebSocket: that goes there directly,
- * with the phone's key.
+ * On a phone, where the WebSocket goes once the computer's automatic address
+ * changed; null while that is still the page's own. The page stays at the
+ * address it started with, and what it asks for is passed on (app/phone/sw.js),
+ * but a WebSocket goes there directly, with a ticket that works once.
  */
-async function newestAddress(): Promise<URL | null> {
-  if (!phoneId || !('caches' in window)) return null
-  const saved = await caches.match('/phone/entry', { cacheName: 'craftbot-phone' })
-  const entry = saved ? new URL(await saved.text()) : null
-  return entry && entry.origin !== window.location.origin ? entry : null
+async function phoneSocketUrl(): Promise<string | null> {
+  const reply = await fetch('/phone/socket', { method: 'POST' })
+  // Not signed in any more, and it could not sign in again: the page that
+  // comes instead says what to do.
+  if (reply.status === 401) window.location.reload()
+  if (!reply.ok) throw new Error(`phone socket request failed: ${reply.status}`)
+  return ((await reply.json()) as { url: string | null }).url
 }
 
 /**
@@ -57,8 +59,8 @@ async function newestAddress(): Promise<URL | null> {
  * directly.
  */
 export async function getWsUrl(): Promise<string> {
-  const elsewhere = await newestAddress()
-  if (elsewhere) return `${elsewhere.protocol === 'https:' ? 'wss:' : 'ws:'}//${elsewhere.host}/ws`
+  const elsewhere = phoneId && await phoneSocketUrl()
+  if (elsewhere) return elsewhere
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   const port = backendPort()
   if (port && port !== window.location.port) {
@@ -81,12 +83,7 @@ export async function getWsProtocols(): Promise<string[]> {
   const resp = await fetch('/api/session-token', { cache: 'no-store' })
   if (!resp.ok) throw new Error(`session token request failed: ${resp.status}`)
   const { token } = (await resp.json()) as { token: string }
-  const elsewhere = await newestAddress()
-  return [
-    'craftbot',
-    `craftbot-auth.${token}`,
-    ...(elsewhere ? [`craftbot-key.${elsewhere.searchParams.get('k')}`] : []),
-  ]
+  return ['craftbot', `craftbot-auth.${token}`]
 }
 
 /**

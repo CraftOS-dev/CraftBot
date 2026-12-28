@@ -1,36 +1,42 @@
-// CraftBot on the phone: shows notifications, and stands between CraftBot's
-// page and the computer. The page keeps the address it started with, so the
-// app on the home screen stays one app. The computer's automatic address
-// changes when CraftBot restarts; a notification brings the newest one, and
-// everything the page asks for then goes there. It keeps no pages and no chats.
-const STORE = 'craftbot-phone'
-const ENTRY = '/phone/entry' // where the newest address is kept
+// CraftBot on the phone: shows notifications, signs the phone in, and stands
+// between CraftBot's page and the computer. The page keeps the address it
+// started with, so the app on the home screen stays one app. The computer's
+// automatic address changes when CraftBot restarts; a notification brings the
+// newest one, and everything the page asks for then goes there. It keeps no
+// pages and no chats.
+__IDENTITY__
 const WAITING_PAGE = __WAITING_PAGE__
+const HERE = self.location.origin
 
-// Where the computer is, when that is not this address: its origin and this
-// phone's key there. null: it is here. undefined: not read yet.
-let away
-async function locate() {
-  const saved = await (await caches.open(STORE)).match(ENTRY)
-  const entry = saved && new URL(await saved.text())
-  away = entry && entry.origin !== self.location.origin
-    ? { origin: entry.origin, key: entry.searchParams.get('k') } : null
-  return away
-}
+let me, home, session
+let loading
+const load = () => loading ??= Promise.all([identity.get('home'), identity.get('session')])
+  .then(([at, now]) => { home = at || HERE; session = now })
+const isSignedIn = () => !!session && session.origin === home && session.until > Date.now() + 60_000
 
-// Ask the computer at its newest address. The answer becomes this address's
-// own: a browser takes no page from another one.
-async function askAway(request, { origin, key }) {
+let signing
+// Whether this phone is signed in now. An hour later it does so again.
+const signIn = () => signing ??= (async () => {
+  me ??= await identity.get('me')
+  if (!me) return false
+  session = await identity.signIn(home, me)
+  if (!session) me = undefined // the computer removed it, or it was connected again
+  return !!session
+})().finally(() => { signing = undefined })
+
+// Send a request to the computer. At another address the answer becomes this
+// address's own: a browser takes no page from another one.
+async function send(request, body) {
+  if (home === HERE) {
+    return body === undefined ? fetch(request) : fetch(request.url, {
+      method: request.method, headers: request.headers, body, credentials: 'same-origin', signal: request.signal,
+    })
+  }
   const { pathname, search } = new URL(request.url)
   const headers = new Headers(request.headers)
-  headers.set('X-CraftBot-Key', key)
-  const reply = await fetch(origin + pathname + search, {
-    method: request.method,
-    headers,
-    body: request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.blob(),
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-    signal: request.signal,
+  headers.set('X-CraftBot-Session', session ? session.token : 'none')
+  const reply = await fetch(home + pathname + search, {
+    method: request.method, headers, body, credentials: 'omit', referrerPolicy: 'no-referrer', signal: request.signal,
   })
   const empty = [204, 205, 304].includes(reply.status)
   const answered = new Headers(reply.headers)
@@ -44,18 +50,28 @@ async function askAway(request, { origin, key }) {
   })
 }
 
+async function ask(request) {
+  await load()
+  if (!isSignedIn()) await signIn()
+  const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.blob()
+  const reply = await send(request, body)
+  // CraftBot started again, or removed this phone.
+  const again = reply.status === 401 && reply.headers.has('X-CraftBot-Sign-In') && await signIn()
+  return again ? send(request, body) : reply
+}
+
 async function answer(request) {
-  const elsewhere = away === undefined ? await locate() : away
   const isPage = request.mode === 'navigate'
-  if (elsewhere && isPage) {
-    // The home screen icon opens the page that let this phone in here.
-    const url = new URL(request.url)
-    if (url.pathname === '/phone/enter') {
-      return Response.redirect(new URL(url.searchParams.get('to') || '/', self.location.origin))
-    }
-  }
   try {
-    const reply = elsewhere ? await askAway(request, elsewhere) : await fetch(request)
+    if (isPage) {
+      // The home screen icon opens the page that let this phone in here.
+      const { pathname, searchParams } = new URL(request.url)
+      if (pathname === '/phone/enter' && (me ??= await identity.get('me'))) {
+        const to = new URL(searchParams.get('to') || '/', HERE)
+        return Response.redirect(to.origin === HERE ? to : HERE)
+      }
+    }
+    const reply = await ask(request)
     // Without the mark it is not CraftBot: Cloudflare says that the address
     // leads nowhere now.
     if (!isPage || reply.type === 'opaqueredirect' || reply.headers.has('X-CraftBot')) return reply
@@ -69,18 +85,20 @@ self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()))
 
 self.addEventListener('fetch', event => {
-  const { request } = event
-  if (new URL(request.url).origin !== self.location.origin) return
-  if (away === null && request.mode !== 'navigate') return
+  const { request } = event, url = new URL(request.url)
+  if (url.origin !== HERE) return
+  // The browser itself shows how far an upload is, and signs in with a cookie.
+  if (home === HERE && request.method !== 'GET' && url.pathname !== '/phone/socket' && isSignedIn()) return
   event.respondWith(answer(request))
 })
 
 self.addEventListener('push', event => {
   const note = event.data ? event.data.json() : {}
   event.waitUntil((async () => {
-    if (note.entry) {
-      await (await caches.open(STORE)).put(ENTRY, new Response(note.entry))
-      await locate()
+    if (note.home) {
+      await load()
+      home = note.home
+      await identity.put('home', home)
     }
     await self.registration.showNotification(note.title || 'CraftBot', {
       body: note.body || '',
@@ -96,8 +114,8 @@ self.addEventListener('push', event => {
 self.addEventListener('notificationclick', event => {
   event.notification.close()
   // The same page, here: the notification names the computer's own address.
-  const { pathname, search } = new URL(event.notification.data.url, self.location.origin)
-  const url = new URL(pathname + search, self.location.origin).href
+  const { pathname, search } = new URL(event.notification.data.url, HERE)
+  const url = new URL(pathname + search, HERE).href
   event.waitUntil((async () => {
     const [open] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     if (open) {
@@ -117,7 +135,7 @@ self.addEventListener('pushsubscriptionchange', event => {
   if (!options) return
   event.waitUntil((async () => {
     const subscription = await self.registration.pushManager.subscribe(options)
-    await answer(new Request('/phone/subscription', {
+    await ask(new Request('/phone/subscription', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(subscription.toJSON()),

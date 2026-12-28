@@ -12,12 +12,19 @@ from app.phone import access as access_module
 from app.phone import apps as apps_module
 from app.phone import push
 from app.phone.access import PhoneAccess, PhoneError, own_address, preview
-from app.phone.devices import CODE_ATTEMPTS, CODE_LIFETIME_S, DeviceStore
+from app.phone.devices import (
+    CODE_ATTEMPTS,
+    CODE_LIFETIME_S,
+    SESSION_LIFETIME_S,
+    TICKET_LIFETIME_S,
+    DeviceStore,
+)
+from app.phone.keys import CHALLENGE_LIFETIME_S, Challenges, is_public_key
 from app.phone.relay import (
     COOKIE,
     DEVICE_HEADER,
-    KEY_HEADER,
-    KEY_PROTOCOL,
+    SESSION_HEADER,
+    SIGN_IN_HEADER,
     device_name,
     local_path,
 )
@@ -45,6 +52,46 @@ class Clock:
 @pytest.fixture
 def store(tmp_path):
     return DeviceStore(tmp_path / "phone_access.json", clock=Clock())
+
+
+class Phone:
+    """A phone as its browser works: a key pair, of which it shows one half."""
+
+    def __init__(self):
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        self._key = ec.generate_private_key(ec.SECP256R1())
+        self.public_key = push.b64(push._raw_public(self._key.public_key()))
+
+    def answer(self, origin, challenge):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+
+        text = f"craftbot-phone\n{origin}\n{challenge}".encode()
+        numbers = decode_dss_signature(self._key.sign(text, ec.ECDSA(hashes.SHA256())))
+        return push.b64(b"".join(n.to_bytes(32, "big") for n in numbers))
+
+    async def sign_in(self, http, device_id, origin, page=None):
+        """As the phone does it; ``page``: the address its page is at."""
+        headers = {"Origin": page or origin}
+        asked = await http.post("/phone/challenge", json={}, headers=headers)
+        challenge = (await asked.json())["challenge"]
+        return await http.post(
+            "/phone/session",
+            json={
+                "device": device_id,
+                "challenge": challenge,
+                "signature": self.answer(origin, challenge),
+            },
+            headers=headers,
+        )
+
+
+def connected(store, phone=None):
+    """A connected phone, signed in. Returns its session."""
+    device = store.pair(store.new_code().code, "iPhone", (phone or Phone()).public_key)
+    return store.new_session(device.id)
 
 
 def subscription(endpoint="https://push.example.com/abc"):
@@ -153,38 +200,82 @@ def test_an_unusable_subscription_is_refused(data):
 
 def test_a_code_connects_one_phone(store):
     code = store.new_code().code
-    key = store.pair(f"{code[:4].lower()}-{code[4:]}", "iPhone")
-    assert store.authenticate(key).name == "iPhone"
-    assert store.pair(code, "Another") is None
+    typed = f"{code[:4].lower()}-{code[4:]}"
+    device = store.pair(typed, "iPhone", Phone().public_key)
+    assert store.authenticate(store.new_session(device.id)).name == "iPhone"
+    assert store.pair(code, "Another", Phone().public_key) is None
 
 
 def test_a_code_expires(store):
     code = store.new_code().code
     store._clock.now += CODE_LIFETIME_S + 1
-    assert store.pair(code, "iPhone") is None
+    assert store.pair(code, "iPhone", Phone().public_key) is None
 
 
 def test_a_code_cannot_be_guessed(store):
-    code = store.new_code().code
+    code, key = store.new_code().code, Phone().public_key
     for _ in range(CODE_ATTEMPTS):
-        assert store.pair("22222222", "x") is None
-    assert store.pair(code, "iPhone") is None
+        assert store.pair("22222222", "x", key) is None
+    assert store.pair(code, "iPhone", key) is None
 
 
 def test_the_file_lets_no_one_in(store, tmp_path):
-    key = store.pair(store.new_code().code, "iPhone")
-    assert key not in (tmp_path / "phone_access.json").read_text(encoding="utf-8")
-    again = DeviceStore(tmp_path / "phone_access.json")
-    assert again.authenticate(key).name == "iPhone"
+    session = connected(store)
+    ticket = store.new_ticket(store.devices()[0].id)
+    text = (tmp_path / "phone_access.json").read_text(encoding="utf-8")
+    assert session not in text and ticket not in text
+    again = DeviceStore(tmp_path / "phone_access.json", clock=store._clock)
+    assert [d.name for d in again.devices()] == ["iPhone"]
+    assert again.authenticate(session) is None  # it signs in again
     assert again.authenticate("") is None
+    assert again.join(ticket, Phone().public_key).name == "iPhone"
+
+
+def test_a_session_ends(store):
+    session = connected(store)
+    store._clock.now += SESSION_LIFETIME_S - 1
+    assert store.authenticate(session)
+    store._clock.now += 2
+    assert store.authenticate(session) is None
+
+
+def test_the_ticket_of_an_icon_works_once_and_not_forever(store):
+    connected(store)
+    device = store.devices()[0]
+    used, late = store.new_ticket(device.id), store.new_ticket(device.id)
+    assert store.join("wrong", Phone().public_key) is None
+    assert store.join(used, Phone().public_key) is device
+    assert store.join(used, Phone().public_key) is None
+    assert len(device.public_keys) == 2
+    store._clock.now += TICKET_LIFETIME_S + 1
+    assert store.join(late, Phone().public_key) is None
 
 
 def test_a_removed_phone_is_out(store):
-    key = store.pair(store.new_code().code, "iPhone")
-    device = store.authenticate(key)
-    second = store.new_key(device.id)
-    store.remove(device.id)
-    assert store.authenticate(key) is None and store.authenticate(second) is None
+    session = connected(store)
+    ticket = store.new_ticket(store.devices()[0].id)
+    store.remove(store.devices()[0].id)
+    assert store.authenticate(session) is None
+    assert store.join(ticket, Phone().public_key) is None
+
+
+def test_a_challenge_is_answered_once_and_soon(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr("app.phone.keys.time.monotonic", lambda: now[0])
+    challenges = Challenges()
+    one, two = challenges.new(), challenges.new()
+    assert challenges.is_open(one) and challenges.is_open(two)
+    assert not challenges.is_open(one[:-1] + ("0" if one[-1] != "0" else "1"))
+    assert not challenges.is_open("") and not Challenges().is_open(one)
+    assert challenges.answer(one) and not challenges.answer(one)
+    now[0] += CHALLENGE_LIFETIME_S + 1
+    assert not challenges.is_open(two)
+
+
+def test_only_a_real_public_key_is_taken():
+    assert is_public_key(Phone().public_key)
+    for wrong in (None, "", "abc", "ü", push.b64(b"\x04" + b"1" * 64)):
+        assert not is_public_key(wrong)
 
 
 def test_names_and_paths():
@@ -320,7 +411,7 @@ def test_a_stranger_sees_only_the_code_page(store):
         page = await http.get(
             "/", headers={"Accept": "text/html"}, allow_redirects=False
         )
-        assert (page.status, page.headers["Location"]) == (303, "/phone/pair")
+        assert (page.status, page.headers["Location"]) == (303, "/phone/pair?to=/")
         assert (await http.get("/api/session-token")).status == 401
         assert (await http.get("/assets/index.js")).status == 401
         assert (await http.get("/phone/pair")).status == 200
@@ -342,19 +433,24 @@ def test_connecting_a_phone(store):
         assert code["url"] == "https://one.example/phone/pair"
         assert len(code["qr"]) == len(code["qr"][0]) >= 21
         origin = {"Origin": access.origin, "User-Agent": IPHONE}
-        assert (
-            await http.post("/phone/pair", json={"code": "22222222"}, headers=origin)
-        ).status == 403
-        elsewhere = {"Origin": "https://evil.example"}
+        phone = Phone()
+        own = {"code": code["code"], "publicKey": phone.public_key}
         assert (
             await http.post(
-                "/phone/pair", json={"code": code["code"]}, headers=elsewhere
+                "/phone/pair", json={**own, "code": "22222222"}, headers=origin
             )
         ).status == 403
-        paired = await http.post(
-            "/phone/pair", json={"code": code["code"]}, headers=origin
-        )
+        assert (
+            await http.post("/phone/pair", json={"code": code["code"]}, headers=origin)
+        ).status == 400
+        elsewhere = {"Origin": "https://evil.example"}
+        assert (
+            await http.post("/phone/pair", json=own, headers=elsewhere)
+        ).status == 403
+        paired = await http.post("/phone/pair", json=own, headers=origin)
         assert paired.status == 200
+        told = await paired.json()
+        assert told["device"] == store.devices()[0].id and "session" not in told
         flags = paired.headers["Set-Cookie"]
         assert "Secure" in flags and "HttpOnly" in flags and "SameSite=Lax" in flags
         key = flags.partition("=")[2].partition(";")[0]
@@ -376,16 +472,69 @@ def test_connecting_a_phone(store):
         manifest = await (
             await http.get("/phone/app.webmanifest", headers=cookie(key))
         ).json(content_type=None)
-        home = await http.get(manifest["start_url"], allow_redirects=False)
-        assert home.headers["Location"] == "/phone/welcome?auto=1"
-        assert key in home.headers["Set-Cookie"]
+        # The icon: its page has no key yet, and gets in with the ticket once.
+        assert manifest["start_url"].startswith("/phone/enter?ticket=")
+        start = await http.get(manifest["start_url"])
+        assert start.status == 200 and "Set-Cookie" not in start.headers
+        ticket = manifest["start_url"].split("ticket=")[1].split("&")[0]
+        icon = {"ticket": ticket, "publicKey": Phone().public_key}
+        joined = await http.post("/phone/join", json=icon, headers=origin)
+        assert (await joined.json())["notifications"] is False
+        assert COOKIE in joined.headers["Set-Cookie"]
+        icon["publicKey"] = Phone().public_key
+        again = await http.post("/phone/join", json=icon, headers=origin)
+        assert again.status == 403
+        assert len(store.devices()) == 1
+
+        # An hour later the phone signs in with its key.
+        store._clock.now += SESSION_LIFETIME_S + 1
+        ended = await http.get("/api/state", headers=cookie(key))
+        assert ended.status == 401 and SIGN_IN_HEADER in ended.headers
+        signed_in = await phone.sign_in(http, told["device"], access.origin)
+        assert signed_in.status == 200 and "session" not in await signed_in.json()
+        fresh = signed_in.headers["Set-Cookie"].partition("=")[2].partition(";")[0]
+        assert (await http.get("/api/state", headers=cookie(fresh))).status == 200
+
+    asyncio.run(with_phone_access(store, body))
+
+
+def test_signing_in_needs_the_phones_own_key(store):
+    async def body(access, http, requests):
+        phone = Phone()
+        connected(store, phone)
+        device_id, here = store.devices()[0].id, access.origin
+        assert (await phone.sign_in(http, device_id, here)).status == 200
+        assert (await Phone().sign_in(http, device_id, here)).status == 403
+        assert (await phone.sign_in(http, "unknown", here)).status == 403
+        # An answer meant for another address is of no use here.
+        assert (
+            await phone.sign_in(http, device_id, "https://evil.example")
+        ).status == 403
+
+        # Nor is one that was used already, or one to an invented question.
+        challenge = (await (await http.post("/phone/challenge", json={})).json())[
+            "challenge"
+        ]
+        answer = {
+            "device": device_id,
+            "challenge": challenge,
+            "signature": phone.answer(here, challenge),
+        }
+        assert (await http.post("/phone/session", json=answer)).status == 200
+        assert (await http.post("/phone/session", json=answer)).status == 403
+        invented = {**answer, "challenge": "1.x.y"}
+        invented["signature"] = phone.answer(here, "1.x.y")
+        assert (await http.post("/phone/session", json=invented)).status == 400
+
+        store.remove(device_id)
+        assert (await phone.sign_in(http, device_id, here)).status == 403
 
     asyncio.run(with_phone_access(store, body))
 
 
 def test_another_site_cannot_use_a_connected_phone(store):
     async def body(access, http, requests):
-        key = store.pair(store.new_code().code, "iPhone")
+        key = connected(store)
         evil = {**cookie(key), "Origin": "https://evil.example"}
         assert (await http.post("/api/workspace/upload", headers=evil)).status == 403
         assert (
@@ -397,58 +546,79 @@ def test_another_site_cannot_use_a_connected_phone(store):
             await http.ws_connect("/ws", headers=evil)
         assert requests == []
         away = await http.get(
-            f"/phone/enter?k={key}&to=//evil.example", allow_redirects=False
+            "/phone/enter?to=//evil.example",
+            headers=cookie(key),
+            allow_redirects=False,
         )
         assert away.headers["Location"] == "/"
 
     asyncio.run(with_phone_access(store, body))
 
 
-def test_a_phone_at_an_earlier_address_asks_with_its_key(store):
-    """Its page stays where it started; the key comes in a header."""
+def test_a_phone_at_an_earlier_address_asks_with_its_session(store):
+    """Its page stays where it started; the session comes in a header."""
     earlier = {"Origin": "https://earlier.example"}
 
     async def body(access, http, requests):
-        key = store.pair(store.new_code().code, "iPhone")
+        phone = Phone()
+        connected(store, phone)
+        device_id = store.devices()[0].id
         asked = {**earlier, "Access-Control-Request-Method": "PUT"}
+        name = SESSION_HEADER.lower()
         may = await http.options(
-            "/api/x",
-            headers={**asked, "Access-Control-Request-Headers": KEY_HEADER.lower()},
+            "/api/x", headers={**asked, "Access-Control-Request-Headers": name}
         )
         assert may.status == 204
         assert may.headers["Access-Control-Allow-Origin"] == earlier["Origin"]
-        assert may.headers["Access-Control-Allow-Headers"] == KEY_HEADER.lower()
+        assert may.headers["Access-Control-Allow-Headers"] == name
         assert requests == []
 
+        signed_in = await phone.sign_in(
+            http, device_id, access.origin, page=earlier["Origin"]
+        )
+        assert "Set-Cookie" not in signed_in.headers
+        assert signed_in.headers["Access-Control-Allow-Origin"] == earlier["Origin"]
+        session = (await signed_in.json())["session"]
+        mine = {**earlier, SESSION_HEADER: session}
         for method, path in (("GET", "/"), ("PUT", "/api/x")):
-            answer = await http.request(
-                method, path, headers={**earlier, KEY_HEADER: key}
-            )
+            answer = await http.request(method, path, headers=mine)
             assert answer.status == 200
             assert answer.headers["Access-Control-Allow-Origin"] == earlier["Origin"]
-            assert "Set-Cookie" not in answer.headers
-            assert requests[-1].headers[DEVICE_HEADER] == store.devices()[0].id
-            assert KEY_HEADER not in requests[-1].headers
+            assert requests[-1].headers[DEVICE_HEADER] == device_id
+            assert SESSION_HEADER not in requests[-1].headers
 
+        # A WebSocket takes a ticket, which opens one of them and nothing else.
+        socket = await (await http.post("/phone/socket", headers=mine)).json()
+        address, ticket = socket["url"].split("?")
+        assert address == "wss://one.example/ws"
+        assert (await http.get(f"/api/x?{ticket}", headers=earlier)).status == 401
         ws = await http.ws_connect(
-            "/ws", headers=earlier, protocols=("craftbot", KEY_PROTOCOL + key)
+            f"/ws?{ticket}", headers=earlier, protocols=("craftbot",)
         )
         await ws.send_str("hi")
         assert (await ws.receive_str()) == "hi"
-        assert requests[-1].headers["Sec-WebSocket-Protocol"] == "craftbot"
         await ws.close()
+        import aiohttp
 
-        # Its cookie alone, or no key, is no way in from another address.
+        with pytest.raises(aiohttp.WSServerHandshakeError):
+            await http.ws_connect(f"/ws?{ticket}", headers=earlier)
+        # At this address the cookie does it.
+        own = {**cookie(session), "Origin": access.origin}
+        here = await http.post("/phone/socket", headers=own)
+        assert await here.json() == {"url": None}
+
+        # Its cookie alone is no way in from another address.
         seen = len(requests)
         assert (
-            await http.put("/api/x", headers={**earlier, **cookie(key)})
+            await http.put("/api/x", headers={**earlier, **cookie(session)})
         ).status == 403
-        access.remove(store.devices()[0].id)
-        gone = await http.get("/", headers={**earlier, KEY_HEADER: key})
-        assert gone.status == 401 and "any more" in await gone.text()
-        assert gone.headers["Access-Control-Allow-Origin"] == earlier["Origin"]
-        icon = await http.get("/phone/icon-180.png", headers={KEY_HEADER: key})
-        assert icon.status == 200
+        access.remove(device_id)
+        for path in ("/", "/phone/pair"):
+            gone = await http.get(path, headers=mine)
+            assert gone.status == 401 and "any more" in await gone.text()
+            assert gone.headers["Access-Control-Allow-Origin"] == earlier["Origin"]
+            assert SIGN_IN_HEADER in gone.headers
+        assert (await http.get("/phone/icon-180.png", headers=mine)).status == 200
         assert len(requests) == seen
 
     asyncio.run(with_phone_access(store, body))
@@ -458,7 +628,7 @@ def test_the_phones_worker_carries_its_waiting_page():
     from app.phone import pages
 
     worker = pages.service_worker()
-    assert "__WAITING_PAGE__" not in worker
+    assert "__WAITING_PAGE__" not in worker and "__IDENTITY__" not in worker
     assert "CraftBot does not answer" in worker
 
 
@@ -607,7 +777,7 @@ def test_a_stopped_app_is_started_first(tmp_path, monkeypatch):
 
 def test_removing_a_phone_ends_what_it_has_open(store):
     async def body(access, http, requests):
-        key = store.pair(store.new_code().code, "iPhone")
+        key = connected(store)
         headers = {**cookie(key), "Origin": access.origin}
         async with http.ws_connect(
             "/ws", headers=headers, protocols=("craftbot",)
@@ -679,7 +849,7 @@ def test_a_new_address_is_opened_only_once_its_name_exists(monkeypatch):
 
 def test_a_new_address_reaches_the_phone(store, sent):
     async def body(access, http, requests):
-        store.pair(store.new_code().code, "iPhone")
+        connected(store)
         store.set_subscription(store.devices()[0].id, subscription())
         await access._close()
         access._open()
@@ -687,14 +857,10 @@ def test_a_new_address_reaches_the_phone(store, sent):
         assert access.origin == "https://two.example"
         endpoint, message, _ttl = sent[-1]
         assert message["silent"] is True
-        assert message["entry"].startswith("https://two.example/phone/enter?k=")
-        # The old key and the new one both name this phone.
+        # Only the address: the phone signs in there with its key.
+        assert message["home"] == "https://two.example"
         assert message["url"] == "https://two.example/"
-        entered = await http.get(
-            message["entry"].removeprefix("https://two.example"), allow_redirects=False
-        )
-        assert entered.headers["Location"] == "/"
-        assert COOKIE in entered.headers["Set-Cookie"]
+        assert set(message) == {"title", "body", "tag", "silent", "url", "home"}
 
     asyncio.run(with_phone_access(store, body))
 
@@ -720,7 +886,7 @@ def test_a_lost_tunnel_is_replaced(store, monkeypatch):
 
 def test_an_own_address_needs_no_tunnel(store, sent):
     async def body(access, http, requests):
-        store.pair(store.new_code().code, "iPhone")
+        connected(store)
         store.set_subscription(store.devices()[0].id, subscription())
         opened = access._tunnel.opened
         await access.set_address("https://bot.example.com")
@@ -766,7 +932,7 @@ def clock(monkeypatch):
 @pytest.fixture
 def ready(store, sent, clock):
     """Phone access that is on, with one phone that takes notifications."""
-    store.pair(store.new_code().code, "iPhone")
+    connected(store)
     store.set_subscription(store.devices()[0].id, subscription())
     access = new_access(store)
     access.status = "on"
@@ -807,6 +973,7 @@ def test_an_answer_notifies_once(ready, clock, sent):
         "body": "Done. The report is ready.",
         "tag": "abc",
         "url": "https://one.example/session/abc",
+        "home": "https://one.example",
     }
     assert ttl > 80_000
 

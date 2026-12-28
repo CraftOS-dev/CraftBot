@@ -173,11 +173,6 @@ class LanRelay:
         """The app's name for a cookie the browser sent; None keeps it back."""
         return name
 
-    def _protocols(self, request) -> Tuple[str, ...]:
-        """The WebSocket protocols the caller offers the app."""
-        offered = request.headers.get("Sec-WebSocket-Protocol", "").split(",")
-        return tuple(p.strip() for p in offered if p.strip())
-
     def _forward_headers(self, request, drop=()) -> Dict[str, str]:
         dropped = {"forwarded", "origin", "referer", "cookie", *HOP_HEADERS, *drop}
         headers = {
@@ -254,7 +249,11 @@ class LanRelay:
         import aiohttp
         from aiohttp import web
 
-        protocols = self._protocols(request)
+        protocols = tuple(
+            p.strip()
+            for p in request.headers.get("Sec-WebSocket-Protocol", "").split(",")
+            if p.strip()
+        )
         headers = self._forward_headers(
             request,
             drop=(

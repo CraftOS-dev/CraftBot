@@ -59,9 +59,10 @@ def head_tags(manifest: bool = True) -> str:
     )
 
 
-def manifest(key: str) -> Dict[str, Any]:
-    """The home screen app. It starts with the phone's key, because an iPhone
-    keeps the app's cookies apart from Safari's."""
+def manifest(ticket: str) -> Dict[str, Any]:
+    """The home screen app. It starts with a ticket that works once, because
+    an iPhone keeps the app's data, and so the phone's key, apart from
+    Safari's."""
     icons: List[Dict[str, str]] = [
         {
             "src": f"/phone/icon-{size}.png",
@@ -75,7 +76,7 @@ def manifest(key: str) -> Dict[str, Any]:
         "id": "/",
         "name": "CraftBot",
         "short_name": "CraftBot",
-        "start_url": f"/phone/enter?k={key}&home=1",
+        "start_url": f"/phone/enter?ticket={ticket}&home=1",
         "scope": "/",
         "display": "standalone",
         "background_color": "#191919",
@@ -85,8 +86,14 @@ def manifest(key: str) -> Dict[str, Any]:
 
 
 def _page(
-    title: str, body: str, script: str, data: Dict[str, Any], manifest: bool
+    title: str,
+    body: str,
+    script: str,
+    data: Dict[str, Any],
+    manifest: bool,
+    hidden: bool = False,
 ) -> Tuple[str, Dict[str, str]]:
+    """``hidden``: its script shows the page, if it is needed at all."""
     nonce = secrets.token_urlsafe(16)
     # "<" cannot end the script element early from inside a JSON string.
     values = json.dumps(data).replace("<", "\\u003c")
@@ -95,7 +102,8 @@ def _page(
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
         f"<title>{html.escape(title)}</title>{head_tags(manifest)}"
         '<link rel="icon" href="/phone/icon-192.png">'
-        f'<style nonce="{nonce}">{_STYLE}</style></head><body><main>'
+        f'<style nonce="{nonce}">{_STYLE}</style></head>'
+        f"<body><main{' hidden' if hidden else ''}>"
         f'<img src="/phone/icon-180.png" alt="">{body}</main>'
         f'<script nonce="{nonce}">const data = {values};{script}</script></body></html>'
     )
@@ -114,6 +122,38 @@ def _t(key: str) -> str:
     return html.escape(tui(key))
 
 
+def _identity() -> str:
+    return (ASSETS.parent / "identity.js").read_text(encoding="utf-8")
+
+
+# Before both of the scripts below: go on to CraftBot, with its worker in place
+# (sw.js), which keeps the phone signed in.
+_GO_ON = """
+const query = new URLSearchParams(location.search), wanted = new URL(query.get('to') || '/', location.origin)
+const target = wanted.origin === location.origin ? wanted.href : '/'
+async function goOn(to) {
+  if (navigator.serviceWorker) await navigator.serviceWorker.register('/phone/sw.js', { scope: '/' }).catch(() => {})
+  location.replace(to)
+}
+// A phone that is connected signs in and needs no code.
+async function known() {
+  const me = await identity.get('me').catch(() => null)
+  return !!me && !!await identity.signIn(location.origin, me).catch(() => null)
+}
+"""
+
+_ENTER_SCRIPT = """
+(async () => {
+  if (await known()) return goOn(target)
+  const ticket = query.get('ticket')
+  const joined = ticket && await identity.connect('/phone/join', { ticket }).catch(() => null)
+  if (!joined) return location.replace('/phone/pair')
+  // The first start from an iPhone's home screen: only there can it be asked
+  // for notifications.
+  goOn(query.get('home') && !joined.notifications ? '/phone/welcome?auto=1' : target)
+})()
+"""
+
 _PAIR_SCRIPT = """
 const form = document.querySelector('form'), input = form.code, button = form.querySelector('button'),
   alertBox = document.querySelector('[role=alert]')
@@ -121,10 +161,8 @@ form.addEventListener('submit', async event => {
   event.preventDefault()
   button.disabled = true; alertBox.textContent = ''
   try {
-    const reply = await fetch('/phone/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: input.value }) })
-    if (reply.ok) { location.replace('/phone/welcome'); return }
-    alertBox.textContent = reply.status === 403 ? data.wrong : data.failed
+    if (await identity.connect('/phone/pair', { code: input.value })) { goOn('/phone/welcome'); return }
+    alertBox.textContent = data.wrong
   } catch { alertBox.textContent = data.failed }
   button.disabled = false
 })
@@ -135,7 +173,10 @@ function useScannedCode() {
 }
 // The camera may open the address in this tab again, with a new code.
 addEventListener('hashchange', useScannedCode)
-if (!useScannedCode()) input.focus()
+known().then(is => {
+  if (is) goOn(location.hash ? '/phone/welcome' : target)
+  else { document.querySelector('main').hidden = false; if (!useScannedCode()) input.focus() }
+})
 """
 
 
@@ -147,7 +188,14 @@ def pair_page() -> Tuple[str, Dict[str, str]]:
         f'<button class="main">{_t("phone_pair_connect")}</button></form><p role="alert"></p>'
     )
     data = {"wrong": tui("phone_pair_wrong"), "failed": tui("phone_pair_failed")}
-    return _page(tui("phone_pair_title"), body, _PAIR_SCRIPT, data, manifest=False)
+    script = _identity() + _GO_ON + _PAIR_SCRIPT
+    return _page(tui("phone_pair_title"), body, script, data, False, hidden=True)
+
+
+def enter_page() -> Tuple[str, Dict[str, str]]:
+    """Where a home screen icon starts, when the phone is not signed in."""
+    script = _identity() + _GO_ON + _ENTER_SCRIPT
+    return _page("CraftBot", "", script, {}, False, hidden=True)
 
 
 _WELCOME_SCRIPT = """
@@ -244,6 +292,8 @@ def _waiting_page() -> str:
 
 
 def service_worker() -> str:
-    """sw.js with the page it shows on its own."""
+    """sw.js with the phone's identity and the page it shows on its own."""
     text = (ASSETS.parent / "sw.js").read_text(encoding="utf-8")
-    return text.replace("__WAITING_PAGE__", json.dumps(_waiting_page()))
+    return text.replace("__IDENTITY__", _identity()).replace(
+        "__WAITING_PAGE__", json.dumps(_waiting_page())
+    )

@@ -1,12 +1,13 @@
 """The phones that may open CraftBot, and what connecting one needs.
 
 A phone is connected with a code that the computer shows for ten minutes. It
-then holds a key of its own, which every request carries. Only hashes of the
-keys are kept here, so the file does not let anyone in.
+then has a key of its own (keys.py), of which only the public half is kept
+here, so the file does not let anyone in. With the key it signs in for an hour
+at a time; its requests carry that session.
 
-One phone can hold several keys: a page and the same page on the home screen
-keep their data apart on an iPhone, and a new address (the automatic one
-changes when CraftBot restarts) is a new site for the phone.
+One phone can have several keys: an iPhone keeps the data of a page and of the
+same page on the home screen apart. The icon brings a ticket, which connects
+the page behind it once.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import time
 import uuid
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.phone import push
 
@@ -31,6 +32,11 @@ CODE_ATTEMPTS = 10
 _CODE_LETTERS = "23456789ABCDEFGHJKMNPQRSTWXYZ"
 #: The newest keys of a phone that stay valid.
 KEYS_PER_DEVICE = 6
+SESSION_LIFETIME_S = 3600
+#: An icon is put on the home screen now, and may be opened days later.
+TICKET_LIFETIME_S = 7 * 24 * 3600
+#: The page asks for a ticket whenever an icon could be made from it.
+_TICKETS_PER_DEVICE = 5
 _SEEN_INTERVAL_S = 60
 
 
@@ -48,7 +54,9 @@ class Device:
     name: str
     created_at: float
     seen_at: float
-    keys: List[str] = field(default_factory=list)
+    public_keys: List[str] = field(default_factory=list)
+    #: Tickets of icons not opened yet: a hash and the time it ends.
+    tickets: List[Tuple[str, float]] = field(default_factory=list)
     subscription: Optional[Dict[str, Any]] = None
 
 
@@ -76,6 +84,8 @@ class DeviceStore:
         self.origin = ""
         self._sender_key = ""
         self._devices: Dict[str, Device] = {}
+        # Hash of a session -> its phone, and when it ends.
+        self._sessions: Dict[str, Tuple[str, float]] = {}
         self._load()
 
     # ── File ────────────────────────────────────────────────────────────
@@ -98,7 +108,8 @@ class DeviceStore:
                 device = Device(**{k: v for k, v in entry.items() if k in known})
             except (AttributeError, TypeError):
                 continue
-            self._devices[device.id] = device
+            if device.public_keys:
+                self._devices[device.id] = device
 
     def _save(self) -> None:
         from app.security.files import ensure_private_dir, write_private_json
@@ -145,8 +156,8 @@ class DeviceStore:
         with self._lock:
             self._code = None
 
-    def pair(self, code: str, name: str) -> Optional[str]:
-        """Connect a phone. Returns its key, None when the code is wrong."""
+    def pair(self, code: str, name: str, public_key: str) -> Optional[Device]:
+        """Connect a phone. None when the code is wrong."""
         with self._lock:
             current = self._code
             if current is None or self._clock() > current.expires_at:
@@ -160,36 +171,68 @@ class DeviceStore:
             now = self._clock()
             device = Device(uuid.uuid4().hex, name, created_at=now, seen_at=now)
             self._devices[device.id] = device
-            return self._add_key(device)
+            self._add_key(device, public_key)
+            return device
 
-    def _add_key(self, device: Device) -> str:
-        key = secrets.token_urlsafe(32)
-        device.keys = [*device.keys, _digest(key)][-KEYS_PER_DEVICE:]
+    def _add_key(self, device: Device, public_key: str) -> None:
+        device.public_keys = [*device.public_keys, public_key][-KEYS_PER_DEVICE:]
         self._save()
-        return key
 
-    def new_key(self, device_id: str) -> Optional[str]:
-        """One more key for a connected phone."""
+    def new_ticket(self, device_id: str) -> str:
+        """What a home screen icon of this phone brings along."""
+        ticket = secrets.token_urlsafe(32)
         with self._lock:
             device = self._devices.get(device_id)
-            return self._add_key(device) if device else None
+            if device is not None:
+                until = self._clock() + TICKET_LIFETIME_S
+                tickets = [*device.tickets, (_digest(ticket), until)]
+                device.tickets = tickets[-_TICKETS_PER_DEVICE:]
+                self._save()
+        return ticket
+
+    def join(self, ticket: str, public_key: str) -> Optional[Device]:
+        """Connect the page behind an icon. Its ticket is used up."""
+        digest = _digest(ticket)
+        with self._lock:
+            for device in self._devices.values():
+                for known in device.tickets:
+                    if known[0] == digest:
+                        device.tickets = [t for t in device.tickets if t != known]
+                        if known[1] < self._clock():
+                            self._save()
+                            return None
+                        self._add_key(device, public_key)
+                        return device
+        return None
 
     # ── Phones ──────────────────────────────────────────────────────────
 
-    def authenticate(self, key: str) -> Optional[Device]:
-        """The phone that holds ``key``."""
-        if not key:
-            return None
-        digest = _digest(key)
+    def get(self, device_id: str) -> Optional[Device]:
         with self._lock:
-            for device in self._devices.values():
-                if digest in device.keys:
-                    now = self._clock()
-                    if now - device.seen_at > _SEEN_INTERVAL_S:
-                        device.seen_at = now
-                        self._save()
-                    return device
-        return None
+            return self._devices.get(device_id)
+
+    def new_session(self, device_id: str) -> str:
+        token = secrets.token_urlsafe(32)
+        with self._lock:
+            now = self._clock()
+            self._sessions = {k: s for k, s in self._sessions.items() if s[1] > now}
+            self._sessions[_digest(token)] = (device_id, now + SESSION_LIFETIME_S)
+        return token
+
+    def authenticate(self, session: str) -> Optional[Device]:
+        """The phone that is signed in with ``session``."""
+        if not session:
+            return None
+        with self._lock:
+            device_id, until = self._sessions.get(_digest(session), ("", 0.0))
+            device = self._devices.get(device_id)
+            now = self._clock()
+            if device is None or until < now:
+                return None
+            if now - device.seen_at > _SEEN_INTERVAL_S:
+                device.seen_at = now
+                self._save()
+            return device
 
     def devices(self) -> List[Device]:
         with self._lock:

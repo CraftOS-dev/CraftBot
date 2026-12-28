@@ -29,7 +29,7 @@ from app.logger import logger
 from app.phone import push
 from app.phone.apps import PhoneApps
 from app.phone.devices import DeviceStore
-from app.phone.relay import PhoneRelay, entry_url
+from app.phone.relay import PhoneRelay
 
 #: Tried in order for the relay, then any free port. One that worked is kept,
 #: so an address the user set up keeps leading here.
@@ -124,8 +124,6 @@ class PhoneAccess:
         self._run: Optional[asyncio.Task] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self.status = OFF
-        # Where each phone finds this computer after its address changed.
-        self._entries: Dict[str, str] = {}
 
         self._active_at = float("-inf")
         self._seen_at: Dict[str, float] = {}
@@ -259,7 +257,7 @@ class PhoneAccess:
                 logger.warning("[PHONE] The new address does not answer yet")
         relay.origin = origin
         if origin != self.store.origin:
-            await self._announce(origin)
+            await self._announce()
             self.store.configure(origin=origin)
 
     async def _until_lost(self) -> None:
@@ -274,15 +272,10 @@ class PhoneAccess:
             connected = await self._tunnel.connected(self._project)
             misses = 0 if connected else misses + 1
 
-    async def _announce(self, origin: str) -> None:
-        """Tell every phone the new address, with a key for it. The phone
-        keeps its page and its icon at the address it started with, and asks
-        at the new one from there (sw.js)."""
-        self._entries = {
-            device_id: entry_url(origin, key)
-            for device_id in self.store.subscriptions()
-            if (key := self.store.new_key(device_id))
-        }
+    async def _announce(self) -> None:
+        """Tell every phone the new address. The phone keeps its page and its
+        icon at the address it started with, and asks at the new one from
+        there (sw.js)."""
         await asyncio.gather(
             *(
                 self._send(
@@ -296,7 +289,7 @@ class PhoneAccess:
                     "/",
                     _CHAT_TTL_S,
                 )
-                for device_id in self._entries
+                for device_id in self.store.subscriptions()
             )
         )
 
@@ -324,7 +317,6 @@ class PhoneAccess:
     def remove(self, device_id: str) -> None:
         """A phone may no longer open CraftBot; what it has open ends now."""
         device = self.store.remove(device_id)
-        self._entries.pop(device_id, None)
         if device is None:
             return
         if self._relay is not None:
@@ -455,10 +447,7 @@ class PhoneAccess:
         subscription = self.store.subscriptions().get(device_id)
         if subscription is None or not self.origin:
             return
-        message = {**message, "url": f"{self.origin}{path}"}
-        entry = self._entries.get(device_id)
-        if entry:
-            message["entry"] = entry
+        message = {**message, "url": f"{self.origin}{path}", "home": self.origin}
         try:
             await push.send(
                 subscription,
