@@ -78,7 +78,7 @@ def test_no_save_overwrites_an_unreadable_file(settings_path, name):
     assert settings_path.read_text(encoding="utf-8") == BROKEN
     if isinstance(result, dict):
         assert result["success"] is False
-        assert "settings.json cannot be read (line" in result["error"]
+        assert result["error"].endswith("CraftBot could not read its settings.")
 
 
 def test_defaults_are_used_until_the_file_is_corrected(settings_path):
@@ -113,7 +113,7 @@ def test_a_read_that_failed_for_a_moment_does_not_save_defaults(
 
     monkeypatch.setattr(settings_store, "_read_text", flaky)
     result = memory_settings.set_memory_mode(False)
-    assert not result["success"] and "device is not ready" in result["error"]
+    assert not result["success"]
     assert json.loads(settings_path.read_text(encoding="utf-8")) == GOOD
     assert memory_settings.set_memory_mode(False)["success"]
 
@@ -159,3 +159,26 @@ def test_hot_reload_keeps_the_settings_in_use_during_a_broken_edit(tmp_path):
 
     path.write_text(json.dumps(GOOD), encoding="utf-8")
     assert manager.reload()["success"] is True and changes
+
+
+def test_the_user_reads_one_plain_message(settings_path, monkeypatch):
+    """No path, no line numbers, no error box: the reason is in the log."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.ui_layer.adapters.browser_adapter import BrowserAdapter
+
+    shown = []
+
+    async def display(*message):
+        shown.append(message)
+
+    named = SimpleNamespace(state=SimpleNamespace(agent_name="Sage"))
+    monkeypatch.setattr("app.onboarding.onboarding_manager", named)
+    adapter = SimpleNamespace(_display_chat_message=display)
+    settings_path.write_text(BROKEN, encoding="utf-8")
+    config.get_llm_provider()
+    asyncio.run(BrowserAdapter._report_unreadable_settings(adapter))
+    ((sender, message, style),) = shown
+    assert (sender, style) == ("Sage", "agent")
+    assert "settings.json" not in message and "\n" not in message

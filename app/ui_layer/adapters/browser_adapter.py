@@ -1438,21 +1438,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             await asyncio.sleep(1)
 
     async def _report_unreadable_settings(self) -> None:
-        """Tell the user, in the main chat, that settings.json was not loaded."""
+        """Tell the user, in the main chat, that settings.json was not loaded.
+        The reason is in the log."""
         from app.config import SETTINGS_CONFIG_PATH
+        from app.onboarding import onboarding_manager
         from app.settings_store import unreadable_reason
 
-        reason = unreadable_reason(SETTINGS_CONFIG_PATH)
-        if reason is None:
+        if unreadable_reason(SETTINGS_CONFIG_PATH) is None:
             return
         await self._display_chat_message(
-            "Error",
-            tui(
-                "settings_file_unreadable",
-                path=str(SETTINGS_CONFIG_PATH),
-                reason=reason,
-            ),
-            "error",
+            onboarding_manager.state.agent_name or "Agent",
+            tui("settings_file_unreadable"),
+            "agent",
         )
 
     async def _on_stop(self) -> None:
