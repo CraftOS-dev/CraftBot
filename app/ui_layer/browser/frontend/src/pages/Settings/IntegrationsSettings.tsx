@@ -18,7 +18,7 @@ import { useToast } from '../../contexts/ToastContext'
 import { useConfirmModal, usePersistedState } from '../../hooks'
 import { UI_STATE } from '../../store/uiState'
 import { RESOURCES, useResource } from '../../store/resources'
-import { formatNumber, localeCompare } from '../../i18n/format'
+import { formatNumber } from '../../i18n/format'
 import styles from './SettingsPage.module.css'
 import tabStyles from './IntegrationsSettings.module.css'
 import {
@@ -972,7 +972,6 @@ export function IntegrationsSettings() {
       return integration.name.toLowerCase().includes(query) ||
         integration.description.toLowerCase().includes(query)
     })
-    .sort((a, b) => localeCompare(a.name, b.name))
 
   // One row per integration: its logo and name; Manage and Disconnect when
   // connected, Connect when not.

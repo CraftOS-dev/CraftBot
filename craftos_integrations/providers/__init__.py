@@ -17,6 +17,9 @@ from ..contracts import Provider
 
 
 def default_providers() -> List[Provider]:
+    """Every shipped provider, in the order users see them: the most used
+    first, with related tools together. A group sits where its most used tool
+    belongs."""
     from .composio import ComposioProvider
     from .discord import DiscordProvider
     from .apollo import ApolloProvider
@@ -62,56 +65,59 @@ def default_providers() -> List[Provider]:
     from .whatsapp_web import WhatsAppWebProvider
 
     return [
-        # Full ports — operations generated from the provider.
-        ComposioProvider(),
-        DropboxProvider(),
-        ElevenLabsProvider(),
-        EvernoteProvider(),
-        FigmaProvider(),
-        CloudflareProvider(),
+        # Google
         GmailProvider(),
-        GoogleAnalyticsProvider(),
         GoogleCalendarProvider(),
-        GoogleAdsProvider(),
-        GoogleDocsProvider(),
-        GoogleSearchConsoleProvider(),
         GoogleDriveProvider(),
+        GoogleDocsProvider(),
         GoogleSheetsProvider(),
-        GoogleYoutubeProvider(),
         GoogleSlidesProvider(),
-        HiggsfieldProvider(),
-        HubSpotProvider(),
-        LinkedInProvider(),
+        GoogleYoutubeProvider(),
+        GoogleAnalyticsProvider(),
+        GoogleSearchConsoleProvider(),
+        GoogleAdsProvider(),
+        # Chat
+        WhatsAppWebProvider(),
+        WhatsAppBusinessProvider(),
+        WeChatProvider(),
         MessengerProvider(),
-        MondayProvider(),
-        NotionProvider(),
-        ObsidianProvider(),
-        OutlookProvider(),
-        PostHogProvider(),
+        TelegramBotProvider(),
+        TelegramUserProvider(),
+        DiscordProvider(),
         SlackProvider(),
+        LineProvider(),
+        # Social networks
+        TwitterProvider(),
+        LinkedInProvider(),
+        # Mail and files
+        OutlookProvider(),
+        DropboxProvider(),
+        # Code and hosting
+        GitHubProvider(),
+        CloudflareProvider(),
         SupabaseProvider(),
         VercelProvider(),
-        WeChatProvider(),
-        # Auth-layer bridges — multi-account storage/UI/listeners; the
-        # action surface stays, made account-aware centrally
-        # (see app/data/action/integrations/account_bridge.py).
-        # Wave 1:
-        GitHubProvider(),
+        PostHogProvider(),
+        # Notes
+        NotionProvider(),
+        ObsidianProvider(),
+        EvernoteProvider(),
+        # Work and projects
         JiraProvider(),
-        LineProvider(),
-        StripeProvider(),
-        ApolloProvider(),
-        WhatsAppBusinessProvider(),
-        # Wave 2 (lark siblings share family="lark" aliases):
-        DiscordProvider(),
+        MondayProvider(),
         LarkProvider(),
         LarkCalendarProvider(),
         LarkDriveProvider(),
-        TelegramBotProvider(),
-        TwitterProvider(),
-        # Wave 3 — interactive logins (QR / phone+code):
-        TelegramUserProvider(),
-        WhatsAppWebProvider(),
+        # Design and media
+        FigmaProvider(),
+        HiggsfieldProvider(),
+        ElevenLabsProvider(),
+        # Payments and sales
+        StripeProvider(),
+        HubSpotProvider(),
+        ApolloProvider(),
+        # Everything else
+        ComposioProvider(),
     ]
 
 

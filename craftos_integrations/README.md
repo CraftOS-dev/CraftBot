@@ -670,8 +670,9 @@ class AsanaProvider:
         return None  # no inbound events
 ```
 
-Then add it to `default_providers()` in `providers/__init__.py`. That is the
-only central edit.
+Then add it to `default_providers()` in `providers/__init__.py`, beside its
+related tools: users see the integrations in that order. That is the only
+central edit.
 
 ### OAuth example
 

@@ -209,8 +209,6 @@ export function IntegrationsTab() {
   const query = filter.text.trim().toLowerCase()
   const items = integrations
     .filter(i => !query || i.name.toLowerCase().includes(query) || i.description.toLowerCase().includes(query))
-    .slice()
-    .sort((a, b) => a.name.localeCompare(b.name))
   const listHeight = Math.max(3, height - 6)
   const listView = clampList(list, items.length, listHeight)
   const selected = items[listView.index]
