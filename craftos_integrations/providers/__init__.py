@@ -22,6 +22,7 @@ def default_providers() -> List[Provider]:
     belongs."""
     from .composio import ComposioProvider
     from .discord import DiscordProvider
+    from .asana import AsanaProvider
     from .apollo import ApolloProvider
     from .dropbox import DropboxProvider
     from .elevenlabs import ElevenLabsProvider
@@ -103,6 +104,7 @@ def default_providers() -> List[Provider]:
         ObsidianProvider(),
         EvernoteProvider(),
         # Work and projects
+        AsanaProvider(),
         JiraProvider(),
         MondayProvider(),
         LarkProvider(),
