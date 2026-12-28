@@ -47,6 +47,7 @@ def default_providers() -> List[Provider]:
     from .lark_drive import LarkDriveProvider
     from .line import LineProvider
     from .linkedin import LinkedInProvider
+    from .make import MakeProvider
     from .messenger import MessengerProvider
     from .monday import MondayProvider
     from .notion import NotionProvider
@@ -117,6 +118,7 @@ def default_providers() -> List[Provider]:
         HubSpotProvider(),
         ApolloProvider(),
         # Everything else
+        MakeProvider(),
         ComposioProvider(),
     ]
 

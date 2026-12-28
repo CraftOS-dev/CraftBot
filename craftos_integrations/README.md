@@ -199,6 +199,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | discord           | token       | (none — user pastes a bot token)                                         |
 | whatsapp_business | token       | (none — user supplies access token + phone_number_id)                    |
 | line              | token       | (none — user pastes channel access token + channel secret)               |
+| make              | token       | (none: users paste a personal API token; the zone is found with it) |
 | lark              | token       | (none — user supplies App ID + App Secret from open.larksuite.com)       |
 | telegram_bot      | token       | optional `TELEGRAM_SHARED_BOT_TOKEN`, `TELEGRAM_SHARED_BOT_USERNAME` for `invite` flow |
 | telegram_user     | interactive | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`                                   |
