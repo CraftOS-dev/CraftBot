@@ -34,6 +34,15 @@ test('on a narrow screen the input is one line with +, the mic and send', async 
   await expect(page.getByRole('button', { name: /^Speech language/ })).toContainText('ES')
 })
 
+test('return starts a new line on a narrow screen and sends on a wide one', async ({ page }) => {
+  for (const [width, left] of [[390, 'one\n'], [1280, '']] as const) {
+    await open(page, width)
+    await page.locator('textarea').fill('one')
+    await page.locator('textarea').press('Enter')
+    await expect(page.locator('textarea')).toHaveValue(left)
+  }
+})
+
 test('on a wide screen the input keeps its own controls', async ({ page }) => {
   await open(page, 1280)
   await expect(button(page, 'Context window')).toBeVisible()

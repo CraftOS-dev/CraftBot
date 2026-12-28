@@ -2,6 +2,7 @@ import { usePanelApps } from '../../features/agentApps/usePanelApps'
 import { messageAppView } from '../../features/agentApps/appView'
 import { isDraftSession } from '../../features/agentApps/frameworkIdentity'
 import { useNarrowScreen } from '../../features/agentApps/appSplit'
+import { returnStartsLine } from '../../utils/returnKey'
 import { ReferencePicker } from '../References/ReferencePicker'
 import { ReferenceChip } from '../References/ReferenceChip'
 import { ReferenceAutocomplete, type ReferenceAutocompleteHandle } from '../References/ReferenceAutocomplete'
@@ -1454,10 +1455,12 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
       return
     }
     if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
       if (autocompleteRef.current?.handleEnter()) {
+        e.preventDefault()
         return
       }
+      if (returnStartsLine()) return
+      e.preventDefault()
       handleSend()
     } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       const history = inputHistory
