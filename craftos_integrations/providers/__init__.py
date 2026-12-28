@@ -24,6 +24,7 @@ def default_providers() -> List[Provider]:
     from .discord import DiscordProvider
     from .apollo import ApolloProvider
     from .dropbox import DropboxProvider
+    from .databricks import DatabricksProvider
     from .elevenlabs import ElevenLabsProvider
     from .evernote import EvernoteProvider
     from .figma import FigmaProvider
@@ -95,6 +96,7 @@ def default_providers() -> List[Provider]:
         # Code and hosting
         GitHubProvider(),
         CloudflareProvider(),
+        DatabricksProvider(),
         SupabaseProvider(),
         VercelProvider(),
         PostHogProvider(),

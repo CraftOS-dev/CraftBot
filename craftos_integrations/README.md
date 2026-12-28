@@ -200,6 +200,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | whatsapp_business | token       | (none — user supplies access token + phone_number_id)                    |
 | line              | token       | (none — user pastes channel access token + channel secret)               |
 | lark              | token       | (none — user supplies App ID + App Secret from open.larksuite.com)       |
+| databricks        | token       | (none: users type their workspace address, then sign in with Databricks' own public app; PKCE, no secret. Or they paste a personal access token) |
 | telegram_bot      | token       | optional `TELEGRAM_SHARED_BOT_TOKEN`, `TELEGRAM_SHARED_BOT_USERNAME` for `invite` flow |
 | telegram_user     | interactive | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`                                   |
 | whatsapp_web      | interactive | (none — uses Node bridge + QR scan)                                      |
