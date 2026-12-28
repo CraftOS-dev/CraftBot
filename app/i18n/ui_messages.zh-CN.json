@@ -23,6 +23,10 @@
   "memory_no_unprocessed_events": "没有等待处理的消息。",
   "memory_processing_started": "记忆处理已开始",
   "memory_processing_running": "记忆处理已在运行中。",
+  "agent_import_folder_empty": "其中没有找到智能体。",
+  "agent_import_too_large": "此文件夹太大。请只拖入智能体自己的文件夹。",
+  "agent_import_gone": "该智能体已不在原处，请重新搜索。",
+  "agent_import_found": "CraftBot 在此电脑上发现了其他智能体：{agents}。要导入它的个性、记忆、技能和日程，请打开“设置 > 常规 > 从其他智能体导入”。",
 
   "schedule_not_found": "未找到计划",
 

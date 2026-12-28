@@ -23,6 +23,10 @@
   "memory_no_unprocessed_events": "No hay mensajes pendientes de procesar.",
   "memory_processing_started": "Procesamiento de memoria iniciado",
   "memory_processing_running": "El procesamiento de memoria ya está en curso.",
+  "agent_import_folder_empty": "No contiene ningún agente.",
+  "agent_import_too_large": "Esta carpeta es demasiado grande. Suelta solo la carpeta del agente.",
+  "agent_import_gone": "Este agente ya no está ahí. Vuelve a buscar.",
+  "agent_import_found": "Encontrado en este ordenador: {agents}. Para traer a CraftBot la personalidad, la memoria, las habilidades y las tareas programadas de un agente, abre Ajustes > General > Importar de otro agente.",
 
   "schedule_not_found": "Programación no encontrada",
 

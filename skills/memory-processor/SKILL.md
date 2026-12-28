@@ -47,6 +47,10 @@ Process 50 lines at a time to avoid memory issues.
      after the MEMORY.md write above has completed
    - Update todos: Mark batch completed, add next batch if more events
 
+   > An event can take several lines: a line that does not start with a
+   > `[YYYY-MM-DD HH:MM:SS]` stamp belongs to the event above it. When a batch
+   > ends inside an event, read on and process that event whole.
+   >
    > An event is removed from a session's queue only once it is gone from the
    > staging file, so you MUST save to MEMORY.md before deleting from staging.
    > Never delete a batch you have not processed — whatever you leave in the

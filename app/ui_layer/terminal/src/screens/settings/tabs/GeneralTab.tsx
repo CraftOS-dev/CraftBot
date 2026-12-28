@@ -35,6 +35,7 @@ import { useTab, useTabKeys } from '../tabContext'
 import { FormView, useForm, type FormRow } from '../coreForm'
 import { useExternalEditor, useFlash, useInbound } from '../coreHooks'
 import { cleanPath } from '../coreLogic'
+import { useAgentImport } from '../useAgentImport'
 import {
   defaultExportFolder,
   exportProfile,
@@ -80,6 +81,7 @@ export function GeneralTab() {
   const { active, width, height } = useTab()
   const form = useForm()
   const [flash, say] = useFlash()
+  const agentImportRows = useAgentImport(form, say)
   const { edit, editing: inEditor } = useExternalEditor()
 
   useResource(RESOURCES.generalSettings)
@@ -507,6 +509,8 @@ export function GeneralTab() {
           },
         },
     ...importRows(),
+
+    ...agentImportRows,
 
     { kind: 'heading', text: t('general.reset.title') },
     ...resetRows(),

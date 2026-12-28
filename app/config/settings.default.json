@@ -10,8 +10,8 @@
   },
   "memory": {
     "enabled": true,
-    "max_items": 200,
-    "prune_target": 135,
+    "max_items": 300,
+    "prune_target": 200,
     "item_word_limit": 150,
     "processing_threshold": 23
   },

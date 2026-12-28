@@ -23,6 +23,10 @@
   "memory_no_unprocessed_events": "Tidak ada pesan yang menunggu untuk diproses.",
   "memory_processing_started": "Pemrosesan memori dimulai",
   "memory_processing_running": "Pemrosesan memori sedang berjalan.",
+  "agent_import_folder_empty": "Tidak ada agen di dalamnya.",
+  "agent_import_too_large": "Folder ini terlalu besar. Lepaskan hanya folder agen itu.",
+  "agent_import_gone": "Agen ini sudah tidak ada. Cari lagi.",
+  "agent_import_found": "Ditemukan di komputer ini: {agents}. Untuk membawa kepribadian, memori, keahlian, dan jadwal sebuah agen ke CraftBot, buka Pengaturan > Umum > Impor dari agen lain.",
 
   "schedule_not_found": "Jadwal tidak ditemukan",
 

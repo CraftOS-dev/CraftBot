@@ -17,7 +17,8 @@ timestamp order (see app/memory/unprocessed_queue.py).
 from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
+import textwrap
 import threading
 
 from agent_core.core.impl.event_stream.event_stream import EventStream
@@ -65,6 +66,9 @@ UNPROCESSED_HEADER = (
 # (actions, errors, system notes, requirements, triggers, ...) goes to
 # EVENT.md only, so the memory processor reads dialogue and nothing else.
 UNPROCESSED_EVENT_TYPES = frozenset({EventType.USER_MESSAGE, EventType.AGENT_MESSAGE})
+
+# The longest line that queue_for_memory writes.
+_QUEUE_LINE_CHARS = 1500
 
 
 class EventStreamManager:
@@ -279,6 +283,34 @@ class EventStreamManager:
                     event_file.write_text("", encoding="utf-8")
             except OSError as e:
                 logger.warning(f"[EventStreamManager] Failed to clear EVENT.md: {e}")
+
+    def queue_for_memory(self, notes: List[Tuple[Optional[str], str]]) -> bool:
+        """Hand notes that are no part of a conversation to long-term memory,
+        as (day "YYYY-MM-DD" or None for now, text) pairs. They wait in the
+        main session's queue for the next memory run. A long one takes several
+        lines: read_file cuts a line at 2,000 characters. False when memory is
+        off."""
+        folder = self._streams[MAIN_SESSION_ID].temp_dir
+        if folder is None or self._should_skip_unprocessed():
+            return False
+        now = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
+        lines = [
+            textwrap.fill(
+                f"[{f'{day} 12:00:00' if day else now}] [user message]: {text}",
+                width=_QUEUE_LINE_CHARS,
+                subsequent_indent="  ",
+                break_on_hyphens=False,
+            )
+            + "\n"
+            for day, text in notes
+        ]
+        queue = Path(folder) / "EVENT_UNPROCESSED.md"
+        with self._file_lock:
+            if not queue.exists():
+                queue.write_text(UNPROCESSED_HEADER, encoding="utf-8")
+            with open(queue, "a", encoding="utf-8") as f:
+                f.writelines(lines)
+        return True
 
     def _log_to_files(
         self,
