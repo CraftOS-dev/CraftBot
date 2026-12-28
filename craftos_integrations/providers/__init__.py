@@ -23,6 +23,7 @@ def default_providers() -> List[Provider]:
     from .composio import ComposioProvider
     from .discord import DiscordProvider
     from .apollo import ApolloProvider
+    from .calendly import CalendlyProvider
     from .dropbox import DropboxProvider
     from .elevenlabs import ElevenLabsProvider
     from .evernote import EvernoteProvider
@@ -91,6 +92,7 @@ def default_providers() -> List[Provider]:
         LinkedInProvider(),
         # Mail and files
         OutlookProvider(),
+        CalendlyProvider(),
         DropboxProvider(),
         # Code and hosting
         GitHubProvider(),
