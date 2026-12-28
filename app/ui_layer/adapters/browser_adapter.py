@@ -1316,6 +1316,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             "/api/chat-attachments/upload", self._chat_attachment_upload_handler
         )
 
+        # What the user drops into Settings > General > Import from another agent
+        self._app.router.add_post(
+            "/api/agent-import/{kind:list|file|folder}", self._agent_import_upload
+        )
+
         # Agent profile bundle import/export routes
         self._app.router.add_get("/api/profile/export", self._profile_export_handler)
         self._app.router.add_post("/api/profile/inspect", self._profile_inspect_handler)
@@ -4232,9 +4237,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         service, path = self._agent_import, str(data.get("path") or "")
         reply: Dict[str, Any] = {"success": True}
         try:
+            source = str(data.get("source") or "")
             if msg_type == "agent_import_find":
-                folder = str(data.get("folder") or "")
-                reply["agents"] = await asyncio.to_thread(service.find, folder)
+                reply["sources"] = await asyncio.to_thread(service.find)
+            elif msg_type == "agent_import_look":
+                reply["agents"] = await asyncio.to_thread(service.look, source)
+            elif msg_type == "agent_import_open":
+                reply["agents"] = await asyncio.to_thread(
+                    service.take_path, source, path
+                )
+            elif msg_type == "agent_import_discard":
+                await asyncio.to_thread(service.close)
+                return
             elif msg_type == "agent_import_plan":
                 reply["plan"] = await asyncio.to_thread(service.plan, path)
             elif msg_type == "agent_import_apply":
@@ -4249,6 +4263,66 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             logger.error(f"[AGENT IMPORT] {msg_type} failed: {e}", exc_info=True)
             reply = {"success": False}
         await self._send_to(ws, {"type": msg_type, "data": reply})
+
+    async def _agent_import_upload(self, request: "web.Request") -> "web.Response":
+        """A folder or a file dropped into the import window. ``list`` says
+        which files of a folder to send, ``folder`` and ``file`` take them."""
+        from aiohttp import web
+
+        from app.agent_import import ImportRefused
+        from app.agent_import.uploads import TooLarge
+
+        service, kind = self._agent_import, request.match_info["kind"]
+        try:
+            if kind == "list":
+                paths = (await request.json()).get("paths")
+                paths = [p for p in paths or [] if isinstance(p, str)]
+                wanted = await asyncio.to_thread(service.uploads.wanted, paths)
+                return web.json_response({"success": True, "wanted": wanted})
+            agents = await self._take_agent_import(request, kind)
+            return web.json_response({"success": True, "agents": agents})
+        except TooLarge:
+            reply = {"success": False, "error": tui("agent_import_too_large")}
+        except ImportRefused as e:
+            reply = {"success": False, "error": str(e)}
+        except Exception as e:
+            logger.error(f"[AGENT IMPORT] Upload failed: {e}", exc_info=True)
+            reply = {"success": False}
+        return web.json_response(reply)
+
+    async def _take_agent_import(self, request: Any, kind: str) -> List[Dict[str, Any]]:
+        service, fields, folder, file = self._agent_import, {}, None, None
+        async for part in await request.multipart():
+            name = part.name or ""
+            if not name.startswith("file:"):
+                fields[name] = await part.text()
+                continue
+            if folder is None:
+                folder = await asyncio.to_thread(
+                    service.uploads.folder, fields.get("name", "")
+                )
+            path = name[len("file:") :]
+            if kind == "file":
+                file = target = folder.with_name("dropped-file")
+            else:
+                target = service.uploads.place(folder, path)
+            with open(target, "wb") as out:
+                while chunk := await part.read_chunk(256 * 1024):
+                    out.write(chunk)
+        source = fields.get("source", "")
+        if kind == "folder":
+            return await asyncio.to_thread(service.take_path, source, str(folder))
+        return await asyncio.to_thread(self._take_dropped_file, source, file, fields)
+
+    def _take_dropped_file(
+        self, source: str, file: Any, fields: Dict[str, str]
+    ) -> List[Dict[str, Any]]:
+        import tempfile
+
+        # Taking it makes a new folder where it lies.
+        with tempfile.TemporaryDirectory(prefix="craftbot-import-") as temporary:
+            moved = Path(shutil.move(str(file), str(Path(temporary) / "dropped")))
+            return self._agent_import.take_file(source, moved, fields.get("name", ""))
 
     async def _after_agent_import(self, result: Dict[str, Any]) -> None:
         """Let the agent and every window use what an import brought."""

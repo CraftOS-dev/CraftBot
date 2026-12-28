@@ -1,18 +1,24 @@
 """Import from another agent: what is found and read, what stays behind, and
 what a second import does."""
 
+import io
 import json
+import os
 import sqlite3
+import time
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from app.agent_import import AgentImport, ImportRefused, service
+from app.agent_import import AgentImport, ImportRefused, exports, harnesses, service
+from app.agent_import.harnesses import SOURCES, agents_in, find_agents
 from app.agent_import.schedules import NotRecurring, cron_slots, job_slots, to_local
 from app.agent_import.service import Choice
-from app.agent_import.sources import agents_in, find_agents, read_agent
+from app.agent_import.sources import read_agent
+from app.agent_import.uploads import TooLarge, Uploads
 from app.proactive.manager import ProactiveManager
 
 KEY = "sk-ant-api03-" + "a1B2c3D4" * 11
@@ -201,10 +207,11 @@ def test_agents_are_found_with_their_names(home):
 
 def test_other_places(tmp_path):
     _write(tmp_path / ".openclaw-work" / "workspace" / "SOUL.md", "Second profile.")
-    _write(tmp_path / "local" / "hermes" / "config.yaml", "model: x\n")
-    _write(
-        tmp_path / "local" / "hermes" / "profiles" / "coder" / "config.yaml", "a: 1\n"
-    )
+    hermes = tmp_path / "local" / "hermes"
+    for folder in (hermes, hermes / "profiles" / "coder", hermes / "profiles" / "new"):
+        _write(folder / "config.yaml", "model: x\n")
+    _write(hermes / "SOUL.md", "First.")
+    _write(hermes / "profiles" / "coder" / "SOUL.md", "Second.")
     found = find_agents(tmp_path, {"LOCALAPPDATA": str(tmp_path / "local")}, "win32")
     assert [(a.app, a.name) for a in found] == [
         ("OpenClaw", "Main"),
@@ -221,13 +228,15 @@ def test_the_older_list_of_agents(tmp_path):
     assert [a.name for a in find_agents(tmp_path, {}, "linux")] == ["Olga"]
 
 
-def test_a_folder_the_user_names(home, tmp_path):
+def test_a_folder_the_user_gives(home, tmp_path):
     # "~" in its settings is this computer's home, where Rex is not.
-    assert [a.name for a in agents_in(f'"{home / ".openclaw"}"')] == ["Molty"]
-    assert agents_in(str(home / ".hermes"))[0].app == "Hermes"
-    assert agents_in(str(tmp_path / "missing")) == []
+    (molty,) = agents_in("openclaw", home / ".openclaw")
+    assert molty.name == "Molty"
+    # What it is shows in its files.
+    assert agents_in("other", home / ".hermes")[0].app == "Hermes"
+    assert agents_in("openclaw", tmp_path / "missing") == []
     (tmp_path / "empty").mkdir()
-    assert agents_in(str(tmp_path / "empty")) == []
+    assert agents_in("other", tmp_path / "empty") == []
 
 
 def test_the_copy_an_agent_made_of_itself(tmp_path):
@@ -236,11 +245,14 @@ def test_the_copy_an_agent_made_of_itself(tmp_path):
     _write(folder / "MEMORY.md", "- Likes maps")
     jobs = [{"name": "Tea", "prompt": "brew", "schedule": "0 16 * * *"}]
     _write(folder / "cron" / "jobs.json", json.dumps({"jobs": jobs}))
-    (agent,) = agents_in(str(tmp_path / "unpacked"))
+    (agent,) = agents_in("other", tmp_path / "unpacked")
     content = read_agent(agent, NOW)
     assert (agent.app, agent.name) == ("folder", "Sage")
     assert content.memory == ["Likes maps"]
     assert [job.name for job in content.schedules] == ["Tea"]
+    # From an app with files of its own, it is a copy all the same.
+    (agent,) = agents_in("goose", tmp_path / "unpacked")
+    assert agent.name == "Goose" and read_agent(agent, NOW).persona == "I am Sage."
 
 
 # ── Reading ─────────────────────────────────────────────────────────────
@@ -336,7 +348,225 @@ def test_an_unfilled_template_is_nothing(tmp_path):
         folder / "IDENTITY.md",
         "- **Name:**\n  _(pick something you like)_\n- **Vibe:**\n",
     )
-    assert agents_in(str(folder)) == []
+    assert agents_in("other", folder) == []
+
+
+# ── Apps with files of their own ────────────────────────────────────────
+
+
+def _content(home, name):
+    return read_agent(_found(home, name), NOW)
+
+
+def test_claude_code(tmp_path):
+    root = tmp_path / ".claude"
+    _write(root / "CLAUDE.md", "# Rules\nAlways write tests.")
+    _write(root / "rules" / "web" / "css.md", "Use tokens.")
+    memory = root / "projects" / "c--shop" / "memory"
+    _write(memory / "MEMORY.md", "- [Port](port.md)")
+    _write(memory / "port.md", "---\nname: port\n---\nThe shop is on\nport 80.")
+    _write(root / "projects" / "c--old" / "memory" / "MEMORY.md", "Likes tea")
+    _skill(root / "skills" / "deploy", "deploy")
+    _write(root / ".credentials.json", '{"token": "topsecret"}')
+    server = {"command": "npx", "args": ["x"], "env": {"X_KEY": "topsecret"}}
+    _write(tmp_path / ".claude.json", json.dumps({"mcpServers": {"x": server}}))
+    content = _content(tmp_path, "Claude Code")
+    assert "Always write tests." in content.about and "Use tokens." in content.about
+    assert content.about_is_instructions and not content.persona
+    # Each file is one memory, and the list of them is none.
+    assert content.memory == ["Likes tea", "The shop is on port 80."]
+    assert [path.name for path in content.skills] == ["deploy"]
+    assert content.tools[0].needs == ["X_KEY"]
+    assert "topsecret" not in repr(content)
+
+
+def test_codex(tmp_path):
+    root = tmp_path / ".codex"
+    _write(root / "AGENTS.md", "Old rule.")
+    _write(root / "AGENTS.override.md", "New rule.")
+    _write(root / "memories_v2" / "MEMORY.md", "- Uses pnpm")
+    _skill(root / "skills" / ".system" / "own", "own")
+    _skill(tmp_path / ".agents" / "skills" / "shared", "shared")
+    _write(root / "automations" / "triage" / "automation.toml", 'name = "Triage"\n')
+    _write(
+        root / "config.toml",
+        '[mcp_servers.docs]\nurl = "https://docs.example.com/mcp"\n'
+        '[mcp_servers.docs.http_headers]\nX-Key = "topsecret"\n'
+        '[mcp_servers.run]\ncommand = "uvx"\nargs = ["run"]\n',
+    )
+    content = _content(tmp_path, "Codex")
+    assert content.about == "New rule." and content.memory == ["Uses pnpm"]
+    assert "shared" in [path.name for path in content.skills]
+    assert content.other_schedules == [("Triage", "unclear")]
+    docs, run = content.tools
+    assert docs.needs == ["X-Key"] and run.entry["args"] == ["run"]
+    assert "topsecret" not in repr(content)
+
+
+@pytest.mark.parametrize(
+    ("name", "file", "settings", "command"),
+    [
+        (
+            "OpenCode",
+            ".config/opencode/opencode.json",
+            {"mcp": {"a": {"type": "local", "command": ["npx", "-y", "a"]}}},
+            ["npx", "-y", "a"],
+        ),
+        (
+            "Goose",
+            ".config/goose/config.yaml",
+            {"extensions": {"a": {"type": "stdio", "cmd": "uvx", "args": ["a"]}}},
+            ["uvx", "a"],
+        ),
+        (
+            "Amp",
+            ".config/amp/settings.json",
+            {"amp.mcpServers": {"a": {"command": "npx", "args": ["a"]}}},
+            ["npx", "a"],
+        ),
+        (
+            "Antigravity",
+            ".gemini/config/mcp_config.json",
+            {"mcpServers": {"a": {"serverUrl": "https://a.example.com/mcp"}}},
+            "https://a.example.com/mcp",
+        ),
+        (
+            "Cursor",
+            ".cursor/mcp.json",
+            {"mcpServers": {"a": {"url": "https://a.example.com/mcp"}}},
+            "https://a.example.com/mcp",
+        ),
+    ],
+)
+def test_servers_as_each_app_writes_them(tmp_path, name, file, settings, command):
+    _write(tmp_path / file, json.dumps(settings))
+    (tool,) = _content(tmp_path, name).tools
+    if isinstance(command, str):
+        assert (tool.entry["transport"], tool.entry["url"]) == ("http", command)
+    else:
+        assert [tool.entry["command"], *tool.entry["args"]] == command
+
+
+def test_an_app_without_anything_of_its_own_is_not_offered(tmp_path):
+    # The skills that every app shares are no sign of one.
+    _skill(tmp_path / ".agents" / "skills" / "shared", "shared")
+    (tmp_path / ".pi" / "agent").mkdir(parents=True)
+    _write(tmp_path / ".cursor" / "mcp.json", '{"mcpServers": {}}')
+    assert _agents(tmp_path) == []
+
+
+def test_every_source_can_be_shown_and_asked():
+    import app.agent_import
+
+    frontend = Path(app.agent_import.__file__).parents[1] / "ui_layer/browser/frontend"
+    icons = frontend / "src/components/agents/icons"
+    requests = {source.request for source in SOURCES}
+    assert len(requests) == len(SOURCES) == len({source.id for source in SOURCES})
+    for source in SOURCES:
+        assert f"craftbot-export-{source.id}.json" in source.request
+        assert source.id == "other" or (icons / f"{source.id}.svg").is_file()
+        # One in the cloud has no folder here, and must be opened somewhere.
+        assert not (source.cloud and source.layout)
+
+
+# ── What an agent writes about itself ───────────────────────────────────
+
+ANSWER = {
+    "name": "Nova",
+    "persona": "I am calm.",
+    "about_me": ["Lives in Osaka", "Likes short answers"],
+    "memories": ["The shop opens at 9"],
+    "skills": [
+        {"name": "Weekly Report", "description": 'Says "hi"', "instructions": "Write."},
+        {"name": "Empty", "instructions": ""},
+    ],
+    "schedules": [
+        {"name": "Brief", "prompt": "Send it", "schedule": "0 8 * * *"},
+        {"name": "Odd", "prompt": "Look", "schedule": "whenever"},
+    ],
+    "tools": [
+        {"name": "docs", "url": "https://docs.example.com/mcp"},
+        {"name": "Mail"},
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    "around",
+    ["{}", "Here it is:\n\n```json\n{}\n```\nGood luck!", "Sure. {} That is all."],
+)
+def test_the_answer_of_an_agent(tmp_path, around):
+    answer = around.replace("{}", json.dumps(ANSWER, indent=1))
+    assert exports.unpack(answer, tmp_path)
+    (agent,) = agents_in("chatgpt", tmp_path)
+    content = read_agent(agent, NOW)
+    assert (agent.app, agent.name) == ("ChatGPT", "Nova")
+    assert "I am calm." in content.persona and "Lives in Osaka" in content.about
+    assert content.memory == ["The shop opens at 9"]
+    assert [path.name for path in content.skills] == ["weekly-report"]
+    assert [job.name for job in content.schedules] == ["Brief"]
+    assert content.other_schedules == [("Odd", "unclear")]
+    assert [tool.name for tool in content.tools] == ["docs"]
+
+
+def test_an_answer_with_little_in_it(tmp_path):
+    parts = {key: ANSWER[key] for key in ("skills", "tools")}
+    assert exports.unpack(json.dumps(parts), tmp_path)
+    for source, name in (("claude", "Claude"), ("claude-code", "Claude Code")):
+        (agent,) = agents_in(source, tmp_path)
+        content = read_agent(agent, NOW)
+        assert agent.name == name
+        assert len(content.skills) == len(content.tools) == 1
+
+
+@pytest.mark.parametrize("text", ["", "I cannot do that.", "[1, 2]", '{"a": 1}'])
+def test_an_answer_that_is_no_copy(tmp_path, text):
+    assert not exports.unpack(text, tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_an_answer_cannot_write_elsewhere(tmp_path):
+    skill = {"name": "../../../evil", "instructions": "x"}
+    folder = tmp_path / "in" / "here"
+    folder.mkdir(parents=True)
+    exports.unpack(json.dumps({"skills": [skill]}), folder)
+    written = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert written and all(path.is_relative_to(folder) for path in written)
+
+
+# ── What the user drops ─────────────────────────────────────────────────
+
+
+def test_only_files_of_an_agent_are_asked_for():
+    asked = [
+        ".claude/CLAUDE.md",
+        ".claude/skills/deploy/SKILL.md",
+        ".openclaw/openclaw.json",
+        ".openclaw/state/openclaw.sqlite",
+        "sage/MEMORY.md",
+    ]
+    left = [
+        ".claude/.credentials.json",
+        ".claude/projects/c--shop/session.jsonl",
+        ".openclaw/skills/x/.env",
+        ".openclaw/skills/x/node_modules/a/index.js",
+        "photos/cat.jpg",
+        "../SOUL.md",
+        "/etc/SOUL.md",
+        "C:\\x\\SOUL.md",
+    ]
+    assert Uploads.wanted(asked + left) == asked
+    with pytest.raises(TooLarge):
+        Uploads.wanted(f"skills/{number}/SKILL.md" for number in range(5001))
+
+
+def test_a_file_is_placed_only_inside(tmp_path):
+    folder = Uploads(tmp_path / "up").folder('a/..\\b:"')
+    assert folder.parent == tmp_path / "up"
+    assert Uploads.place(folder, "sage/SOUL.md").parent == folder / "sage"
+    for path in ("../SOUL.md", "/SOUL.md", "sage/../../SOUL.md", "sage/.env"):
+        with pytest.raises(ValueError):
+            Uploads.place(folder, path)
 
 
 # ── Schedules ───────────────────────────────────────────────────────────
@@ -446,8 +676,11 @@ def craftbot(home, tmp_path, monkeypatch):
         find=lambda: _agents(home),
     )
 
+    def listed():
+        return [agent for source in importer.find() for agent in source["agents"]]
+
     def path(name):
-        return next(a["path"] for a in importer.find() if a["name"] == name)
+        return next(a["path"] for a in listed() if a["name"] == name)
 
     def everything(name):
         plan = importer.plan(path(name))
@@ -468,6 +701,7 @@ def craftbot(home, tmp_path, monkeypatch):
         memory=memory,
         manager=manager,
         importer=importer,
+        listed=listed,
         path=path,
         plan=lambda name: importer.plan(path(name)),
         bring=lambda name, choice=None: importer.apply(
@@ -544,7 +778,7 @@ def test_a_second_import_brings_only_what_is_new(craftbot, home):
         for kind in ("skills", "schedules", "tools")
         for item in plan[kind]
     )
-    assert craftbot.importer.find()[0]["importedAt"]
+    assert craftbot.listed()[0]["importedAt"]
 
     # Something new there, and a change of the user here.
     work = home / ".openclaw" / "workspace"
@@ -567,6 +801,17 @@ def test_a_second_import_brings_only_what_is_new(craftbot, home):
     assert result["schedules"]["added"] == []
     jobs = craftbot.manager.get_jobs(enabled_only=False)
     assert [j.enabled for j in jobs] == [True, False]
+
+
+def test_a_schedule_with_a_name_that_is_taken(craftbot):
+    craftbot.manager.add_job(
+        name="Brief", frequency="daily", instruction="mine", time="06:00"
+    )
+    result = craftbot.bring("Molty")
+    assert result["schedules"] == {"added": ["Brief (Molty)", "Old"], "failed": []}
+    jobs = craftbot.manager.get_jobs(enabled_only=False)
+    assert [job.instruction for job in jobs if job.name == "Brief"] == ["mine"]
+    assert all(job["known"] for job in craftbot.plan("Molty")["schedules"])
 
 
 def test_a_section_the_user_changed_is_told_apart(craftbot):
@@ -606,7 +851,67 @@ def test_an_agent_that_is_gone_is_refused(craftbot):
     with pytest.raises(ImportRefused):
         craftbot.importer.plan("/nowhere")
     with pytest.raises(ImportRefused):
-        craftbot.importer.find("/nowhere")
+        craftbot.importer.take_path("other", "/nowhere")
+
+
+def _archive(files):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as archive:
+        for name, text in files.items():
+            archive.writestr(name, text)
+    return data.getvalue()
+
+
+def test_an_archive_comes_over_and_leaves_nothing(craftbot, tmp_path):
+    file = tmp_path / "sage.zip"
+    files = {"sage/SOUL.md": "I am Sage.", "sage/.env": "x", "../SOUL.md": "Evil."}
+    file.write_bytes(_archive(files))
+    # As it is copied from a file window, with its quotation marks.
+    (agent,) = craftbot.importer.take_path("other", f'"{file}"')
+    staged = [path.name for path in Path(agent["path"]).iterdir()]
+    assert agent["name"] == "Sage" and staged == ["SOUL.md"]
+    assert not (tmp_path / "data" / "SOUL.md").exists()
+    craftbot.importer.apply(agent["path"], Choice(persona=True))
+    soul = (craftbot.files / "SOUL.md").read_text(encoding="utf-8")
+    assert "Imported from Sage" in soul and "Evil." not in soul
+    assert not (tmp_path / "data" / "agent_import_files").exists()
+    # The same archive again is the same agent.
+    (again,) = craftbot.importer.take_path("other", str(file))
+    assert again["importedAt"]
+
+
+def test_a_file_that_is_no_agent_is_refused(craftbot, tmp_path):
+    for name, content in (
+        ("notes.txt", b"nothing"),
+        ("photo.jpg", b"\xff\xd8\x00"),
+        ("photos.zip", _archive({"cat.jpg": "x"})),
+        ("broken.zip", b"PK\x05\x06" + b"\x00" * 5),
+    ):
+        (tmp_path / name).write_bytes(content)
+        with pytest.raises(ImportRefused):
+            craftbot.importer.take_file("other", tmp_path / name)
+
+
+def test_the_answer_is_found_in_the_downloads(craftbot, tmp_path, monkeypatch):
+    monkeypatch.setattr(harnesses.Path, "home", lambda: tmp_path)
+    downloads = tmp_path / "Downloads"
+    old = _write(downloads / "craftbot-export-chatgpt.json", json.dumps(ANSWER))
+    yesterday = time.time() - 25 * 3600
+    os.utime(old, (yesterday, yesterday))
+    assert craftbot.importer.look("chatgpt") == []
+    new = _write(downloads / "craftbot-export-chatgpt (1).json", '{"persona": ')
+    assert craftbot.importer.look("chatgpt") == []  # still being written
+    new.write_text(json.dumps(ANSWER), encoding="utf-8")
+    (nova,) = craftbot.importer.look("chatgpt")
+    assert nova["name"] == "Nova"
+    # Back, and there again: the user wants something else than this file.
+    assert craftbot.importer.look("chatgpt") == []
+    craftbot.importer.close()
+    (nova,) = craftbot.importer.look("chatgpt")
+    craftbot.importer.apply(nova["path"], Choice(persona=True))
+    craftbot.importer.close()
+    assert craftbot.importer.look("chatgpt") == []
+    assert craftbot.importer.look("gemini") == craftbot.importer.look("x") == []
 
 
 def test_the_user_is_told_once(craftbot):
@@ -658,5 +963,6 @@ def test_every_language_has_every_text():
         json.loads(path.read_text(encoding="utf-8"))
         for path in Path(app.i18n.__file__).parent.glob("ui_messages.*.json")
     ]
-    keys = {"agent_import_folder_empty", "agent_import_gone", "agent_import_found"}
+    names = ("folder_empty", "too_large", "gone", "found")
+    keys = {f"agent_import_{name}" for name in names}
     assert len(catalogs) == 7 and all(keys <= catalog.keys() for catalog in catalogs)

@@ -17,9 +17,11 @@ const daily = { frequency: 'daily' as const, time: '08:30', day: null }
 const PLAN: ImportPlan = {
   app: 'OpenClaw',
   name: 'Molty',
+  named: true,
   path: '/molty',
   persona: 'new',
   about: 'edited',
+  instructions: false,
   memoryEnabled: true,
   memory: { new: 2, known: 3 },
   notes: { new: 40, known: 0 },
@@ -86,7 +88,7 @@ describe('what is said', () => {
       { persona: true, skills: { added: ['invoice'], failed: ['x'] }, errors: ['memory', 'skills'] },
       t,
     )
-    expect(done).toEqual(['done.persona', 'done.skills {"names":"invoice"}'])
+    expect(done).toEqual(['persona', 'skills {"count":1}'])
     expect(failed).toEqual(['x', 'settings:nav.memory', 'settings:nav.skills'])
   })
 })

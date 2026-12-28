@@ -18,7 +18,8 @@
   "memory_no_unprocessed_events": "処理を待っているメッセージはありません。",
   "memory_processing_started": "メモリー処理を開始しました",
   "memory_processing_running": "メモリー処理はすでに実行中です。",
-  "agent_import_folder_empty": "このフォルダーには、インポートできるものが見つかりませんでした。",
+  "agent_import_folder_empty": "エージェントが見つかりませんでした。",
+  "agent_import_too_large": "フォルダーが大きすぎます。エージェントのフォルダーだけをドロップしてください。",
   "agent_import_gone": "このエージェントは見つかりません。もう一度検索してください。",
   "agent_import_found": "このパソコンで別のエージェントが見つかりました: {agents}。性格、メモリー、スキル、スケジュールを引き継ぐには、「設定 > 一般 > 他のエージェントからインポート」を開いてください。",
 

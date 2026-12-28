@@ -19,12 +19,14 @@ import shutil
 import tempfile
 import threading
 import time
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
 
-from app.agent_import import sources
+from app.agent_import import harnesses, sources
 from app.agent_import.sources import AgentContent, FoundAgent, Schedule
+from app.agent_import.uploads import TooLarge, Uploads
 from app.i18n import tui
 from app.logger import logger
 
@@ -32,14 +34,15 @@ from app.logger import logger
 #: memory is off.
 Remember = Callable[[List[Tuple[Optional[str], str]]], bool]
 
-_SKIPPED_FOLDERS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
-
 # Files that get a section, by the part of the agent it holds.
 _FILES = {"persona": "SOUL.md", "about": "USER.md"}
 _PERSONA_NOTE = (
     "The user brought this personality over from their previous agent. Where "
     "it differs from the text above it, follow this section."
 )
+
+
+_MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
 
 
 class ImportRefused(ValueError):
@@ -89,10 +92,11 @@ class AgentImport:
         remember: Remember,
         proactive_manager: Any,
         memory_enabled: Callable[[], bool],
-        find: Callable[[], List[FoundAgent]] = sources.find_agents,
+        find: Callable[[], List[FoundAgent]] = harnesses.find_agents,
     ) -> None:
         self._files = files
         self._record_path = record
+        self.uploads = Uploads(record.parent / "agent_import_files")
         self._remember = remember
         self._manager = proactive_manager
         self._memory_enabled = memory_enabled
@@ -100,6 +104,7 @@ class AgentImport:
         # One at a time: two windows may ask at once.
         self._lock = threading.Lock()
         self._known: Dict[str, FoundAgent] = {}
+        self._shown: Set[Tuple[Path, float]] = set()
 
     # ── What was imported before ────────────────────────────────────────
 
@@ -139,11 +144,7 @@ class AgentImport:
 
     # ── Choosing ────────────────────────────────────────────────────────
 
-    def find(self, folder: str = "") -> List[Dict[str, Any]]:
-        """The agents on this computer, or those in ``folder``."""
-        found = sources.agents_in(folder) if folder else self._find()
-        if folder and not found:
-            raise ImportRefused(tui("agent_import_folder_empty"))
+    def _listed(self, found: List[FoundAgent]) -> List[Dict[str, Any]]:
         imported = self._load().get("agents", {})
         self._known.update({agent.path: agent for agent in found})
         return [
@@ -155,6 +156,74 @@ class AgentImport:
             }
             for agent in found
         ]
+
+    def find(self) -> List[Dict[str, Any]]:
+        """Where an agent can come from, each with what is on this computer."""
+        found = self._find()
+        return [
+            {
+                "id": source.id,
+                "name": source.name,
+                "cloud": source.cloud,
+                "url": source.url or None,
+                "request": source.request,
+                "agents": self._listed([a for a in found if a.app == source.name]),
+            }
+            for source in harnesses.SOURCES
+        ]
+
+    def look(self, source_id: str) -> List[Dict[str, Any]]:
+        """The file that the agent of ``source_id`` wrote, when it has arrived
+        in the user's Downloads folder. Once: a user who goes back wants
+        something else, and one who imported it is done with it."""
+        file = harnesses.newest_export(source_id)
+        if file is None:
+            return []
+        changed = file.stat().st_mtime
+        if (file, changed) in self._shown:
+            return []
+        try:
+            found = self.take_file(source_id, file)
+        except ImportRefused:
+            return []  # still being written, or not what it is called
+        self._shown.add((file, changed))
+        return [agent for agent in found if (agent["importedAt"] or 0) < changed]
+
+    def close(self) -> None:
+        """The window is closed."""
+        self.uploads.clear()
+        self._shown.clear()
+
+    def _in(self, source_id: str, folder: Path) -> List[Dict[str, Any]]:
+        found = harnesses.agents_in(source_id, folder)
+        if not found:
+            raise ImportRefused(tui("agent_import_folder_empty"))
+        return self._listed(found)
+
+    def take_file(
+        self, source_id: str, file: Path, name: str = ""
+    ) -> List[Dict[str, Any]]:
+        """The agents in one file: an archive of a folder, or what an agent
+        wrote about itself."""
+        folder = self.uploads.folder(name or file.stem)
+        try:
+            if zipfile.is_zipfile(file):
+                self.uploads.unzip(file, folder)
+            elif file.stat().st_size <= _MAX_DOCUMENT_BYTES:
+                text = file.read_text(encoding="utf-8-sig", errors="replace")
+                self.uploads.document(text, folder)
+        except TooLarge:
+            raise ImportRefused(tui("agent_import_too_large")) from None
+        except (OSError, zipfile.BadZipFile) as exc:
+            logger.warning(f"[AGENT IMPORT] {file.name} not read: {exc}")
+        return self._in(source_id, folder)
+
+    def take_path(self, source_id: str, path: str) -> List[Dict[str, Any]]:
+        """The agents in a folder or a file on this computer."""
+        place = Path(path.strip().strip("\"'")).expanduser()
+        if place.is_file():
+            return self.take_file(source_id, place)
+        return self._in(source_id, place)
 
     def _agent(self, path: str) -> FoundAgent:
         agent = self._known.get(path)
@@ -189,13 +258,15 @@ class AgentImport:
         before = self._load().get("agents", {}).get(agent.path, {})
         known_notes = set(before.get("notes") or [])
         installed, servers = _installed_skills(), _server_names()
-        jobs = self._existing_jobs()
+        jobs = self._existing_jobs(agent)
         return {
             "app": agent.app,
             "name": agent.name,
+            "named": agent.name != agent.app,
             "path": agent.path,
             "persona": self._section_state("persona", agent, content.persona, before),
             "about": self._section_state("about", agent, content.about, before),
+            "instructions": content.about_is_instructions,
             "memoryEnabled": self._memory_enabled(),
             "memory": _new_and_known(content.memory, known_notes),
             "notes": _new_and_known([note for _d, note in content.notes], known_notes),
@@ -237,9 +308,11 @@ class AgentImport:
 
     # ── Importing ───────────────────────────────────────────────────────
 
-    def _existing_jobs(self) -> set:
+    def _existing_jobs(self, agent: FoundAgent) -> set:
+        """Name and instruction of each recurring task, with the name it has
+        in ``agent``."""
         return {
-            (job.name, job.instruction)
+            (job.name.removesuffix(f" ({agent.name})"), job.instruction)
             for job in self._manager.get_jobs(enabled_only=False)
         }
 
@@ -288,7 +361,7 @@ class AgentImport:
             attempt(
                 "schedules",
                 choice.schedules,
-                lambda: self._import_schedules(content.schedules, choice.schedules),
+                lambda: self._import_schedules(agent, content, choice.schedules),
             )
             attempt("tools", choice.tools, lambda: _import_tools(content, choice.tools))
             if choice.name:
@@ -296,6 +369,8 @@ class AgentImport:
             entry.update(app=agent.app, name=agent.name, at=time.time())
             self._save(record)
             logger.info(f"[AGENT IMPORT] {agent.app}: {sorted(result)}")
+            if self.uploads.holds(agent.path):
+                self.uploads.clear()
             return result
 
     def _write_section(
@@ -331,29 +406,32 @@ class AgentImport:
         return len(new)
 
     def _import_schedules(
-        self, schedules: List[Schedule], chosen: List[str]
+        self, agent: FoundAgent, content: AgentContent, chosen: List[str]
     ) -> Dict[str, List[Any]]:
         from app.ui_layer.settings.proactive_settings import add_cron_job
 
-        existing = self._existing_jobs()
+        existing = self._existing_jobs(agent)
+        names = {job.name for job in self._manager.get_jobs(enabled_only=False)}
         added, failed = [], []
-        for job in schedules:
+        for job in content.schedules:
             if _job_id(job) not in chosen:
                 continue
             for slot, key in zip(job.slots, _job_keys(job)):
                 if key in existing:
                     continue
+                # Another task has this name: both stay, told apart by the agent.
+                name = f"{key[0]} ({agent.name})" if key[0] in names else key[0]
                 result = add_cron_job(
                     self._manager,
-                    name=key[0],
+                    name=name,
                     instruction=job.instruction,
                     enabled=False,
                     **slot,
                 )
                 if result["success"]:
-                    added.append(key[0])
+                    added.append(name)
                 else:
-                    failed.append(_not_imported(key[0], result["error"]))
+                    failed.append(_not_imported(name, result["error"]))
         return {"added": added, "failed": failed}
 
 
@@ -458,7 +536,7 @@ def _copy_skill(source: Path, target: Path) -> None:
         return [
             name
             for name in names
-            if name in _SKIPPED_FOLDERS
+            if name in sources.SKIPPED_FOLDERS
             or sources.PRIVATE_FILE.search(name)
             or (Path(folder) / name).is_symlink()
         ]

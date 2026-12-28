@@ -5,6 +5,24 @@
  */
 import { formatList } from '../../i18n/format'
 
+/** A place an agent can come from (app/agent_import/harnesses.py). */
+export interface ImportSource {
+  /** Its logo too (components/agents). */
+  id: string
+  name: string
+  /** It lives in its maker's cloud, not on a computer. */
+  cloud: boolean
+  /** Where to write to it. */
+  url: string | null
+  /** What the user sends to it, so that it writes itself down. */
+  request: string
+  /** What was found of it on this computer. */
+  agents: FoundAgent[]
+}
+
+/** The source for an agent that is not in the list. */
+export const OTHER = 'other'
+
 export interface FoundAgent {
   app: string
   name: string
@@ -33,9 +51,13 @@ interface Item {
 export interface ImportPlan {
   app: string
   name: string
+  /** The agent has a name of its own. */
+  named: boolean
   path: string
   persona: SectionState
   about: SectionState
+  /** `about` holds rules the user wrote, not what the agent learned. */
+  instructions: boolean
   memoryEnabled: boolean
   memory: { new: number; known: number }
   notes: { new: number; known: number }
@@ -147,16 +169,17 @@ const PART_NAMES = {
   tools: 'settings:nav.mcps',
 }
 
-/** What an import did: `done` lines, and the names of what `failed`. */
+/** What an import did, in the words of the plan, and the names of what `failed`. */
 export function resultLines(result: ImportResult, t: Translate): { done: string[]; failed: string[] } {
   const done: string[] = []
-  if (result.persona) done.push(t(key('done.persona')))
-  if (result.about) done.push(t(key('done.about')))
-  if (result.name) done.push(t(key('done.name'), { name: result.name }))
-  if (result.memory) done.push(t(key('done.memory'), { count: result.memory }))
-  if (result.skills?.added.length) done.push(t(key('done.skills'), { names: formatList(result.skills.added) }))
-  if (result.schedules?.added.length) done.push(t(key('done.schedules'), { names: formatList(result.schedules.added) }))
-  if (result.tools?.added.length) done.push(t(key('done.tools'), { names: formatList(result.tools.added.map(tool => tool.name)) }))
+  if (result.persona) done.push(t(key('persona')))
+  if (result.about) done.push(t(key('about')))
+  if (result.memory) done.push(t(key('memory'), { count: result.memory }))
+  for (const part of LIST_PARTS) {
+    const count = result[part]?.added.length
+    if (count) done.push(t(key(part), { count }))
+  }
+  if (result.name) done.push(t(key('name'), { name: result.name }))
   const failed = LIST_PARTS.flatMap(part => result[part]?.failed ?? [])
   return { done, failed: [...failed, ...result.errors.map(part => t(PART_NAMES[part]))] }
 }

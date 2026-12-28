@@ -1,24 +1,25 @@
-"""Finds agents of other apps on this computer, and reads one.
+"""Reads an agent of another app.
 
-Known are OpenClaw, Hermes, and a folder with the same files (an export). The
-other app is only read. Files that hold keys, logins or chats are never
+OpenClaw and Hermes have a persona, memory and schedules of their own; a coding
+agent keeps the user's instructions, skills and tools in files (a ``Layout``,
+harnesses.py); a folder with an agent's files is a copy of one. The other app
+is only read. Files that hold keys, logins or chats are never
 opened; of a settings file only the named fields are used; and a line that
 looks like it holds a secret is left out and counted.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import json
-import os
 import re
 import shutil
 import sqlite3
-import sys
 import tempfile
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from app.agent_import.schedules import NotRecurring, Slot, job_slots
@@ -37,6 +38,8 @@ _MAX_DATABASE_BYTES = 1024**3
 # One note: long enough for a paragraph, short enough to be judged alone.
 _NOTE_CHARS = 1500
 
+SKIPPED_FOLDERS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
+
 # Never opened and never copied, whatever folder they are in.
 PRIVATE_FILE = re.compile(
     r"^\.env|secret|token|credential|password|^auth|^id_(rsa|ed25519)"
@@ -46,13 +49,32 @@ PRIVATE_FILE = re.compile(
 
 
 @dataclass(frozen=True)
+class Layout:
+    """Where an app keeps an agent's parts, from its folder. ``../`` is beside
+    it and ``~/`` in the user's home."""
+
+    #: Patterns of files with what the user told every agent of the app.
+    instructions: Tuple[str, ...] = ()
+    #: Patterns of files with what the agent wrote down.
+    memory: Tuple[str, ...] = ()
+    #: Each of those files is one memory, and MEMORY.md is their index.
+    one_per_file: bool = False
+    skills: Tuple[str, ...] = ("skills",)
+    #: Settings files with MCP servers, and the way to them in the file.
+    servers: Tuple[Tuple[str, Tuple[str, ...]], ...] = ()
+    #: Schedules in a form that is not documented: only their names are read.
+    automations: str = ""
+
+
+@dataclass(frozen=True)
 class FoundAgent:
     app: str
     name: str
     path: str  # its own folder; identifies it
-    root: str  # the app's folder
+    root: str  # the app's folder; with a layout: the user's home, or the copy
     agent_id: str = "main"
     is_default: bool = True  # jobs without an agent are this one's
+    layout: Optional[Layout] = None
 
 
 @dataclass
@@ -76,6 +98,8 @@ class Tool:
 class AgentContent:
     persona: str = ""
     about: str = ""
+    # ``about`` is what the user told the agent, not what it learned.
+    about_is_instructions: bool = False
     memory: List[str] = field(default_factory=list)
     # (day, note) from the daily notes.
     notes: List[Tuple[str, str]] = field(default_factory=list)
@@ -200,6 +224,14 @@ def _loose_json(text: str) -> Any:
     return yaml.safe_load(text)
 
 
+def _toml(text: str) -> Any:
+    try:
+        import tomllib
+    except ImportError:  # Python 3.10
+        import tomli as tomllib
+    return tomllib.loads(text)
+
+
 def _settings(path: Path) -> Dict[str, Any]:
     """An app's settings file. Callers take single fields out of it."""
     import yaml
@@ -208,14 +240,16 @@ def _settings(path: Path) -> Dict[str, Any]:
     if not text.strip():
         return {}
     try:
-        if path.suffix == ".json":
+        if path.suffix == ".toml":
+            data = _toml(text)
+        elif path.suffix in (".json", ".jsonc"):
             try:
                 data = json.loads(text)
             except ValueError:
                 data = _loose_json(text)
         else:
             data = yaml.safe_load(text)
-    except (yaml.YAMLError, ValueError, RecursionError):
+    except (yaml.YAMLError, ValueError, RecursionError, ImportError):
         # The message could quote a line of the file.
         logger.warning(f"[AGENT IMPORT] {path.name} could not be read")
         return {}
@@ -248,7 +282,7 @@ def _identity_name(workspace: Path) -> str:
     return name if len(name) <= 80 and not name.startswith("(") else ""
 
 
-def _openclaw_agents(root: Path, home: Path) -> List[FoundAgent]:
+def agents_of_openclaw(root: Path, home: Path) -> List[FoundAgent]:
     settings = _part(_settings(root / "openclaw.json"), "agents")
     entries = dict(_part(settings, "entries"))
     listed = settings.get("list")
@@ -296,79 +330,115 @@ def _openclaw_agents(root: Path, home: Path) -> List[FoundAgent]:
     return found
 
 
-def _is_openclaw(root: Path) -> bool:
+def is_openclaw(root: Path) -> bool:
     return (root / "openclaw.json").is_file() or (root / "workspace").is_dir()
 
 
-def _is_hermes(folder: Path) -> bool:
+def is_hermes(folder: Path) -> bool:
     return (folder / "config.yaml").is_file() or (
         (folder / "SOUL.md").is_file() and (folder / "memories").is_dir()
     )
 
 
-def _hermes_agents(root: Path) -> List[FoundAgent]:
+def agents_of_hermes(root: Path) -> List[FoundAgent]:
     profiles = [(root, "Hermes")]
     profiles += [(path, _title(path.name)) for path in _folders(root / "profiles")]
     return [
         FoundAgent(HERMES, name, str(path), str(path))
         for path, name in profiles[:_MAX_AGENTS]
-        if _is_hermes(path)
+        if is_hermes(path)
     ]
 
 
-def find_agents(
-    home: Optional[Path] = None,
-    env: Mapping[str, str] = os.environ,
-    platform: str = sys.platform,
-) -> List[FoundAgent]:
-    """The agents of other apps on this computer."""
-    home = home or Path.home()
-    # OpenClaw had other names before; the first folder that exists is in use.
+def openclaw_agents(home: Path, env: Mapping[str, str]) -> List[FoundAgent]:
+    # It had other names before; the first folder that exists is in use.
     named = [Path(env["OPENCLAW_STATE_DIR"])] if env.get("OPENCLAW_STATE_DIR") else []
     named += [home / name for name in (".openclaw", ".clawdbot", ".moltbot")]
-    openclaw = [path for path in named if path.is_dir()][:1]
-    openclaw += sorted(path for path in home.glob(".openclaw-*") if path.is_dir())
+    roots = [path for path in named if path.is_dir()][:1]
+    roots += sorted(path for path in home.glob(".openclaw-*") if path.is_dir())
+    return [agent for root in roots for agent in agents_of_openclaw(root, home)]
 
-    hermes = []
+
+def hermes_agents(
+    home: Path, env: Mapping[str, str], platform: str
+) -> List[FoundAgent]:
+    roots = []
     if env.get("HERMES_HOME"):
         path = Path(env["HERMES_HOME"])
-        hermes.append(path.parent.parent if path.parent.name == "profiles" else path)
+        roots.append(path.parent.parent if path.parent.name == "profiles" else path)
     if platform == "win32":
         local = env.get("LOCALAPPDATA")
-        hermes.append((Path(local) if local else home / "AppData/Local") / "hermes")
-    hermes.append(home / ".hermes")
-
-    found: Dict[str, FoundAgent] = {}
-    for root in openclaw:
-        for agent in _openclaw_agents(root, home):
-            found.setdefault(os.path.normcase(agent.path), agent)
-    for root in hermes:
-        for agent in _hermes_agents(root):
-            found.setdefault(os.path.normcase(agent.path), agent)
-    return list(found.values())
+        roots.append((Path(local) if local else home / "AppData/Local") / "hermes")
+    roots.append(home / ".hermes")
+    return [agent for root in roots for agent in agents_of_hermes(root)]
 
 
-def agents_in(folder: str) -> List[FoundAgent]:
-    """The agents in a folder the user names: an app's folder on another
-    disk, or the copy an agent made of itself. [] when nothing can be read."""
-    path = Path(folder.strip().strip('"')).expanduser()
-    if not path.is_dir():
-        return []
-    if _is_openclaw(path):
-        agents = _openclaw_agents(path, Path.home())
-    elif _is_hermes(path):
-        agents = _hermes_agents(path)
-    else:
-        inner = _folders(path)
-        if len(inner) == 1 and not any(entry.is_file() for entry in path.iterdir()):
-            path = inner[0]  # an archive unpacked into a folder of its own
-        name = re.sub(r"[-_ ]export$", "", path.name, flags=re.IGNORECASE)
-        agents = [
-            FoundAgent(
-                FOLDER, _identity_name(path) or _title(name), str(path), str(path)
-            )
-        ]
-    return [agent for agent in agents if not read_agent(agent).is_empty()]
+def content_is_loose(folder: Path) -> bool:
+    """A folder of notes: none of the files that an agent's folder has."""
+    names = ("SOUL.md", "IDENTITY.md", "USER.md", "MEMORY.md", "memory", "skills")
+    return not any((folder / name).exists() for name in names)
+
+
+def inner_folder(path: Path) -> Optional[Path]:
+    """The one folder that ``path`` holds: an archive unpacked into a folder of
+    its own."""
+    try:
+        entries = list(path.iterdir())
+    except OSError:
+        return None
+    return entries[0] if len(entries) == 1 and entries[0].is_dir() else None
+
+
+def is_copy(folder: Path) -> bool:
+    """Whether an agent wrote itself down here, in the files of the format."""
+    return any((folder / name).is_file() for name in _COPY_FILES)
+
+
+def copy_in(path: Path, app: str) -> FoundAgent:
+    """A folder with an agent's own files: the copy one made of itself."""
+    name = _identity_name(path)
+    if not name:
+        named = re.sub(r"[-_ ]export$", "", path.name, flags=re.IGNORECASE)
+        name = _title(named) if app == FOLDER else app
+    return FoundAgent(app, name, str(path), str(path))
+
+
+# ── Files of an upload ──────────────────────────────────────────────────
+
+_COPY_FILES = ("SOUL.md", "IDENTITY.md", "USER.md", "MEMORY.md")
+_READ_NAMES = {name.lower() for name in _COPY_FILES} | {"openclaw.json"}
+_READ_NAMES |= {"config.yaml", "mcp.json"}
+
+
+def is_read(path: str, layouts: Iterable[Layout] = ()) -> bool:
+    """Whether an import reads this file of an agent's folder; ``path`` is
+    relative, with slashes."""
+    parts = PurePosixPath(path).parts
+    folders, name = {part.lower() for part in parts[:-1]}, parts[-1]
+    if folders & SKIPPED_FOLDERS:
+        return False
+    if parts[-2:-1] == ("state",) and re.fullmatch(r"openclaw\.sqlite(-wal)?", name):
+        return True
+    if PRIVATE_FILE.search(name):
+        return False
+    if "skills" in folders or name.lower() in _READ_NAMES:
+        return True
+    if parts[-2:] == ("cron", "jobs.json"):
+        return True
+    if name.lower().endswith(".md") and (
+        folders & {"memory", "memories"} or len(parts) <= 2
+    ):
+        return True
+    for layout in layouts:
+        files = [*layout.instructions, *layout.memory]
+        files += [file for file, _keys in layout.servers]
+        for pattern in files:
+            # The folder's own name can come first.
+            tail = pattern.removeprefix("../").removeprefix("~/")
+            for start in range(min(2, len(parts))):
+                if fnmatch.fnmatch("/".join(parts[start:]), tail):
+                    return True
+    return False
 
 
 # ── Reading one ─────────────────────────────────────────────────────────
@@ -438,7 +508,7 @@ def _file_jobs(path: Path) -> List[Dict[str, Any]]:
 def _read_schedules(agent: FoundAgent, content: AgentContent, now: datetime) -> None:
     root = Path(agent.root)
     try:
-        jobs = _database_jobs(root) if agent.app == OPENCLAW else []
+        jobs = _database_jobs(root) if is_openclaw(root) else []
         jobs = jobs or _file_jobs(root / "cron" / "jobs.json")
     except (OSError, ValueError, sqlite3.Error) as exc:
         logger.warning(f"[AGENT IMPORT] Schedules not read: {type(exc).__name__}")
@@ -446,7 +516,7 @@ def _read_schedules(agent: FoundAgent, content: AgentContent, now: datetime) -> 
         return
     for job in jobs:
         owner = job.get("agentId")
-        if agent.app == OPENCLAW and (
+        if is_openclaw(root) and (
             owner != agent.agent_id if owner else not agent.is_default
         ):
             continue
@@ -481,11 +551,20 @@ def _read_tools(servers: Dict[str, Any], content: AgentContent) -> None:
         _strip_mcp_secrets,
     )
 
+    def first(server: Dict[str, Any], *names: str) -> Any:
+        """A field that each app calls by another name."""
+        return next((server[name] for name in names if server.get(name)), None)
+
+    known = {tool.name for tool in content.tools}
     for name, server in servers.items():
-        if not isinstance(server, dict):
+        if not isinstance(server, dict) or str(name) in known:
             continue
-        url, command = server.get("url"), server.get("command")
+        server = {**server, **_part(server, "transport")}
+        url = first(server, "url", "httpUrl", "serverUrl", "uri")
+        command = first(server, "command", "cmd")
         args = [str(arg) for arg in server.get("args") or []]
+        if isinstance(command, list):  # the arguments with it
+            command, args = command[0], [str(arg) for arg in command[1:]] + args
         command_line = " ".join([str(command or ""), *args])
         if (url and redact_url(url).rstrip("/") != str(url).rstrip("/")) or (
             redact_secrets(command_line) != command_line
@@ -494,16 +573,23 @@ def _read_tools(servers: Dict[str, Any], content: AgentContent) -> None:
             continue
         if not url and not command:
             continue
-        transport = str(server.get("transport") or server.get("type") or "")
+        kind = server.get("transport")
+        transport = str(kind if isinstance(kind, str) else server.get("type") or "")
         entry: Dict[str, Any] = {
             "name": str(name),
             "transport": ("sse" if transport == "sse" else "http") if url else "stdio",
-            "env": {str(key): "x" for key in _part(server, "env")},
+            "env": {
+                str(key): "x"
+                for key in first(server, "env", "environment", "envs", "env_keys") or ()
+            },
         }
         if url:
             entry["url"] = str(url)
             entry["headers"] = {
-                str(key): str(value) for key, value in _part(server, "headers").items()
+                str(key): str(value)
+                for key, value in (
+                    _part(server, "headers") or _part(server, "http_headers")
+                ).items()
             }
         else:
             entry.update(command=str(command), args=args)
@@ -518,6 +604,56 @@ def _read_tools(servers: Dict[str, Any], content: AgentContent) -> None:
         )
 
 
+def _read_layout(agent: FoundAgent, layout: Layout, content: AgentContent) -> None:
+    """An app that keeps what an agent knows in files of its own."""
+    folder, home = Path(agent.path), Path(agent.root)
+
+    def places(*patterns: str) -> List[Path]:
+        """Their files on this computer, or in a copy of the folder, where what
+        was beside it lies in it."""
+        found: List[Path] = []
+        for pattern in patterns:
+            if pattern.startswith("~/"):
+                found += sorted(home.glob(pattern[2:]))
+            elif pattern.startswith("../"):
+                found += [folder.parent / pattern[3:], folder / pattern[3:]]
+            else:
+                found += sorted(folder.glob(pattern))
+        return [path for path in dict.fromkeys(found) if path.exists()]
+
+    def read(path: Path) -> str:
+        text, secrets = _without_secrets(_raw(path))
+        content.secret_lines += secrets
+        return text
+
+    files = places(*layout.instructions)
+    if any(path.name == "AGENTS.override.md" for path in files):
+        files = [path for path in files if path.name != "AGENTS.md"]
+    parts = (_document(read(path)) for path in files)
+    content.about = "\n\n".join(part for part in parts if part)[:_MAX_TEXT_CHARS]
+    content.about_is_instructions = True
+
+    files = places(*layout.memory)
+    for path in files:
+        if not layout.one_per_file:
+            content.memory += _notes(read(path))
+        elif path.name != "MEMORY.md" or not any(
+            other.parent == path.parent for other in files if other != path
+        ):
+            text = re.sub(r"\A---\n.*?\n---\n", "", read(path), flags=re.DOTALL)
+            if text := re.sub(r"\s+", " ", text).strip():
+                content.memory.append(text[:_NOTE_CHARS])
+
+    content.skills, _ = _skills(places(*layout.skills), ())
+    for file, keys in layout.servers:
+        for path in places(file)[:1]:
+            _read_tools(_part(_settings(path), *keys), content)
+    for path in places(layout.automations) if layout.automations else ():
+        settings = _settings(path)
+        name = str(settings.get("name") or path.parent.name)
+        content.other_schedules.append((name, "unclear"))
+
+
 def read_agent(agent: FoundAgent, now: Optional[datetime] = None) -> AgentContent:
     """Read everything of an agent that can come over."""
     folder, root = Path(agent.path), Path(agent.root)
@@ -528,7 +664,10 @@ def read_agent(agent: FoundAgent, now: Optional[datetime] = None) -> AgentConten
         content.secret_lines += secrets
         return text
 
-    if agent.app == HERMES:
+    if agent.layout is not None:
+        _read_layout(agent, agent.layout, content)
+        return content
+    if agent.app == HERMES and is_hermes(folder):
         memories = folder / "memories"
         content.persona = _document(read(folder / "SOUL.md"))
         content.about = _document(read(memories / "USER.md").replace("\n§\n", "\n\n"))
@@ -546,8 +685,14 @@ def read_agent(agent: FoundAgent, now: Optional[datetime] = None) -> AgentConten
         days = sorted((folder / "memory").glob("????-??-??*.md"), reverse=True)
         for day in days[:_MAX_NOTE_DAYS]:
             content.notes += [(day.name[:10], note) for note in _notes(read(day))]
+        # A cloud agent's own export is a few files of memory, each with a
+        # name of its own.
+        for file in sorted(folder.glob("*.md")) if content_is_loose(folder) else ():
+            content.memory += _notes(read(file))
         places = [folder / "skills", folder / ".agents" / "skills"]
-        if agent.app == OPENCLAW:
+        if (folder / "mcp.json").is_file():
+            _read_tools(_part(_settings(folder / "mcp.json"), "mcpServers"), content)
+        if agent.app == OPENCLAW and is_openclaw(root):
             settings = _settings(root / "openclaw.json")
             places.append(root / "skills")
             _read_tools(_part(settings, "mcp", "servers"), content)

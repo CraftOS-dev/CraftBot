@@ -1,13 +1,15 @@
 /**
  * Settings > General > Import from another agent, as rows of the tab's form:
- * pick an agent (or name the folder with a copy of one), choose what comes
- * over, see what was done. Logic and strings are the browser's own.
+ * say where the agent lives now, get it from there (or from the file it
+ * writes), choose what comes over, see what was done. Logic and strings are
+ * the browser's own.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { send } from '../../state/hooks'
 import {
   LIST_PARTS,
+  OTHER,
   firstChoice,
   isEmptyChoice,
   knownLines,
@@ -20,6 +22,7 @@ import {
   type ImportChoice,
   type ImportPlan,
   type ImportResult,
+  type ImportSource,
   type ListPart,
   type Translate,
 } from '../../../../browser/frontend/src/pages/Settings/agentImport'
@@ -32,11 +35,15 @@ type State =
   | { step: 'closed' }
   | { step: 'search' }
   | { step: 'read' }
-  | { step: 'pick'; another: boolean }
+  | { step: 'sources' }
+  | { step: 'get'; source: ImportSource }
+  | { step: 'which'; agents: FoundAgent[] }
   | { step: 'plan' | 'apply'; plan: ImportPlan; choice: ImportChoice }
   | { step: 'done'; plan: ImportPlan; result: ImportResult }
 
-type Reply = { success: boolean; error?: string; agents?: FoundAgent[]; plan?: ImportPlan; result?: ImportResult }
+type Reply = { success: boolean; error?: string; sources?: ImportSource[]; agents?: FoundAgent[]; plan?: ImportPlan; result?: ImportResult }
+/** How often CraftBot looks for the file the other agent saves. */
+const LOOK_MS = 3000
 type Say = (text: string, tone?: 'success' | 'error', ms?: number | null) => void
 
 export function useAgentImport(form: FormController, say: Say): FormRow[] {
@@ -44,7 +51,7 @@ export function useAgentImport(form: FormController, say: Say): FormRow[] {
   const t = translate as unknown as Translate
   const text = (name: string, options?: Record<string, unknown>) => t(`settings:agentImport.${name}`, options)
   const [state, setState] = useState<State>({ step: 'closed' })
-  const [agents, setAgents] = useState<FoundAgent[]>([])
+  const [sources, setSources] = useState<ImportSource[]>([])
 
   const failed = (reply: Reply, back: State) => {
     if (reply.success) return false
@@ -52,17 +59,44 @@ export function useAgentImport(form: FormController, say: Say): FormRow[] {
     setState(back)
     return true
   }
+  /** One agent: show what it brings. Several: ask which. */
+  const open = (found: FoundAgent[]) => {
+    if (found.length > 1) {
+      setState({ step: 'which', agents: found })
+      form.select(`agentImport.${found[0].path}`)
+      return
+    }
+    setState({ step: 'read' })
+    send('agent_import_plan', { path: found[0].path })
+  }
   useInbound('agent_import_find', data => {
     const reply = data as Reply
-    if (state.step !== 'search' || failed(reply, { step: 'pick', another: true })) return
-    const found = reply.agents ?? []
-    setAgents(known => [...known.filter(agent => !found.some(other => other.path === agent.path)), ...found])
-    setState({ step: 'pick', another: found.length === 0 })
-    form.select(found.length ? `agentImport.${found[0].path}` : 'agentImport.copy')
+    if (state.step !== 'search' || failed(reply, { step: 'closed' }) || !reply.sources) return
+    // Those on this computer first.
+    const found = [...reply.sources].sort((a, b) => Number(b.agents.length > 0) - Number(a.agents.length > 0))
+    setSources(found)
+    setState({ step: 'sources' })
+    form.select(`agentImport.${found[0].id}`)
   })
+  const arrived = (data: unknown) => {
+    const reply = data as Reply
+    if (state.step !== 'get') return
+    if (!reply.success) say(reply.error || text('problem'), 'error', 10000)
+    else if (reply.agents?.length) open(reply.agents)
+  }
+  useInbound('agent_import_look', arrived)
+  useInbound('agent_import_open', arrived)
+  const waitingFor = state.step === 'get' ? state.source.id : null
+  useEffect(() => {
+    if (!waitingFor) return
+    const look = () => send('agent_import_look', { source: waitingFor })
+    look()
+    const timer = setInterval(look, LOOK_MS)
+    return () => clearInterval(timer)
+  }, [waitingFor])
   useInbound('agent_import_plan', data => {
     const reply = data as Reply
-    if (state.step !== 'read' || failed(reply, { step: 'pick', another: false }) || !reply.plan) return
+    if (state.step !== 'read' || failed(reply, { step: 'sources' }) || !reply.plan) return
     setState({ step: 'plan', plan: reply.plan, choice: firstChoice(reply.plan) })
     form.select('agentImport.persona')
   })
@@ -73,9 +107,9 @@ export function useAgentImport(form: FormController, say: Say): FormRow[] {
     form.select('agentImport.close')
   })
 
-  const find = (folder?: string) => {
+  const find = () => {
     setState({ step: 'search' })
-    send('agent_import_find', folder ? { folder } : {})
+    send('agent_import_find')
   }
   const note = (line: string, tone?: 'error' | 'warn'): FormRow => ({ kind: 'note', text: line, tone, indent: 4 })
   const close = (label: string): FormRow => ({ kind: 'action', id: 'agentImport.close', label, onRun: () => setState({ step: 'closed' }) })
@@ -88,41 +122,57 @@ export function useAgentImport(form: FormController, say: Say): FormRow[] {
     return [heading, note(text(state.step === 'read' ? 'reading' : 'searching'))]
   }
 
-  if (state.step === 'pick') {
-    const rows: FormRow[] = [heading]
-    for (const agent of agents) {
-      rows.push({
+  if (state.step === 'sources') {
+    return [
+      { kind: 'heading', text: text('from') },
+      ...sources.map((source): FormRow => ({
+        kind: 'action',
+        id: `agentImport.${source.id}`,
+        label: source.id === OTHER ? text('other') : source.name,
+        detail: source.agents.length ? text('here') : undefined,
+        onRun: () => {
+          if (source.agents.length) return open(source.agents)
+          setState({ step: 'get', source })
+          form.select('agentImport.copy')
+        },
+      })),
+      close(t('common:actions.cancel')),
+    ]
+  }
+
+  if (state.step === 'which') {
+    return [
+      { kind: 'heading', text: text('which') },
+      ...state.agents.map((agent): FormRow => ({
         kind: 'action',
         id: `agentImport.${agent.path}`,
-        label: agent.name === agent.app ? agent.name : `${agent.name} · ${agent.app}`,
-        detail: agent.importedAt ? text('importedOn', { date: formatDate(agent.importedAt * 1000) }) : agent.path,
+        label: agent.name,
+        detail: agent.importedAt ? text('importedOn', { date: formatDate(agent.importedAt * 1000) }) : undefined,
+        onRun: () => open([agent]),
+      })),
+      close(t('common:actions.cancel')),
+    ]
+  }
+
+  if (state.step === 'get') {
+    const { source } = state
+    const name = source.id === OTHER ? text('yourAgent') : source.name
+    return [
+      { kind: 'heading', text: text('planTitle', { name }) },
+      {
+        kind: 'action',
+        id: 'agentImport.copy',
+        label: `1. ${text('copy')}`,
         onRun: () => {
-          setState({ step: 'read' })
-          send('agent_import_plan', { path: agent.path })
+          void copyToClipboard(source.request).then(copied => {
+            if (copied.ok) say(t('common:actions.copied'), 'success')
+          })
         },
-      })
-    }
-    if (!agents.length) rows.push(note(text('noneFound')))
-    if (!state.another) {
-      rows.push({ kind: 'action', id: 'agentImport.another', label: text('another'), onRun: () => setState({ step: 'pick', another: true }) })
-    } else {
-      rows.push(
-        note(text('anotherText')),
-        ...text('exportMessage').split('\n').filter(Boolean).map(line => note(line)),
-        {
-          kind: 'action',
-          id: 'agentImport.copy',
-          label: text('copyMessage'),
-          onRun: () => {
-            void copyToClipboard(text('exportMessage')).then(copied => {
-              if (copied.ok) say(t('common:actions.copied'), 'success')
-            })
-          },
-        },
-        { kind: 'text', id: 'agentImport.folder', label: text('folder'), value: '', onSubmit: folder => folder.trim() && find(folder) },
-      )
-    }
-    return [...rows, close(t('common:actions.cancel'))]
+      },
+      note(`2. ${text('send', { name })}${source.url ? `: ${source.url}` : ''}`),
+      { kind: 'text', id: 'agentImport.folder', label: `3. ${text('folder')}`, value: '', onSubmit: path => path.trim() && send('agent_import_open', { source: source.id, path }) },
+      close(t('common:actions.cancel')),
+    ]
   }
 
   if (state.step === 'done') {
@@ -153,21 +203,20 @@ export function useAgentImport(form: FormController, say: Say): FormRow[] {
   for (const part of ['persona', 'about'] as const) {
     if (plan[part] === 'none' || plan[part] === 'same') continue
     const edited = plan[part] === 'edited'
-    rows.push(flag(part, text(part), text(edited ? 'edited' : `${part}To`), false, edited))
+    rows.push(flag(part, text(part === 'about' && plan.instructions ? 'instructions' : part), edited ? text('edited') : '', false, edited))
   }
   for (const part of ['memory', 'notes'] as const) {
-    if (plan[part].new) rows.push(flag(part, text(part, { count: plan[part].new }), text(plan.memoryEnabled ? `${part}To` : 'memoryOff'), !plan.memoryEnabled))
+    if (plan[part].new) rows.push(flag(part, text(part, { count: plan[part].new }), plan.memoryEnabled ? '' : text('memoryOff'), !plan.memoryEnabled))
   }
   const detail = (part: ListPart, id: string) => {
     const job = part === 'schedules' ? plan.schedules.find(item => item.id === id) : undefined
-    if (job) return [slotsText(job.slots, t), job.enabled ? '' : text('offThere', { app: plan.app })].filter(Boolean).join(' · ')
-    const needs = part === 'tools' ? plan.tools.find(item => item.id === id)?.needs : undefined
-    return needs?.length ? text('needs', { keys: needs.join(', ') }) : undefined
+    if (job) return slotsText(job.slots, t)
+    return part === 'tools' && plan.tools.find(item => item.id === id)?.needs.length ? text('needsKey') : undefined
   }
   for (const part of LIST_PARTS) {
     const items = newItems(plan, part)
     if (!items.length) continue
-    rows.push({ kind: 'note', text: `${text(part, { count: items.length })}. ${text(`${part}To`)}` })
+    rows.push({ kind: 'note', text: text(part, { count: items.length }) })
     for (const item of items) {
       rows.push({
         kind: 'toggle',
@@ -180,7 +229,7 @@ export function useAgentImport(form: FormController, say: Say): FormRow[] {
       })
     }
   }
-  rows.push(flag('name', text('name', { name: plan.name }), text('nameTo')))
+  if (plan.named) rows.push(flag('name', text('name', { name: plan.name }), ''))
   const known = knownLines(plan, t)
   if (known.length) rows.push({ kind: 'note', text: `${text('already')}:` }, ...known.map(line => note(line)))
   rows.push({ kind: 'note', text: `${text('staysTitle')}:` }, ...staysLines(plan, t).map(line => note(line)))
