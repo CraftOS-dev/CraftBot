@@ -63,6 +63,7 @@ def default_providers() -> List[Provider]:
     from .wechat import WeChatProvider
     from .whatsapp_business import WhatsAppBusinessProvider
     from .whatsapp_web import WhatsAppWebProvider
+    from .wispr_flow import WisprFlowProvider
 
     return [
         # Google
@@ -102,6 +103,7 @@ def default_providers() -> List[Provider]:
         NotionProvider(),
         ObsidianProvider(),
         EvernoteProvider(),
+        WisprFlowProvider(),
         # Work and projects
         JiraProvider(),
         MondayProvider(),
