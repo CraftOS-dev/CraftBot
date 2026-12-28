@@ -204,7 +204,7 @@ div.body.full {
   min-width: 76px;
 }
 
-/* What is copied, in full: it scrolls in its own box. */
+/* What is copied, in full, as a quote: it is there to read and copy, never to type in. */
 .request {
   display: flex;
   flex: 1;
@@ -213,28 +213,19 @@ div.body.full {
   min-width: 0;
 }
 
-.request > span {
-  line-height: 32px;
+.requestHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 32px;
 }
 
 .prompt {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-1);
-  height: 128px;
-  padding: var(--space-1);
-  border: 1px solid var(--border-primary);
-  border-radius: calc(var(--radius-lg) * var(--corner-scale));
-  corner-shape: var(--corner-continuous);
-  background: var(--bg-primary);
-}
-
-.prompt p {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
+  max-height: 128px;
   margin: 0;
-  padding: var(--space-1) var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--border-secondary);
   overflow-y: auto;
   font-size: var(--text-xs);
   line-height: 1.6;
@@ -243,7 +234,7 @@ div.body.full {
   color: var(--text-secondary);
 }
 
-.prompt p:focus-visible {
+.prompt:focus-visible {
   outline: 2px solid var(--text-secondary);
   outline-offset: 2px;
 }

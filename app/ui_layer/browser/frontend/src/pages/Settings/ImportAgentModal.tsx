@@ -284,11 +284,11 @@ function Get({ source, name, onTake, look }: {
     <ol className={styles.steps}>
       <li data-done={sent}>
         <div className={styles.request}>
-          <span>{t('agentImport.copy')}</span>
-          <div className={styles.prompt}>
-            <p tabIndex={0}>{source.request}</p>
+          <div className={styles.requestHead}>
+            <span>{t('agentImport.copy')}</span>
             <IconButton size="sm" icon={copied ? <Check size={16} /> : <Copy size={16} />} tooltip={copyLabel} aria-label={copyLabel} onClick={() => void copy()} />
           </div>
+          <p className={styles.prompt} tabIndex={0}>{source.request}</p>
         </div>
       </li>
       <li>
