@@ -48,6 +48,7 @@ def default_providers() -> List[Provider]:
     from .line import LineProvider
     from .linkedin import LinkedInProvider
     from .messenger import MessengerProvider
+    from .zapier import ZapierProvider
     from .monday import MondayProvider
     from .notion import NotionProvider
     from .obsidian import ObsidianProvider
@@ -116,6 +117,7 @@ def default_providers() -> List[Provider]:
         StripeProvider(),
         HubSpotProvider(),
         ApolloProvider(),
+        ZapierProvider(),
         # Everything else
         ComposioProvider(),
     ]
