@@ -291,6 +291,26 @@ async def _file_for_phone(request: "web.Request", path: Path):
     )
 
 
+# What a page from a file may do: run, but as a page of no site, so without
+# CraftBot's session, storage or address.
+_FILE_POLICY = (
+    "sandbox allow-scripts allow-forms allow-modals allow-downloads "
+    "allow-popups allow-popups-to-escape-sandbox"
+)
+
+
+async def _without_rights(request: "web.Request", response) -> None:
+    """Nothing under /api is a page of CraftBot's own, but a file it gives out
+    can be one that somebody else wrote: a web page or a drawing in the
+    workspace. Opened by its address, it must not run as CraftBot. A browser's
+    PDF viewer keeps to itself, and does not open in a sandbox."""
+    if (
+        request.path.startswith("/api/")
+        and response.content_type != "application/pdf"
+    ):
+        response.headers.setdefault("Content-Security-Policy", _FILE_POLICY)
+
+
 # Settings > Security and approval-card messages (security_settings.py).
 _SECURITY_MESSAGES = frozenset(
     {
@@ -1346,6 +1366,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         self._app = web.Application(
             middlewares=[self._api_guard(), self._phone_ui()]
         )
+        self._app.on_response_prepare.append(_without_rights)
 
         # API and WebSocket routes (must be registered first)
         self._app.router.add_get("/ws", self._websocket_handler)
