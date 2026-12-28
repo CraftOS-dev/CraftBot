@@ -46,6 +46,7 @@ def default_providers() -> List[Provider]:
     from .lark_calendar import LarkCalendarProvider
     from .lark_drive import LarkDriveProvider
     from .line import LineProvider
+    from .linear import LinearProvider
     from .linkedin import LinkedInProvider
     from .messenger import MessengerProvider
     from .monday import MondayProvider
@@ -105,6 +106,7 @@ def default_providers() -> List[Provider]:
         # Work and projects
         JiraProvider(),
         MondayProvider(),
+        LinearProvider(),
         LarkProvider(),
         LarkCalendarProvider(),
         LarkDriveProvider(),
