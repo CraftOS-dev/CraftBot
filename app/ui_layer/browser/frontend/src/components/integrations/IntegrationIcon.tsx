@@ -3,6 +3,7 @@ import * as LucideIcons from 'lucide-react'
 import { Globe } from 'lucide-react'
 import {
   Cloudflare,
+  ClickUp,
   Discord,
   Dropbox,
   Figma,
@@ -34,6 +35,7 @@ import styles from './IntegrationIcon.module.css'
 type SvglIcon = (props: React.SVGProps<SVGSVGElement>) => React.JSX.Element
 const SVGL_BY_ID: Record<string, SvglIcon> = {
   cloudflare: Cloudflare,
+  clickup: ClickUp,
   discord: Discord,
   dropbox: Dropbox,
   figma: Figma,

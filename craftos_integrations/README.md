@@ -195,6 +195,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | linear            | token → oauth | `LINEAR_SHARED_CLIENT_ID` (one-click; PKCE, no secret). Until set, users paste a personal API key |
 | apollo            | token       | (none: users paste their own Apollo.io API key; enrichment uses their credits) |
 | jira              | token       | (none — user supplies domain + email + API token)                        |
+| clickup           | token → oauth | `CLICKUP_SHARED_CLIENT_ID`, `CLICKUP_SHARED_CLIENT_SECRET` (one-click once set). Until then users paste their personal API token |
 | cloudflare        | both        | (none: each install registers its own client with Cloudflare; PKCE, no secret. Or users paste an API token) |
 | twitter           | token       | (none — user supplies 4 OAuth1 keys)                                     |
 | calendly          | both        | (none: each install registers its own client with Calendly; PKCE, no secret. Or users paste a personal access token) |
