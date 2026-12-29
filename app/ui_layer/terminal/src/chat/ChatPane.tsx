@@ -24,6 +24,11 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { Box, Text, usePaste, type Key } from 'ink'
 import { useTranslation } from 'react-i18next'
 import { useAppDispatch, useAppSelector } from '../state/hooks'
+import { isDraftSession } from '../../../browser/frontend/src/features/agentApps/frameworkIdentity'
+import type { MessageAppView } from '../../../browser/frontend/src/features/agentApps/appView'
+import { selectUiState } from '../../../browser/frontend/src/store/selectors/ui'
+import { UI_STATE, type ChatComment } from '../../../browser/frontend/src/store/uiState'
+import { CommentsLine } from './CommentsLine'
 import { pushToast } from '../state/tuiSlice'
 import { selectLastMessageIdBySession, selectSessionHistoryStatus } from '../../../browser/frontend/src/store/selectors/messages'
 import { glyphs, ink } from '../theme/theme'
@@ -33,9 +38,9 @@ import type { Unit } from './timeline'
 import type { QuestionAnswer } from '../../../browser/frontend/src/types'
 import { choiceKey, rejectedKey, useSessionLive } from './sessionLive'
 import { RejectedBlock, REJECTED_ROWS } from './RejectedBlock'
-import { markSeen, requestHistory, sendChat, stopSession } from './intents'
+import { markSeen, requestHistory, sendChat, setComments, stopSession } from './intents'
 import { WorkingBlock, workingBlockHeight } from './WorkingBlock'
-import { BackgroundTasks, backgroundTasksHeight } from './BackgroundTasks'
+import { BackgroundTasks, backgroundTasksHeight, useTaskPicker } from './BackgroundTasks'
 import { draftLines } from './DraftReply'
 import { ChoiceBox, choiceBoxHeight } from './ChoiceBox'
 import { COMPOSER_CHROME_ROWS, ComposerView, composerTextColumns } from '../input/ComposerView'
@@ -57,6 +62,10 @@ export interface ChatPaneProps {
   emptyText: string
   /** The rule that sets the pane apart: beside the host's content, or above it. */
   divider?: 'left' | 'top'
+  /** Which conversation this is, on the pane's first row. */
+  title?: string
+  /** What the host shows beside the chat; it goes with each message. */
+  appView?: MessageAppView
 }
 
 interface Cached {
@@ -73,7 +82,7 @@ function signatureOf(unit: Unit): unknown {
   return unit.items.map(i => `${i.id}:${i.status}:${i.completedAt ?? ''}:${i.error?.length ?? 0}`).join('|')
 }
 
-export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef, placeholder, emptyText, divider = 'left' }: ChatPaneProps) {
+export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef, placeholder, emptyText, divider = 'left', title, appView }: ChatPaneProps) {
   const { t } = useTranslation('tui')
   const dispatch = useAppDispatch()
   const g = glyphs()
@@ -82,12 +91,14 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
   const historyStatus = useAppSelector(s => selectSessionHistoryStatus(s, sessionId))
   const lastMessageId = useAppSelector(s => selectLastMessageIdBySession(s)[sessionId])
   const inner = Math.max(16, divider === 'left' ? columns - 2 : columns - 1)
-  const rows = divider === 'top' ? outerRows - 1 : outerRows
+  const rows = (divider === 'top' ? outerRows - 1 : outerRows) - (title ? 1 : 0)
+  const draft = isDraftSession(sessionId)
+  const comments = useAppSelector(s => selectUiState(s, UI_STATE.chat.comments(sessionId))) as ChatComment[]
 
   // This connection may not have loaded the session yet.
   useEffect(() => {
-    if (historyStatus === 'unfetched') requestHistory(sessionId)
-  }, [historyStatus, sessionId])
+    if (historyStatus === 'unfetched' && !draft) requestHistory(sessionId)
+  }, [historyStatus, sessionId, draft])
   useEffect(() => {
     if (lastMessageId) markSeen(sessionId, lastMessageId)
   }, [sessionId, lastMessageId])
@@ -125,6 +136,7 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
   }, [])
   const [questionFocus, setQuestionFocus] = useState(false)
   const [rejectedFocus, setRejectedFocus] = useState(false)
+  const taskPicker = useTaskPicker(sessionId, backgroundTasks)
   const [optionIndex, setOptionIndex] = useState(0)
   // The open question set's answers so far: its questions go in order.
   const [stepAnswers, setStepAnswers] = useState<QuestionAnswer[]>([])
@@ -153,16 +165,16 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
   const submit = useCallback(async (raw: string) => {
     const { text } = submittedText({ ...modelRef.current, buffer: { text: raw, cursor: raw.length } })
     const trimmed = text.trim()
-    if (!trimmed) return
-    remember(trimmed)
+    if (!trimmed && comments.length === 0) return
+    if (trimmed) remember(trimmed)
     setModel(EMPTY_MODEL)
     setOffset(0)
     try {
-      await sendChat(text, sessionId)
+      await sendChat(text, sessionId, [], undefined, [], appView)
     } catch (err) {
       dispatch(pushToast(t('composer.sendFailed', { error: String((err as Error).message ?? err) }), 'error'))
     }
-  }, [dispatch, sessionId, setModel, t])
+  }, [appView, comments.length, dispatch, sessionId, setModel, t])
 
   usePaste(text => setModel(applyPaste(modelRef.current, text)), { isActive: focused })
 
@@ -176,7 +188,7 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
   const textRows = Math.max(1, Math.min(4, TB.layout(model.buffer, composerTextColumns(inner)).rows.length))
   // One blank row between the conversation and the live rows, as in the main chat.
   const gapRows = busy || choice || rejected || backgroundRows ? 1 : 0
-  const transcriptRows = Math.max(1, rows - gapRows - workingRows - backgroundRows - choiceRows - rejectedRows - textRows - COMPOSER_CHROME_ROWS)
+  const transcriptRows = Math.max(1, rows - gapRows - workingRows - backgroundRows - choiceRows - rejectedRows - (comments.length ? 1 : 0) - textRows - COMPOSER_CHROME_ROWS)
   const maxOffset = Math.max(0, lines.length - transcriptRows)
   const shownOffset = Math.min(offset, maxOffset)
   const end = lines.length - shownOffset
@@ -204,6 +216,10 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
       if (result.kind !== 'none') setRejectedFocus(false)
       return true
     }
+    if (taskPicker.index !== null) {
+      taskPicker.key(input, key)
+      return true
+    }
     if (key.pageUp) {
       setOffset(Math.min(maxOffset, shownOffset + page))
       return true
@@ -220,6 +236,7 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
       setRejectedFocus(true)
       return true
     }
+    if (key.tab && taskPicker.focus()) return true
     if (key.escape) {
       // Esc stops a running turn, as in the main chat; with nothing running
       // it is the host's (it closes the pane).
@@ -228,6 +245,10 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
         return true
       }
       return false
+    }
+    if (key.backspace && !modelRef.current.buffer.text && comments.length) {
+      setComments(sessionId, comments.slice(0, -1))
+      return true
     }
     const result = applyKey(modelRef.current, input, key, { columns: composerTextColumns(inner), history: history() })
     if (result.model !== modelRef.current) setModel(result.model)
@@ -248,10 +269,11 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
       borderColor={ink.border}
       paddingLeft={divider === 'left' ? 1 : 0}
     >
+      {title ? <Text bold color={ink.muted}>{truncate(title, inner)}</Text> : null}
       {/* The newest lines sit at the bottom, right above the live rows. */}
       <Box flexDirection="column" height={transcriptRows} overflow="hidden" justifyContent="flex-end">
         {lines.length === 0 ? (
-          <Text color={ink.muted}>{historyStatus === 'fetched' ? emptyText : `${g.ellipsis}`}</Text>
+          <Text color={ink.muted}>{historyStatus === 'fetched' || draft ? emptyText : `${g.ellipsis}`}</Text>
         ) : (
           <>
             {moreAbove > 0 ? <Text color={ink.dim}>{truncate(t('composer.moreAbove', { count: moreAbove + 1 }) + `  PgUp`, inner)}</Text> : null}
@@ -275,7 +297,7 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
           columns={inner}
         />
       ) : null}
-      <BackgroundTasks tasks={backgroundTasks} columns={inner} />
+      <BackgroundTasks tasks={backgroundTasks} columns={inner} picked={taskPicker.index} />
       {rejected ? <RejectedBlock message={rejected} focused={rejectedFocus} columns={inner} /> : null}
       {choice ? (
         <ChoiceBox
@@ -288,12 +310,13 @@ export function ChatPane({ sessionId, columns, rows: outerRows, focused, keysRef
           maxBodyLines={choiceBody}
         />
       ) : null}
+      <CommentsLine comments={comments} columns={inner} />
       <ComposerView
         buffer={model.buffer}
         columns={inner}
         placeholder={placeholder}
         maxRows={textRows}
-        focused={focused && !questionFocus && !rejectedFocus}
+        focused={focused && !questionFocus && !rejectedFocus && taskPicker.index === null}
         offsetTop={0}
       />
     </Box>

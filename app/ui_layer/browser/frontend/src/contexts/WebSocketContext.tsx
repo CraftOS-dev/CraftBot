@@ -130,6 +130,9 @@ interface WebSocketContextType extends WebSocketState {
   // first message sent from a draft — there is no create sender)
   deleteSession: (sessionId: string) => void
   renameSession: (sessionId: string, title: string) => void
+  /** Continue a session in a copy of it, up to one of its agent messages. */
+  /** `message` is what the fork's input gets: the user message it was forked at. */
+  forkSession: (sessionId: string, messageId: string, message: Omit<PendingChatSubmission, 'sessionId'>) => void
   clearSession: (sessionId: string) => void
   /** Close a Generative UI output for good (its code and saved progress). */
   closeGenerativeUI: (sessionId: string, artifactId: string) => void
@@ -164,7 +167,6 @@ interface WebSocketContextType extends WebSocketState {
   sendOptionClick: (value: string, messageId: string, sessionId: string) => void
   // Pinned agent question: answer with a suggestion/free text, or dismiss
   sendQuestionAnswer: (messageId: string, answers: QuestionAnswer[], sessionId: string) => void
-  // Agent profile picture
   // Agent App methods
   requestAgentAppList: () => void
 
@@ -194,6 +196,9 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
   // one of these clientIds, this client is the sender and opens the real
   // session's route.
   const pendingDraftClientIdsRef = useRef<Map<string, string>>(new Map())
+  // The forks this client asked for, by clientId: it opens them, with this
+  // message in their input.
+  const pendingForksRef = useRef(new Map<string, Omit<PendingChatSubmission, 'sessionId'>>())
 
   // Send-or-queue: delegate to the shared SocketClient which owns the
   // outbox and reconnect lifecycle. User actions (send, delete, launch,
@@ -268,13 +273,38 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
         break
       }
 
+      case 'session_forked': {
+        // The slices hold the copy already. The client that asked opens it;
+        // the /fork command opens it wherever the original is open.
+        const { session, sourceId, clientId } = msg.data as {
+          session: SessionInfo
+          sourceId: string
+          clientId: string | null
+        }
+        const source = sourceId === 'main' ? '/' : `/session/${sourceId}`
+        const message = clientId ? pendingForksRef.current.get(clientId) : undefined
+        if (clientId) pendingForksRef.current.delete(clientId)
+        if (message) dispatch(restoreSubmission({ ...message, sessionId: session.id }))
+        const mine = clientId ? !!message : pathnameRef.current === source
+        if (mine) navigateRef.current(`/session/${session.id}`, { state: { focusComposer: true } })
+        break
+      }
+
+      case 'session_fork_failed': {
+        const { clientId } = msg.data as { clientId: string }
+        if (pendingForksRef.current.delete(clientId)) {
+          showToast('error', i18n.t('chat:message.forkFailed'))
+        }
+        break
+      }
+
       case 'prompt_enhanced': {
         const { content } = msg as unknown as { type: string; content: string }
         setEnhancedPrompt(content)
         break
       }
     }
-  }, [dispatch])
+  }, [dispatch, showToast])
 
   useEffect(() => {
     // The backend pushes the Agent App list on every connect, and
@@ -499,6 +529,12 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     sendOrQueue(JSON.stringify({ type: 'session_rename', sessionId, title }))
   }, [sendOrQueue])
 
+  const forkSession = useCallback((sessionId: string, messageId: string, message: Omit<PendingChatSubmission, 'sessionId'>) => {
+    const clientId = newClientId()
+    pendingForksRef.current.set(clientId, message)
+    sendOrQueue(JSON.stringify({ type: 'session_fork', sessionId, messageId, clientId }))
+  }, [sendOrQueue])
+
   const clearSession = useCallback((sessionId: string) => {
     sendOrQueue(JSON.stringify({ type: 'session_clear', sessionId }))
   }, [sendOrQueue])
@@ -690,6 +726,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     stopBackgroundTask,
     deleteSession,
     renameSession,
+    forkSession,
     clearSession,
     closeGenerativeUI,
     setSessionReasoning,
@@ -715,7 +752,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     sendQuestionAnswer,
     requestAgentAppList,
   }), [
-    initReceived, enhancedPrompt, sendMessage, retryMessage, editMessage, sendCommand, stopSession, stopBackgroundTask, deleteSession, renameSession, clearSession, closeGenerativeUI,
+    initReceived, enhancedPrompt, sendMessage, retryMessage, editMessage, sendCommand, stopSession, stopBackgroundTask, deleteSession, renameSession, forkSession, clearSession, closeGenerativeUI,
     setSessionReasoning, setSessionApp, foldSession, requestChatHistory, markSessionSeen, openFile, openFolder,
     requestOnboardingStep,
     submitOnboardingStep, skipOnboardingStep, goBackOnboardingStep, checkLocalLLM,

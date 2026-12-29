@@ -19,7 +19,10 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
+
+if TYPE_CHECKING:
+    from app.session.fork import Cut
 
 try:
     from app.logger import logger
@@ -226,6 +229,60 @@ class ActionStorage:
                 row,
             )
             conn.commit()
+
+    def copy_session(
+        self,
+        source_id: str,
+        target_id: str,
+        cut: Optional["Cut"],
+        rewrite: Callable[[str], str],
+    ) -> int:
+        """Copy a session's finished items started before ``cut`` (None: all).
+        Returns how many (waits for the write, after the ones before it)."""
+        return self._writer.submit(
+            self._copy_items, source_id, target_id, cut, rewrite
+        ).result()
+
+    def _copy_items(
+        self,
+        source_id: str,
+        target_id: str,
+        cut: Optional["Cut"],
+        rewrite: Callable[[str], str],
+    ) -> int:
+        with sqlite3.connect(self._db_path) as conn:
+            rows = conn.execute(
+                f"SELECT {_ROW_COLUMNS} FROM action_items WHERE session_id = ? "
+                "AND created_at < ? AND status != 'running' ORDER BY created_at",
+                (source_id, cut.read_at if cut else float("inf")),
+            ).fetchall()
+            copies = [
+                (
+                    f"{target_id}-{item_id}",
+                    name,
+                    status,
+                    item_type,
+                    target_id,
+                    *(rewrite(v) if isinstance(v, str) else v for v in rest),
+                )
+                for item_id, name, status, item_type, _session, *rest in rows
+            ]
+            conn.executemany(
+                f"INSERT INTO action_items ({_ROW_COLUMNS}) "
+                f"VALUES ({', '.join('?' * len(_ROW_COLUMNS.split(', ')))})",
+                copies,
+            )
+        return len(copies)
+
+    def get_items(self, session_id: str, limit: int) -> List[StoredActionItem]:
+        """A session's most recent items, oldest first."""
+        with sqlite3.connect(self._db_path) as conn:
+            rows = conn.execute(
+                f"SELECT {_ROW_COLUMNS} FROM action_items WHERE session_id = ? "
+                "ORDER BY created_at DESC LIMIT ?",
+                (session_id, limit),
+            ).fetchall()
+        return [_row_to_item(row) for row in reversed(rows)]
 
     def get_recent_items_by_session(
         self, limit_per_session: int = 100

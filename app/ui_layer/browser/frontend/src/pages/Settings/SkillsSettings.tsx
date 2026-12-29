@@ -69,6 +69,8 @@ export function SkillsSettings() {
   const [showInstallModal, setShowInstallModal] = useState(false)
   const [installSource, setInstallSource] = useState('')
   const [isInstalling, setIsInstalling] = useState(false)
+  // The security scan blocked the last install, and why: offer "Install anyway".
+  const [installBlocked, setInstallBlocked] = useState('')
 
   // Create modal state
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -112,14 +114,17 @@ export function SkillsSettings() {
         }
       }),
       onMessage('skill_install', (data: unknown) => {
-        const d = data as { success: boolean; message?: string; error?: string }
+        const d = data as { success: boolean; message?: string; error?: string; blocked_by_scan?: boolean }
         setIsInstalling(false)
         if (d.success) {
           showToast('success', d.message || t('settings:skills.toast.installed'))
           setShowInstallModal(false)
           setInstallSource('')
+          setInstallBlocked('')
         } else {
-          showToast('error', d.error || t('settings:skills.toast.installFailed'))
+          const error = d.error || d.message || t('settings:skills.toast.installFailed')
+          showToast('error', error)
+          setInstallBlocked(d.blocked_by_scan ? error : '')
         }
       }),
       onMessage('skill_create', (data: unknown) => {
@@ -132,7 +137,7 @@ export function SkillsSettings() {
           setNewSkillDesc('')
           setNewSkillContent('')
         } else {
-          showToast('error', d.error || t('settings:skills.toast.createFailed'))
+          showToast('error', d.error || d.message || t('settings:skills.toast.createFailed'))
         }
       }),
       onMessage('skill_template', (data: unknown) => {
@@ -213,14 +218,15 @@ export function SkillsSettings() {
     navigate('/chat')
   }
 
-  const handleInstallSkill = () => {
+  const handleInstallSkill = (overrideScan = false) => {
     const source = installSource.trim()
     if (!source) {
       showToast('error', t('settings:skills.installValidation'))
       return
     }
+    setInstallBlocked('')
     setIsInstalling(true)
-    send('skill_install', { source })
+    send('skill_install', overrideScan ? { source, override_scan: true } : { source })
   }
 
   const handleCreateSkill = () => {
@@ -338,30 +344,39 @@ export function SkillsSettings() {
       {/* Install Skill Modal */}
       <Modal
         isOpen={showInstallModal}
-        onClose={() => setShowInstallModal(false)}
+        onClose={() => { setShowInstallModal(false); setInstallBlocked('') }}
         size="md"
         title={t('settings:skills.install.title')}
       >
         <ModalBody className={layout.inModal}>
           <SettingsSection>
-            <SettingsRow label={t('settings:skills.install.label')} tip={t('settings:skills.install.hint')}>
+            <SettingsRow
+              label={t('settings:skills.install.label')}
+              tip={t('settings:skills.install.hint')}
+              warning={installBlocked || undefined}
+            >
               <SettingsInput
                 type="text"
                 aria-label={t('settings:skills.install.label')}
                 value={installSource}
-                onChange={(e) => setInstallSource(e.target.value)}
+                onChange={(e) => { setInstallSource(e.target.value); setInstallBlocked('') }}
                 placeholder={t('settings:skills.install.placeholder')}
               />
             </SettingsRow>
           </SettingsSection>
         </ModalBody>
         <ModalFooter>
-          <Button variant="secondary" onClick={() => setShowInstallModal(false)}>
+          <Button variant="secondary" onClick={() => { setShowInstallModal(false); setInstallBlocked('') }}>
             {t('common:actions.cancel')}
           </Button>
+          {installBlocked && (
+            <Button variant="secondary" onClick={() => handleInstallSkill(true)} disabled={isInstalling}>
+              {t('settings:skills.install.anyway')}
+            </Button>
+          )}
           <Button
             variant="primary"
-            onClick={handleInstallSkill}
+            onClick={() => handleInstallSkill()}
             disabled={isInstalling || !installSource.trim()}
           >
             {isInstalling ? t('common:status.installing') : t('common:actions.install')}

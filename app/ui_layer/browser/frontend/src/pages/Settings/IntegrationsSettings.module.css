@@ -16,6 +16,69 @@
   color: var(--text-secondary);
 }
 
+/* Composio's app list. Logos come in any colour, so each sits on a white
+   tile that suits both themes; an app without one shows its initial. */
+.appLogo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: #333;
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+}
+
+.appLogo img {
+  position: absolute;
+  inset: 2px;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+/* What a row says instead of offering a button, e.g. the account in use. */
+.rowValue {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* A long value gives way, never the buttons after it. */
+.rowValue ~ button {
+  flex-shrink: 0;
+}
+
+/* On a phone the spinner alone says it, and a trigger's name needs the room. */
+@media (max-width: 600px) {
+  .waitingText,
+  .triggerText {
+    display: none;
+  }
+}
+
+/* An app's accounts, under its row and in line with its name. */
+.appAccounts {
+  padding-left: var(--space-8);
+}
+
 /* Short fields that sit beside a button in one row (input.x outranks the
    shared field's width). */
 input.code,

@@ -8,6 +8,8 @@ app never allowed, it says its requests are off.
 import asyncio
 from types import SimpleNamespace
 
+import pytest
+
 from app.agent_app import framework_bridge
 from app.agent_app.framework_bridge import FrameworkBridge
 
@@ -53,6 +55,32 @@ def _status(monkeypatch, grant):
     monkeypatch.setattr(framework_bridge, "app_key", lambda home, path, app_id: "key")
     monkeypatch.setattr(framework_bridge, "pending_tasks", pending)
     return asyncio.run(bridge.request_status("app", "app-id"))
+
+
+def test_a_decision_is_told_to_every_window(monkeypatch):
+    """The mascot on the desktop asks too; an answer given on the app's own page
+    ends its question."""
+    told = []
+
+    async def broadcast(message):
+        told.append(message)
+
+    bridge = FrameworkBridge(SimpleNamespace(store=_Store(), broadcast=broadcast))
+
+    async def decided(path, app_id, allow, owner_tools, revision):
+        return {"key": "key", "path": path, "tasksAllowed": allow}
+
+    async def refused(*_):
+        raise RuntimeError("the bridge did not stop")
+
+    bridge._consent = decided
+    asyncio.run(bridge.consent("app", "app-id", False, review_id="review"))
+    assert told == [{"type": "agent_app_consent_settled", "data": {"path": "app"}}]
+    # Nothing was decided: it goes on asking.
+    bridge._consent = refused
+    with pytest.raises(RuntimeError):
+        asyncio.run(bridge.consent("app", "app-id", False))
+    assert len(told) == 1
 
 
 def test_an_allowed_app_that_changed_asks_again_as_changed(monkeypatch):

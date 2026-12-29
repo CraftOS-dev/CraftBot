@@ -37,8 +37,12 @@ const call = <T,>(command: string, args?: Record<string, unknown>): Promise<T> =
 const tell = (command: string, args?: Record<string, unknown>) => { call(command, args).catch(() => { /* the window is closing */ }) }
 
 export const host = {
-  /** The point between the mascot's feet and the window's size. */
-  ready: () => call<{ feet: [number, number]; size: [number, number] }>('ready'),
+  /** The page runs: it is not loaded again, however long CraftBot takes to
+   *  answer it. */
+  loaded: () => tell('loaded'),
+  /** The point between the mascot's feet, the window's size, and whether the
+   *  user is in full screen, with the window away. */
+  ready: () => call<{ feet: [number, number]; size: [number, number]; away?: boolean }>('ready'),
   options: (options: HostOptions) => call<{ stand: Stand | null; shortcut: boolean }>('options', { options }),
   shapes: (shapes: Shape[]) => tell('shapes', { shapes }),
   /** Follow the cursor. `hold`: the point of the mascot that comes under it,

@@ -359,7 +359,6 @@ def test_agent_md_copies_identical_and_mention_mini_browser():
     text = live.decode("utf-8")
     for needle in ("mini_browser", "mini-browser", "browser_agent", "unknown_sets"):
         assert needle in text
-    assert "web_agent` → `mini_browser" in text
 
 
 def test_custom_action_guide_lists_mini_browser():

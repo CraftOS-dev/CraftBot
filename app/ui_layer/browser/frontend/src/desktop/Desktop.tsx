@@ -50,7 +50,7 @@ type Panel =
 
 const NO_FILES: File[] = []
 
-interface Place { feet: { x: number; y: number }; size: { width: number; height: number }; stand: Stand }
+interface Place { feet: { x: number; y: number }; size: { width: number; height: number }; stand: Stand; /** When the page came. */ away: boolean }
 
 /** The page of the mascot's window (desktop/mascot). */
 export function DesktopPage() {
@@ -61,6 +61,7 @@ export function DesktopPage() {
 
   // CraftBot's language, as everywhere.
   useResource(RESOURCES.generalSettings)
+  useResource(RESOURCES.securityApprovals)
   const language = useAppSelector(selectGeneralSettingsValues)?.language
   useEffect(() => { if (language) setUiLanguage(resolveSupportedLanguage(language) ?? 'en') }, [language])
 
@@ -69,10 +70,10 @@ export function DesktopPage() {
     if (!pixels) return
     let off = false
     void (async () => {
-      const { feet: [x, y], size: [width, height] } = await host.ready()
+      const { feet: [x, y], size: [width, height], away = false } = await host.ready()
       const { stand, shortcut: free } = await host.options({ size: pixels, hideInFullScreen, private: isPrivate, shortcut })
       if (off) return
-      if (stand) setPlace({ feet: { x, y }, size: { width, height }, stand })
+      if (stand) setPlace({ feet: { x, y }, size: { width, height }, stand, away })
       getSocketClient().send('desktop_shortcut', { free })
     })()
     return () => { off = true }
@@ -93,7 +94,7 @@ function Mascot({ settings, place, onStand }: { settings: DesktopMascotState; pl
   const [panel, setPanel] = useState<Panel | null>(null)
   const [menu, setMenu] = useState(false)
   const [held, setHeld] = useState(false)
-  const [away, setAway] = useState(false)
+  const [away, setAway] = useState(place.away)
   const [snipping, setSnipping] = useState(false)
   const [overBubble, setOverBubble] = useState(false)
   const [near, setNear] = useState(false)
@@ -114,7 +115,8 @@ function Mascot({ settings, place, onStand }: { settings: DesktopMascotState; pl
   const leaving = !settings.on
 
   const { shown, waiting, unread, close, sayNext } = useNotices({
-    speaks: settings.speaks, quiet: quiet || away, held: quiet || away || held || !!panel || leaving, hovered: overBubble,
+    speaks: settings.speaks, quiet: quiet || away, held: quiet || away || held || !!panel || leaving,
+    covered: !!panel || menu || held || snipping || leaving, hovered: overBubble,
   })
   const needy = useMemo(() => new Set([...waiting, ...(shown ? [shown] : [])]
     .filter(notice => notice.kind === 'need' && notice.sessionId).map(notice => notice.sessionId!)), [waiting, shown])
@@ -122,7 +124,9 @@ function Mascot({ settings, place, onStand }: { settings: DesktopMascotState; pl
 
   // ── The keyboard: only for its own text boxes ─────────────────────
   const speaking = !!panel || !!shown
-  useEffect(() => { if (panel?.kind === 'ask') host.keyboard(true) }, [panel?.kind])
+  // Asked for again, the message box takes it again: the user may have gone to
+  // another window since.
+  useEffect(() => { if (panel?.kind === 'ask') host.keyboard(true) }, [panel])
   useEffect(() => { if (!speaking) host.keyboard(false) }, [speaking])
   const wantsKeyboard = (event: ReactPointerEvent) => {
     if ((event.target as Element).closest('textarea, input:not([type=checkbox]), [contenteditable]')) host.keyboard(true)
@@ -130,7 +134,7 @@ function Mascot({ settings, place, onStand }: { settings: DesktopMascotState; pl
 
   // ── Its body: one, whatever it does, so nothing it does ends in a jump ──
   const quietly = quiet || away
-  const speaks = !menu && !held && !snipping && !leaving && (!!panel || (!!shown && !quietly))
+  const speaks = !menu && !held && !snipping && !leaving && (!!panel || !!shown)
   const attends = (hovered || menu) && !held && !leaving
   const [calm] = useState(prefersReducedMotion)
   const jumps = works && !attends && !speaks && !held && !leaving && !calm
@@ -149,6 +153,11 @@ function Mascot({ settings, place, onStand }: { settings: DesktopMascotState; pl
   const ask = useCallback((sessionId = 'main', files = NO_FILES) => {
     setMenu(false)
     setPanel({ kind: 'ask', sessionId, files })
+  }, [])
+  /** The shortcut: the message box, as it is when it is open. */
+  const askNow = useCallback(() => {
+    setMenu(false)
+    setPanel(now => (now?.kind === 'ask' ? { ...now } : { kind: 'ask', sessionId: 'main', files: NO_FILES }))
   }, [])
   const hide = () => setPanel({ kind: 'bye' })
   useEffect(() => {
@@ -174,6 +183,9 @@ function Mascot({ settings, place, onStand }: { settings: DesktopMascotState; pl
     return () => window.clearTimeout(timer)
   }, [leaving])
 
+  // A setting that was not saved, "Hide" too: the settings say so.
+  useEffect(() => { if (settings.saveFailed) setPanel({ kind: 'settings' }) }, [settings.saveFailed])
+
   // ── The cursor, from the program ──────────────────────────────────
   const canHover = !panel && !held && !leaving
   const canHoverRef = useRef(canHover)
@@ -198,7 +210,7 @@ function Mascot({ settings, place, onStand }: { settings: DesktopMascotState; pl
         if (!calm) lands.current?.animate(LANDING, { duration: 320, easing: 'ease-in' })
       }
       if (message.away !== undefined) setAway(message.away)
-      if (message.ask) ask()
+      if (message.ask) askNow()
       if (message.cursor === undefined) return
       const { x, y } = cursorAt.current = message.cursor ?? { x: -1, y: -1 }
       // The eyes follow the cursor also where the page gets no events.
@@ -227,7 +239,7 @@ function Mascot({ settings, place, onStand }: { settings: DesktopMascotState; pl
       } else if (open) clear()
     })
     return () => { off(); clear(); window.clearTimeout(far) }
-  }, [ask, onStand, walker, swing, calm])
+  }, [askNow, onStand, walker, swing, calm])
   // Hovered, it looks at the cursor at once, also when that lies still now.
   useEffect(() => { if (attends) lookAt(cursorAt.current.x, cursorAt.current.y) }, [attends])
   // And it is awake, for as long as after any other sign of the user.
@@ -317,11 +329,11 @@ function Mascot({ settings, place, onStand }: { settings: DesktopMascotState; pl
     {chip && top !== null && <StatusPill text={busy.length > 1 ? t('severalWork', { number: busy.length }) : status || t('works')}
       x={offset} top={top} room={room} feet={feet} calm={calm} />}
     <RoundMenu open={menu} items={items} x={offset} size={size} room={room} feet={feet} boxRef={menuBox} onClose={closeMenu} />
-    {(panel || (shown && !quietly)) && !leaving && <div ref={bubble} role="dialog" aria-label={name} data-solid={speaks ? '' : undefined}
+    {(panel || shown) && !leaving && <div ref={bubble} role="dialog" aria-label={name} data-solid={speaks ? '' : undefined}
       className={`${styles.bubble} ${at.above ? '' : styles.under} ${panel?.kind === 'ask' ? styles.open : ''}`} style={{ ...bubbleStyle, visibility: speaks ? 'visible' : 'hidden' }}>
       <BubbleGuard what={panel ? `${panel.kind} ${'sessionId' in panel ? panel.sessionId : ''}` : shown?.id ?? ''} onClose={() => { if (panel) closePanel(); else if (shown) close(shown) }}>
         {!panel ? shown && <NoticeBubble key={shown.id} notice={shown} onClose={() => close(shown)} onReply={id => { close(shown); ask(id) }} />
-          : panel.kind === 'ask' ? <AskBubble sessionId={panel.sessionId} within={{ top: feet.y + room.top, bottom: feet.y + room.bottom }} files={panel.files} onClose={closePanel} onSent={closePanel} onSnip={setSnipping}
+          : panel.kind === 'ask' ? <AskBubble sessionId={panel.sessionId} asked={panel} within={{ top: feet.y + room.top, bottom: feet.y + room.bottom }} files={panel.files} onClose={closePanel} onSent={closePanel} onSnip={setSnipping}
               onSession={id => setPanel({ kind: 'ask', sessionId: id, files: NO_FILES })} />
           : panel.kind === 'chats' ? <ChatsBubble needy={needy} onClose={closePanel} onNew={() => ask('new')} onChat={id => setPanel({ kind: 'chat', sessionId: id })} />
           : panel.kind === 'chat' ? <ChatBubble sessionId={panel.sessionId} onReply={() => ask(panel.sessionId)} onClose={closePanel} />

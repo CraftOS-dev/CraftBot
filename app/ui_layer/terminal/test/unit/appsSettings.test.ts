@@ -108,6 +108,7 @@ describe('panel rows', () => {
       'allow',
       'requests',
       'ownerTools',
+      'lockCode',
       'backupsEnabled',
       'interval',
       'keep',

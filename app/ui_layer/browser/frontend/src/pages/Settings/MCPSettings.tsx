@@ -177,7 +177,9 @@ export function MCPSettings() {
     const lines: string[] = []
     if (item.invalid) lines.push(t('settings:mcp.invalidEntry', { error: item.error }))
     if (item.needs_config) lines.push(t('settings:mcp.needsConfig'))
-    if (item.enabled && item.status && !item.status.connected && item.status.error) {
+    // Settings > Security did not start it; the reason says what to do.
+    if (item.held_back) lines.push(item.held_back)
+    else if (item.enabled && item.status && !item.status.connected && item.status.error) {
       lines.push(t('settings:mcp.connectFailed', { error: item.status.error }))
     }
     return lines.length > 0 ? lines : undefined

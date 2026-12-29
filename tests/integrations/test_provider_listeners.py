@@ -529,6 +529,7 @@ def test_every_provider_accepts_three_arg_make_listener():
     # ClientListenerAdapter: github/jira/twitter watch-polls, telegram_bot
     # getUpdates long-poll, discord gateway, lark websocket.
     assert with_listeners == {
+        "composio",
         "gmail",
         "outlook",
         "slack",

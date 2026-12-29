@@ -102,6 +102,7 @@ class SettingsManager:
         self._settings: Dict[str, Any] = {}
         self._settings_path: Optional[Path] = None
         self._reload_callbacks: list = []
+        self._unreadable = False
         self._initialized = True
 
     def initialize(self, settings_path: Optional[Path] = None) -> None:
@@ -118,19 +119,24 @@ class SettingsManager:
         logger.info(f"[SETTINGS] Initialized from {self._settings_path}")
 
     def _load_settings(self) -> None:
-        """Load settings from file, merging with defaults. Creates file if missing."""
+        """Load settings from file, merging with defaults. Creates file if missing.
+
+        A file that cannot be read leaves the defaults in use, and is not
+        written (save)."""
         self._settings = self._deep_copy(DEFAULT_SETTINGS)
+        self._unreadable = False
 
         if self._settings_path:
             if self._settings_path.exists():
                 try:
-                    with open(self._settings_path, "r", encoding="utf-8") as f:
+                    with open(self._settings_path, "r", encoding="utf-8-sig") as f:
                         file_settings = json.load(f)
                     self._deep_merge(self._settings, file_settings)
                     logger.debug(
                         f"[SETTINGS] Loaded settings from {self._settings_path}"
                     )
                 except Exception as e:
+                    self._unreadable = True
                     logger.warning(
                         f"[SETTINGS] Failed to load settings: {e}, using defaults"
                     )
@@ -179,6 +185,12 @@ class SettingsManager:
         try:
             old_settings = self._deep_copy(self._settings)
             self._load_settings()
+            if self._unreadable:
+                # A half-finished edit: the settings in use stay in use.
+                self._settings = old_settings
+                result["success"] = False
+                result["message"] = "The settings file cannot be read"
+                return result
 
             # Notify callbacks
             for callback in self._reload_callbacks:
@@ -202,7 +214,7 @@ class SettingsManager:
 
     def save(self) -> bool:
         """Save current settings to file."""
-        if not self._settings_path:
+        if not self._settings_path or self._unreadable:
             return False
 
         try:

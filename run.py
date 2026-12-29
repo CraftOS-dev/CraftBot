@@ -2204,9 +2204,9 @@ if __name__ == "__main__":
                     webbrowser.open(FRONTEND_URL)
 
             # Wait for the agent to finish (keeps script running). Updates
-            # are handled by the external updater script (scripts/updater.bat)
-            # which spawns in its own window and relaunches us: no exit-code
-            # magic, no in-process restart.
+            # are handled by scripts/updater.py, a process of its own that
+            # waits for us to end and starts us again: no exit-code magic, no
+            # in-process restart.
             agent_process.wait()
         except KeyboardInterrupt:
             print("\nShutting down...")

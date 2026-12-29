@@ -263,8 +263,8 @@
   color: var(--text-secondary);
 }
 
-/* The question card is the bubble's own content here. */
-.questions > * {
+/* The question card, or the approval card, is the bubble's own content here. */
+.content .questions > * {
   padding: 0;
   border: 0;
   background: transparent;

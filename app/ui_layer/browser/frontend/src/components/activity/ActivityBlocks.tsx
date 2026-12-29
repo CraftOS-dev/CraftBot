@@ -299,14 +299,7 @@ export function useActionVia(item: Pick<ActionItem, 'name' | 'description'>): st
 }
 
 // The integration's logo for an integration's action, else the action's
-// lucide icon. The hint names the logo where the integration id alone does
-// not (the same hints the Settings integration list gets).
-const LOGO_HINT: Record<string, string> = {
-  lark_drive: 'lark',
-  lark_calendar: 'lark',
-  figma: 'Figma',
-  outlook: 'Inbox',
-}
+// lucide icon.
 const LUCIDE = LucideIcons as unknown as Record<string, ComponentType<{ size?: number }>>
 const LOGO_SIZE = 14
 
@@ -314,7 +307,7 @@ export function ActionLogo({ item }: { item: ActionItem }) {
   if (item.integration) {
     return (
       <span className={styles.actionRowLogo}>
-        <IntegrationIcon id={item.integration} icon={LOGO_HINT[item.integration]} size={LOGO_SIZE} />
+        <IntegrationIcon id={item.integration} size={LOGO_SIZE} />
       </span>
     )
   }

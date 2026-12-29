@@ -11,6 +11,7 @@
       "skills": "技能",
       "integrations": "集成",
       "credentials": "凭据",
+      "security": "安全",
       "agentApps": "Agent App",
       "statistics": "数据与统计"
     }
@@ -56,7 +57,9 @@
     "attachTooLarge": "附件总大小不能超过 200 MB",
     "refChat": "聊天",
     "refApp": "Agent App",
-    "references": "附带：{{list}}（Backspace 移除最后一个）"
+    "references": "附带：{{list}}（Backspace 移除最后一个）",
+    "comments_one": "{{count}} 条评论：{{newest}} · Backspace 撤回",
+    "comments_other": "{{count}} 条评论，最新：{{newest}} · Backspace 撤回"
   },
   "connect": {
     "connecting": "正在启动 CraftBot...",
@@ -66,7 +69,7 @@
     "seeLog": "日志：{{path}}",
     "stopHint": "按 Ctrl+C 退出，然后运行：python craftbot.py stop",
     "legacyConsole": "这是经典 Windows 控制台。CraftBot 在 Windows Terminal 中体验更好（重绘更流畅，支持 Shift+Enter 和粘贴）。",
-    "wrongEdition": "CraftBot 正以 {{edition}} 版本运行。请重启为终端版：python craftbot.py restart --tui"
+    "sharedWithBrowser": "已连接到浏览器正在使用的 CraftBot：聊天会同时显示在两边，它生成的页面只在浏览器中显示。"
   },
   "working": {
     "label": "工作中",
@@ -94,10 +97,39 @@
     "skipped": "已跳过",
     "notAnswered": "未回答"
   },
+  "approval": {
+    "title": "需要批准 · {{action}}",
+    "timeLeft": "剩余 {{time}}",
+    "timeLeftCount": "{{index}} / {{total}} · 剩余 {{time}}",
+    "hint": "按 Tab 回复 · 未及时回复将视为拒绝",
+    "focusedHint": "1-3 或方向键选择 · Enter 回复 · a 允许一次 · s 在此会话中允许 · d 拒绝 · Esc 返回输入",
+    "allowOnce": "允许一次",
+    "allowSession": "在此会话中允许",
+    "deny": "拒绝",
+    "reasonHighRisk": "自动模式已关闭，且此操作可能会{{effects}}。",
+    "reasonGeneric": "自动模式已关闭，此操作需要你的批准。",
+    "reasonUntrusted": "智能体先读取了外部内容（{{detail}}），因此在操作前先询问。",
+    "reasonRisky": "此命令看起来有风险：{{detail}}。",
+    "outsideContent": "网页、邮件或他人的文件",
+    "effects": {
+      "execute": "运行命令或代码",
+      "write_files": "创建或更改文件",
+      "send_external": "发送消息或更改外部服务",
+      "change_agent": "更改 CraftBot 自身的设置、计划或工具",
+      "use_credentials": "使用已保存的凭据"
+    },
+    "inSession": "在 {{session}} 中",
+    "noInputs": "无输入",
+    "moreLines_one": "（还有 {{count}} 行）",
+    "moreLines_other": "（还有 {{count}} 行）",
+    "answerFailed": "批准未发送：{{error}}",
+    "waitingToast": "{{action}} 需要你的批准。按 q 返回聊天。"
+  },
   "notify": {
     "question": "{{session}} 需要你回答",
     "done": "{{session}} 已完成",
-    "needsYou": "{{count}} 个待你处理"
+    "needsYou": "{{count}} 个待你处理",
+    "approval": "{{action}} 需要你的批准"
   },
   "firstRun": {
     "keys": "Enter 发送 · Ctrl+J 换行 · Esc 停止 · / 命令 · Ctrl+X 界面 · Ctrl+P 命令面板 · ? 快捷键 · 按两次 Ctrl+C 退出"
@@ -177,7 +209,11 @@
     "lineEnds": "行首和行尾",
     "wordMove": "按单词移动",
     "deleteWord": "删除前一个单词",
-    "killLine": "删除到行首或行尾"
+    "killLine": "删除到行首或行尾",
+    "comment": "评论回复中的一段",
+    "stopTask": "停止后台任务（先 Tab 再 x）",
+    "appNewSession": "会话标签：新建会话",
+    "appCheck": "信息标签：运行安全检查"
   },
   "hint": {
     "back": "返回",
@@ -191,7 +227,9 @@
     "delete": "删除",
     "makeSkill": "创建技能",
     "confirm": "y 确认 · 其他任意键取消",
-    "help": "帮助"
+    "help": "帮助",
+    "pin": "置顶",
+    "unpin": "取消置顶"
   },
   "sessions": {
     "count_one": "{{count}} 个对话",
@@ -199,7 +237,8 @@
     "mainNote": "主对话会接收所有自动发生的事：计划任务、集成、通知。",
     "confirmClear": "清除 {{title}} 的所有消息？",
     "confirmDelete": "永久删除 {{title}}？",
-    "skillRequested": "正在将此对话转为技能..."
+    "skillRequested": "正在将此对话转为技能...",
+    "pinned": "已置顶"
   },
   "palette": {
     "placeholder": "输入以搜索界面、对话、应用、命令",
@@ -246,6 +285,8 @@
   },
   "background": {
     "title_one": "{{count}} 个后台任务",
-    "title_other": "{{count}} 个后台任务"
+    "title_other": "{{count}} 个后台任务",
+    "hint": "按 Tab 选择并停止",
+    "pickedHint": "x 停止 · 方向键选择 · Esc 返回输入"
   }
 }

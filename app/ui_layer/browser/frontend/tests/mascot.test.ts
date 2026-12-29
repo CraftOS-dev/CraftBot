@@ -152,13 +152,45 @@ test('the desktop mascot is one switch; its options show while it is on, and why
   expect((await changes()).slice(1)).toEqual([{ speaks: 'need' }, { size: 'large' }, { walks: true }, { shortcut: 'Ctrl+Alt+K' }, { shortcut: '' }])
 
   await answer({ on: true, status: 'failed', reason: 'download' })
-  await expect(show).not.toBeChecked()
+  // It is still on, and CraftBot would try again: it can be turned off.
+  await expect(show).toBeChecked()
   await expect(page.getByText('Speaks up')).toHaveCount(0)
   await page.getByLabel('Show on the desktop needs attention').hover()
-  await expect(page.getByText('The download did not work. Turn it on again to retry.')).toBeVisible()
+  await expect(page.getByText('The download did not work. Turn it off and on again to retry.')).toBeVisible()
+  await show.click()
+  expect((await changes()).at(-1)).toEqual({ on: false })
+  await answer({ on: false, status: 'off' })
+  await expect(page.getByLabel('Show on the desktop needs attention')).toHaveCount(0)
   await show.click()
   expect((await changes()).at(-1)).toEqual({ on: true })
+  // Not saved: it goes back, with a word.
+  await receive(page, 'settings_update', { success: false, error: 'disk full' })
+  await expect(show).not.toBeChecked()
+  await expect(page.getByText('Save failed')).toBeVisible()
 })
+
+for (const [name, width] of [['wide', 1400], ['narrow', 820], ['phone', 390]] as const) {
+  test(`a chat laid out ahead has the heights it has when it opens (${name})`, async ({ page }) => {
+    await open(page, '?prewarm')
+    await page.setViewportSize({ width, height: 900 })
+    const long = 'The team shipped the new import, closed forty requests and answered every customer within a day. '
+    const id = 'report-long'
+    await receive(page, 'chat_message', { messageId: id, sessionId: 'report', sender: 'Pixel', style: 'agent', content: long.repeat(6), timestamp: Date.now() / 1000 })
+    await receive(page, 'chat_message', { messageId: 'report-error', sessionId: 'report', sender: 'Pixel', style: 'error', content: long.repeat(4), timestamp: Date.now() / 1000 + 1 })
+    await page.waitForTimeout(200)
+    await page.evaluate(() => (window as any).prewarmChat('report'))
+    const warmed = (id: string) => page.evaluate(id => (window as any).warmedRowHeight(id), id)
+    await expect.poll(() => warmed(id)).toBeGreaterThan(100)
+    await expect.poll(() => warmed('report-error')).toBeGreaterThan(50)
+    const ahead = [await warmed(id), await warmed('report-error')]
+    await page.evaluate(() => (window as any).mascotGo('/session/report'))
+    const rows = chat(page).locator('[data-index]').filter({ hasText: 'The team shipped' })
+    await expect(rows).toHaveCount(2)
+    const there = await rows.evaluateAll(all => all.map(row => row.querySelector('[class*="messageWrapper"]')!.getBoundingClientRect().height))
+    const laid = await rows.evaluateAll(all => all.map(row => (row as HTMLElement).offsetHeight))
+    expect([Math.abs(ahead[0] - there[0]) <= 1 || ahead[0] === laid[0], Math.abs(ahead[1] - there[1]) <= 1 || ahead[1] === laid[1]], JSON.stringify({ ahead, there, laid })).toEqual([true, true])
+  })
+}
 
 test('the face and the edge can always be seen, in both themes', async ({ page }) => {
   await open(page)

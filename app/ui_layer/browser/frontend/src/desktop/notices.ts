@@ -1,5 +1,6 @@
 import type { ChatMessage } from '../types'
 import type { MascotSpeaks } from '../features/desktopMascot/state'
+import type { ApprovalRequest } from '../store/slices/securitySlice'
 
 // What the mascot has to say, worked out from the chats alone: the same
 // messages, questions and read marks every other window has. Answered or read
@@ -19,6 +20,8 @@ export interface Notice {
   message?: ChatMessage
   /** An Agent App that asks to use the agent. */
   consent?: AppConsent
+  /** An action that waits for the user's approval (Settings > Security). */
+  approval?: ApprovalRequest
   /** The user had it on screen in the chat: it is counted, not said. */
   seen: boolean
 }
@@ -33,7 +36,7 @@ const hasOpenQuestions = (m: ChatMessage) => !!m.questions?.length && !m.questio
 const hasOpenChoice = (m: ChatMessage) => !!m.options?.length && m.requiresChoice !== false && !m.optionSelected
 
 /** One message's kind, given what came before it; null: nothing to say. */
-function kindOf(items: ChatMessage[], index: number, busy: boolean): NoticeKind | null {
+export function kindOf(items: ChatMessage[], index: number, busy: boolean): NoticeKind | null {
   const m = items[index]
   if (m.pending || m.streaming) return null
   if (m.style === 'error') return 'need'
@@ -52,21 +55,25 @@ function kindOf(items: ChatMessage[], index: number, busy: boolean): NoticeKind 
   return 'news'
 }
 
-export function collectNotices({ bySession, seen, busy, consents, since, now }: {
+export function collectNotices({ bySession, seen, busy, consents, approvals, since, now }: {
   bySession: Record<string, { items: ChatMessage[] }>
   /** By session: the newest message the user has read. */
   seen: Record<string, string>
   /** The sessions at work. */
   busy: Record<string, unknown>
   consents: AppConsent[]
+  approvals: ApprovalRequest[]
   /** When this mascot appeared (epoch seconds): what it can have missed is
    *  in the chats, with their unread marks. */
   since: number
   now: number
 }): Notice[] {
-  const notices: Notice[] = consents.map(consent => ({
-    id: `consent:${consent.path}`, kind: 'need', at: now, consent, seen: false,
-  }))
+  const notices: Notice[] = [
+    ...consents.map((consent): Notice => ({ id: `consent:${consent.path}`, kind: 'need', at: now, consent, seen: false })),
+    ...approvals.map((approval): Notice => ({
+      id: `approval:${approval.id}`, kind: 'need', at: approval.created_at, sessionId: approval.session_id, approval, seen: false,
+    })),
+  ]
   for (const [sessionId, { items }] of Object.entries(bySession)) {
     const readTo = items.findIndex(m => m.messageId === seen[sessionId])
     let told = false

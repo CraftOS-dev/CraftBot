@@ -28,6 +28,7 @@ const { MascotAgentProvider, MascotColorsOnPage } = await import('../src/feature
 const { ChatPage } = await import('../src/pages/Chat/ChatPage')
 const { SettingsPage } = await import('../src/pages/Settings/SettingsPage')
 const { NavBar } = await import('../src/components/layout/NavBar')
+const { ChatPrewarm, prewarmChat, warmedRowHeight } = await import('../src/components/Chat/ChatPrewarm')
 const { TourProvider } = await import('../src/tour')
 await i18n.changeLanguage(query.get('lang') || 'en')
 /** A message from the backend, through the socket's own path. */
@@ -47,6 +48,7 @@ receive('chat_history', { sessionId: 'kyoto', hasMore: false, messages: [
 receive('chat_history', { sessionId: 'report', hasMore: false, messages: [message('report', 'agent', 'Your report is ready.')] })
 receive('settings_get', { success: true, settings: { agentName: query.get('name') || 'Pixel', language: 'en', mascotColors: null } })
 Object.assign(window, {
+  prewarmChat, warmedRowHeight,
   mascotRequests: requests, mascotReceive: receive, mascotRules: await import('@mascot/mascotColors'), desktopMascot,
   mascotSay: (sessionId: string, style: string, content: string, more?: object) => receive('chat_message', message(sessionId, style, content, more)),
 })
@@ -54,7 +56,7 @@ Object.assign(window, {
 function Session() { return <ChatPage sessionId={useParams().id!} /> }
 function Go() { Object.assign(window, { mascotGo: useNavigate() }); return null }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><Provider store={store}><MemoryRouter initialEntries={[query.get('route') || '/session/kyoto']}>
-  <ThemeProvider><ToastProvider><WebSocketProvider><TourProvider autoStartEnabled={false}><MascotColorsOnPage /><MascotAgentProvider><Go />
+  <ThemeProvider><ToastProvider><WebSocketProvider><TourProvider autoStartEnabled={false}><MascotColorsOnPage /><MascotAgentProvider><Go />{query.has('prewarm') && <ChatPrewarm />}
     <div className={layoutStyles.layout}>
       <aside className={layoutStyles.sidebar}><NavBar collapsed={false} onToggleCollapsed={() => {}} /></aside>
       <main className={layoutStyles.content}><Routes>

@@ -3,6 +3,10 @@
     "today": "Hoy",
     "yesterday": "Ayer"
   },
+  "fork": {
+    "from": "Bifurcado de {{title}}",
+    "fromUnknown": "Bifurcado de otro chat"
+  },
   "unread": {
     "aria": "Mensajes nuevos",
     "label": "Nuevo"
@@ -135,6 +139,8 @@
     "showMessage": "Mostrar mensaje",
     "selectResponse": "Selecciona una respuesta para continuar:",
     "replyTooltip": "Responder a este mensaje",
+    "forkTooltip": "Bifurcar el chat desde este mensaje",
+    "forkFailed": "No se pudo bifurcar el chat.",
     "copyTooltip": "Copiar mensaje",
     "copiedTooltip": "¡Copiado!"
   },
@@ -181,5 +187,39 @@
     "button_other": "{{count}} tareas",
     "stop": "Detener tarea",
     "stopAria": "Detener {{name}}"
+  },
+  "approval": {
+    "aria": "Solicitud de aprobación",
+    "title": "{{action}} necesita tu aprobación",
+    "inSession": "En {{session}}",
+    "highRisk": "Esta acción puede {{effects}}.",
+    "untrusted": "El agente leyó contenido externo ({{detail}}) antes de pedir hacer esto.",
+    "untrustedNoDetail": "El agente leyó contenido externo antes de pedir hacer esto.",
+    "risky": "Este comando parece arriesgado: {{detail}}.",
+    "effects": {
+      "execute": "ejecutar comandos o código",
+      "write_files": "crear o cambiar archivos",
+      "send_external": "enviar mensajes o cambiar servicios externos",
+      "change_agent": "cambiar la configuración, las programaciones o las herramientas de CraftBot",
+      "use_credentials": "usar credenciales guardadas"
+    },
+    "inputs": "Entradas",
+    "showAll_one": "Mostrar {{count}} línea",
+    "showAll_other": "Mostrar las {{count}} líneas",
+    "showLess": "Mostrar menos",
+    "expiresIn": "Se denegará automáticamente en {{time}}",
+    "expired": "Tiempo agotado",
+    "allowOnce": "Permitir una vez",
+    "allowSession": "Permitir en esta sesión",
+    "allowSessionHint": "No volver a preguntar por {{action}} en este chat hasta que CraftBot se reinicie",
+    "allowSessionHintCommand": "No volver a preguntar por este comando exacto en este chat hasta que CraftBot se reinicie",
+    "allowSessionHintFiles": "No volver a preguntar por cambios en archivos en este chat hasta que CraftBot se reinicie",
+    "deny": "Denegar",
+    "notConnected": "Sin conexión, así que tu respuesta no se envió. Inténtalo de nuevo cuando CraftBot vuelva a estar disponible.",
+    "waitingIn_one": "Una acción en {{session}} está esperando tu aprobación",
+    "waitingIn_other": "{{count}} acciones en {{session}} están esperando tu aprobación",
+    "open": "Abrir",
+    "waitingNotice": "{{action}} espera tu aprobación",
+    "unknownSession": "otro chat"
   }
 }

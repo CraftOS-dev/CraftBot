@@ -43,8 +43,17 @@
       "editor": "编辑器",
       "back": "返回",
       "keep": "保留",
-      "clear": "清除"
-    }
+      "clear": "清除",
+      "comment": "评论",
+      "writeComment": "撰写评论",
+      "addComment": "添加评论",
+      "movePassage": "移动",
+      "morePassage": "扩大范围"
+    },
+    "commentOnlyAgent": "只能评论智能体的消息",
+    "commentAdded_one": "已添加评论，将随你的下一条消息发送。",
+    "commentAdded_other": "{{count}} 条评论将随你的下一条消息发送。",
+    "commentLabel": "评论"
   },
   "browser": {
     "title": "浏览器 · {{session}}",

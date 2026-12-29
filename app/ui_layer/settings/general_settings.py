@@ -82,6 +82,9 @@ def write_agent_file(filename: str, content: str) -> Dict[str, Any]:
         file_path.parent.mkdir(parents=True, exist_ok=True)
 
         file_path.write_text(content, encoding="utf-8")
+        from app.security.memory_guard import record_owner_write
+
+        record_owner_write(file_path, whole_file=True)
         return {"success": True}
     except Exception as e:
         return {"success": False, "error": f"Failed to write {filename}: {str(e)}"}
@@ -119,6 +122,9 @@ def restore_agent_file(filename: str) -> Dict[str, Any]:
 
         # Copy template to target
         shutil.copy(template_path, target_path)
+        from app.security.memory_guard import record_owner_write
+
+        record_owner_write(target_path, whole_file=True)
 
         # Read and return the restored content
         content = target_path.read_text(encoding="utf-8")
@@ -188,12 +194,13 @@ def get_general_settings() -> Dict[str, Any]:
         Dict containing current settings
     """
     from app.onboarding import onboarding_manager
-    from app.config import get_ui_language
+    from app.config import get_keep_awake, get_ui_language
 
     return {
         "agent_name": onboarding_manager.state.agent_name or "Agent",
         "mascot_colors": onboarding_manager.state.mascot_colors,
         "language": get_ui_language(),
+        "keep_awake": get_keep_awake(),
         # Theme is handled client-side (stored in localStorage)
         # Add more settings here as needed
     }
@@ -209,7 +216,11 @@ def update_general_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
         Dict with 'success' and optional 'error' fields
     """
     from app.onboarding import onboarding_manager
-    from app.config import set_desktop_mascot_settings, set_ui_language
+    from app.config import (
+        set_desktop_mascot_settings,
+        set_keep_awake,
+        set_ui_language,
+    )
 
     try:
         if "agent_name" in settings:
@@ -226,6 +237,9 @@ def update_general_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
 
         if "language" in settings:
             set_ui_language(settings["language"])
+
+        if "keep_awake" in settings:
+            set_keep_awake(settings["keep_awake"])
 
         return {"success": True}
     except Exception as e:

@@ -856,6 +856,9 @@ def test_post_from_the_browser_thread(env):
         env.mb.on_start()
         ws, channel = connect(env)
         await env.mb.handle(ws, "mini_browser_subscribe", {})
+        # Opening the panel also sends the browser's own state in the
+        # background; let that finish so it can't follow the one posted below.
+        await drain(env)
         loop_thread = threading.get_ident()
         channel.thread_ids.clear()
 

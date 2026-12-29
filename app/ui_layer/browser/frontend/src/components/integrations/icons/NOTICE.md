@@ -1,0 +1,18 @@
+# Integration logos
+
+One file per integration id (`craftos_integrations/providers`). The logos are
+trademarks of their owners and are used here only to identify each service.
+
+| File | Source |
+|---|---|
+| `gmail`, `google_*` | Google's own product logos (`gstatic.com/images/branding/productlogos`), the 2026 set |
+| `apollo` | Apollo's own icon: the mark from [theSVG](https://github.com/glincker/thesvg) (MIT) on the icon's yellow tile |
+| `elevenlabs` | [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT, Copyright (c) 2023 LobeHub) |
+| `evernote`, `hubspot`, `line`, `messenger`, `wechat` | [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0), in the brand's colour |
+| `higgsfield`, `jira`, `monday` | [SVG Logos](https://github.com/gilbarba/logos) (CC0) |
+| `lark` | [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0) |
+| `posthog` | PostHog's own logomark (`posthog.com/brand`); its black part follows the text colour, as in PostHog's white version |
+| `composio` | Composio's own mark (`logos.composio.dev`) |
+
+Titles, sizes and empty margins are removed, and the ids inside a file are made
+unique. The drawings are not changed.

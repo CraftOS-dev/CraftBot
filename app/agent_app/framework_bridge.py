@@ -313,7 +313,15 @@ class FrameworkBridge:
             if review_id:
                 result["reviewedRequest"] = review_id
                 self.store.put("attachment", result["key"], result)
-            return result
+        if self.host.broadcast:
+            # The mascot on the desktop asks no more, wherever it was decided.
+            await self.host.broadcast(
+                {
+                    "type": "agent_app_consent_settled",
+                    "data": {"path": result.get("path", path)},
+                }
+            )
+        return result
 
     async def _consent(self, path, app_id, allow, owner_tools=None, revision=None):
         cli = await asyncio.to_thread(framework.configured_cli)

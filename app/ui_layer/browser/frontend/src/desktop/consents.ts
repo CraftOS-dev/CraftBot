@@ -15,6 +15,8 @@ register('agent_app_consent', data => {
 })
 
 export const consentSettled = (path: string) => set(waiting.filter(app => app.path !== path))
+// Decided in any window, on the app's own page too.
+register('agent_app_consent_settled', data => consentSettled((data as { path: string }).path))
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener)

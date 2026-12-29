@@ -20,7 +20,9 @@
     "ops": "작업",
     "records": "레코드",
     "requests": "요청",
-    "settings": "설정"
+    "settings": "설정",
+    "sessions": "세션",
+    "info": "정보"
   },
   "hint": {
     "back": "뒤로",
@@ -39,7 +41,8 @@
     "stop": "중지",
     "launch": "실행",
     "allow": "허용",
-    "decline": "허용 안 함"
+    "decline": "허용 안 함",
+    "newSession": "새 세션"
   },
   "fieldError": {
     "required": "필수",

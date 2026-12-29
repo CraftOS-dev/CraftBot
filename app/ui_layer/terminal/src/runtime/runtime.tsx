@@ -23,8 +23,10 @@ import { closeAllScreens, linkSubagent, openScreen, pushToast, setHello } from '
 import { persistentStorage } from '../platform/globals'
 import { notify, setBusyProgress, setTitle, terminalCaps } from '../caps/terminal'
 import { sessionTitle } from '../chat/transcriptWriter'
-import { isQuitting } from './actions'
+import { isQuitting, startNewChat } from './actions'
 import { Splash } from './Splash'
+import { startupMessageReady } from './startupMessage'
+import { sendChat } from '../chat/intents'
 
 /** Extra frames this client reads beyond the browser's (backend client_hello). */
 const CAPABILITIES = ['subagent_link']
@@ -92,6 +94,20 @@ function sync(): void {
 export async function startClient(): Promise<void> {
   const client = getSocketClient()
 
+  // A prompt from the command line opens a new chat, once, as soon as the
+  // agent can take it (see startupMessage.ts).
+  let initSeen = false
+  let startupMessage = config().message
+  const sendStartupMessage = () => {
+    if (!startupMessage || !startupMessageReady(store.getState(), initSeen)) return
+    const message = startupMessage
+    startupMessage = null
+    startNewChat()
+    sendChat(message, 'new').catch(err => {
+      store.dispatch(pushToast(i18n.t('tui:composer.sendFailed', { error: String((err as Error)?.message ?? err) }), 'error'))
+    })
+  }
+
   // Say hello on every (re)connect: what this client is and what it reads.
   client.onOpen(() => {
     client.send('client_hello', { client: 'terminal', protocol: CLIENT_PROTOCOL, capabilities: CAPABILITIES })
@@ -102,8 +118,12 @@ export async function startClient(): Promise<void> {
       case 'client_hello': {
         const d = (msg.data ?? {}) as { protocol?: number; edition?: string; version?: string }
         store.dispatch(setHello({ protocol: d.protocol ?? 0, edition: d.edition ?? '', version: d.version ?? '' }))
+        // Only `craftbot tui` reaches a backend of another edition, and it does
+        // so on purpose: it attaches to the CraftBot already running, which a
+        // launcher such as Omarchy's runs as the browser edition for its web
+        // app. Chats are shared, so this is a passing note, not an error.
         if (d.edition && d.edition !== 'terminal') {
-          store.dispatch(pushToast(i18n.t('tui:connect.wrongEdition', { edition: d.edition }), 'error', null, 'edition'))
+          store.dispatch(pushToast(i18n.t('tui:connect.sharedWithBrowser'), 'info', 10_000, 'edition'))
         }
         break
       }
@@ -121,6 +141,8 @@ export async function startClient(): Promise<void> {
           store.dispatch(openScreen({ id: 'onboarding' }))
         }
         client.send('settings_get', {})
+        initSeen = true
+        sendStartupMessage()
         break
       }
       case 'settings_get':
@@ -134,18 +156,22 @@ export async function startClient(): Promise<void> {
   })
 
   // Window title, Windows Terminal busy progress, and a notification when a
-  // session the user is not looking at asks something or finishes.
+  // session the user is not looking at asks something or finishes, or when
+  // an action waits for the user's approval (with a toast over any screen,
+  // since the approval box is in the chat).
   let lastTitle = ''
   let lastBusyAny = false
   const wasBusy = new Set<string>()
   const announced = new Set<string>()
-  let seen: { messages: unknown; runs: unknown; active: string } | null = null
+  let seen: { messages: unknown; runs: unknown; active: string; approvals: unknown } | null = null
   store.subscribe(() => {
     sync()
+    sendStartupMessage()
     const state = store.getState()
     const active = state.tui.activeSessionId
-    if (seen && seen.messages === state.messages && seen.runs === state.agent.runStateBySession && seen.active === active) return
-    seen = { messages: state.messages, runs: state.agent.runStateBySession, active }
+    const approvals = state.security.approvals
+    if (seen && seen.messages === state.messages && seen.runs === state.agent.runStateBySession && seen.active === active && seen.approvals === approvals) return
+    seen = { messages: state.messages, runs: state.agent.runStateBySession, active, approvals }
     const busySessions = Object.keys(state.agent.runStateBySession)
     const busyAny = busySessions.length > 0
     if (busyAny !== lastBusyAny) {
@@ -175,6 +201,18 @@ export async function startClient(): Promise<void> {
       }
     }
     for (const sessionId of busySessions) wasBusy.add(sessionId)
+
+    needsYou += approvals.length
+    for (const request of approvals) {
+      if (announced.has(`approval:${request.id}`)) continue
+      announced.add(`approval:${request.id}`)
+      if (!state.connection.connected) continue
+      const action = request.action_display_name || request.action_name
+      notify('CraftBot', i18n.t('tui:notify.approval', { action }))
+      if (state.tui.screens.length > 0) {
+        store.dispatch(pushToast(i18n.t('tui:approval.waitingToast', { action }), 'info', 15_000, 'approval'))
+      }
+    }
 
     const title = `CraftBot${busyAny ? ` ${String.fromCodePoint(0x25d0)}` : ''}${needsYou ? ` · ${i18n.t('tui:notify.needsYou', { count: needsYou })}` : ''}`
     if (title !== lastTitle) {

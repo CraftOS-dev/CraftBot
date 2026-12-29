@@ -106,6 +106,10 @@ mod imp {
         (unsafe { GetCursorPos(&mut p) } != 0).then_some((p.x as f64, p.y as f64))
     }
 
+    pub fn has_keyboard(_: &tauri::WebviewWindow) -> bool {
+        focus().is_none()
+    }
+
     /// The window the user works in; None while it is one of ours.
     pub fn focus() -> Option<Focus> {
         // SAFETY: plain queries; the handle is only used while it is valid.
@@ -211,6 +215,10 @@ mod imp {
         app.cursor_position().ok().map(|p| (p.x, p.y))
     }
 
+    pub fn has_keyboard(window: &tauri::WebviewWindow) -> bool {
+        window.is_focused().unwrap_or(false)
+    }
+
     pub fn focus() -> Option<Focus> {
         None
     }
@@ -262,6 +270,10 @@ mod imp {
 
     pub fn cursor(app: &tauri::AppHandle) -> Option<(f64, f64)> {
         app.cursor_position().ok().map(|p| (p.x, p.y))
+    }
+
+    pub fn has_keyboard(window: &tauri::WebviewWindow) -> bool {
+        window.is_focused().unwrap_or(false)
     }
 
     pub fn focus() -> Option<Focus> {

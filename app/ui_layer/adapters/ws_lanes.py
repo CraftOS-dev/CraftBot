@@ -42,10 +42,15 @@ _TYPE_LANES = {
     "session_stop": "session_stop",
     "background_task_stop": "session_stop",
     "session_list": "sessions",
+    # Copies files: other session work does not wait for it.
+    "session_fork": "session_fork",
     "session_previews": "session_previews",
     "enhance_prompt": "enhance",
     "check_update": "update",
     "do_update": "update",
+    # The choice while an update waits: never behind an update check.
+    "update_now": "update_choice",
+    "update_cancel": "update_choice",
     "playbook_list": "playbooks",
     "open_file": "os",
     "open_folder": "os",
@@ -72,6 +77,7 @@ _TYPE_LANES = {
 # Message-type prefix → lane; first match wins.
 _PREFIX_LANES = (
     ("agent_app_", "agent_app"),
+    ("agent_import_", "agent_import"),
     ("file_", "workspace"),
     ("memory_", "memory"),
     ("skill_", "skills"),
@@ -106,6 +112,9 @@ def message_lane(message: Mapping[str, Any]) -> str:
     if msg_type == "agent_app_framework_lifecycle":
         # The shared framework binding coordinates per app across connections.
         return f"framework_lifecycle:{message.get('requestId') or ''}"
+    if msg_type == "composio_apps":
+        # Each waits on Composio; one app's changes stay in order.
+        return f"composio:{message.get('action') or ''}:{message.get('app') or ''}"
     if msg_type in _SESSION_TYPES:
         return f"session:{message.get('sessionId') or 'main'}"
     if msg_type in _TYPE_LANES:

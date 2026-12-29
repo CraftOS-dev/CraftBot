@@ -109,12 +109,12 @@ const node = (n: Partial<MemoryGraphNode> & { id: string }): MemoryGraphNode => 
 
 const graph: MemoryGraph = {
   nodes: [
-    node({ id: 'i:1', label: 'likes tea', category: 'preference', timestamp: '2026-10-01', source: 'memory' }),
+    node({ id: 'i:1', label: 'likes tea', category: 'preference', timestamp: '2026-10-01', source: 'memory', file: 'MEMORY.md', core: true }),
     node({ id: 'i:2', label: 'met Bob', category: 'event', timestamp: '2026-10-05', source: 'memory' }),
     node({ id: 'e:bob', kind: 'entity', label: 'Bob', size: 2 }),
     node({ id: 'e:tea', kind: 'entity', label: 'Tea', size: 1 }),
-    node({ id: 'f:AGENT.md', kind: 'file', label: 'AGENT.md', size: 1 }),
-    node({ id: 'c:1', label: 'section text', source: 'file', file: 'AGENT.md', section: 'Intro' }),
+    node({ id: 'f:AGENT.md', kind: 'file', label: 'AGENT.md', size: 1, core: true }),
+    node({ id: 'c:1', label: 'section text', source: 'file', file: 'AGENT.md', section: 'Intro', core: true }),
   ],
   edges: [
     { source: 'i:2', target: 'e:bob', status: 'confirmed' },
@@ -131,23 +131,18 @@ describe('dataMemory', () => {
   })
 
   it('hides default files and their sections but keeps MEMORY.md', () => {
-    const files = [
-      { path: 'AGENT.md', core: true, exists: true, chunk_count: 1, indexed_at: '' },
-      { path: 'MEMORY.md', core: true, exists: true, chunk_count: 1, indexed_at: '' },
-    ]
-    const shown = withoutCoreFiles(graph, files, true)
+    const shown = withoutCoreFiles(graph, true)
     expect(shown?.nodes.map(n => n.id)).not.toContain('f:AGENT.md')
     expect(shown?.nodes.map(n => n.id)).not.toContain('c:1')
     expect(shown?.edges).toHaveLength(3)
-    expect(withoutCoreFiles(graph, files, false)).toBe(graph)
+    expect(withoutCoreFiles(graph, false)).toBe(graph)
     expect(countKinds(shown)).toEqual({ memories: 2, entities: 2, files: 0 })
   })
 
   it('hides default files until the user shows them (the preference defaults to on)', () => {
-    const files = [{ path: 'AGENT.md', core: true, exists: true, chunk_count: 1, indexed_at: '' }]
     const hide = resolveUiState(UI_STATE.memory.hideCoreFiles, undefined)
     expect(hide).toBe(true)
-    expect(withoutCoreFiles(graph, files, hide)?.nodes.map(n => n.id)).not.toContain('f:AGENT.md')
+    expect(withoutCoreFiles(graph, hide)?.nodes.map(n => n.id)).not.toContain('f:AGENT.md')
     expect(resolveUiState(UI_STATE.memory.hideCoreFiles, false)).toBe(false)
   })
 

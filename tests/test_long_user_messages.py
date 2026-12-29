@@ -86,7 +86,8 @@ def _stream(tmp_path) -> EventStream:
 def _manager_over(es: EventStream) -> SimpleNamespace:
     """The EventStreamManager surface AgentBase uses, over one stream."""
     return SimpleNamespace(
-        log=lambda kind, message, task_id=None, **kw: es.log(kind, message, **kw),
+        # to_memory is the manager's (EVENT_UNPROCESSED.md), not the stream's.
+        log=lambda kind, message, task_id=None, to_memory=True, **kw: es.log(kind, message, **kw),
         get_stream_by_id=lambda sid: es,
         has_stream=lambda sid: True,
     )

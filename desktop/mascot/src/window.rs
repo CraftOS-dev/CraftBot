@@ -33,8 +33,8 @@ const SIZE: (f64, f64) = (960.0, 1200.0);
 /// The point between the mascot's feet, in the window.
 const FEET: (f64, f64) = (480.0, 640.0);
 
-const COMMANDS: [&str; 9] = [
-    "ready", "shapes", "grab", "release", "keyboard", "options", "idle", "snip", "leave",
+const COMMANDS: [&str; 10] = [
+    "loaded", "ready", "shapes", "grab", "release", "keyboard", "options", "idle", "snip", "leave",
 ];
 
 /// A part of the window that is drawn, in the page's pixels.
@@ -89,7 +89,11 @@ struct Inner {
     keyboard: bool,
     /// The window the user worked in last.
     worked_in: Option<system::Focus>,
-    /// The page runs; until then nothing is shown.
+    /// The user marks a part of the screen.
+    snipping: bool,
+    /// The page runs, and may still wait for CraftBot's first answer.
+    loaded: bool,
+    /// It has that answer; until then nothing is shown.
     ready: bool,
     asked: Instant,
     away: bool,
@@ -114,6 +118,8 @@ impl Mascot {
             hand: None,
             keyboard: false,
             worked_in: None,
+            snipping: false,
+            loaded: false,
             ready: false,
             asked: Instant::now(),
             away: false,
@@ -193,6 +199,7 @@ pub fn show(app: &AppHandle, host: Host) {
             m.place = Place::load(&place_file(&host));
         }
         m.host = host;
+        m.loaded = false;
         m.ready = false;
         m.asked = Instant::now();
         m.shapes.clear();
@@ -284,14 +291,25 @@ fn stand(app: &AppHandle) -> Option<Stand> {
 pub struct Ready {
     feet: (f64, f64),
     size: (f64, f64),
+    /// The user is in full screen; the page hears of every change after this.
+    away: bool,
+}
+
+/// The page's first word, before CraftBot has answered it.
+#[tauri::command]
+pub fn loaded(app: AppHandle) {
+    app.state::<Mascot>().lock().loaded = true;
 }
 
 #[tauri::command]
 pub fn ready(app: AppHandle) -> Ready {
-    app.state::<Mascot>().lock().ready = true;
+    let state = app.state::<Mascot>();
+    let mut m = state.lock();
+    m.ready = true;
     Ready {
         feet: FEET,
         size: SIZE,
+        away: m.away,
     }
 }
 
@@ -403,14 +421,18 @@ fn put_down(app: &AppHandle, window: &WebviewWindow) {
     tell(window, json!({ "landed": stand(app) }));
 }
 
-/// Take the keyboard for a text box the user clicked in, or give it back to
-/// the window the user worked in.
+/// Take the keyboard for a text box the user clicked in or asked for, or give
+/// it back to the window the user worked in.
 #[tauri::command]
 pub fn keyboard(app: AppHandle, on: bool) {
+    let Some(w) = window(&app) else { return };
+    // Asked before the lock is taken: it may wait for the main thread.
+    let here = system::has_keyboard(&w);
     let back = {
         let state = app.state::<Mascot>();
         let mut m = state.lock();
-        if m.keyboard == on {
+        // Taken before, but the user works in another window now: again.
+        if m.keyboard == on && (here || !on) {
             return;
         }
         m.keyboard = on;
@@ -421,12 +443,10 @@ pub fn keyboard(app: AppHandle, on: bool) {
         }
         m.worked_in
     };
-    if let Some(w) = window(&app) {
-        system::keyboard(&w, on);
-        if !on && system::focus().is_none() {
-            if let Some(focus) = back {
-                system::give_back(focus);
-            }
+    system::keyboard(&w, on);
+    if !on && system::focus().is_none() {
+        if let Some(focus) = back {
+            system::give_back(focus);
         }
     }
 }
@@ -439,10 +459,11 @@ pub fn idle() -> Option<u64> {
 
 /// A part of the screen the user marks, as a base64 PNG.
 #[tauri::command]
-pub async fn snip() -> Option<String> {
-    tauri::async_runtime::spawn_blocking(screen::take)
-        .await
-        .ok()
+pub async fn snip(app: AppHandle) -> Option<String> {
+    app.state::<Mascot>().lock().snipping = true;
+    let png = tauri::async_runtime::spawn_blocking(screen::take).await;
+    app.state::<Mascot>().lock().snipping = false;
+    png.ok()
         .flatten()
         .map(|png| base64::engine::general_purpose::STANDARD.encode(png))
 }
@@ -466,6 +487,12 @@ const LOOK_EVERY: Duration = Duration::from_millis(700);
 /// A page that did not come (CraftBot still starting) is asked for again.
 const ASK_AGAIN: Duration = Duration::from_secs(8);
 
+/// Not one that runs: it comes once CraftBot answers it, and would only start
+/// over.
+fn asks_again(loaded: bool, waited: Duration) -> bool {
+    !loaded && waited > ASK_AGAIN
+}
+
 pub fn watch(app: AppHandle) {
     std::thread::spawn(move || {
         let (mut takes_clicks, mut near) = (false, false);
@@ -482,6 +509,11 @@ pub fn watch(app: AppHandle) {
             }
             let cursor = system::cursor(&app);
             let mut m = state.lock();
+            // The message box stays open while the user works in other windows:
+            // the last one of them gets the keyboard back.
+            if m.keyboard && !m.snipping {
+                m.worked_in = system::focus().or(m.worked_in);
+            }
             let (Some((x, y)), true, false) = (cursor, m.ready, m.away) else {
                 drop(m);
                 std::thread::sleep(Duration::from_millis(250));
@@ -542,7 +574,7 @@ pub fn watch(app: AppHandle) {
 
 fn look(app: &AppHandle, window: &WebviewWindow, screens: &mut String) {
     let state = app.state::<Mascot>();
-    let (feet, hide, away, ready, waited, dragged) = {
+    let (feet, hide, away, loaded, ready, waited, dragged) = {
         let m = state.lock();
         (
             (
@@ -551,13 +583,14 @@ fn look(app: &AppHandle, window: &WebviewWindow, screens: &mut String) {
             ),
             m.hide_in_full_screen,
             m.away,
+            m.loaded,
             m.ready,
             m.asked.elapsed(),
             m.hand.is_some(),
         )
     };
     if !ready {
-        if waited > ASK_AGAIN {
+        if asks_again(loaded, waited) {
             let host = state.host();
             show(app, host);
         }
@@ -599,6 +632,13 @@ mod tests {
         for command in COMMANDS {
             assert!(build.contains(&format!("\"{command}\"")));
         }
+    }
+
+    #[test]
+    fn only_a_page_that_did_not_come_is_asked_for_again() {
+        let (soon, late) = (Duration::from_secs(3), Duration::from_secs(30));
+        assert!(asks_again(false, late) && !asks_again(false, soon));
+        assert!(!asks_again(true, late));
     }
 
     #[test]

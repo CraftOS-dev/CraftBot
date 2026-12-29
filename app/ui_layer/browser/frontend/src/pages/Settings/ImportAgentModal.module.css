@@ -1,0 +1,433 @@
+/* One size for every step, so the window does not jump from one to the next.
+   A step without buttons below it takes their room. */
+div.body {
+  --buttons: calc(2 * var(--space-4) + 33px);
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  height: min(500px, 64vh);
+}
+
+div.body.full {
+  height: calc(min(500px, 64vh) + var(--buttons));
+}
+
+.body h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium);
+  color: var(--text-tertiary);
+}
+
+.waiting {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+}
+
+.spinning {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.status,
+.error {
+  margin: 0;
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.error {
+  color: var(--color-error);
+}
+
+/* ── Where the agent lives now ── */
+
+.sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: var(--space-2);
+}
+
+.source {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 82px;
+  padding: var(--space-2);
+  border: 1px solid var(--border-primary);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.source:hover,
+.agent:hover {
+  border-color: var(--border-hover);
+  background: var(--bg-tertiary);
+}
+
+.source:focus-visible,
+.agent:focus-visible,
+.drop:focus-visible {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 2px;
+}
+
+/* ── From there to here ── */
+
+.journey {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  flex-shrink: 0;
+  padding: var(--space-3) 0 var(--space-2);
+}
+
+.place {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border: 1px solid var(--border-primary);
+  border-radius: calc(14px * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+  background: var(--bg-primary);
+  overflow: hidden;
+}
+
+.way {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 76px;
+  color: var(--color-success);
+}
+
+.way i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.journey[data-state='moving'] .way i {
+  animation: travel 1.2s ease-in-out infinite;
+}
+
+.way i:nth-child(2) { animation-delay: 0.12s !important; }
+.way i:nth-child(3) { animation-delay: 0.24s !important; }
+.way i:nth-child(4) { animation-delay: 0.36s !important; }
+.way i:nth-child(5) { animation-delay: 0.48s !important; }
+
+@keyframes travel {
+  0%, 60%, 100% { background: var(--text-muted); transform: none; }
+  30% { background: var(--color-primary); transform: scale(1.5); }
+}
+
+/* ── Getting its file ── */
+
+.steps {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+  color: var(--text-primary);
+  counter-increment: step;
+}
+
+/* The place to drop takes all the room there is. */
+.steps li:last-child {
+  flex: 1;
+  align-items: stretch;
+}
+
+.steps li::before {
+  content: counter(step);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-top: 4px;
+  border-radius: 50%;
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
+}
+
+.steps li[data-done='true']::before {
+  content: '✓';
+  color: var(--color-white);
+  background: var(--color-success);
+}
+
+.steps li > span {
+  flex: 1;
+}
+
+.steps li > button:not(.drop) {
+  min-width: 76px;
+}
+
+/* What is copied, in full, as a code block: it is there to copy, never to type in. */
+.request {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.requestHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+
+.prompt {
+  max-height: 128px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-secondary);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+  background: var(--bg-tertiary);
+  overflow-y: auto;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.prompt:focus-visible {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 2px;
+}
+
+.drop {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 104px;
+  border: 1.5px dashed var(--border-secondary);
+  border-radius: calc(var(--radius-xl) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+  color: var(--text-secondary);
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.drop:hover {
+  border-color: var(--text-tertiary);
+  background: var(--bg-tertiary);
+}
+
+.drop[data-over='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: var(--bg-tertiary);
+}
+
+.dropTitle {
+  margin-top: var(--space-2);
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+}
+
+.dropNote {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+/* ── Several agents ── */
+
+.agents {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.agent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-primary);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+  color: var(--text-primary);
+  text-align: left;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.agent small {
+  margin-left: auto;
+  color: var(--text-tertiary);
+}
+
+/* ── What comes over ── */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 38px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.row > svg {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.row input {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--color-primary);
+  cursor: inherit;
+}
+
+.row[data-disabled] {
+  cursor: default;
+  color: var(--text-muted);
+}
+
+.rowName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.row small {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.row small[data-warning] {
+  color: var(--color-warning);
+}
+
+.more {
+  display: inline-flex;
+  margin-left: auto;
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+}
+
+.row small + .more {
+  margin-left: 0;
+}
+
+.more:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.turned {
+  transform: rotate(180deg);
+}
+
+.inner {
+  padding-left: 59px;
+}
+
+.inner .row {
+  min-height: 30px;
+  font-size: var(--text-sm);
+}
+
+.fold button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.fold button:hover {
+  color: var(--text-primary);
+}
+
+.fold ul {
+  margin: 0;
+  padding: 0 0 var(--space-2);
+  list-style: none;
+  font-size: var(--text-xs);
+  line-height: 1.7;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+/* ── Done ── */
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: fit-content;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.results li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 26px;
+  color: var(--text-primary);
+}
+
+.results svg {
+  flex-shrink: 0;
+  color: var(--color-success);
+}
+
+.results li[data-failed] svg {
+  color: var(--color-warning);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journey[data-state='moving'] .way i { animation: none; }
+}

@@ -299,6 +299,49 @@ test('a result closes by itself, but not under the cursor, and stays unread', as
   expect(await sent(page, 'session_seen')).toHaveLength(0)
 })
 
+test('a result behind its own box or the menu is not over: it is seen after, for as long as any other', async ({ page }) => {
+  await page.clock.install()
+  await open(page, 'speaks=done')
+  await say(page, 'report', 'user', 'Write the report')
+  await say(page, 'report', 'agent', 'The report is ready.')
+  await page.clock.runFor(1500)
+  await expect(bubble(page)).toContainText('The report is ready.')
+  await act(page, 'host', { ask: true })
+  await expect(bubble(page).getByRole('textbox')).toBeVisible()
+  await page.clock.runFor(30_000)
+  await page.keyboard.press('Escape')
+  await page.clock.runFor(200)
+  await expect(bubble(page)).toContainText('The report is ready.')
+  await page.clock.runFor(11_000)
+  await expect(bubble(page)).toBeVisible()
+  await page.clock.runFor(2000)
+  await expect(bubble(page)).toHaveCount(0)
+})
+
+test('what it was saying when quiet begins is counted, and a click says it in quiet too', async ({ page }) => {
+  await open(page, 'speaks=done')
+  await say(page, 'kyoto', 'agent', 'Two flights fit.', FLIGHT)
+  await expect(bubble(page)).toContainText('Which flight?')
+  await hover(page)
+  await menu(page).filter({ hasText: 'Quiet' }).click()
+  await bubble(page).getByRole('button', { name: 'For 1 hour' }).click()
+  await cursor(page, 20, 20, false)
+  await expect(bubble(page)).toHaveCount(0)
+  await expect(waits(page)).toHaveText('1')
+  await mascot(page).click()
+  await expect(bubble(page)).toContainText('Which flight?')
+})
+
+test('a page that comes while the user is in full screen says nothing until that ends', async ({ page }) => {
+  await open(page, 'away&speaks=done')
+  await say(page, 'report', 'user', 'Write the report')
+  await say(page, 'report', 'agent', 'The report is ready.')
+  await page.waitForTimeout(1500)
+  await expect(bubble(page)).toHaveCount(0)
+  await act(page, 'host', { away: false })
+  await expect(bubble(page)).toContainText('The report is ready.')
+})
+
 test('what it speaks up for is the user\'s choice; progress notes are never said', async ({ page }) => {
   await open(page, 'speaks=need')
   await say(page, 'report', 'user', 'Write the report')
@@ -373,6 +416,22 @@ test('a click opens the message box with the keyboard; sent, it closes and goes 
   await expect(bubble(page).getByRole('textbox')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(bubble(page)).toHaveCount(0)
+})
+
+test('the shortcut takes the keyboard for a box that is open, and leaves what is written in it', async ({ page }) => {
+  await open(page)
+  await say(page, 'report', 'user', 'Write the report')
+  await say(page, 'report', 'agent', 'The report is ready.')
+  await bubble(page).getByRole('button', { name: 'Reply' }).click()
+  await bubble(page).getByRole('textbox').fill('Add a chart')
+  const taken = async () => (await calls(page, 'keyboard')).filter(c => c.on).length
+  const before = await taken()
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur()) // the user works elsewhere
+  await act(page, 'host', { ask: true })
+  await expect.poll(taken).toBe(before + 1)
+  await expect(bubble(page).getByRole('textbox')).toBeFocused()
+  await expect(bubble(page).getByRole('textbox')).toHaveValue('Add a chart')
+  await expect(bubble(page).getByRole('button', { name: 'To Weekly report', exact: true })).toBeVisible()
 })
 
 test('the reply goes to its own chat, and the message box can write to any other', async ({ page }) => {
@@ -558,6 +617,98 @@ test('the chats: which one works or waits, with Stop, and the way into CraftBot'
   expect(await sent(page, 'desktop_open')).toEqual([{ type: 'desktop_open', path: '/session/kyoto' }])
   await expect(bubble(page)).toHaveCount(0)
 })
+
+test('a chat CraftBot sent nothing of yet is loaded; only an empty one has no messages', async ({ page }) => {
+  await open(page)
+  await hover(page)
+  await menu(page).filter({ hasText: 'Chats' }).click()
+  await bubble(page).getByRole('button', { name: 'Weekly report' }).click()
+  await expect(bubble(page)).toContainText('Loading...')
+  await expect.poll(async () => (await sent(page, 'chat_history')).map(r => r.sessionId)).toContain('report')
+  const said = { messageId: 'old', sessionId: 'report', sender: 'Pixel', style: 'agent', content: 'Last week went well.', timestamp: Date.now() / 1000 - 9 * 86400 }
+  await act(page, 'receive', 'chat_history', { sessionId: 'report', hasMore: false, messages: [said] })
+  await expect(bubble(page)).toContainText('Last week went well.')
+  await page.keyboard.press('Escape')
+  await hover(page)
+  await menu(page).filter({ hasText: 'Chats' }).click()
+  await bubble(page).getByRole('button', { name: 'Main', exact: true }).click()
+  await act(page, 'receive', 'chat_history', { sessionId: 'main', hasMore: false, messages: [] })
+  await expect(bubble(page)).toContainText('No messages yet')
+})
+
+const APPROVAL = { id: 'a1', session_id: 'report', action_name: 'run_shell', action_display_name: 'Run a command', effects: ['execute'], reason: 'high_risk', reason_detail: '', inputs: { command: 'npm install' } }
+const approval = (more = {}) => ({ ...APPROVAL, created_at: Date.now() / 1000, expires_at: Date.now() / 1000 + 300, ...more })
+
+test('an action that waits for an approval is asked where the user is, until it is answered anywhere', async ({ page }) => {
+  await open(page, 'speaks=need')
+  // One that waited before the mascot came.
+  await expect.poll(() => sent(page, 'security_approvals_list')).not.toHaveLength(0)
+  await act(page, 'receive', 'security_approvals_pending', { success: true, requests: [approval()] })
+  await expect(bubble(page)).toContainText('Weekly report')
+  await expect(bubble(page)).toContainText('npm install')
+  // In the bubble, not a card in a card.
+  expect(await bubble(page).getByRole('region').evaluate(el => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).paddingTop])).toEqual(['0px', '0px'])
+  await bubble(page).getByRole('button', { name: 'Allow once' }).click()
+  expect(await sent(page, 'security_approval_response')).toMatchObject([{ id: 'a1', decision: 'allow_once' }])
+  await act(page, 'receive', 'security_approval_resolved', { id: 'a1' })
+  await expect(bubble(page)).toHaveCount(0)
+
+  await act(page, 'receive', 'security_approval_request', approval({ id: 'a2' }))
+  await bubble(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(waits(page)).toHaveText('1')
+  // Its message box does not ask too.
+  await act(page, 'host', { ask: true })
+  await expect(bubble(page).getByRole('textbox')).toBeVisible()
+  await expect(bubble(page).getByRole('region')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await act(page, 'receive', 'security_approval_resolved', { id: 'a2' })
+  await expect(waits(page)).toHaveCount(0)
+  await expect(bubble(page)).toHaveCount(0)
+})
+
+test('an app\'s question is over when it is answered in CraftBot, or the app stops', async ({ page }) => {
+  await open(page, 'speaks=done')
+  const app = { path: '/apps/inventory', id: 'inventory', name: 'Inventory' }
+  const asks = async () => {
+    await act(page, 'receive', 'agent_app_consent', { path: app.path, appId: app.id, name: app.name })
+    await bubble(page).getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(waits(page)).toHaveText('1')
+  }
+  await asks()
+  await act(page, 'receive', 'agent_app_consent_settled', { path: '/apps/other' })
+  await page.waitForTimeout(300)
+  await expect(waits(page)).toHaveText('1')
+  await act(page, 'receive', 'agent_app_consent_settled', { path: app.path })
+  await expect(waits(page)).toHaveCount(0)
+
+  await act(page, 'receive', 'agent_app_framework_list', { status: 'success', data: { apps: [{ ...app, status: 'running' }], connected: [] } })
+  // It asks again: the first answer was for other requests.
+  await act(page, 'receive', 'agent_app_consent', { path: app.path, appId: app.id, name: app.name })
+  await expect(waits(page)).toHaveText('1')
+  await act(page, 'receive', 'agent_app_framework_list', { status: 'success', data: { apps: [{ ...app, status: 'stopped' }], connected: [] } })
+  await expect(waits(page)).toHaveCount(0)
+})
+
+for (const [speaks, notified] of [['need', ['The report is ready.', 'Good morning.']], ['done', ['Good morning.']], ['news', []]] as const) {
+  test(`the desktop app notifies of what the mascot does not say (${speaks})`, async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.assign(window, { notified: [], Notification: class { constructor(_: string, options: { body: string }) { (window as any).notified.push(options.body) } } })
+      document.hasFocus = () => false
+    })
+    await open(page, `speaks=${speaks}`)
+    await say(page, 'report', 'user', 'Write the report')
+    await say(page, 'report', 'agent', 'The report is ready.')
+    await say(page, 'main', 'system', 'Morning brief')
+    await say(page, 'main', 'agent', 'Good morning.')
+    await say(page, 'kyoto', 'agent', 'Two flights fit.', FLIGHT)
+    await page.waitForTimeout(400)
+    expect(await page.evaluate(() => (window as any).notified)).toEqual(notified)
+    // With the mascot off everything is notified, as without it.
+    await act(page, 'configure', { status: 'off' })
+    await say(page, 'kyoto', 'agent', 'And a seat?', FLIGHT)
+    await expect.poll(() => page.evaluate(() => (window as any).notified)).toEqual([...notified, 'And a seat?'])
+  })
+}
 
 test('an app asks for permission where the user is', async ({ page }) => {
   await open(page)
@@ -825,6 +976,33 @@ test('its settings: the sizes are pictures of it, everything works at once, and 
   expect((await sent(page, 'settings_update')).map(r => r.settings.desktopMascot)).toEqual([{ size: 'large' }, { walks: true }, { speaks: 'need' }, { private: true }])
   await bubble(page).getByRole('button', { name: 'Hide' }).click()
   await expect(bubble(page)).toContainText('turn me on again in Settings')
+})
+
+test('a setting that could not be saved goes back and says so; so does Hide', async ({ page }) => {
+  await open(page)
+  await hover(page)
+  await menu(page).filter({ hasText: 'Settings' }).click()
+  const walks = bubble(page).getByRole('switch', { name: 'Walks around' })
+  const refuse = () => act(page, 'receive', 'settings_update', { success: false, error: 'disk full' })
+  // Someone else's change that failed is not its own.
+  await refuse()
+  await page.waitForTimeout(200)
+  await expect(bubble(page).getByRole('alert')).toHaveCount(0)
+  await walks.click()
+  await expect(walks).toBeChecked()
+  await refuse()
+  await expect(walks).not.toBeChecked()
+  await expect(bubble(page).getByRole('alert')).toHaveText('Save failed')
+  await walks.click()
+  await expect(bubble(page).getByRole('alert')).toHaveCount(0)
+  await act(page, 'configure', { walks: true })
+  await act(page, 'receive', 'settings_update', { success: true, settings: { desktopMascot: { walks: true } } })
+  await expect(walks).toBeChecked()
+  await bubble(page).getByRole('button', { name: 'Hide' }).click()
+  await expect.poll(async () => (await sent(page, 'settings_update')).at(-1)?.settings.desktopMascot, { timeout: 6000 }).toEqual({ on: false })
+  await refuse()
+  await expect(bubble(page).getByRole('alert')).toHaveText('Save failed')
+  expect(await calls(page, 'leave')).toHaveLength(0)
 })
 
 test('with less motion it only turns its face; it does not hop, swing or walk', async ({ page }) => {

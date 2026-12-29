@@ -5,6 +5,7 @@
   "model_no_model_specified": "モデルが指定されていません",
   "model_test_failed": "テストに失敗しました",
   "model_api_key_in_use": "このキーは、使用中のモデルプロバイダー {provider} の唯一の認証情報です。削除する前に別のプロバイダーを選択してください。",
+  "settings_file_unreadable": "設定を読み込めなかったため、CraftBot は現在、既定の設定で動作しています。保存済みの設定と API キーはそのまま残っています。",
 
   "agentapp_project_created": "プロジェクトを作成しました。開発を開始しています...",
   "agentapp_dev_run_failed": "開発実行の開始に失敗しました",
@@ -14,10 +15,18 @@
   "agentapp_app_id_name_required": "アプリ ID と名前は必須です",
   "agentapp_installing_marketplace": "マーケットプレイスからインストール中...",
 
+  "session_fork_title": "{title}（分岐）",
+  "session_fork_busy": "エージェントはまだ作業中です。終わったら、もう一度 /fork をお試しください。",
+  "session_fork_empty": "分岐できる内容がまだありません。",
+
   "memory_disabled": "メモリーが無効です。まずメモリーモードを有効にしてください。",
   "memory_no_unprocessed_events": "処理を待っているメッセージはありません。",
   "memory_processing_started": "メモリー処理を開始しました",
   "memory_processing_running": "メモリー処理はすでに実行中です。",
+  "agent_import_folder_empty": "エージェントが見つかりませんでした。",
+  "agent_import_too_large": "フォルダーが大きすぎます。エージェントのフォルダーだけをドロップしてください。",
+  "agent_import_gone": "このエージェントは見つかりません。もう一度検索してください。",
+  "agent_import_found": "このパソコンで別のエージェントが見つかりました: {agents}。性格、メモリー、スキル、スケジュールを引き継ぐには、「設定 > 一般 > 他のエージェントからインポート」を開いてください。",
 
   "schedule_not_found": "スケジュールが見つかりません",
 
@@ -35,9 +44,13 @@
   "update_up_to_date": "CraftBot は最新です (v{current})。",
   "update_available": "更新が利用可能です: v{current} → v{latest}",
   "update_available_starting": "更新が利用可能です: v{current} → v{latest}。更新を開始しています...",
-  "update_launching": "新しいウィンドウでアップデーターを起動中（{branch} を取得中）...",
-  "update_shutting_down": "シャットダウン中です。まもなくアップデーターが CraftBot を再起動します。",
-  "update_failed": "更新に失敗しました: {error}",
+  "update_restarting": "CraftBot を終了し、自動的に再起動します。",
+  "update_waiting": "作業中のチャット: {sessions} 件。作業が終わると更新を開始します。\n今すぐ開始: /update --now　キャンセル: /update --cancel",
+  "update_cancelled": "更新をキャンセルしました。",
+  "update_done": "CraftBot を更新しました。現在のバージョンは v{version} です。",
+  "update_rolled_back": "更新を完了できませんでした。CraftBot は v{version} に戻りました。",
+  "update_failed": "更新を開始できませんでした。しばらくしてからもう一度お試しください。",
+  "crash_restarted": "CraftBot が予期せず停止したため、再起動しました。未完了の作業は続行されます。",
 
   "onboarding_intro_title": "はじめまして、CraftBot です！",
   "onboarding_intro_desc": "はじめまして、CraftBot です！仕事でも生活でも、お手伝いします。さて、始める前にいくつか基本設定が必要です。",

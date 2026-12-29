@@ -5,10 +5,14 @@ the user opens could drive the agent through /ws. Two independent checks:
 
 1. Origin (and Host) — the handshake must come from CraftBot's own UI origin,
    addressed by a loopback name. The Host check defeats DNS rebinding.
-2. Session token — a random secret generated at startup. The UI reads it from
-   GET /api/session-token (same-origin only: no CORS headers, so a foreign
-   page can't read the response) and sends it in Sec-WebSocket-Protocol, which
-   keeps it out of URLs and access logs.
+2. Session token — a random secret generated at startup. The browser UI
+   reads it from GET /api/session-token and sends it in
+   Sec-WebSocket-Protocol, which keeps it out of URLs and access logs. The
+   endpoint has no CORS headers, so another website cannot read it, and a
+   browser that labels a request cross-site is refused. A program on this
+   machine can still ask for it (any program can send any header), so the
+   token stops other websites, not local programs. The terminal client reads
+   the owner-only token file instead (token_file).
 
 /api/* gets the Host check plus an Origin check on writes (check_api_request):
 the same cross-site threat over plain HTTP, where multipart/text-plain POSTs
@@ -118,10 +122,12 @@ class WsAuth:
     def check_token_request(self, headers: Mapping[str, str]) -> Optional[str]:
         """Return None if GET /api/session-token may be served, else the reason.
 
-        The main protection is that the response carries no CORS headers, so a
-        cross-origin page can't read it. These checks add defense in depth:
-        a rebinding Host, a foreign Origin, or a browser-labelled cross-site
-        fetch are refused outright.
+        Another website cannot read the response (no CORS headers). On top of
+        that, a rebinding Host, a foreign Origin and a request the browser
+        labels cross-site or same-site are refused. A missing Sec-Fetch-Site
+        is allowed: browsers and webviews without Fetch Metadata (Safari
+        before 16.4, older WebKitGTK) must still connect, and a program that
+        is not a browser can set the header to anything anyway.
         """
         if not self.host_ok(headers.get("Host")):
             return "host"
@@ -132,3 +138,21 @@ class WsAuth:
         if site is not None and site not in ("same-origin", "none"):
             return "fetch-site"
         return None
+
+
+def token_file(state_root, backend_port: int):
+    """Where the session token is kept for local programs of the same user
+    (the terminal client): an owner-only file under the state directory."""
+    from pathlib import Path
+
+    return Path(state_root) / "run" / f"session-{int(backend_port)}.token"
+
+
+def publish_token(state_root, backend_port: int, token: str):
+    """Write the token file (0600 in a 0700 directory) and return its path."""
+    from app.security.files import ensure_private_dir, write_private_bytes
+
+    path = token_file(state_root, backend_port)
+    ensure_private_dir(path.parent)
+    write_private_bytes(path, token.encode("ascii"))
+    return path

@@ -21,14 +21,15 @@ const calls: [string, Record<string, unknown> | undefined][] = []
 const feet = { x: Number(query.get('x') || 700), y: Number(query.get('y') || 700) }
 const screen = { width: Number(query.get('width') || innerWidth), height: Number(query.get('height') || 700) }
 const stand = (): Stand => ({ left: -feet.x, top: -feet.y, right: screen.width - feet.x, bottom: screen.height - feet.y})
-const program = { idle: 60_000 as number | null, shortcut: true, snip: null as string | null, dropAt: null as Stand | null }
+const program = { idle: 60_000 as number | null, shortcut: true, snip: null as string | null, keyboard: false, dropAt: null as Stand | null }
 Object.assign(window, { __TAURI_INTERNALS__: {
   invoke: async (command: string, args?: Record<string, unknown>) => {
     calls.push([command, args])
-    if (command === 'ready') return { feet: [feet.x, feet.y], size: [innerWidth, innerHeight] }
+    if (command === 'ready') return { feet: [feet.x, feet.y], size: [innerWidth, innerHeight], away: query.has('away') }
     if (command === 'options') return { stand: stand(), shortcut: program.shortcut }
     if (command === 'idle') return program.idle
     if (command === 'snip') return program.snip
+    if (command === 'keyboard') program.keyboard = !!args!.on
     if (command === 'release') { setTimeout(() => window.craftbotDesktop!({ landed: program.dropAt ?? stand() }), 10); return true }
     return null
   },

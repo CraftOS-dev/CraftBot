@@ -46,7 +46,10 @@ def send(monkeypatch, es):
     import app.internal_action_interface as iai
 
     manager = SimpleNamespace(
-        log=lambda kind, message, task_id=None, **kw: es.log(kind, message, **kw)
+        # to_memory is the manager's (EVENT_UNPROCESSED.md), not the stream's.
+        log=lambda kind, message, task_id=None, to_memory=True, **kw: es.log(
+            kind, message, **kw
+        )
     )
     state = StateManager(event_stream_manager=manager)
     monkeypatch.setattr(state, "bump_event_stream", lambda: None)

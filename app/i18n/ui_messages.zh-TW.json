@@ -5,6 +5,7 @@
   "model_no_model_specified": "未指定模型",
   "model_test_failed": "測試失敗",
   "model_api_key_in_use": "此金鑰是目前模型供應商 {provider} 的唯一憑證。請先選擇其他供應商，再移除它。",
+  "settings_file_unreadable": "CraftBot 無法讀取設定，目前使用預設設定。原有的設定和 API 金鑰仍然保留。",
 
   "agentapp_project_created": "專案已建立，正在開始開發…",
   "agentapp_dev_run_failed": "無法開始開發執行",
@@ -14,10 +15,18 @@
   "agentapp_app_id_name_required": "必須填寫應用程式 ID 與名稱",
   "agentapp_installing_marketplace": "正在從市集安裝…",
 
+  "session_fork_title": "{title}（分支）",
+  "session_fork_busy": "代理仍在工作。請在完成後再次使用 /fork。",
+  "session_fork_empty": "還沒有可以分支的內容。",
+
   "memory_disabled": "記憶已停用。請先啟用記憶模式。",
   "memory_no_unprocessed_events": "沒有等待處理的訊息。",
   "memory_processing_started": "記憶處理已開始",
   "memory_processing_running": "記憶處理已在執行中。",
+  "agent_import_folder_empty": "其中沒有找到代理。",
+  "agent_import_too_large": "此資料夾太大。請只拖入代理自己的資料夾。",
+  "agent_import_gone": "該代理已不在原處，請重新搜尋。",
+  "agent_import_found": "CraftBot 在此電腦上發現了其他代理：{agents}。若要匯入其個性、記憶、技能與排程，請開啟「設定 > 一般 > 從其他代理匯入」。",
 
   "schedule_not_found": "找不到排程",
 
@@ -35,9 +44,13 @@
   "update_up_to_date": "CraftBot 已是最新版本（v{current}）。",
   "update_available": "有可用的更新：v{current} → v{latest}",
   "update_available_starting": "有可用的更新：v{current} → v{latest}。正在開始更新…",
-  "update_launching": "正在於新視窗中啟動更新程式（正在提取 {branch}）…",
-  "update_shutting_down": "正在關閉，更新程式很快將重新啟動 CraftBot。",
-  "update_failed": "更新失敗：{error}",
+  "update_restarting": "CraftBot 即將關閉，並會自動重新啟動。",
+  "update_waiting": "正在工作的聊天：{sessions} 個。工作完成後開始更新。\n立即開始：/update --now。取消：/update --cancel。",
+  "update_cancelled": "更新已取消。",
+  "update_done": "CraftBot 已更新。目前版本為 v{version}。",
+  "update_rolled_back": "更新未能完成。CraftBot 已還原到 v{version}。",
+  "update_failed": "更新未能開始。請稍後再試。",
+  "crash_restarted": "CraftBot 意外停止，現已重新啟動。未完成的工作將繼續進行。",
 
   "onboarding_intro_title": "很高興認識你，我是 CraftBot！",
   "onboarding_intro_desc": "很高興認識你，我是 CraftBot！我在這裡協助你處理工作或生活。現在，在我們開始之前，有一些基本設定需要先完成。",

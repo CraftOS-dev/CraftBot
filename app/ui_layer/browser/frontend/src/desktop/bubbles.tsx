@@ -2,6 +2,7 @@ import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Crop, EyeOff, Footprints, MessageCircle, MessageCircleQuestion, Newspaper, ScreenShareOff, Settings, Square, X, type LucideIcon } from 'lucide-react'
 import { CraftBotMascot } from '@mascot'
+import { ApprovalCard } from '../components/Chat/ApprovalCard'
 import { Chat } from '../components/Chat/Chat'
 import { QuestionCard } from '../components/Chat/QuestionCard'
 import { AttachmentDisplay, Button, IconButton, MarkdownContent } from '../components/ui'
@@ -14,7 +15,8 @@ import { SettingsSegmented, SettingsToggle } from '../pages/Settings/SettingsLay
 import { getSocketClient } from '../store/socket/socketInstance'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { selectChatSessions, selectMainSession } from '../store/selectors/sessions'
-import { selectLastMessageIdBySession } from '../store/selectors/messages'
+import { selectConnected } from '../store/selectors/connection'
+import { selectLastMessageIdBySession, selectSessionHistoryStatus } from '../store/selectors/messages'
 import { transferDraft } from '../store/slices/chatInputSlice'
 import { UI_STATE } from '../store/uiState'
 import type { ChatMessage, SessionInfo } from '../types'
@@ -112,8 +114,11 @@ export function NoticeBubble({ notice, onClose, onReply }: { notice: Notice; onC
   const { sendQuestionAnswer } = useWebSocket()
   const title = useSessionTitle()
   const session = useAppSelector(state => state.sessions.sessions.find(s => s.id === notice.sessionId))
-  const { message, consent } = notice
+  const { message, consent, approval } = notice
   if (consent) return <ConsentBubble app={consent} onClose={onClose} />
+  if (approval) return <Bubble title={title(session)} onClose={onClose}>
+    <div className={styles.questions}><ApprovalCard request={approval} sessionLabel={null} /></div>
+  </Bubble>
   if (!message || !notice.sessionId) return null
   const sessionId = notice.sessionId
   const asks = !!message.questions?.length
@@ -140,8 +145,10 @@ function dropOn(box: HTMLElement | null, files: File[]) {
   target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }))
 }
 
-export function AskBubble({ sessionId, within, files, onSession, onClose, onSent, onSnip }: {
+export function AskBubble({ sessionId, asked, within, files, onSession, onClose, onSent, onSnip }: {
   sessionId: string
+  /** Another one each time the user asks for the box. */
+  asked: object
   /** See ChatPicker. */
   within: { top: number; bottom: number }
   /** Dropped on the mascot. */
@@ -161,7 +168,7 @@ export function AskBubble({ sessionId, within, files, onSession, onClose, onSent
   useEffect(() => {
     const timer = window.setTimeout(() => box.current?.querySelector('textarea')?.focus(), 80)
     return () => window.clearTimeout(timer)
-  }, [sessionId])
+  }, [sessionId, asked])
 
   // Sent: the message is in the chat, and the mascot goes to work.
   const openedAt = useRef(Date.now() / 1000)
@@ -188,7 +195,7 @@ export function AskBubble({ sessionId, within, files, onSession, onClose, onSent
   }
   return <Bubble title={<ChatPicker value={sessionId} within={within} onPick={pick} />} onClose={onClose}
     extra={<IconButton icon={<Crop size={14} />} size="sm" variant="ghost" tooltip={t('ask.part')} aria-label={t('ask.part')} onClick={() => void snip()} />}>
-    <div ref={box} className={styles.composer}><Chat sessionId={sessionId} composerOnly placeholder={t('ask.placeholder')} /></div>
+    <div ref={box} className={styles.composer}><Chat sessionId={sessionId} composerOnly approvals={false} placeholder={t('ask.placeholder')} /></div>
   </Bubble>
 }
 
@@ -227,16 +234,20 @@ export function ChatsBubble({ needy, onChat, onNew, onClose }: { needy: Readonly
 
 /** The newest thing said in a chat, to answer or to open. */
 export function ChatBubble({ sessionId, onReply, onClose }: { sessionId: string; onReply: () => void; onClose: () => void }) {
-  const { t } = useTranslation('desktop')
-  const { sendQuestionAnswer } = useWebSocket()
+  const { t } = useTranslation(['desktop', 'common'])
+  const { sendQuestionAnswer, requestChatHistory } = useWebSocket()
   const title = useSessionTitle()
   const session = useAppSelector(state => state.sessions.sessions.find(s => s.id === sessionId))
+  // CraftBot sends only the newest messages of all chats by itself.
+  const connected = useAppSelector(selectConnected)
+  const history = useAppSelector(state => selectSessionHistoryStatus(state, sessionId))
+  useEffect(() => { if (connected && history === 'unfetched') requestChatHistory(sessionId) }, [connected, history, requestChatHistory, sessionId])
   const message = useAppSelector(state => {
     const items = state.messages.bySession[sessionId]?.items ?? []
     return [...items].reverse().find(m => m.style === 'agent' || m.style === 'error')
   })
   return <Bubble title={title(session)} onClose={onClose}>
-    {message ? <Said message={message} /> : <p className={styles.quiet}>{t('chats.empty')}</p>}
+    {message ? <Said message={message} /> : <p className={styles.quiet}>{t(history === 'fetched' ? 'desktop:chats.empty' : 'common:status.loading')}</p>}
     {!!message?.questions?.length && !message.questionResponse && <div className={styles.questions}>
       <QuestionCard messageId={message.messageId} questions={message.questions} onSend={(id, answers) => sendQuestionAnswer(id, answers, sessionId)} />
     </div>}
@@ -283,12 +294,13 @@ const SIZES: [MascotSize, number][] = [['small', 28], ['medium', 40], ['large', 
 const SPEAKS = [['need', 'speaksNeed', MessageCircleQuestion], ['done', 'speaksDone', CheckCircle2], ['news', 'speaksNews', Newspaper]] as const
 
 export function SettingsBubble({ settings, onHide, onClose }: { settings: DesktopMascotState; onHide: () => void; onClose: () => void }) {
-  const { t } = useTranslation(['desktop', 'settings'])
+  const { t } = useTranslation(['desktop', 'settings', 'common'])
   const speaks = SPEAKS.map(([value, text, Icon]) => ({ value, label: t(`settings:general.desktop.${text}`), icon: <Icon size={16} aria-hidden="true" /> }))
   const row = (Icon: LucideIcon, label: string, control: ReactNode, now?: string) => <div className={styles.setting}>
     <Icon size={16} aria-hidden="true" /><span>{label}{now && <small>{now}</small>}</span>{control}
   </div>
   return <Bubble title={t('desktop:menu.settings')} onClose={onClose}>
+    {settings.saveFailed && <p role="alert" className={styles.error}>{t('common:status.saveFailed')}</p>}
     <div className={styles.sizes}>
       <SettingsSegmented label={t('desktop:settings.size')} value={settings.size} onChange={size => changeDesktopMascot({ size })}
         options={SIZES.map(([value, size]) => ({ value, label: t(`desktop:settings.${value}`), icon: <CraftBotMascot state="resting" size={size} animated={false} /> }))} />

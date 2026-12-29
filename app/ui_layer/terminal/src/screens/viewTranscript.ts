@@ -13,7 +13,9 @@ import type { ActionItem, ChatMessage } from '../../../browser/frontend/src/type
 import { mergeTimeline } from '../../../browser/frontend/src/components/Chat/timeline'
 import { actionText, actionVia, formatDuration, isChatSend } from '../chat/activity'
 import { glyphs, paint, tone } from '../theme/theme'
-import { splitGraphemes, truncate, width, wrap } from '../text/width'
+import { splitGraphemes, truncate, width, wrap, wrapLines } from '../text/width'
+import { messageTextColumns } from '../render/transcript'
+import { renderMarkdown } from '../render/markdown'
 
 export type Block =
   | { kind: 'message'; key: string; message: ChatMessage }
@@ -262,6 +264,41 @@ export function blockAtLine(line: number, layout: Layout): number {
     if (layout.blockOf[i] >= 0) return layout.blockOf[i]
   }
   return -1
+}
+
+// --- passages ---------------------------------------------------------------
+
+/** A part of an agent message a comment can be about: a paragraph, a list
+ *  item, a line of code. */
+export interface Passage {
+  /** What it says, without the marks that draw it. */
+  text: string
+  /** Its rows in the message, counted from the row under the sender line. */
+  start: number
+  end: number
+}
+
+/** The passages of a message, as renderMessage lays its text out. */
+export function passagesOf(content: string, columns: number): Passage[] {
+  const inner = messageTextColumns(columns)
+  const bars = new RegExp(`^(?:${glyphs().vbar === '|' ? '\\|' : glyphs().vbar} )+`)
+  const out: Passage[] = []
+  let row = 0
+  for (const line of renderMarkdown(content, inner)) {
+    const rows = wrapLines([line], inner).length
+    const text = stripAnsi(line).replace(bars, '').trimEnd()
+    if (text.trim()) out.push({ text, start: row, end: row + rows })
+    row += rows
+  }
+  return out
+}
+
+/** The passages from one to another, whichever comes first, as one quote. */
+export function quoteOf(passages: Passage[], from: number, to: number): string {
+  return passages
+    .slice(Math.min(from, to), Math.max(from, to) + 1)
+    .map(p => p.text)
+    .join('\n')
 }
 
 // --- search -----------------------------------------------------------------

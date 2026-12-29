@@ -1248,6 +1248,13 @@ class EventStream:
 
     # ─────────────────────────── util / export ───────────────────────────
 
+    def restore(self, head_summary: Optional[str], records: List[EventRecord]) -> None:
+        """Take over a saved or copied stream's content."""
+        with self._lock:
+            self.head_summary = head_summary
+            self.tail_events = records
+            self._total_tokens = sum(get_cached_token_count(r) for r in records)
+
     def as_list(self, limit: Optional[int] = None) -> List[Event]:
         items = self.tail_events if limit is None else self.tail_events[-limit:]
         return [r.event for r in items]

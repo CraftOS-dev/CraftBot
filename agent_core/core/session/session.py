@@ -87,6 +87,8 @@ class Session:
         shown_app_key: The Agent App that opens beside this session, or None.
         linked_app_keys: Every Agent App this session has shown, latest first.
             It lists the session in those apps' panels.
+        forked_from: The session this one is a copy of (app/session/fork.py),
+            made at ``forked_at`` (epoch seconds). Or None.
         gui_mode: Whether this session drives the GUI action space.
         reasoning_effort: The session's reasoning choice (a ReasoningChoice
             value, picked in the chat input). None while the user has never
@@ -118,6 +120,8 @@ class Session:
     agent_app_main: bool = False
     shown_app_key: Optional[str] = None
     linked_app_keys: List[str] = field(default_factory=list)
+    forked_from: Optional[str] = None
+    forked_at: float = 0.0
     gui_mode: bool = False
     reasoning_effort: Optional[str] = None
     # Per-run usage counters
@@ -215,6 +219,8 @@ class Session:
             "agent_app_main": self.agent_app_main,
             "shown_app_key": self.shown_app_key,
             "linked_app_keys": self.linked_app_keys,
+            "forked_from": self.forked_from,
+            "forked_at": self.forked_at,
             "gui_mode": self.gui_mode,
             "reasoning_effort": self.reasoning_effort,
             "input_tokens": self.input_tokens,
@@ -248,6 +254,8 @@ class Session:
             linked_app_keys=list(
                 data.get("linked_app_keys", [app_key] if app_key else [])
             ),
+            forked_from=data.get("forked_from"),
+            forked_at=data.get("forked_at", 0.0),
             gui_mode=data.get("gui_mode", False),
             reasoning_effort=_stored_reasoning_effort(data.get("reasoning_effort")),
             input_tokens=data.get("input_tokens", 0),

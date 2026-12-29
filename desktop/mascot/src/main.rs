@@ -131,6 +131,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(window::Mascot::new(host.clone()))
         .invoke_handler(tauri::generate_handler![
+            window::loaded,
             window::ready,
             window::shapes,
             window::grab,

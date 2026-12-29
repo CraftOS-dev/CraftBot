@@ -11,6 +11,7 @@
       "skills": "Skills",
       "integrations": "Integrations",
       "credentials": "Credentials",
+      "security": "Security",
       "agentApps": "Agent Apps",
       "statistics": "Data & Statistics"
     }
@@ -56,7 +57,9 @@
     "attachTooLarge": "Attachments are limited to 200 MB in total",
     "refChat": "chat",
     "refApp": "Agent App",
-    "references": "With: {{list}}  (Backspace removes the last)"
+    "references": "With: {{list}}  (Backspace removes the last)",
+    "comments_one": "{{count}} comment: {{newest}} · Backspace takes it back",
+    "comments_other": "{{count}} comments, last: {{newest}} · Backspace takes it back"
   },
   "connect": {
     "connecting": "Starting CraftBot...",
@@ -66,7 +69,7 @@
     "seeLog": "Its log: {{path}}",
     "stopHint": "Press Ctrl+C to quit, then run: python craftbot.py stop",
     "legacyConsole": "This is the classic Windows console. CraftBot works better in Windows Terminal (smoother redraws, Shift+Enter, paste).",
-    "wrongEdition": "CraftBot is running as the {{edition}} edition. Restart it for the terminal: python craftbot.py restart --tui"
+    "sharedWithBrowser": "Attached to the CraftBot your browser uses: chats show in both, and pages it makes show only in the browser."
   },
   "working": {
     "label": "Working",
@@ -94,10 +97,39 @@
     "skipped": "Skipped",
     "notAnswered": "Not answered"
   },
+  "approval": {
+    "title": "Approval needed · {{action}}",
+    "timeLeft": "{{time}} left",
+    "timeLeftCount": "{{index}} of {{total}} · {{time}} left",
+    "hint": "Tab to answer · no answer in time counts as Deny",
+    "focusedHint": "1-3 or arrows pick · Enter answer · a allow once · s allow for session · d deny · Esc back to typing",
+    "allowOnce": "Allow once",
+    "allowSession": "Allow for this session",
+    "deny": "Deny",
+    "reasonHighRisk": "Auto mode is off, and this action can {{effects}}.",
+    "reasonGeneric": "Auto mode is off, and this action needs your approval.",
+    "reasonUntrusted": "The agent read outside content first ({{detail}}), so it asks before acting.",
+    "reasonRisky": "This command looks risky: {{detail}}.",
+    "outsideContent": "web pages, email or files from others",
+    "effects": {
+      "execute": "run commands or code",
+      "write_files": "create or change files",
+      "send_external": "send messages or change outside services",
+      "change_agent": "change CraftBot's own setup, schedules or tools",
+      "use_credentials": "use stored credentials"
+    },
+    "inSession": "In {{session}}",
+    "noInputs": "No inputs",
+    "moreLines_one": "({{count}} more line)",
+    "moreLines_other": "({{count}} more lines)",
+    "answerFailed": "Approval not sent: {{error}}",
+    "waitingToast": "{{action}} needs your approval. Press q to go back to the chat."
+  },
   "notify": {
     "question": "{{session}} needs your answer",
     "done": "{{session}} finished",
-    "needsYou": "{{count}} needs you"
+    "needsYou": "{{count}} needs you",
+    "approval": "{{action}} needs your approval"
   },
   "firstRun": {
     "keys": "Enter send · Ctrl+J new line · Esc stop · / commands · Ctrl+X screens · Ctrl+P palette · ? keys · Ctrl+C twice quits"
@@ -177,7 +209,11 @@
     "lineEnds": "Start and end of the line",
     "wordMove": "Move by word",
     "deleteWord": "Delete the previous word",
-    "killLine": "Delete to the start or end of the line"
+    "killLine": "Delete to the start or end of the line",
+    "comment": "Comment on a passage of a reply",
+    "stopTask": "Stop a background task (Tab, then x)",
+    "appNewSession": "Sessions tab: start a new session",
+    "appCheck": "Info tab: run the safety check"
   },
   "hint": {
     "back": "back",
@@ -191,7 +227,9 @@
     "delete": "delete",
     "makeSkill": "make a skill",
     "confirm": "y confirm · any other key cancels",
-    "help": "help"
+    "help": "help",
+    "pin": "pin",
+    "unpin": "unpin"
   },
   "sessions": {
     "count_one": "{{count}} conversation",
@@ -199,7 +237,8 @@
     "mainNote": "Main gets everything that happens on its own: schedules, integrations, notices.",
     "confirmClear": "Clear every message of {{title}}?",
     "confirmDelete": "Delete {{title}} for good?",
-    "skillRequested": "Turning this conversation into a skill..."
+    "skillRequested": "Turning this conversation into a skill...",
+    "pinned": "pinned"
   },
   "palette": {
     "placeholder": "Type to search screens, chats, apps, commands",
@@ -246,6 +285,8 @@
   },
   "background": {
     "title_one": "{{count}} background task",
-    "title_other": "{{count}} background tasks"
+    "title_other": "{{count}} background tasks",
+    "hint": "Tab to stop one",
+    "pickedHint": "x stops it · arrows pick · Esc back to typing"
   }
 }

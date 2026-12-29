@@ -10,6 +10,7 @@ import { sayHello } from '../store/socket/desktopApp'
 import '../i18n/config'
 import '../styles/global.css'
 import './page.css'
+import { host } from './bridge'
 import { DesktopPage } from './Desktop'
 
 // The mascot on the desktop: the same store, connection and mascot as the
@@ -21,6 +22,7 @@ const applyTheme = () => document.documentElement.setAttribute('data-theme', dar
 applyTheme()
 dark.addEventListener('change', applyTheme)
 
+host.loaded()
 sayHello('mascot')
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

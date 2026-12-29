@@ -294,6 +294,12 @@ register('chat_history', (data, dispatch) => {
   }))
 })
 
+// A fork arrives with its recent messages, like every session does in `init`.
+register('session_forked', (data, dispatch) => {
+  const d = data as { session: { id: string }; messages: ChatMessage[] }
+  dispatch(prependMany({ sessionId: d.session.id, messages: d.messages, hasMore: true }))
+})
+
 // Progress may belong to an output outside the loaded/paginated history.
 // Keep reset tombstones so a stale legacy tab cannot migrate it back later.
 function resetArtifactProgress(sessionId: string | null, dispatch: AppDispatch, state: RootState) {

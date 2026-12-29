@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useWebSocket } from '../contexts/WebSocketContext'
 import { usePersistedState } from '../hooks'
 import { useAppSelector } from '../store/hooks'
@@ -30,12 +30,14 @@ const without = (set: ReadonlySet<string>, id: string): ReadonlySet<string> => {
 
 /** What the mascot says now, one thing at a time, what waits, and how much is
  *  new that it does not say by itself. */
-export function useNotices({ speaks, quiet, held, hovered }: {
+export function useNotices({ speaks, quiet, held, covered, hovered }: {
   speaks: MascotSpeaks
   /** The user wants quiet, or is in full screen. */
   quiet: boolean
   /** Say nothing by itself now: quiet, full screen, or its own panel is open. */
   held: boolean
+  /** Its bubble cannot be seen now: its own panel or the menu is in the way. */
+  covered: boolean
   /** The cursor is on the bubble. */
   hovered: boolean
 }) {
@@ -43,15 +45,19 @@ export function useNotices({ speaks, quiet, held, hovered }: {
   const bySession = useAppSelector(state => state.messages.bySession)
   const busy = useAppSelector(state => state.agent.runStateBySession)
   const [seen] = usePersistedState(UI_STATE.chat.lastSeenMessageIds)
-  const consents = useConsents()
+  const asked = useConsents()
+  // An app that is gone or stopped asks for nothing.
+  const { apps, hasSnapshot } = useAppSelector(state => state.agentApp.framework)
+  const consents = useMemo(() => asked.filter(({ path }) => !hasSnapshot || apps.some(app => app.path === path && app.status === 'running')), [asked, apps, hasSnapshot])
+  const approvals = useAppSelector(state => state.security.approvals)
   const [handled, setHandled] = useState<ReadonlySet<string>>(new Set())
   // Closed without an answer: counted, and said again when the user asks.
   const [later, setLater] = useState<ReadonlySet<string>>(new Set())
   const [shownId, setShownId] = useState<string | null>(null)
 
   const all = useMemo(() => collectNotices({
-    bySession, seen, busy, consents, since: APPEARED_AT, now: Date.now() / 1000,
-  }).filter(notice => !handled.has(notice.id)), [bySession, seen, busy, consents, handled])
+    bySession, seen, busy, consents, approvals, since: APPEARED_AT, now: Date.now() / 1000,
+  }).filter(notice => !handled.has(notice.id)), [bySession, seen, busy, consents, approvals, handled])
   /** What it says by itself. */
   const notices = useMemo(() => all.filter(notice => isWithin(notice.kind, speaks)), [all, speaks])
 
@@ -91,20 +97,25 @@ export function useNotices({ speaks, quiet, held, hovered }: {
     setShownId(null)
   }, [])
 
-  // Results and news go by themselves. Not read, they keep their mark in the chat.
+  // What it was saying when quiet begins waits with the rest: it is counted,
+  // and said after.
+  useLayoutEffect(() => { if (quiet) setShownId(null) }, [quiet])
+
+  // Results and news go by themselves, once they could be seen for that long.
+  // Not read, they keep their mark in the chat.
   const passing = shown !== null && shown.kind !== 'need'
   const [wasHovered, setWasHovered] = useState(false)
   useEffect(() => { setWasHovered(false) }, [shownId])
   useEffect(() => { if (hovered) setWasHovered(true) }, [hovered])
   useEffect(() => {
-    if (!passing || hovered || !shownId) return
+    if (!passing || hovered || covered || !shownId) return
     const timer = window.setTimeout(() => finish(shownId), wasHovered ? LEFT_MS : SHOWN_MS)
     return () => window.clearTimeout(timer)
-  }, [passing, hovered, wasHovered, shownId, finish])
+  }, [passing, hovered, covered, wasHovered, shownId, finish])
 
   /** The user closed it, or dealt with it. */
   const close = useCallback((notice: Notice) => {
-    const open = notice.consent || notice.message?.style === 'agent' && notice.kind === 'need'
+    const open = notice.consent || notice.approval || notice.message?.style === 'agent' && notice.kind === 'need'
     if (open) {
       setLater(ids => add(ids, notice.id))
       setShownId(null)

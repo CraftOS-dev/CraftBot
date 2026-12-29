@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 
 from agent_core.core.models.reasoning import ReasoningChoice
 from agent_core.utils.logger import logger
@@ -219,6 +219,16 @@ class UIController:
                 await self._event_task
             except asyncio.CancelledError:
                 pass
+
+    def update_hooks(self) -> Dict[str, Callable]:
+        """What app.updater.perform_update needs to know of the agent."""
+        agent = self._agent
+
+        def shutdown() -> None:
+            # The end /exit takes: chats and their state are saved.
+            agent.is_running = False
+
+        return {"open_runs": lambda: len(agent.busy_sessions), "shutdown": shutdown}
 
     # ─────────────────────────────────────────────────────────────────────
     # Adapter Management
@@ -565,6 +575,16 @@ class UIController:
                     f"action_id={getattr(event, 'action_id', None)})"
                 )
 
+    def skip_events(self, session_id: str) -> None:
+        """Count what a session's stream holds now as seen. A fork starts with
+        a copy of another chat's events, and the chat got the same messages
+        and steps with its history: they must not appear once more."""
+        stream = self._agent.event_stream_manager.get_stream_by_id(session_id)
+        for event in self._cursors.new_events(session_id, stream):
+            self._state_store.dispatch(
+                "MARK_EVENT_SEEN", event_dedup_key(session_id, event)
+            )
+
     def _on_stream_removed(self, task_id: str, stream) -> None:
         """Drain a stream that is about to be dropped.
 
@@ -791,6 +811,7 @@ class UIController:
             HelpCommand,
             ClearCommand,
             FoldCommand,
+            ForkCommand,
             ResetCommand,
             ExitCommand,
             MenuCommand,
@@ -805,6 +826,7 @@ class UIController:
         self._command_registry.register(HelpCommand(self))
         self._command_registry.register(ClearCommand(self))
         self._command_registry.register(FoldCommand(self))
+        self._command_registry.register(ForkCommand(self))
         self._command_registry.register(ResetCommand(self))
         self._command_registry.register(ExitCommand(self))
         self._command_registry.register(MenuCommand(self))

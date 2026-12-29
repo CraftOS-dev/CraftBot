@@ -1,7 +1,8 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { Button, IconButton } from '../../components/ui'
+import { useToast } from '../../contexts/ToastContext'
 import { changeDesktopMascot, useDesktopMascot, type MascotSize, type MascotSpeaks } from '../../features/desktopMascot/state'
 import { useAppSelector } from '../../store/hooks'
 import { selectConnected } from '../../store/selectors/connection'
@@ -11,8 +12,11 @@ const REASONS = ['no_screen', 'wayland', 'no_program', 'download', 'start', 'end
 
 /** The mascot on the desktop: on or off, and how it behaves there. */
 export function DesktopMascotRows() {
-  const { t } = useTranslation(['settings', 'desktop'])
+  const { t } = useTranslation(['settings', 'desktop', 'common'])
+  const { showToast } = useToast()
   const mascot = useDesktopMascot()
+  const notSaved = !!mascot?.saveFailed
+  useEffect(() => { if (notSaved) showToast('error', t('common:status.saveFailed')) }, [notSaved, showToast, t])
   const connected = useAppSelector(selectConnected)
   if (!mascot) return null
   const reason = REASONS.find(name => name === mascot.reason)
@@ -20,8 +24,9 @@ export function DesktopMascotRows() {
   return <>
     <SettingsRow label={t('general.desktop.show')} warning={failed}>
       {mascot.on && mascot.status === 'starting' && <span className={layout.meta}>{t('general.desktop.starting')}</span>}
-      {/* A mascot that failed is off: turning it on tries again. */}
-      <SettingsToggle label={t('general.desktop.show')} checked={mascot.on && mascot.status !== 'failed'} disabled={!connected} onChange={on => changeDesktopMascot({ on })} />
+      {/* One that failed is still on: CraftBot tries again at its next start,
+          until the user turns it off. */}
+      <SettingsToggle label={t('general.desktop.show')} checked={mascot.on} disabled={!connected} onChange={on => changeDesktopMascot({ on })} />
     </SettingsRow>
     {mascot.on && mascot.status !== 'failed' && <>
       <SettingsRow label={t('general.desktop.size')}>

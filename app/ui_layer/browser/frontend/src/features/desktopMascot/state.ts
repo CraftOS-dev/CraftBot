@@ -28,15 +28,26 @@ export interface DesktopMascotState extends DesktopMascotSettings {
   reason: string | null
   /** False when another program has the shortcut. */
   shortcutFree: boolean
+  /** The last change made in this window could not be saved. */
+  saveFailed?: boolean
 }
 
 let state: DesktopMascotState | null = null
+/** As CraftBot said it last: `state` is ahead of it while a change is saved. */
+let saved: DesktopMascotState | null = null
+/** How many changes made here wait for their reply. */
+let saving = 0
 const listeners = new Set<() => void>()
+
+function show(next: DesktopMascotState) {
+  state = next
+  listeners.forEach(listener => listener())
+}
 
 function receive(next: unknown) {
   if (!next || typeof next !== 'object') return
-  state = next as DesktopMascotState
-  listeners.forEach(listener => listener())
+  saved = next as DesktopMascotState
+  show(saved)
 }
 
 export const desktopMascot = () => state
@@ -51,9 +62,16 @@ export const useDesktopMascot = () => useSyncExternalStore(subscribe, desktopMas
 
 /** Shown at once; CraftBot's answer has the last word. */
 export function changeDesktopMascot(change: Partial<DesktopMascotSettings>) {
-  if (state) receive({ ...state, ...change })
+  if (state) show({ ...state, ...change, saveFailed: false })
+  saving++
   getSocketClient().send('settings_update', { settings: { desktopMascot: change } })
 }
 
 register('init', data => receive((data as { desktopMascot?: unknown }).desktopMascot))
 register('desktop_mascot', receive)
+register('settings_update', data => {
+  const { success, settings } = data as { success?: boolean; settings?: object }
+  if (!saving || (success && !(settings && 'desktopMascot' in settings))) return
+  saving--
+  if (!success && saved) show({ ...saved, saveFailed: true })
+})

@@ -624,25 +624,118 @@ def _wrap_response(
 # ════════════════════════════════════════════════════════════════════════
 
 
+# 403 codes the Codex backend sends when the whole workspace is denied, not
+# one model (codex-rs/codex-api/src/api_bridge.rs: WorkspaceAccessDenied).
+_WORKSPACE_DENIED_CODES = frozenset(
+    {"invalid_workspace_selected", "codex_workspace_access_denied"}
+)
+
+
+def _backend_detail(exc: Exception) -> Tuple[str, str]:
+    """The backend's own error code and text, without the SDK's
+    ``Error code: 403 - {...}`` dump. The Codex backend puts them under
+    ``detail`` (a string, or ``{"code", "message"}``); OpenAI-style bodies
+    use ``code`` and ``message``."""
+    from agent_core.core.errors import redact
+
+    body = getattr(exc, "body", None)
+    code: Any = None
+    text: Any = None
+    if isinstance(body, dict):
+        detail = body.get("detail")
+        if isinstance(detail, dict):
+            code, text = detail.get("code"), detail.get("message")
+        elif isinstance(detail, str):
+            text = detail
+        else:
+            code, text = body.get("code"), body.get("message")
+    elif isinstance(body, str):
+        text = body
+    code = code if isinstance(code, str) else ""
+    text = text.strip().rstrip(".") if isinstance(text, str) else ""
+    return code, redact(text, max_length=300) if text else ""
+
+
+def _subscription_default_model() -> str:
+    try:
+        from agent_core.core.models.provider_config import PROVIDER_CONFIG
+
+        return PROVIDER_CONFIG["openai"].subscription_default_model or ""
+    except Exception:
+        return ""
+
+
 def _translate_backend_error(exc: Exception, model: str) -> Exception:
     """Rewrite Codex-backend errors into user-actionable messages.
 
-    The chatgpt.com/backend-api/codex host returns 400 "model not
-    supported when using Codex with a ChatGPT account" for Free-tier
-    bearers — the API accepts the token but the account has no Codex
-    entitlement. Surface that as a plan-explanation rather than a
-    model-config error so the user knows to upgrade or switch auth.
+    A subscription has no API key, yet the generic classifier reads every
+    401/403 as a bad one ("Invalid API key. Check your API key in
+    Settings."). The rejections are told apart here, where the
+    subscription is known:
+
+    - 400 "model not supported when using Codex with a ChatGPT account":
+      the account has no Codex entitlement, or none for this model.
+    - 401: the sign-in itself was rejected; signing in again fixes it.
+    - 403 with a workspace code: the ChatGPT workspace denies access.
+    - any other 403: this account can't run the model; another model can.
+
+    Everything else passes through to the generic classifier.
     """
     from agent_core.core.errors import (
         ClassifiedError,
+        ErrorAction,
         ErrorCategory,
         ErrorInfo,
         Severity,
+        redact,
     )
 
     text = str(exc)
     if "ChatGPT account" not in text and "not supported when using Codex" not in text:
-        return exc
+        status = getattr(exc, "status_code", None)
+        if status not in (401, 403):
+            return exc
+        code, detail = _backend_detail(exc)
+        reason = f": {detail}" if detail else ""
+        if status == 401:
+            category = ErrorCategory.AUTH
+            error_code = "CHATGPT_SIGN_IN_REJECTED"
+            title = "ChatGPT sign-in rejected"
+            message = (
+                f"ChatGPT rejected your sign-in{reason}. "
+                "Sign in with ChatGPT again in Settings."
+            )
+        elif code in _WORKSPACE_DENIED_CODES:
+            category = ErrorCategory.CONFIG
+            error_code = "CHATGPT_WORKSPACE_DENIED"
+            title = "ChatGPT workspace denied"
+            message = (
+                f"ChatGPT denied access for this workspace{reason}. Sign in "
+                "with another account in Settings, or ask your workspace admin."
+            )
+        else:
+            default = _subscription_default_model()
+            instead = f", such as {default}" if default and default != model else ""
+            category = ErrorCategory.MODEL
+            error_code = "CHATGPT_MODEL_DENIED"
+            title = "Model not available on ChatGPT"
+            message = (
+                f"ChatGPT can't run {model} on this account{reason}. "
+                f"Pick another model in Settings{instead}."
+            )
+        return ClassifiedError(
+            ErrorInfo(
+                category=category,
+                code=error_code,
+                title=title,
+                message=message,
+                severity=Severity.ERROR,
+                actions=[
+                    ErrorAction(label="Open settings", action="open_settings_model")
+                ],
+                raw_message=detail or redact(text),
+            )
+        )
     plan = ""
     try:
         from craftos_integrations.llm_oauth.chatgpt import load as _load

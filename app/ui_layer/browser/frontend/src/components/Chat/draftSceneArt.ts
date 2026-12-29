@@ -816,3 +816,11 @@ export function buildSky(frame: SceneFrame, theme: SceneTheme): SkyArt {
 
   return { back, clearing: buildClearing(cols, rows, depths), twinkles }
 }
+
+// The parts of the field that the Christmas scene is made of
+// (christmasSceneArt).
+export {
+  BANKS, bayer, buildCloud, clamp, createLayer, createRng, DAY, get, GRASS_SWAY, horizonOf, mod, NIGHT, paintTreeline,
+  put, STILL, WIND_FRAMES, windFrame,
+}
+export type { Palette, Wind }
