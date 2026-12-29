@@ -7,6 +7,7 @@ trademarks of their owners and are used here only to identify each service.
 |---|---|
 | `linear` | Linear's own mark ([linear.app/brand](https://linear.app/brand)) |
 | `gmail`, `google_*` | Google's own product logos (`gstatic.com/images/branding/productlogos`), the 2026 set |
+| `calendly` | Calendly's own icon (`calendly.com/media/favicon/icon.svg`) |
 | `apollo` | Apollo's own icon: the mark from [theSVG](https://github.com/glincker/thesvg) (MIT) on the icon's yellow tile |
 | `elevenlabs` | [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT, Copyright (c) 2023 LobeHub) |
 | `evernote`, `hubspot`, `line`, `messenger`, `wechat` | [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0), in the brand's colour |
