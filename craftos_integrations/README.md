@@ -201,6 +201,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | twitter           | token       | (none — user supplies 4 OAuth1 keys)                                     |
 | calendly          | both        | (none: each install registers its own client with Calendly; PKCE, no secret. Or users paste a personal access token) |
 | discord           | token       | (none — user pastes a bot token)                                         |
+| wispr_flow        | both        | (none: each install registers its own client with Wispr Flow; PKCE, no secret. Or users paste their own dictation API key, which bills their credits) |
 | whatsapp_business | token       | (none — user supplies access token + phone_number_id)                    |
 | line              | token       | (none — user pastes channel access token + channel secret)               |
 | make              | token       | (none: users paste a personal API token; the zone is found with it) |
