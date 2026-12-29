@@ -49,7 +49,7 @@ SOUNDS = {
     ".wma",
 }
 
-_UTC = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|\+00:00)")
+_UTC = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?(?:Z|\+00:00)")
 # The note at the end of a long text that says where to read on.
 _MORE = re.compile(r"[^\n]*(?:start_char|offset)\D{0,20}(\d+)[^\n]*$", re.I)
 _STEPS = re.compile(r"next steps?|action items?|to-?dos?|follow[- ]?ups?", re.I)
@@ -80,16 +80,21 @@ SIGN_IN = SignIn(
 # ── values ──────────────────────────────────────────────────────────────
 
 
+def utc(value: Any) -> Optional[datetime]:
+    """A UTC time of the server, without its fraction of a second: Python 3.10
+    reads only fractions of three or six digits."""
+    found = _UTC.fullmatch(str(value))
+    return datetime.fromisoformat(f"{found[1]}+00:00") if found else None
+
+
 def local(value: Any) -> Any:
     """The answer with every UTC time in this computer's time zone."""
     if isinstance(value, dict):
         return {k: local(v) for k, v in value.items()}
     if isinstance(value, list):
         return [local(v) for v in value]
-    if isinstance(value, str) and _UTC.fullmatch(value):
-        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return moment.astimezone().isoformat(timespec="minutes")
-    return value
+    found = utc(value) if isinstance(value, str) else None
+    return found.astimezone().isoformat(timespec="minutes") if found else value
 
 
 def moment(value: Any, end: bool = False) -> Optional[str]:
@@ -439,12 +444,11 @@ class WisprFlowClient(RestClient):
                 next((row[k] for k in names if row.get(k)), None)
                 for names in (("start", "start_time"), ("end", "end_time"))
             )
-            if start and _UTC.fullmatch(str(start)):
-                begun = datetime.fromisoformat(str(start).replace("Z", "+00:00"))
+            begun, ended = utc(start), utc(end)
+            if begun:
                 day = begun.astimezone().strftime("%Y-%m-%d")
                 days[day] = days.get(day, 0) + 1
-                if end and _UTC.fullmatch(str(end)):
-                    ended = datetime.fromisoformat(str(end).replace("Z", "+00:00"))
+                if ended:
                     seconds += max((ended - begun).total_seconds(), 0)
             for person in row.get("attendees") or []:
                 name = person.get("name") if isinstance(person, dict) else person

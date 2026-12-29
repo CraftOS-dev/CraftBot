@@ -215,6 +215,8 @@ def test_times():
         {"start": "2026-12-01T10:00:00Z", "t": ["2026-12-01T10:00:00.5Z", "x"]}
     )
     assert shown["start"][-6] in "+-" and shown["t"][1] == "x"
+    for fraction in ("", ".5", ".123", ".1234567"):
+        assert local(f"2026-12-01T10:00:00{fraction}Z") == shown["start"]
     assert moment("2026-12-01")[:10] == "2026-12-01"
     assert moment("2026-12-01", end=True)[:10] == "2026-12-02"
     assert moment(None) is None
