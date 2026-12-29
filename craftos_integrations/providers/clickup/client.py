@@ -19,6 +19,7 @@ import httpx
 
 from ... import IntegrationSpec, register_client
 from ...helpers import Result
+from ...oauth_flow import OAuthFlow
 from .._rest import (
     FILE_TIMEOUT,
     RestClient,
@@ -59,7 +60,18 @@ CLICKUP = IntegrationSpec(
     cred_class=ClickUpCredential,
     cred_file="clickup.json",
 )
-SIGN_IN = SignIn(
+
+
+class ClickUpSignIn(SignIn):
+    """ClickUp describes its token request as JSON, not as a form."""
+
+    def flow(self, client_id: str = "") -> OAuthFlow:
+        flow = super().flow(client_id)
+        flow.token_request_json = True
+        return flow
+
+
+SIGN_IN = ClickUpSignIn(
     authorize_url="https://app.clickup.com/api",
     token_url=f"{BASE}/v2/oauth/token",
     id_key="CLICKUP_SHARED_CLIENT_ID",
@@ -121,6 +133,13 @@ def priority_of(value: Any) -> Optional[int]:
     raise ValueError("priority is urgent, high, normal, low or none.")
 
 
+def priority_name(value: Any) -> Optional[str]:
+    """The name in ClickUp's priority object, or behind its bare number."""
+    if isinstance(value, dict):
+        return value.get("priority")
+    return next((name for name, n in PRIORITIES.items() if n == value), None)
+
+
 def names(people: Any) -> List[str]:
     return [p.get("username") or p.get("email") for p in people or [] if p]
 
@@ -152,9 +171,10 @@ def field_value(field: Dict[str, Any]) -> Any:
 
 
 def lean_task(task: Dict[str, Any]) -> Dict[str, Any]:
+    custom = task.get("custom_fields") or []
     fields = {
         f.get("name"): shown
-        for f in task.get("custom_fields") or []
+        for f in (custom if isinstance(custom, list) else [custom])
         if (shown := field_value(f)) not in (None, [], "")
     }
     folder = task.get("folder") or {}
@@ -164,7 +184,7 @@ def lean_task(task: Dict[str, Any]) -> Dict[str, Any]:
             "name": task.get("name"),
             "url": task.get("url"),
             "status": (task.get("status") or {}).get("status"),
-            "priority": (task.get("priority") or {}).get("priority"),
+            "priority": priority_name(task.get("priority")),
             "assignees": names(task.get("assignees")),
             "due": from_ms(task.get("due_date")),
             "start": from_ms(task.get("start_date")),
@@ -1427,6 +1447,10 @@ class ClickUpClient(RestClient):
             # ClickUp moves both ends together, so the other one is read first.
             old = self._call("GET", f"/v2/team/{team}/time_entries/{seg(entry_id)}")
             was = old.get("data") or {}
+            if isinstance(was, list):  # ClickUp documents both shapes
+                was = was[0]
+            if minutes is None and int(was["duration"]) < 0:
+                raise ValueError("This timer still runs. Stop it, or give minutes too.")
             begin = to_ms(start)[0] if start else int(was["start"])
             long = int(minutes) * 60000 if minutes is not None else int(was["duration"])
             body.update(start=begin, end=begin + long)

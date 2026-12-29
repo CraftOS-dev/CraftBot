@@ -132,7 +132,7 @@ def test_connect_in_the_first_or_the_named_workspace(api):
     )
 
 
-def test_one_click_needs_the_app(monkeypatch):
+def test_one_click_needs_the_app(api, monkeypatch):
     provider = ClickUpProvider()
     monkeypatch.delenv("CLICKUP_SHARED_CLIENT_ID", raising=False)
     assert provider_metadata(provider)["auth_type"] == "token"
@@ -140,9 +140,18 @@ def test_one_click_needs_the_app(monkeypatch):
     assert provider_metadata(provider)["auth_type"] == "token"
     monkeypatch.setenv("CLICKUP_SHARED_CLIENT_SECRET", "s")
     assert provider_metadata(provider)["auth_type"] == "both"
-    url = provider.sign_in.flow("app")._build_auth_url()[0]
+    flow = provider.sign_in.flow("app")
+    url = flow._build_auth_url()[0]
     assert url.startswith("https://app.clickup.com/api?client_id=app")
     assert "code_challenge" not in url
+    api.on("POST", "/api/v2/oauth/token", {"access_token": "t"})
+    assert flow._exchange_token_sync("c1", {"client_id": "app"})["access_token"] == "t"
+    sent = api.json()  # ClickUp documents JSON only
+    assert [sent[k] for k in ("client_id", "client_secret", "code")] == [
+        "app",
+        "s",
+        "c1",
+    ]
 
 
 # ── values ──────────────────────────────────────────────────────────────
@@ -169,6 +178,14 @@ def test_custom_fields_read_as_people_see_them():
     assert shown == ["Newsletter", ["AI"], ["Ada Lovelace"], None]
     task = lean_task({**TASK, "custom_fields": [{**FIELDS[0], "value": 0}]})
     assert task["fields"] == {"Channel": "Newsletter"} and task["list"] == "Blog"
+    # ClickUp's own examples also show a bare number and a single field.
+    for priority in ({"id": "1", "priority": "urgent"}, 1):
+        field = {**FIELDS[0], "value": 0}
+        task = lean_task({**TASK, "priority": priority, "custom_fields": field})
+        assert (
+            task["priority"] == "urgent" and task["fields"]["Channel"] == "Newsletter"
+        )
+    assert "priority" not in lean_task({**TASK, "priority": None})
 
 
 # ── errors and limits ───────────────────────────────────────────────────
@@ -389,10 +406,15 @@ def test_time_totals_and_a_changed_length(api, clickup):
         from_ms(api.query()["start_date"])
         == "2026-12-01T00:00" + from_ms(api.query()["start_date"])[16:]
     )
-    api.on("GET", "/api/v2/team/900/time_entries/1", {"data": entry})
-    api.on("PUT", "/api/v2/team/900/time_entries/1", {})
-    clickup.update_time("1", minutes=60)
-    assert api.json() == {"start": 1766973600000, "end": 1766977200000}
+    one = "/api/v2/team/900/time_entries/1"
+    api.on("PUT", one, {})
+    for data in (entry, [entry]):  # ClickUp documents both shapes
+        api.on("GET", one, {"data": data})
+        clickup.update_time("1", minutes=60)
+        assert api.json() == {"start": 1766973600000, "end": 1766977200000}
+    api.on("GET", one, {"data": {**entry, "duration": "-1766973600000"}})
+    with pytest.raises(ValueError, match="still runs"):
+        clickup.update_time("1", start="2026-12-29T10:00")
 
 
 def test_a_running_timer(api, clickup):
