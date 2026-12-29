@@ -50,6 +50,7 @@ def default_providers() -> List[Provider]:
     from .linkedin import LinkedInProvider
     from .messenger import MessengerProvider
     from .monday import MondayProvider
+    from .n8n import N8nProvider
     from .notion import NotionProvider
     from .obsidian import ObsidianProvider
     from .outlook import OutlookProvider
@@ -97,6 +98,7 @@ def default_providers() -> List[Provider]:
         GitHubProvider(),
         CloudflareProvider(),
         SupabaseProvider(),
+        N8nProvider(),
         VercelProvider(),
         PostHogProvider(),
         # Notes

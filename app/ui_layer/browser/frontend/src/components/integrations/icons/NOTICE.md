@@ -14,6 +14,7 @@ trademarks of their owners and are used here only to identify each service.
 | `lark` | [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0) |
 | `posthog` | PostHog's own logomark (`posthog.com/brand`); its black part follows the text colour, as in PostHog's white version |
 | `composio` | Composio's own mark (`logos.composio.dev`) |
+| `n8n` | n8n's own mark, from [theSVG](https://github.com/glincker/thesvg) (MIT), on the icon's pink tile |
 
 Titles, sizes and empty margins are removed, and the ids inside a file are made
 unique. The drawings are not changed.
