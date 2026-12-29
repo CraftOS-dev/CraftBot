@@ -1021,15 +1021,16 @@ class TypeformClient(RestClient):
     # ── workspaces ───────────────────────────────────────────────────
 
     def list_workspaces(self) -> Result:
-        rows = [
-            compact(
-                {
-                    **pick(w, "id", "name", "shared"),
-                    "forms": (w.get("forms") or {}).get("count"),
-                }
+        rows = []
+        for w in self._workspaces():
+            forms = w.get("forms") or {}
+            if isinstance(forms, list):  # Typeform documents both shapes
+                forms = forms[0]
+            rows.append(
+                compact(
+                    {**pick(w, "id", "name", "shared"), "forms": forms.get("count")}
+                )
             )
-            for w in self._workspaces()
-        ]
         return ok({"workspaces": rows})
 
     def create_workspace(self, name: str) -> Result:

@@ -450,6 +450,13 @@ def test_a_webhook_is_made_or_changed(api, typeform):
     assert typeform.list_webhooks("Survey")["result"]["webhooks"] == [{"tag": "crm"}]
 
 
+def test_forms_in_a_workspace(api, typeform):
+    for forms in ({"count": 12}, [{"count": 12}]):  # Typeform documents both shapes
+        api.on("GET", "/workspaces", {"items": [{"id": "w1", "forms": forms}]})
+        rows = typeform.list_workspaces()["result"]["workspaces"]
+        assert rows == [{"id": "w1", "forms": 12}]
+
+
 def test_workspaces(api, typeform):
     api.on("PATCH", "/workspaces/w2", httpx.Response(204))
     typeform.set_workspace_member("marketing", "bob@acme.com", "viewer")
