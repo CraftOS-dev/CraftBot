@@ -6,6 +6,7 @@ import type { RootState } from '../../store'
 import { useAppSelector } from '../../store/hooks'
 import { selectSessionHistoryStatus, selectSessionMessages } from '../../store/selectors/messages'
 import type { ChatMessage } from '../../types'
+import styles from './Chat.module.css'
 
 // Opening a chat for the first time used to do all of its work at the
 // click: ask for its history, then, when the reply landed in the middle of
@@ -61,18 +62,16 @@ const whenIdle = (work: () => void): (() => void) => {
   return () => window.clearTimeout(id)
 }
 
-/** The timeline column is this wide at most, inside a scroll area with this
- *  much padding on each side (Chat.module.css). */
-const TIMELINE_MAX_WIDTH = 780
-const TIMELINE_PADDING = 16
+/** A panel this wide has room for the whole timeline column, with the mascot
+ *  outside it (Chat.module.css). */
+const WIDE_PANEL = 868
 
-/** The width the chat timeline has, or would have, right now. */
-function timelineWidth(): number {
+/** The width a chat's panel has, or would have, right now. */
+function panelWidth(): number {
   // A chat's own timeline, or the panel of an Agent App, whose place the
   // session opened from it takes.
   const scrollArea = document.querySelector<HTMLElement>('[data-chat-timeline]')
-  const room = scrollArea ? scrollArea.clientWidth - 2 * TIMELINE_PADDING : TIMELINE_MAX_WIDTH
-  return Math.max(240, Math.min(TIMELINE_MAX_WIDTH, room))
+  return Math.max(280, scrollArea?.offsetWidth || Math.min(WIDE_PANEL, window.innerWidth))
 }
 
 // Where the messages are laid out ahead: in the page, so they get the app's
@@ -96,8 +95,8 @@ function Prewarm({ sessionId }: { sessionId: string }) {
   const store = useStore<RootState>()
   const connected = useAppSelector(state => state.connection.connected)
   const historyStatus = useAppSelector(state => selectSessionHistoryStatus(state, sessionId))
-  // The messages laid out, out of sight, so far, and the width they are
-  // laid out at.
+  // The messages laid out, out of sight, so far, and the width of the panel
+  // they are laid out in.
   const [laidOut, setLaidOut] = useState<{ width: number; messages: ChatMessage[] } | null>(null)
   const boxRef = useRef<HTMLDivElement>(null)
 
@@ -116,7 +115,7 @@ function Prewarm({ sessionId }: { sessionId: string }) {
     const first = all.slice(0, Math.max(0, Math.min(WARM_TOP_MESSAGES, all.length - WARM_MESSAGES)))
     const waiting = [...last, ...first]
       .filter(message => !!message.messageId && !warmedHeights.has(message.messageId))
-    const width = timelineWidth()
+    const width = panelWidth()
     const messages: ChatMessage[] = []
     let cancel = () => {}
     const next = () => {
@@ -148,14 +147,19 @@ function Prewarm({ sessionId }: { sessionId: string }) {
 
   if (!laidOut) return null
   return (
-    <div ref={boxRef} style={{ ...OUT_OF_SIGHT, width: laidOut.width }} aria-hidden="true">
-      {laidOut.messages.map(message => (
-        // One block per message, as in the timeline, where a row is as wide
-        // as the column and as tall as its bubble.
-        <div key={message.messageId}>
-          <ChatMessageItem message={message} onOpenFile={noop} onOpenFolder={noop} />
+    // The timeline's own column, so a bubble has the width it has there.
+    <div className={styles.chat} style={{ ...OUT_OF_SIGHT, width: laidOut.width }} aria-hidden="true">
+      <div className={styles.messagesArea}>
+        <div ref={boxRef} className={styles.timelineColumn}>
+          {laidOut.messages.map(message => (
+            // One block per message, as in the timeline, where a row is as wide
+            // as the column and as tall as its bubble.
+            <div key={message.messageId}>
+              <ChatMessageItem message={message} onOpenFile={noop} onOpenFolder={noop} />
+            </div>
+          ))}
         </div>
-      ))}
+      </div>
     </div>
   )
 }

@@ -2,12 +2,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, Check, ChevronDown, Clock, Contact, Copy, ExternalLink, FileDown, Loader2, NotebookText, Package, Plug, Tag, UserRound, Waypoints } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { CraftBotMascot } from '@mascot'
 import { AgentLogo } from '../../components/agents/AgentLogo'
 import { copyText } from '../../components/MiniBrowser/clipboard'
 import { Button, IconButton, Modal, ModalBody, ModalFooter } from '../../components/ui'
 import { formatDate } from '../../i18n/format'
-import { useAppSelector } from '../../store/hooks'
-import { selectAgentProfilePictureUrl } from '../../store/selectors/agent'
 import { choose, readDrop, upload, type Dropped } from './agentFolder'
 import {
   LIST_PARTS,
@@ -191,12 +190,11 @@ export function ImportAgentModal({ onClose }: { onClose: () => void }) {
 
 /** From the old agent to this one. */
 function Journey({ source, state }: { source: ImportSource; state: 'still' | 'moving' | 'done' }) {
-  const picture = useAppSelector(selectAgentProfilePictureUrl)
   return (
     <div className={styles.journey} data-state={state} aria-hidden="true">
       <span className={styles.place}><AgentLogo id={source.id} size={34} /></span>
       <span className={styles.way}>{state === 'done' ? <Check size={18} /> : [0, 1, 2, 3, 4].map(dot => <i key={dot} />)}</span>
-      <span className={styles.place}><img src={picture} alt="" /></span>
+      <span className={styles.place}><CraftBotMascot state="resting" size={44} animated={false} /></span>
     </div>
   )
 }

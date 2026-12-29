@@ -477,9 +477,10 @@ def _launch_static_frontend(silent: bool = False) -> Optional[subprocess.Popen]:
     """Serve the pre-built frontend (dist/) with proxy support, in-process.
 
     Proxies /api requests to the backend server, mirroring the Vite dev
-    server proxy config. index.html is served with the backend port this run
-    uses (app.instance.inject_runtime_config): the bundle has a port compiled
-    in, which is wrong whenever the backend is not on 7926.
+    server proxy config. index.html (and desktop.html, the mascot on the
+    desktop) is served with the backend port this run uses
+    (app.instance.inject_runtime_config): the bundle has a port compiled in,
+    which is wrong whenever the backend is not on 7926.
     """
     import http.server
     import socket
@@ -489,7 +490,14 @@ def _launch_static_frontend(silent: bool = False) -> Optional[subprocess.Popen]:
     dist_dir = os.path.join(FRONTEND_DIR, "dist")
     backend_port = int(os.environ.get("VITE_BACKEND_PORT", BACKEND_PORT))
     backend_url = f"http://{_instance.connect_host(BIND_HOST)}:{backend_port}"
-    index_file = os.path.join(dist_dir, "index.html")
+    pages = {
+        route: os.path.join(dist_dir, name)
+        for route, name in (
+            ("/", "index.html"),
+            ("/index.html", "index.html"),
+            ("/desktop.html", "desktop.html"),
+        )
+    }
 
     class FrontendHandler(http.server.SimpleHTTPRequestHandler):
         """Serves static files and proxies /api to the backend."""
@@ -510,21 +518,21 @@ def _launch_static_frontend(silent: bool = False) -> Optional[subprocess.Popen]:
             else:
                 # Serve static files; fall back to index.html for SPA routing
                 route = urlsplit(self.path).path
-                if route in ("/", "/index.html"):
-                    self._serve_index()
+                if route in pages:
+                    self._serve_page(route)
                     return
                 file_path = os.path.join(dist_dir, route.lstrip("/"))
                 if not os.path.exists(file_path) or os.path.isdir(file_path):
                     if not os.path.exists(
                         file_path + "/index.html"
                     ) and "." not in os.path.basename(route):
-                        self._serve_index()
+                        self._serve_page("/")
                         return
                 super().do_GET()
 
-        def _serve_index(self):
+        def _serve_page(self, route):
             try:
-                with open(index_file, "rb") as f:
+                with open(pages[route], "rb") as f:
                     body = _instance.inject_runtime_config(f.read(), backend_port)
             except OSError:
                 self.send_error(404)
@@ -728,6 +736,7 @@ _FRONTEND_BUILD_INPUTS = (
     "src",
     "public",
     "index.html",
+    "desktop.html",
     "package.json",
     "package-lock.json",
     "vite.config.ts",

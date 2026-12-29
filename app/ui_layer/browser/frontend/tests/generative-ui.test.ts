@@ -10,7 +10,6 @@ async function previewAction(page: Page, name: string) {
   if (name === 'Reset saved progress') await page.getByRole('button', { name: 'Reset progress', exact: true }).click()
 }
 async function open(page: Page) {
-  await page.route('**/api/agent-profile-picture', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#FF4F18"/></svg>' }))
   await page.route('**/api/generative-ui/tiles', route => route.fulfill({ json: { attribution: 'Test tiles', maxZoom: 18 } }))
   await page.route('**/api/generative-ui/tiles/*/*/*', route => route.fulfill({ contentType: 'image/png', body: PNG }))
   await page.goto('/tests/generative-ui.html')

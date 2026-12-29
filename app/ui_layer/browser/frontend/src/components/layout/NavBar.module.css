@@ -11,7 +11,7 @@
   min-height: 0;
 }
 
-/* ---- Top row: logo (left) + collapse toggle (right) ---- */
+/* ---- Top row: mascot and name (left) + collapse toggle (right) ---- */
 .collapseRow {
   display: flex;
   justify-content: space-between;
@@ -23,24 +23,33 @@
   min-height: 32px;
 }
 
-.logoLink {
-  display: block;
+.agent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
-  line-height: 0;
-  cursor: pointer;
+  /* The mascot stands above the icons of the rows below, the name above
+     their words. */
+  padding-left: var(--space-1);
+  text-decoration: none;
 }
 
-.logo {
-  display: block;
-  height: 20px;
-  width: auto;
-  max-width: 100%;
-  object-fit: contain;
-  pointer-events: none;
-  user-select: none;
-  /* Nudge the wordmark up slightly — its visual mass sits low, so a true
-     center-aligned position with the collapse button reads as bottom-heavy. */
-  transform: translateY(-3px);
+/* As in the logo: the square starts at the top of the letters. */
+.agentMascot {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  width: 16px;
+  transform: translateY(-1px);
+}
+
+.agentName {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-lg);
+  font-weight: var(--font-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .collapseButton {

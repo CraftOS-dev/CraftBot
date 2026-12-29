@@ -155,7 +155,7 @@ interface ApprovalCardProps {
   sessionLabel: string | null
 }
 
-function ApprovalCard({ request, sessionLabel }: ApprovalCardProps) {
+export function ApprovalCard({ request, sessionLabel }: ApprovalCardProps) {
   const { t } = useTranslation(['chat', 'common'])
   const { showToast } = useToast()
   // The answer sent; buttons stay disabled until the card is resolved away.
