@@ -23,6 +23,7 @@ def default_providers() -> List[Provider]:
     from .composio import ComposioProvider
     from .clickup import ClickUpProvider
     from .discord import DiscordProvider
+    from .asana import AsanaProvider
     from .apollo import ApolloProvider
     from .calendly import CalendlyProvider
     from .dropbox import DropboxProvider
@@ -111,6 +112,7 @@ def default_providers() -> List[Provider]:
         ObsidianProvider(),
         EvernoteProvider(),
         # Work and projects
+        AsanaProvider(),
         JiraProvider(),
         ClickUpProvider(),
         MondayProvider(),

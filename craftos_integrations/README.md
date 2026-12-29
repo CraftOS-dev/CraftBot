@@ -197,6 +197,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | jira              | token       | (none — user supplies domain + email + API token)                        |
 | clickup           | token → oauth | `CLICKUP_SHARED_CLIENT_ID`, `CLICKUP_SHARED_CLIENT_SECRET` (one-click once set). Until then users paste their personal API token |
 | cloudflare        | both        | (none: each install registers its own client with Cloudflare; PKCE, no secret. Or users paste an API token) |
+| asana             | token → oauth | `ASANA_SHARED_CLIENT_ID`, `ASANA_SHARED_CLIENT_SECRET` (one-click once set). Until then users paste a personal access token |
 | twitter           | token       | (none — user supplies 4 OAuth1 keys)                                     |
 | calendly          | both        | (none: each install registers its own client with Calendly; PKCE, no secret. Or users paste a personal access token) |
 | discord           | token       | (none — user pastes a bot token)                                         |
