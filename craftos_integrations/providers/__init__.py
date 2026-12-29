@@ -68,6 +68,7 @@ def default_providers() -> List[Provider]:
     from .telegram_bot import TelegramBotProvider
     from .telegram_user import TelegramUserProvider
     from .twitter import TwitterProvider
+    from .typeform import TypeformProvider
     from .vercel import VercelProvider
     from .wechat import WeChatProvider
     from .whatsapp_business import WhatsAppBusinessProvider
@@ -133,6 +134,7 @@ def default_providers() -> List[Provider]:
         StripeProvider(),
         DocusignProvider(),
         HubSpotProvider(),
+        TypeformProvider(),
         ApolloProvider(),
         ZapierProvider(),
         # Everything else
