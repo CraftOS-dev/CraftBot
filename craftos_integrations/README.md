@@ -202,6 +202,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | line              | token       | (none — user pastes channel access token + channel secret)               |
 | lark              | token       | (none — user supplies App ID + App Secret from open.larksuite.com)       |
 | telegram_bot      | token       | optional `TELEGRAM_SHARED_BOT_TOKEN`, `TELEGRAM_SHARED_BOT_USERNAME` for `invite` flow |
+| docusign          | token → oauth | `DOCUSIGN_SHARED_CLIENT_ID` (one-click; PKCE, no secret). Until set, users type the integration key of their own Docusign app |
 | telegram_user     | interactive | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`                                   |
 | whatsapp_web      | interactive | (none — uses Node bridge + QR scan)                                      |
 | n8n               | token       | (none: users type the address of their n8n server and paste an API key) |

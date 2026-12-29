@@ -25,6 +25,7 @@ def default_providers() -> List[Provider]:
     from .apollo import ApolloProvider
     from .dropbox import DropboxProvider
     from .elevenlabs import ElevenLabsProvider
+    from .docusign import DocusignProvider
     from .evernote import EvernoteProvider
     from .figma import FigmaProvider
     from .cloudflare import CloudflareProvider
@@ -118,6 +119,7 @@ def default_providers() -> List[Provider]:
         ElevenLabsProvider(),
         # Payments and sales
         StripeProvider(),
+        DocusignProvider(),
         HubSpotProvider(),
         ApolloProvider(),
         # Everything else

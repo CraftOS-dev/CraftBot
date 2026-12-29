@@ -12,6 +12,7 @@ trademarks of their owners and are used here only to identify each service.
 | `evernote`, `hubspot`, `line`, `messenger`, `wechat` | [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0), in the brand's colour |
 | `higgsfield`, `jira`, `monday` | [SVG Logos](https://github.com/gilbarba/logos) (CC0) |
 | `lark` | [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0) |
+| `docusign` | [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0) |
 | `posthog` | PostHog's own logomark (`posthog.com/brand`); its black part follows the text colour, as in PostHog's white version |
 | `composio` | Composio's own mark (`logos.composio.dev`) |
 | `n8n` | n8n's own mark, from [theSVG](https://github.com/glincker/thesvg) (MIT), on the icon's pink tile |
