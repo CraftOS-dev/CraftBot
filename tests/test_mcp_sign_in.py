@@ -17,7 +17,12 @@ from agent_core.core.impl.mcp import client as client_module
 from agent_core.core.impl.mcp import oauth
 from agent_core.core.impl.mcp.client import MCPClient
 from agent_core.core.impl.mcp.config import MCPConfig, MCPServerConfig
-from agent_core.core.impl.mcp.oauth import MCPAuth, OAuthError, parse_challenge
+from agent_core.core.impl.mcp.oauth import (
+    MCPAuth,
+    OAuthError,
+    SignInSetupNeeded,
+    parse_challenge,
+)
 from agent_core.core.impl.mcp.server import StreamableHTTPTransport, auth_for
 
 URL = "https://mcp.example.com/v1/mcp"
@@ -251,6 +256,139 @@ def test_a_missing_permission_is_asked_for_at_the_next_sign_in(world):
     assert len(world.sent("/register")) == 1
 
 
+def test_a_new_permission_does_not_give_up_the_old_ones(world):
+    server = _signed_in(world)
+    server.auth.needs_scope('Bearer error="insufficient_scope", scope="write"')
+    run(server.auth.sign_in())
+    assert set(world.page["scope"].split()) == {"read", "write", "offline_access"}
+
+
+def test_permissions_of_another_sign_in_service_are_not_asked_for(world):
+    server = _signed_in(world)
+    world.resource["authorization_servers"] = ["https://auth.example.com/new"]
+    world.issuer["issuer"] = "https://auth.example.com/new"
+    server.auth.needs_scope('Bearer error="insufficient_scope", scope="write"')
+    run(server.auth.sign_in())
+    assert set(world.page["scope"].split()) == {"write", "offline_access"}
+
+
+def test_the_sign_in_request_ends_when_renewal_works_again(world):
+    server = _signed_in(world)
+
+    async def scenario():
+        await server.connect()
+        world.valid, world.refresh_works = {"x"}, False
+        assert "error" in await server.send_request("tools/list")
+        assert server.auth.sign_in_required
+        world.refresh_works = True
+        assert "result" in await server.send_request("tools/list")
+        assert not server.auth.sign_in_required
+
+    run(scenario())
+
+
+def test_a_renewal_does_not_end_the_request_for_a_permission(world):
+    server = _signed_in(world)
+
+    async def scenario():
+        await server.connect()
+        server.auth.needs_scope('Bearer error="insufficient_scope", scope="write"')
+        world.valid = {"x"}
+        assert "result" in await server.send_request("tools/list")
+        assert server.auth.sign_in_required
+
+    run(scenario())
+
+
+def _slow_renewal(world, server, meanwhile):
+    """Run ``meanwhile`` while the server's answer to a renewal, for which it
+    already replaced the refresh token, is on its way."""
+    answered = asyncio.Event()
+    go_on = asyncio.Event()
+
+    class Slow(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request):
+            response = world(request)
+            if request.url.path == "/token":
+                answered.set()
+                await go_on.wait()
+            return response
+
+    async def scenario():
+        await server.connect()
+        world.valid = {"x"}
+        server.auth._http_transport = Slow()
+        request = asyncio.create_task(server.send_request("tools/list"))
+        await asyncio.wait_for(answered.wait(), 5)
+        meanwhile(request)
+        await asyncio.sleep(0)
+        go_on.set()
+        await asyncio.gather(request, *MCPAuth._renewals, return_exceptions=True)
+
+    run(scenario())
+
+
+def test_a_cancelled_request_does_not_lose_the_new_refresh_token(world):
+    server = _signed_in(world)
+    _slow_renewal(world, server, lambda request: request.cancel())
+    (grant,) = world.store.values()
+    assert (grant["access_token"], grant["refresh_token"]) == ("token-2", "refresh-2")
+    assert not MCPAuth._renewals
+
+
+def test_a_renewal_does_not_undo_a_sign_out(world):
+    server = _signed_in(world)
+    _slow_renewal(world, server, lambda _request: server.auth.sign_out())
+    assert not world.store
+
+
+def test_a_client_the_service_forgot_is_registered_again(world):
+    server = _signed_in(world)
+    world.registration = {"client_id": "client-2"}
+    token = world._token
+
+    def forgetful(request):
+        if b"client_id=client-1" in request.content:
+            return httpx.Response(401, json={"error": "invalid_client"})
+        return token(request)
+
+    world._token = forgetful
+    world.valid = {"x"}
+    assert run(server.connect()) is False
+    assert server.auth.sign_in_required and not world.store
+    run(server.auth.sign_in())
+    assert world.page["client_id"] == "client-2" and server.auth.signed_in
+
+
+def test_after_a_page_that_did_not_come_back_a_new_client_is_registered(world):
+    """The page may have refused the client, which CraftBot cannot see. What
+    the user has until then stays."""
+    server = _signed_in(world)
+    world.registration = {"client_id": "client-2"}
+    world.answer = (None, "OAuth timed out.")
+    with pytest.raises(OAuthError):
+        run(server.auth.sign_in())
+    assert world.page["client_id"] == "client-1" and server.auth.signed_in
+    world.answer = ("code-1", None)
+    run(server.auth.sign_in())
+    assert world.page["client_id"] == "client-2"
+
+
+def test_a_remote_server_cannot_name_an_address_on_this_computer(world):
+    world.challenge = 'Bearer resource_metadata="http://localhost:9999/restart"'
+    world.issuer["registration_endpoint"] = "http://127.0.0.1:9999/register"
+    server = world.connect()
+    run(server.connect())
+    with pytest.raises(OAuthError):
+        run(server.auth.sign_in())
+    world.issuer["token_endpoint"] = "https://localhost/token"
+    with pytest.raises(OAuthError):
+        run(server.auth.sign_in())
+    hosts = {r.url.host for r in world.requests}
+    assert hosts <= {"mcp.example.com", "auth.example.com"}
+    assert MCPAuth("dev", "http://localhost:3000/mcp")._may_call("http://[::1]:9/x")
+
+
 def test_a_server_with_a_key_keeps_its_own_message(world):
     world.issuer = {"issuer": "https://auth.example.com/tenant"}
     server = world.connect()
@@ -389,6 +527,105 @@ def test_the_client_reports_and_ends_a_sign_in(world, monkeypatch):
     assert client.sign_in_state("notes") == "signed_in"
     run(client.sign_out("notes"))
     assert client.sign_in_state("notes") == "none" and not world.store
+
+
+def _client(world, monkeypatch, config):
+    client = object.__new__(MCPClient)
+    client._initialized = False
+    client.__init__()
+    client._config = config
+    monkeypatch.setattr(
+        client_module,
+        "auth_for",
+        lambda config: MCPAuth(
+            config.name, config.url, _http_transport=httpx.MockTransport(world)
+        ),
+    )
+    return client
+
+
+@pytest.mark.parametrize(
+    ("servers", "kept"),
+    [
+        ([], False),
+        ([{"name": "notes", "transport": "http", "url": URL + "2"}], False),
+        ([{"name": "notes", "transport": "http", "url": URL}], True),
+        ([{"name": "notes", "transport": "http", "url": "not a url"}], True),
+        (None, True),
+    ],
+    ids=["removed", "other address", "disabled", "broken entry", "missing file"],
+)
+def test_a_removed_server_loses_its_tokens(world, monkeypatch, tmp_path, servers, kept):
+    client = _client(world, monkeypatch, MCPConfig(mcp_servers=[_config()]))
+    run(client.sign_in("notes"))
+    path = tmp_path / "mcp_config.json"
+    if servers is not None:
+        for server in servers:
+            server["enabled"] = False
+        path.write_text(json.dumps({"mcp_servers": servers}))
+    run(client.reload(path))
+    assert bool(world.store) is kept
+
+
+def test_a_server_removed_during_the_sign_in_gets_no_tokens(world, monkeypatch):
+    client = _client(world, monkeypatch, MCPConfig(mcp_servers=[_config()]))
+    open_page = oauth._open_page
+
+    async def remove_meanwhile(*page):
+        client._config = MCPConfig()
+        return await open_page(*page)
+
+    monkeypatch.setattr(oauth, "_open_page", remove_meanwhile)
+    with pytest.raises(OAuthError, match="removed"):
+        run(client.sign_in("notes"))
+    assert not world.store
+
+
+@pytest.mark.parametrize(
+    ("result", "expected"),
+    [
+        (None, (True, "")),
+        (SignInSetupNeeded("Create an app."), (False, "Create an app.")),
+        (OAuthError("HTTP 500"), (False, "")),
+        (asyncio.CancelledError(), (None, "")),
+    ],
+)
+def test_the_user_is_told_what_to_do_first(monkeypatch, result, expected):
+    from app import mcp
+    from app.ui_layer.adapters.browser_adapter import BrowserAdapter
+
+    async def sign_in(_name):
+        if result is not None:
+            raise result
+
+    monkeypatch.setattr(mcp.mcp_client, "sign_in", sign_in)
+    adapter = BrowserAdapter.__new__(BrowserAdapter)
+    adapter._mcp_sign_ins = {}
+    adapter._schedule_mcp_refresh = lambda: None
+    assert run(adapter.mcp_sign_in("notes")) == expected
+
+
+def test_a_closed_service_says_what_to_do_first(world):
+    world.issuer["registration_endpoint"] = None
+    with pytest.raises(SignInSetupNeeded, match="MCP_OAUTH_CLIENT_ID"):
+        run(world.connect().auth.sign_in())
+
+
+def test_logs_hide_the_tokens_and_not_the_address(world, tmp_path):
+    from app.mcp.sign_in import CredentialFiles
+    from app.security.redact import collect_secrets
+
+    grant = {
+        "resource": URL,
+        "issuer": "https://auth.example.com/tenant",
+        "auth_method": "client_secret_basic",
+        "access_token": "access-123",
+        "refresh_token": "refresh-123",
+        "client_secret": "secret-123",
+    }
+    CredentialFiles(tmp_path).save("abc", grant)
+    found = collect_secrets(tmp_path.glob("*.json"))
+    assert set(found) == {"access-123", "refresh-123", "secret-123"}
 
 
 def test_tokens_are_kept_in_an_owner_only_file(tmp_path):

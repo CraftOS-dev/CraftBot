@@ -12,8 +12,8 @@ _SIGN_IN_TIMEOUT_S = 300
 
 
 class CredentialFiles:
-    """One owner-only file per server in ``.credentials``. Its tokens are
-    masked in logs like every credential there (app/security/redact.py)."""
+    """One owner-only file per server in ``.credentials``. Its tokens and
+    client secret are masked in logs (app/security/redact.py)."""
 
     def __init__(self, folder: Path) -> None:
         self._folder = folder

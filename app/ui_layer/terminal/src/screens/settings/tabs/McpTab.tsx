@@ -32,6 +32,8 @@ import {
   formTyping,
   formValues,
   NoticeLine,
+  noticeLines,
+  toneColor,
   Row,
   str,
   useConnectKeys,
@@ -97,7 +99,9 @@ export function McpTab() {
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name))
   const enabledCount = servers.filter(s => s.enabled).length
-  const listHeight = Math.max(3, height - 6)
+  // What to do before a sign-in can work takes more than one line.
+  const noticeText = noticeLines(notice, width, 5)
+  const listHeight = Math.max(3, height - 5 - Math.max(1, noticeText.length))
   const view = clampList(list, items.length, listHeight)
   const selected = items[view.index]
 
@@ -125,7 +129,7 @@ export function McpTab() {
       if (d.name !== signingIn) return
       setSigningIn(null)
       if (ok) showNotice(t('mcp.signedIn', { name: signingIn }), 'success')
-      else showNotice(d.cancelled ? '' : t('mcp.signInFailed', { name: signingIn }), 'error', null)
+      else showNotice(d.cancelled ? '' : str(d.to_do) || t('mcp.signInFailed', { name: signingIn }), 'error', null)
     } else if (type === 'mcp_remove') {
       showNotice(ok ? str(d.message) || t('mcp.removed') : error || t('mcp.removeFailed'), ok ? 'success' : 'error')
     } else if (type === 'mcp_add_json') {
@@ -383,7 +387,9 @@ export function McpTab() {
           </Text>
         </Box>
       ) : null}
-      {confirm ? <ConfirmBlock pending={confirm} width={width} hint={t('common.confirmHint')} /> : <NoticeLine notice={notice} width={width} />}
+      {confirm ? <ConfirmBlock pending={confirm} width={width} hint={t('common.confirmHint')} /> : noticeText.map((line, i) => (
+        <Text key={i} color={notice ? toneColor(notice.tone) : undefined}>{line}</Text>
+      ))}
     </Box>
   )
 }

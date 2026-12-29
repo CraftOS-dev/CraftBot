@@ -646,6 +646,7 @@
     "signOut": "退出登录",
     "signedIn": "已登录 {{name}}",
     "signInFailed": "未能登录 {{name}}。请重试。",
+    "signInToDo": "登录 {{name}} 之前还需要完成一个步骤",
     "addServer": "添加服务器",
     "addHint": "添加一个带 JSON 配置的新 MCP 服务器",
     "toast": {

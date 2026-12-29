@@ -646,6 +646,7 @@
     "signOut": "Cerrar sesión",
     "signedIn": "Sesión iniciada en {{name}}",
     "signInFailed": "El inicio de sesión en {{name}} no funcionó. Inténtalo de nuevo.",
+    "signInToDo": "{{name}} necesita un paso más antes de que puedas iniciar sesión",
     "addServer": "Añadir servidor",
     "addHint": "Añade un nuevo servidor MCP con configuración JSON",
     "toast": {

@@ -27,7 +27,17 @@ import secrets
 import socket
 import time
 from dataclasses import asdict, dataclass, fields
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Protocol, Tuple
+from typing import (
+    Any,
+    Awaitable,
+    Callable,
+    Dict,
+    List,
+    Optional,
+    Protocol,
+    Set,
+    Tuple,
+)
 from urllib.parse import quote_plus, urlencode, urlsplit, urlunsplit
 
 from agent_core.utils.logger import logger
@@ -47,7 +57,12 @@ _RENEW_BEFORE_S = 60
 
 
 class OAuthError(Exception):
-    """Sign-in failed. The message is for the user."""
+    """Sign-in failed. The message says why, without tokens or secrets."""
+
+
+class SignInSetupNeeded(OAuthError):
+    """Trying again does not help: the user has to do something first. The
+    message says what, and is shown to the user."""
 
 
 class GrantStore(Protocol):
@@ -186,6 +201,8 @@ class MCPAuth:
     # Renewal replaces the refresh token on many servers, so two requests
     # must not renew at once, whichever connection they come from.
     _locks: Dict[str, asyncio.Lock] = {}
+    # Renewals under way; the event loop itself keeps no strong reference.
+    _renewals: Set["asyncio.Task[Optional[str]]"] = set()
 
     def __init__(
         self,
@@ -203,6 +220,9 @@ class MCPAuth:
         #: Set while the server refuses requests until the user signs in.
         self.sign_in_required = False
         self._challenge: Dict[str, str] = {}
+        # The last sign-in did not come back: its page may have refused the
+        # client, so the next one registers a new client.
+        self._register_again = False
 
     @staticmethod
     def available() -> bool:
@@ -239,11 +259,11 @@ class MCPAuth:
         """The server refused ``token`` (HTTP 401). Returns a new one to try
         once more, or None. ``sign_in_required`` then says whether signing in
         can help."""
-        self._challenge = parse_challenge(header)
         if token:
             renewed = await self._renew(token)
             if renewed:
                 return renewed
+        self._challenge = parse_challenge(header)
         try:
             await self._discover()
             self.sign_in_required = True
@@ -263,7 +283,17 @@ class MCPAuth:
         return True
 
     async def _renew(self, refused: str) -> Optional[str]:
-        """A token other than ``refused``, from the refresh token."""
+        """A token other than ``refused``, from the refresh token.
+
+        It is finished even when the request that wanted it is cancelled or
+        times out: the server may already have replaced the refresh token,
+        and the old one is of no use any more."""
+        task = asyncio.ensure_future(self._renew_now(refused))
+        self._renewals.add(task)
+        task.add_done_callback(self._renewals.discard)
+        return await asyncio.shield(task)
+
+    async def _renew_now(self, refused: str) -> Optional[str]:
         async with self._locks.setdefault(self._key, asyncio.Lock()):
             grant = self._grant()
             if grant is None:
@@ -283,6 +313,13 @@ class MCPAuth:
             except OAuthError as exc:
                 logger.warning(f"[MCP:{self.server_name}] Token not renewed: {exc}")
                 return None
+            # The user may have signed out, or in again, in the meantime.
+            stored = self._grant()
+            if stored is None or stored.access_token != refused:
+                return stored.access_token if stored else None
+            self._save(grant)
+            if self._challenge.get("error") != "insufficient_scope":
+                self.sign_in_required = False
             return grant.access_token
 
     # ── Sign-in ─────────────────────────────────────────────────────────
@@ -317,7 +354,10 @@ class MCPAuth:
         page = provider.authorization_endpoint + separator + urlencode(params)
         code, error = await _open_page(page, port, "/callback")
         if not code:
+            self._register_again = True
             raise OAuthError(error or "The sign-in did not finish.")
+        # A service that grants all of it may leave the scope out.
+        grant.scope = provider.scope
         await self._request_tokens(
             grant,
             {
@@ -327,8 +367,18 @@ class MCPAuth:
                 "code_verifier": verifier,
             },
         )
-        self.sign_in_required = False
+        self._save(grant)
+        self.sign_in_required = self._register_again = False
         logger.info(f"[MCP:{self.server_name}] Signed in at {provider.issuer}")
+
+    def _may_call(self, url: Any) -> bool:
+        """Whether an address that the server named may be used. Only a server
+        on this computer may name an address on this computer: a remote one
+        could otherwise send requests to the user's local services."""
+        return _secure(url) and (
+            _is_loopback(urlsplit(self.url).hostname)
+            or not _is_loopback(urlsplit(url).hostname)
+        )
 
     async def _discover(self) -> _Provider:
         if not _secure(self.url):
@@ -339,12 +389,17 @@ class MCPAuth:
             name: metadata.get(name)
             for name in ("authorization_endpoint", "token_endpoint")
         }
-        if not all(_secure(url) for url in endpoints.values()):
+        if not all(self._may_call(url) for url in endpoints.values()):
             raise OAuthError(f"{issuer} does not describe a usable sign-in.")
         if "S256" not in (metadata.get("code_challenge_methods_supported") or []):
             raise OAuthError(f"{issuer} does not support a safe sign-in (PKCE).")
         registration = metadata.get("registration_endpoint")
-        scope = self._challenge.get("scope") or " ".join(scopes)
+        asked = self._challenge.get("scope") or " ".join(scopes)
+        # A server may name only the permission that is missing. Asking for
+        # that one alone would give up those the user granted before.
+        known = self._grant()
+        had = known.scope if known and known.issuer == issuer else ""
+        scope = " ".join(dict.fromkeys(f"{asked} {had}".split()))
         # Without it, some servers give no refresh token and the user would
         # have to sign in again every hour.
         offered = metadata.get("scopes_supported") or []
@@ -353,7 +408,7 @@ class MCPAuth:
         return _Provider(
             resource=resource,
             issuer=issuer,
-            registration_endpoint=registration if _secure(registration) else "",
+            registration_endpoint=registration if self._may_call(registration) else "",
             token_auth_methods=metadata.get("token_endpoint_auth_methods_supported")
             or ["client_secret_basic"],
             scope=scope,
@@ -373,7 +428,7 @@ class MCPAuth:
             ),
         ]
         for address in dict.fromkeys(candidates):
-            data = await self._get_json(address) if _secure(address) else None
+            data = await self._get_json(address) if self._may_call(address) else None
             if data is None:
                 continue
             resource = data.get("resource")
@@ -381,7 +436,7 @@ class MCPAuth:
                 # Tokens for another server must never be asked for here.
                 raise OAuthError("The server's sign-in names a different server.")
             servers = data.get("authorization_servers") or []
-            issuer = next((s for s in servers if _secure(s)), None)
+            issuer = next((s for s in servers if self._may_call(s)), None)
             if issuer is None:
                 raise OAuthError("The server names no authorization server.")
             scopes = data.get("scopes_supported") or []
@@ -441,7 +496,7 @@ class MCPAuth:
                 ),
                 urlsplit(MANUAL_REDIRECT_URI).port,
             )
-        known = self._grant()
+        known = None if self._register_again else self._grant()
         if known is not None and known.issuer == provider.issuer:
             port = urlsplit(known.redirect_uri).port
             if port and _port_is_free(port):
@@ -455,7 +510,7 @@ class MCPAuth:
                     port,
                 )
         if not provider.registration_endpoint:
-            raise OAuthError(
+            raise SignInSetupNeeded(
                 "This server does not let apps register themselves. Create an "
                 f"OAuth app at the provider with the redirect address "
                 f"{MANUAL_REDIRECT_URI}, then add {CLIENT_ID_ENV} (and "
@@ -501,7 +556,7 @@ class MCPAuth:
         )
 
     async def _request_tokens(self, grant: Grant, form: Dict[str, str]) -> None:
-        """Get tokens and save the grant with them."""
+        """Get tokens and put them into ``grant``."""
         form = {**form, "resource": grant.resource}
         headers = {}
         if grant.auth_method == "client_secret_basic" and grant.client_secret:
@@ -517,6 +572,10 @@ class MCPAuth:
         )
         token = data.get("access_token") if data else None
         if status != 200 or not isinstance(token, str) or not token:
+            if data and data.get("error") == "invalid_client":
+                # The service forgot this registration. Used again it would
+                # fail again, so the next sign-in registers a new client.
+                self.sign_out()
             raise OAuthError(
                 f"The sign-in service gave no access (HTTP {status})"
                 + self._reason(data)
@@ -529,8 +588,13 @@ class MCPAuth:
             grant.expires_at = time.time() + float(lifetime) if lifetime else 0.0
         except (TypeError, ValueError):
             grant.expires_at = 0.0
-        grant.scope = data.get("scope") or grant.scope
-        _store.save(self._key, asdict(grant))
+        scope = data.get("scope")
+        if isinstance(scope, str) and scope:
+            grant.scope = scope
+
+    def _save(self, grant: Grant) -> None:
+        if _store is not None:
+            _store.save(self._key, asdict(grant))
 
     # ── HTTP ────────────────────────────────────────────────────────────
 
@@ -587,7 +651,9 @@ class MCPAuth:
                             return response.status_code, None, response.headers
         except httpx.HTTPError as exc:
             host = urlsplit(url).hostname
-            raise OAuthError(f"Could not reach {host} ({type(exc).__name__}).") from None
+            raise OAuthError(
+                f"Could not reach {host} ({type(exc).__name__})."
+            ) from None
         try:
             data = json.loads(body)
         except ValueError:

@@ -15,7 +15,11 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 
 from agent_core.utils.logger import logger
 from agent_core.core.impl.mcp.config import MCPConfig, MCPServerConfig
-from agent_core.core.impl.mcp.oauth import MCPAuth, OAuthError
+from agent_core.core.impl.mcp.oauth import (
+    MCPAuth,
+    OAuthError,
+    SignInSetupNeeded,
+)
 from agent_core.core.impl.mcp.server import MCPServerConnection, MCPTool, auth_for
 
 # How long a tool handler waits for a call when the server sets no longer
@@ -126,8 +130,12 @@ class MCPClient:
         The caller connects the server afterwards (``reload``)."""
         auth = self._auth_of(server_name)
         if auth is None:
-            raise OAuthError(f"'{server_name}' does not use browser sign-in.")
+            raise SignInSetupNeeded(f"'{server_name}' does not use browser sign-in.")
         await auth.sign_in()
+        config = self._config.get_server_by_name(server_name) if self._config else None
+        if config is None or config.url != auth.url:
+            auth.sign_out()
+            raise OAuthError("The server was removed or changed during the sign-in.")
 
     async def sign_out(self, server_name: str) -> None:
         """Forget a server's tokens and disconnect it."""
@@ -136,6 +144,23 @@ class MCPClient:
             auth.sign_out()
         async with self._lock():
             await self.disconnect_server(server_name)
+
+    def _forget_sign_ins(self, old: MCPConfig, invalid: Iterable[str]) -> None:
+        """Delete the tokens of servers in ``old`` that were removed or have
+        another address now. A disabled server keeps them, and so does one
+        whose entry an edit broke."""
+        for server in old.mcp_servers:
+            new = self._config.get_server_by_name(server.name)
+            if not server.url or (new is None and server.name in invalid):
+                continue
+            if new is None or new.url != server.url:
+                try:
+                    MCPAuth(server.name, server.url).sign_out()
+                except OSError as e:
+                    logger.warning(
+                        f"[MCP] Could not delete the sign-in of '{server.name}': "
+                        f"{type(e).__name__}"
+                    )
 
     def _lock(self) -> asyncio.Lock:
         if self._lifecycle_lock is None:
@@ -524,7 +549,9 @@ class MCPClient:
         config_path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
 
         async with self._lock():
-            # Reload configuration
+            # Reload configuration. A missing file loads as an empty one, which
+            # does not mean that the user removed every server.
+            config_exists = config_path.exists()
             try:
                 new_config = MCPConfig.load(config_path)
                 logger.info(
@@ -571,7 +598,7 @@ class MCPClient:
                     to_disconnect.append(name)
 
             # Update config before connecting new servers
-            self._config = new_config
+            old_config, self._config = self._config, new_config
             # Errors are kept only for servers that are still enabled.
             self._last_errors = {
                 n: e for n, e in self._last_errors.items() if n in enabled
@@ -589,6 +616,10 @@ class MCPClient:
                     logger.warning(
                         f"[MCP] Error disconnecting '{name}': {type(e).__name__}"
                     )
+
+            # After disconnecting: ending a session still needs the token.
+            if old_config is not None and config_exists:
+                self._forget_sign_ins(old_config, invalid)
 
             to_connect = to_reconnect + [
                 name

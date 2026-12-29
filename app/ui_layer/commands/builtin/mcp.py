@@ -273,12 +273,12 @@ Examples:
         adapter = self._controller.active_adapter
 
         async def finish() -> None:
-            signed_in = await adapter.mcp_sign_in(name)
+            signed_in, to_do = await adapter.mcp_sign_in(name)
             if signed_in:
                 self.emit_message(f"Signed in to {name}.", session_id=session_id)
             elif signed_in is False:
                 self.emit_message(
-                    f"The sign-in to {name} did not work. Try again.",
+                    to_do or f"The sign-in to {name} did not work. Try again.",
                     session_id=session_id,
                 )
 
