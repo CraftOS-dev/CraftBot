@@ -118,6 +118,27 @@
     "notSupported": "此浏览器不支持语音识别。",
     "micDenied": "麦克风访问被拒绝。请在浏览器设置中允许麦克风权限。"
   },
+  "card": {
+    "email": {
+      "name": "邮件",
+      "message": "正文",
+      "badAddress": "请输入有效的邮箱地址。",
+      "empty": "请先填写主题或正文。",
+      "status": {
+        "open": "草稿",
+        "sending": "发送中…",
+        "sent": "已发送",
+        "failed": "未发送",
+        "discarded": "已放弃"
+      }
+    },
+    "bestFit": "最合适",
+    "choose": "选择",
+    "chosen": "已选择",
+    "choice": "我选择{{option}}",
+    "yes": "是",
+    "no": "否"
+  },
   "question": {
     "aria": "来自智能体的问题",
     "selectAll": "选择所有适用项",
@@ -189,6 +210,14 @@
     "stopAria": "停止 {{name}}"
   },
   "approval": {
+    "email": {
+      "title": "发送前请检查这封邮件",
+      "to": "收件人",
+      "yourself": "你自己（你的邮箱地址）",
+      "subject": "主题",
+      "send": "发送",
+      "discard": "放弃"
+    },
     "aria": "批准请求",
     "title": "{{action}} 需要你的批准",
     "inSession": "在 {{session}} 中",

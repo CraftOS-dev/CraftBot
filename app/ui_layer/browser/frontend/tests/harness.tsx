@@ -10,7 +10,7 @@ import messages from '../src/store/slices/messagesSlice'
 import { UI_STATE, createUiPersistenceMiddleware, loadPersistedUiState } from '../src/store/uiState'
 import { ChatWorkspace, type BrowserPanelMode, type PanelLayout } from '../src/components/ChatWorkspace/ChatWorkspace'
 import { ChatMessageItem } from '../src/pages/Chat/ChatMessage'
-import type { GenerativeUIArtifact, ChatMessage, QuestionAnswer } from '../src/types'
+import type { GenerativeUIArtifact, ChatCardContent, ChatMessage, CardAnswer, EmailCard, QuestionAnswer } from '../src/types'
 import i18n from '../src/i18n/config'
 import '../src/styles/global.css'
 import cooking from './fixtures/cooking.html?raw'
@@ -132,4 +132,37 @@ function QuestionHarness() {
     <output aria-label="Sent answers">{JSON.stringify(sent)}</output>
   </main>
 }
-createRoot(document.getElementById('root')!).render(<Provider store={store}>{new URLSearchParams(location.search).has('questions') ? <QuestionHarness /> : <Harness />}</Provider>)
+// Cards the agent shows with show_card, as the server sends them.
+function CardHarness() {
+  const [chosen, setChosen] = useState<string[]>([])
+  const card = (id: string, content: string, value: ChatCardContent): ChatMessage => ({
+    messageId: id, sessionId: 'demo', sender: 'CraftBot', style: 'agent', timestamp: 1, content,
+    uiArtifact: { id, title: value.data.title, revision: 1, closed: true, card: value },
+  })
+  // The server's side of an email card: a real one sends the email.
+  const [email, setEmail] = useState<EmailCard>({ title: '', to: '', subject: 'Meeting moved', body: '', status: 'open', error: '' })
+  const [emails, setEmails] = useState<CardAnswer[]>([])
+  const onEmailCard = (_: string, answer: CardAnswer) => {
+    setEmails(items => [...items, answer])
+    setEmail(value => answer.decision === 'send' ? { ...value, ...answer.values, status: 'sent' } : { ...value, status: 'discarded' })
+  }
+  const messages = [
+    card('email', 'Fill in the rest and press Send.', { type: 'email', data: email }),
+    card('numbers', 'Your EMI is about ₹20,758 a month.', { type: 'numbers', data: { title: '₹10 lakh loan, 9% for 5 years', items: [
+      { label: 'Monthly payment', value: '₹20,758', note: 'for 60 months', trend: null },
+      { label: 'Total interest', value: '₹2,45,501', note: '', trend: null },
+      { label: 'Total payment', value: '₹12,45,501', note: 'loan + interest', trend: null },
+    ] } }),
+    card('comparison', 'Plan A fits you better.', { type: 'comparison', data: { title: 'Plan A or Plan B', options: ['Plan A', 'Plan B'], rows: [
+      { label: 'Price', values: ['₹499 a month', '₹299 a month'], best: [1] },
+      { label: 'Storage', values: ['100 GB', '20 GB'], best: [0] },
+      { label: 'Works offline', values: [true, false], best: [0] },
+    ], pick: 0, reason: 'You said you work offline.' } }),
+  ]
+  return <main style={{ width: Number(new URLSearchParams(location.search).get('width') ?? 600), padding: 20 }}>
+    {messages.map(message => <ChatMessageItem key={message.messageId} message={message} onOpenFile={() => {}} onOpenFolder={() => {}} onCardChoose={option => setChosen(items => [...items, option])} onCardAnswer={onEmailCard} />)}
+    <output aria-label="Emails">{JSON.stringify(emails)}</output>
+    <output aria-label="Chosen options">{JSON.stringify(chosen)}</output>
+  </main>
+}
+createRoot(document.getElementById('root')!).render(<Provider store={store}>{new URLSearchParams(location.search).has('cards') ? <CardHarness /> : new URLSearchParams(location.search).has('questions') ? <QuestionHarness /> : <Harness />}</Provider>)

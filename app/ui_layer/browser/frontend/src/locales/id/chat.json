@@ -118,6 +118,27 @@
     "notSupported": "Pengenalan ucapan tidak didukung di peramban ini.",
     "micDenied": "Akses mikrofon ditolak. Mohon izinkan mikrofon di pengaturan peramban Anda."
   },
+  "card": {
+    "email": {
+      "name": "Email",
+      "message": "Pesan",
+      "badAddress": "Masukkan alamat email yang valid.",
+      "empty": "Tulis subjek atau pesan dulu.",
+      "status": {
+        "open": "Draf",
+        "sending": "Mengirim…",
+        "sent": "Terkirim",
+        "failed": "Tidak terkirim",
+        "discarded": "Dibuang"
+      }
+    },
+    "bestFit": "Paling cocok",
+    "choose": "Pilih",
+    "chosen": "Dipilih",
+    "choice": "Saya pilih {{option}}",
+    "yes": "Ya",
+    "no": "Tidak"
+  },
   "question": {
     "aria": "Pertanyaan dari agen",
     "selectAll": "Pilih semua yang sesuai",
@@ -189,6 +210,14 @@
     "stopAria": "Hentikan {{name}}"
   },
   "approval": {
+    "email": {
+      "title": "Periksa email ini sebelum dikirim",
+      "to": "Kepada",
+      "yourself": "Anda (alamat Anda sendiri)",
+      "subject": "Subjek",
+      "send": "Kirim",
+      "discard": "Buang"
+    },
     "aria": "Permintaan persetujuan",
     "title": "{{action}} memerlukan persetujuan Anda",
     "inSession": "Di {{session}}",

@@ -3,6 +3,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
+import { MemoryRouter } from 'react-router-dom'
 import { getSocketClient } from '../src/store/socket/socketInstance'
 import type { RawMessageHandler } from '../src/store/socket/SocketClient'
 import { ToastProvider } from '../src/contexts/ToastContext'
@@ -176,9 +177,9 @@ if (params.get('signin')) {
   list()
 
   const width = Number(params.get('width') || 680)
-  createRoot(document.getElementById('root')!).render(<React.StrictMode><Provider store={store}>
+  createRoot(document.getElementById('root')!).render(<React.StrictMode><Provider store={store}><MemoryRouter initialEntries={[`/settings?${params}`]}>
     <ThemeProvider><ToastProvider>
       <div style={{ width, padding: 24, background: 'var(--bg-primary)', minHeight: '100dvh' }}><IntegrationsSettings /></div>
     </ToastProvider></ThemeProvider>
-  </Provider></React.StrictMode>)
+  </MemoryRouter></Provider></React.StrictMode>)
 }

@@ -70,7 +70,8 @@ import {
   selectSessionWaitingOn,
 } from '../../store/selectors/agent'
 import { selectConnected } from '../../store/selectors/connection'
-import type { ActionItem, ChatMessage, QuestionAnswer } from '../../types'
+import type { ActionItem, ChatMessage, CardAnswer, QuestionAnswer } from '../../types'
+import { getSocketClient } from '../../store/socket/socketInstance'
 import { tourAnchorProps } from '../../tour'
 import styles from './Chat.module.css'
 
@@ -144,7 +145,7 @@ const ENHANCE_TIMEOUT_MS = 30000
 // all (no header, no reasoning): the bubble speaks for itself. Platform
 // sends (whatsapp/gmail/discord/... actions) are different action names
 // and keep their chunk. Closed set of controlled action names.
-const CHAT_SEND_ACTIONS = new Set(['send_message', 'send_message_with_attachment'])
+const CHAT_SEND_ACTIONS = new Set(['send_message', 'send_message_with_attachment', 'show_card'])
 const isChatSend = (item: ActionItem): boolean =>
   item.itemType === 'action' && CHAT_SEND_ACTIONS.has(normalizeActionName(item.name))
 
@@ -1227,6 +1228,24 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     sendQuestionAnswer(messageId, answers, sessionId)
   }, [sendQuestionAnswer, sessionId])
 
+  // A choice on a card is the user's next message.
+  const handleCardChoose = useCallback((option: string) => {
+    stickToBottomRef.current = true
+    sendMessage(t('chat:card.choice', { option }), undefined, sessionId)
+  }, [sendMessage, sessionId, t])
+
+  const handleCardSay = useCallback((text: string) => {
+    stickToBottomRef.current = true
+    sendMessage(text, undefined, sessionId)
+  }, [sendMessage, sessionId])
+
+  const handleCardAnswer = useCallback((cardId: string, answer: CardAnswer) => {
+    // Not queued for a reconnect: an email must not go out later by itself.
+    if (!getSocketClient().sendNow('chat_card_answer', { sessionId, cardId, ...answer })) {
+      showToast('error', t('chat:approval.notConnected'))
+    }
+  }, [sessionId, showToast, t])
+
   // Reply from an agent bubble — show its text above the input and focus the
   // input so the user can type straight away. A new quote replaces the last.
   const handleQuote = useCallback((text: string) => {
@@ -1791,6 +1810,9 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         onOpenFolder={openFolder}
                         onOptionClick={handleOptionClick}
                         onQuestionSend={handleQuestionSend}
+                        onCardChoose={handleCardChoose}
+                        onCardAnswer={handleCardAnswer}
+                        onCardSay={handleCardSay}
                         onReply={handleQuote}
                         onFork={handleFork}
                         onShowReplied={showRepliedMessage}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Clock, ShieldAlert } from 'lucide-react'
+import { ArrowRight, Clock, Mail, ShieldAlert } from 'lucide-react'
 import { Button } from '../ui'
 import { useToast } from '../../contexts/ToastContext'
 import { formatList } from '../../i18n/format'
@@ -16,6 +16,36 @@ const INPUT_PREVIEW_LINES = 8
 const EFFECTS: SecurityEffect[] = ['execute', 'write_files', 'send_external', 'change_agent', 'use_credentials']
 
 const isEffect = (value: string): value is SecurityEffect => (EFFECTS as string[]).includes(value)
+
+/** Actions that send an email: their card shows the email, not raw inputs. */
+const EMAIL_ACTIONS = new Set(['send_gmail'])
+
+const isEmail = ({ action_name, inputs }: ApprovalRequest): boolean =>
+  EMAIL_ACTIONS.has(action_name) && typeof inputs?.subject === 'string' && typeof inputs?.body === 'string'
+
+/** An email waiting to be sent. Every other input the agent set (cc, bcc,
+ *  attachments, ...) gets a row too, so nothing is sent unseen. */
+function EmailDraft({ inputs }: { inputs: Record<string, unknown> }) {
+  const { t } = useTranslation('chat')
+  const { to, subject, body, ...rest } = inputs
+  const others = Object.entries(rest).filter(([, value]) =>
+    Array.isArray(value) ? value.length > 0 : value !== null && value !== undefined && value !== '' && value !== false)
+  return (
+    <div className={styles.email}>
+      <dl className={styles.emailFields}>
+        <dt>{t('approval.email.to')}</dt>
+        <dd>{to ? String(to) : t('approval.email.yourself')}</dd>
+        {others.map(([name, value]) => [
+          <dt key={`${name}-name`}>{name}</dt>,
+          <dd key={name}>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd>,
+        ])}
+        <dt>{t('approval.email.subject')}</dt>
+        <dd className={styles.emailSubject}>{String(subject)}</dd>
+      </dl>
+      <div className={styles.emailBody}>{String(body)}</div>
+    </div>
+  )
+}
 
 // "4:05"
 function formatCountdown(seconds: number): string {
@@ -166,6 +196,7 @@ function ApprovalCard({ request, sessionLabel }: ApprovalCardProps) {
   const remaining = Math.max(0, Math.ceil(request.expires_at - now / 1000))
   const expired = remaining === 0
   const action = request.action_display_name || request.action_name
+  const email = isEmail(request)
 
   const inputsText = useMemo(() => JSON.stringify(request.inputs ?? {}, null, 2), [request.inputs])
   const lines = inputsText.split('\n')
@@ -215,8 +246,8 @@ function ApprovalCard({ request, sessionLabel }: ApprovalCardProps) {
       }}
     >
       <div className={styles.header}>
-        <ShieldAlert size={14} className={styles.icon} />
-        <span className={styles.title}>{t('chat:approval.title', { action })}</span>
+        {email ? <Mail size={14} className={styles.icon} /> : <ShieldAlert size={14} className={styles.icon} />}
+        <span className={styles.title}>{email ? t('chat:approval.email.title') : t('chat:approval.title', { action })}</span>
         {sessionLabel && (
           <span className={styles.sessionBadge} title={request.session_id}>
             {t('chat:approval.inSession', { session: sessionLabel })}
@@ -230,9 +261,11 @@ function ApprovalCard({ request, sessionLabel }: ApprovalCardProps) {
         </span>
       </div>
 
-      {reason && <p className={styles.reason}>{reason}</p>}
+      {/* That an email goes out is plain from the card; any other reason is not. */}
+      {reason && !(email && request.reason === 'high_risk') && <p className={styles.reason}>{reason}</p>}
 
-      {hasInputs && (
+      {email && <EmailDraft inputs={request.inputs} />}
+      {hasInputs && !email && (
         <div className={styles.inputs}>
           <span className={styles.inputsLabel}>{t('chat:approval.inputs')}</span>
           <pre className={`${styles.inputsBlock} ${expanded ? styles.inputsExpanded : ''}`}>
@@ -251,15 +284,16 @@ function ApprovalCard({ request, sessionLabel }: ApprovalCardProps) {
       <div className={styles.actions}>
         <Button variant="primary" size="sm" onClick={() => answer('allow_once')} disabled={disabled}
           loading={answered === 'allow_once'}>
-          {t('chat:approval.allowOnce')}
+          {email ? t('chat:approval.email.send') : t('chat:approval.allowOnce')}
         </Button>
-        <Button variant="secondary" size="sm" onClick={() => answer('allow_session')} disabled={disabled}
+        {/* Each email is read before it is sent. */}
+        {!email && <Button variant="secondary" size="sm" onClick={() => answer('allow_session')} disabled={disabled}
           loading={answered === 'allow_session'} title={sessionHint}>
           {t('chat:approval.allowSession')}
-        </Button>
+        </Button>}
         <Button variant="secondary" size="sm" className={styles.deny} onClick={() => answer('deny')} disabled={disabled}
           loading={answered === 'deny'}>
-          {t('chat:approval.deny')}
+          {email ? t('chat:approval.email.discard') : t('chat:approval.deny')}
         </Button>
       </div>
     </div>

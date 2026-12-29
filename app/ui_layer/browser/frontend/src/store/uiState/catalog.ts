@@ -119,6 +119,10 @@ export const UI_STATE = {
     }),
     /** By message id: "Show message" details disclosure. */
     messageDetailsExpanded: defineUiStateFamily('chat.messageDetailsExpanded', false, 'session'),
+    /** By card id: what the user is filling in on a card (null: as the agent wrote it). */
+    cardDraft: defineUiStateFamily<Record<string, string> | null>('chat.cardDraft', null, 'session'),
+    /** By card id: the card's answer went to the chat, so it is locked. */
+    cardAnswered: defineUiStateFamily('chat.cardAnswered', false, 'session'),
     /** By [session id, artifact id]: progress survives tabs/restarts in this browser profile. */
     artifactState: defineUiStateFamily<Record<string, unknown>>('chat.artifactState', {}, 'preference', {
       persistDefault: true,

@@ -596,6 +596,33 @@ class ChatStorage:
         self._remove_ui_images(_ui_session_key(session_id), artifact_id)
         return len(rows)
 
+    def update_card(
+        self, session_id: str, card_id: str, status_from: tuple, change: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
+        """Change a chat card's data, only while its status is one of
+        ``status_from`` (so an email is sent once, whoever asks). Returns the
+        changed card, or None when nothing changed."""
+        with sqlite3.connect(self._db_path, isolation_level=None) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT id, ui_artifact FROM chat_messages "
+                "WHERE session_id = ? AND ui_artifact IS NOT NULL "
+                "AND json_extract(ui_artifact, '$.id') = ?",
+                (session_id, card_id),
+            ).fetchone()
+            artifact = json.loads(row[1]) if row else {}
+            data = (artifact.get("card") or {}).get("data") or {}
+            if data.get("status") not in status_from:
+                conn.execute("ROLLBACK")
+                return None
+            data.update(change)
+            conn.execute(
+                "UPDATE chat_messages SET ui_artifact = ? WHERE id = ?",
+                (json.dumps(artifact), row[0]),
+            )
+            conn.execute("COMMIT")
+        return artifact
+
     def store_ui_images(
         self,
         session_id: str,

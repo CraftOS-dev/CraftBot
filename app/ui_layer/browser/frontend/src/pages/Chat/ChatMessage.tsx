@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Copy, Check, GitFork, Reply, ChevronRight } from 'lucide-react'
 import { MarkdownContent, AttachmentDisplay, AttachmentPreviewModal, IconButton } from '../../components/ui'
 import type { AttachmentPreviewItem } from '../../components/ui/AttachmentPreviewModal'
-import type { ChatMessage as ChatMessageType, QuestionAnswer } from '../../types'
+import type { ChatMessage as ChatMessageType, CardAnswer, QuestionAnswer } from '../../types'
 import { usePersistedState } from '../../hooks'
 import { useAppSelector } from '../../store/hooks'
 import { selectAgentProfilePictureUrl } from '../../store/selectors/agent'
@@ -16,6 +16,7 @@ import { formatTime } from '../../i18n/format'
 import styles from './ChatPage.module.css'
 import { OutputReference } from '../../components/ChatWorkspace/OutputReference'
 import { QuestionCard } from '../../components/Chat/QuestionCard'
+import { ChatCard } from '../../components/Chat/ChatCard'
 import { quoteSourceProps } from '../../features/quote'
 
 interface ChatMessageProps {
@@ -25,6 +26,12 @@ interface ChatMessageProps {
   onOptionClick?: (value: string, messageId: string) => void
   /** Send the answers to the set of questions an agent message asks. */
   onQuestionSend?: (messageId: string, answers: QuestionAnswer[]) => void
+  /** The user picked an option on a card. */
+  onCardChoose?: (option: string) => void
+  /** The user pressed a button that acts on a card (Send on an email). */
+  onCardAnswer?: (cardId: string, answer: CardAnswer) => void
+  /** A card's answer that goes to the agent as the user's message. */
+  onCardSay?: (text: string) => void
   /** Hover Reply on agent bubbles: quote this message's text in the next send. */
   onReply?: (text: string) => void
   /** Hover Fork on user bubbles: a copy of the chat before the message, with
@@ -64,6 +71,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   onOpenFolder,
   onOptionClick,
   onQuestionSend,
+  onCardChoose,
+  onCardAnswer,
+  onCardSay,
   onReply,
   onFork,
   onShowReplied,
@@ -127,6 +137,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   }
 
   const isAgent = message.style === 'agent'
+  // A card comes with its message; an output takes the message's place.
+  const card = isAgent && message.uiArtifact?.closed ? message.uiArtifact.card : undefined
+  const output = card ? undefined : message.uiArtifact
   const errorStyle = message.style === 'error' ? getErrorCategoryStyle(message.errorCategory) : null
   const ErrorIcon = errorStyle?.icon
 
@@ -159,8 +172,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           </div>
         )}
         <div className={styles.messageContent} {...(canReply ? quoteSourceProps : {})}>
-          {(!isAgent || !message.uiArtifact || userMessage.trim() !== message.uiArtifact.title.trim()) && <MarkdownContent content={userMessage} streaming={message.streaming} />}
-          {isAgent && message.uiArtifact && <OutputReference artifact={message.uiArtifact} />}
+          {(!isAgent || !output || userMessage.trim() !== output.title.trim()) && <MarkdownContent content={userMessage} streaming={message.streaming} />}
+          {isAgent && output && <OutputReference artifact={output} />}
         </div>
         {message.details && (
           <div className={styles.messageDetails}>
@@ -207,6 +220,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           </div>
         )}
       </div>
+      {card && <ChatCard id={message.uiArtifact!.id} card={card} onChoose={onCardChoose} onAnswer={onCardAnswer} onSay={onCardSay} />}
       {/* The questions the message asks, attached under its bubble. */}
       {isAgent && message.questions && message.questions.length > 0 && onQuestionSend && (
         <QuestionCard
@@ -268,7 +282,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   return (
     <div
-      className={`${styles.messageWrapper} ${styles[message.style + 'Wrapper']} ${isAgent && message.uiArtifact ? styles.artifactWrapper : ''} ${isAgent && message.questions?.length ? styles.questionWrapper : ''}`}
+      className={`${styles.messageWrapper} ${styles[message.style + 'Wrapper']} ${isAgent && output ? styles.artifactWrapper : ''} ${card || (isAgent && message.questions?.length) ? styles.questionWrapper : ''}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >

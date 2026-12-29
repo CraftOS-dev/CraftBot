@@ -26,8 +26,8 @@ EDITIONS = (BROWSER, TERMINAL)
 # Actions that cannot work without a web page in front of the user. The
 # terminal edition leaves them out of every compiled action list, so the agent
 # is never offered them (render_ui produces sandboxed HTML for the browser's
-# output panel; no terminal can run it).
-_TERMINAL_EXCLUDED_ACTIONS: FrozenSet[str] = frozenset({"render_ui"})
+# output panel, show_card a card that only the web chat draws).
+_TERMINAL_EXCLUDED_ACTIONS: FrozenSet[str] = frozenset({"render_ui", "show_card"})
 
 
 def current() -> str:

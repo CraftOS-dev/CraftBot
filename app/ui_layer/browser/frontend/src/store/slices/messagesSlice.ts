@@ -1,5 +1,5 @@
 import { createSlice, current, isDraft, PayloadAction } from '@reduxjs/toolkit'
-import type { ChatMessage, QuestionResponse } from '../../types'
+import type { ChatMessage, ClosedGenerativeUIArtifact, QuestionResponse } from '../../types'
 import type { AppDispatch, RootState } from '../index'
 import { register } from '../socket/messageRegistry'
 import { UI_STATE } from '../uiState'
@@ -215,6 +215,12 @@ const messagesSlice = createSlice({
         }
       }
     },
+    /** A card changed on the server (an email was sent, or could not be). */
+    cardChanged(state, action: PayloadAction<{ sessionId: string; artifact: ClosedGenerativeUIArtifact }>) {
+      for (const entry of state.bySession[action.payload.sessionId]?.items ?? []) {
+        if (entry.uiArtifact?.id === action.payload.artifact.id) entry.uiArtifact = action.payload.artifact
+      }
+    },
     markOptionSelected(state, action: PayloadAction<{
       sessionId: string
       messageId: string
@@ -263,6 +269,7 @@ export const {
   receivePreviews,
   setLoadingOlder,
   uiArtifactClosed,
+  cardChanged,
   markOptionSelected,
   questionResponded,
 } = messagesSlice.actions
@@ -346,6 +353,11 @@ register('generative_ui_closed', (data, dispatch) => {
     dispatch(uiArtifactClosed({ sessionId: d.sessionId, artifactId: d.artifactId }))
     dispatch(resetUiState(UI_STATE.chat.artifactState(JSON.stringify([d.sessionId, d.artifactId]))))
   }
+})
+
+register('chat_card_changed', (data, dispatch) => {
+  const d = data as { sessionId?: string; artifact?: ClosedGenerativeUIArtifact } | undefined
+  if (d?.sessionId && d.artifact?.card) dispatch(cardChanged({ sessionId: d.sessionId, artifact: d.artifact }))
 })
 
 // A set of agent questions was answered, or closed by a chat-input message

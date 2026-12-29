@@ -1916,6 +1916,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "generative_ui_close":
             await self._handle_generative_ui_close(data)
 
+        elif msg_type == "chat_card_answer":
+            await self._handle_chat_card_answer(data)
+
         elif msg_type == "session_list":
             await self._handle_session_list(ws)
 
@@ -4263,6 +4266,75 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 "data": {"sessionId": session_id, "artifactId": artifact_id},
             }
         )
+
+    async def _handle_chat_card_answer(self, data: Dict[str, Any]) -> None:
+        """The user pressed the button of a card (show_card) that acts, such as
+        Send on an email, or Discard. It does what the card shows, without the
+        agent: the user has just read it and pressed the button. The agent is
+        told what happened."""
+        from agent_core.core.event_stream.event import EventType
+        from app.chat_cards import ready
+
+        session_id, card_id = data.get("sessionId"), data.get("cardId")
+        storage = self._chat._storage if self._chat else None
+        if storage is None or not isinstance(session_id, str) or not card_id:
+            return
+        stored = await self._chat.run_storage(
+            storage.get_latest_ui_artifact, session_id, card_id
+        )
+        card_type = ((stored or {}).get("card") or {}).get("type")
+
+        async def change(status_from: tuple, **values) -> bool:
+            artifact = await self._chat.run_storage(
+                storage.update_card, session_id, card_id, status_from, values
+            )
+            if artifact is None:
+                return False
+            for message in self._chat._messages:
+                if (message.ui_artifact or {}).get("id") == card_id:
+                    message.ui_artifact = artifact
+            await self._broadcast(
+                {
+                    "type": "chat_card_changed",
+                    "data": {"sessionId": session_id, "artifact": artifact},
+                }
+            )
+            return True
+
+        def tell_agent(text: str) -> None:
+            self._controller.agent.event_stream_manager.log(
+                "card", text, event_type=EventType.INTERNAL, task_id=session_id
+            )
+
+        waiting = ("open", "failed")
+        if data.get("decision") == "discard":
+            if await change(waiting, status="discarded", error=""):
+                tell_agent(f"The user discarded the {card_type} card; nothing was done.")
+            return
+        try:
+            todo = ready(card_type, data.get("values"))
+        except ValueError as exc:
+            await change(waiting, status="failed", error=str(exc))
+            return
+        # From here on a second press (a double click, another window) does nothing.
+        if not await change(waiting, status="sending", error="", **todo.values):
+            return
+        try:
+            from app.integrations import get_system
+
+            result = await get_system().execute(
+                todo.provider, todo.operation, todo.payload
+            )
+        except Exception as exc:
+            result = {"status": "error", "message": str(exc)}
+        if result.get("status") in ("success", "ok"):
+            await change(("sending",), status="sent")
+            tell_agent(f"On the card, the user {todo.done}")
+            return
+        reason = str(result.get("message") or result.get("error") or "")[:300]
+        logger.warning(f"[CHAT_CARD] {card_type} failed: {reason}")
+        await change(("sending",), status="failed", error=reason or "It did not work.")
+        tell_agent(f"The {card_type} card did not work: {reason}")
 
     async def _handle_session_seen(self, data: Dict[str, Any]) -> None:
         """Acknowledge read status only after its SQLite transaction commits."""

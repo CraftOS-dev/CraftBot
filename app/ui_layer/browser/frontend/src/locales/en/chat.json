@@ -152,6 +152,74 @@
     "notSupported": "Speech recognition is not supported in this browser.",
     "micDenied": "Microphone access denied. Please allow microphone permission in your browser settings."
   },
+  "card": {
+    "open": "View",
+    "chart": {
+      "change": "{{change}} from {{before}}"
+    },
+    "connect": "Connect",
+    "issue": {
+      "open": "Open",
+      "progress": "In progress",
+      "done": "Done",
+      "closed": "Closed"
+    },
+    "form": {
+      "submit": "Submit",
+      "sent": "Submitted",
+      "missing": "Fill in {{field}} first."
+    },
+    "event": {
+      "title": "Calendar event",
+      "name": "Name",
+      "date": "Date",
+      "start": "Start",
+      "end": "End",
+      "people": "People",
+      "add": "Add to calendar",
+      "added": "Added",
+      "notAdded": "Not added",
+      "invites": "They get an invitation by email.",
+      "noName": "Give the event a name.",
+      "noTime": "Choose a date, a start and an end time."
+    },
+    "message": {
+      "title": "{{app}} message",
+      "post": "{{app}} post",
+      "text": "Message",
+      "copy": "Copy",
+      "publish": "Post",
+      "handed": "Handed to CraftBot",
+      "missing": "Say who it is for and what to write.",
+      "noText": "Write something first.",
+      "saySend": "Send this on {{app}} to {{to}}:\n\n{{text}}",
+      "sayPost": "Post this on {{app}}:\n\n{{text}}"
+    },
+    "mascot": {
+      "happy": "CraftBot is happy",
+      "sorry": "CraftBot is sorry",
+      "thinking": "CraftBot is thinking"
+    },
+    "email": {
+      "name": "Email",
+      "message": "Message",
+      "badAddress": "Enter a valid email address.",
+      "empty": "Write a subject or a message first.",
+      "status": {
+        "open": "Draft",
+        "sending": "Sending…",
+        "sent": "Sent",
+        "failed": "Not sent",
+        "discarded": "Discarded"
+      }
+    },
+    "bestFit": "Best fit",
+    "choose": "Choose",
+    "chosen": "Chosen",
+    "choice": "I choose {{option}}",
+    "yes": "Yes",
+    "no": "No"
+  },
   "question": {
     "aria": "Question from agent",
     "selectAll": "Select all that apply",
@@ -223,6 +291,14 @@
     "stopAria": "Stop {{name}}"
   },
   "approval": {
+    "email": {
+      "title": "Check this email before it is sent",
+      "to": "To",
+      "yourself": "You (your own address)",
+      "subject": "Subject",
+      "send": "Send",
+      "discard": "Discard"
+    },
     "aria": "Approval request",
     "title": "{{action}} needs your approval",
     "inSession": "In {{session}}",

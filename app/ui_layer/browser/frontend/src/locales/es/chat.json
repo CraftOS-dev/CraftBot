@@ -118,6 +118,27 @@
     "notSupported": "Este navegador no admite el reconocimiento de voz.",
     "micDenied": "Acceso al micrófono denegado. Concede el permiso del micrófono en los ajustes de tu navegador."
   },
+  "card": {
+    "email": {
+      "name": "Correo",
+      "message": "Mensaje",
+      "badAddress": "Escribe una dirección de correo válida.",
+      "empty": "Escribe primero un asunto o un mensaje.",
+      "status": {
+        "open": "Borrador",
+        "sending": "Enviando…",
+        "sent": "Enviado",
+        "failed": "No enviado",
+        "discarded": "Descartado"
+      }
+    },
+    "bestFit": "Mejor opción",
+    "choose": "Elegir",
+    "chosen": "Elegido",
+    "choice": "Elijo {{option}}",
+    "yes": "Sí",
+    "no": "No"
+  },
   "question": {
     "aria": "Pregunta del agente",
     "selectAll": "Selecciona todas las que correspondan",
@@ -189,6 +210,14 @@
     "stopAria": "Detener {{name}}"
   },
   "approval": {
+    "email": {
+      "title": "Revisa este correo antes de enviarlo",
+      "to": "Para",
+      "yourself": "Tú (tu propia dirección)",
+      "subject": "Asunto",
+      "send": "Enviar",
+      "discard": "Descartar"
+    },
     "aria": "Solicitud de aprobación",
     "title": "{{action}} necesita tu aprobación",
     "inSession": "En {{session}}",
