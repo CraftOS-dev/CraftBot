@@ -46,17 +46,17 @@ class IntegrationCommand(Command):
         lines = [f"Manage {self._integration_name} integration.", ""]
         lines.append("Common commands:")
         lines.append("  connect    - Connect to integration")
+        meta = get_metadata(self._integration_name) or {}
+        shown = {"login", "logout", "status"}
+        if meta.get("auth_type") == "both":
+            shown.add("invite")
+            lines.append("  invite     - Sign in with your browser")
         lines.append("  disconnect - Disconnect from integration")
         lines.append("  status     - Show connection status")
 
         # Integration-specific subcommands (login-qr, invite, ...) come from
         # the provider now that the metadata has moved off the handlers.
-        meta = get_metadata(self._integration_name) or {}
-        extras = [
-            sub
-            for sub in meta.get("subcommands", [])
-            if sub not in {"login", "logout", "status"}
-        ]
+        extras = [sub for sub in meta.get("subcommands", []) if sub not in shown]
         if extras:
             lines.append("")
             lines.append("Integration-specific subcommands:")
@@ -138,7 +138,8 @@ class IntegrationCommand(Command):
 
         Two shapes exist. Providers with a ``shared_credentials()`` hand back a
         token the deployment owns (Telegram's shared bot); everything else
-        means shared-app OAuth (Slack, HubSpot), which is what `_connect` runs.
+        means the browser sign-in (Slack, HubSpot). It does not go through
+        `_connect`, which asks for the token when a provider takes both.
         """
         import asyncio
 
@@ -149,6 +150,8 @@ class IntegrationCommand(Command):
         shared = getattr(provider, "shared_credentials", None)
         credentials = shared() if callable(shared) else None
         if credentials is None:
+            if get_integration_auth_type(self._integration_name) == "both":
+                return await self._sign_in()
             return await self._connect(args)
 
         success, message = await asyncio.to_thread(
@@ -185,6 +188,26 @@ class IntegrationCommand(Command):
                 f"{self._integration_name}."
             ),
         )
+
+    async def _sign_in(self) -> CommandResult:
+        """Browser sign-in: add_account runs the provider's OAuth and stores
+        the result as an account."""
+        try:
+            system = self._system()
+            if system is None:
+                return CommandResult(
+                    success=False,
+                    message=f"Unknown integration: {self._integration_name}",
+                )
+            success, message, _accounts = await system.add_account(
+                self._integration_name
+            )
+            return CommandResult(success=success, message=message)
+        except Exception as e:
+            info = make_error(
+                "CONNECTION_FAILED", target=self._integration_name, detail=str(e)
+            )
+            return CommandResult(success=False, message=info.message)
 
     async def _connect(self, args: List[str]) -> CommandResult:
         """Connect through the IntegrationSystem.
@@ -229,25 +252,16 @@ class IntegrationCommand(Command):
                 # No args provided — show required fields
                 if fields:
                     field_list = ", ".join(f["label"] for f in fields)
-                    return CommandResult(
-                        success=False,
-                        message=f"Usage: /{self._integration_name} connect <{field_list}>",
-                    )
+                    usage = f"Usage: /{self._integration_name} connect <{field_list}>"
+                    if auth_type == "both":
+                        usage += (
+                            "\nTo sign in with your browser instead: "
+                            f"/{self._integration_name} invite"
+                        )
+                    return CommandResult(success=False, message=usage)
 
-            # OAuth-based — add_account runs the provider's OAuth and stores
-            # the result as an account (what the "invite" did, except
-            # multi-account and without the credential file).
             if auth_type in ("oauth", "both"):
-                system = self._system()
-                if system is None:
-                    return CommandResult(
-                        success=False,
-                        message=f"Unknown integration: {self._integration_name}",
-                    )
-                success, message, _accounts = await system.add_account(
-                    self._integration_name
-                )
-                return CommandResult(success=success, message=message)
+                return await self._sign_in()
 
             # Interactive (QR code, etc.)
             if auth_type in ("interactive", "token_with_interactive"):
