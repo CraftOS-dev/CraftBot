@@ -49,6 +49,7 @@ def default_providers() -> List[Provider]:
     from .line import LineProvider
     from .linear import LinearProvider
     from .linkedin import LinkedInProvider
+    from .make import MakeProvider
     from .messenger import MessengerProvider
     from .monday import MondayProvider
     from .n8n import N8nProvider
@@ -123,6 +124,7 @@ def default_providers() -> List[Provider]:
         HubSpotProvider(),
         ApolloProvider(),
         # Everything else
+        MakeProvider(),
         ComposioProvider(),
     ]
 
