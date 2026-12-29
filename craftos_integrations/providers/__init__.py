@@ -54,6 +54,7 @@ def default_providers() -> List[Provider]:
     from .linkedin import LinkedInProvider
     from .make import MakeProvider
     from .messenger import MessengerProvider
+    from .zapier import ZapierProvider
     from .monday import MondayProvider
     from .n8n import N8nProvider
     from .notion import NotionProvider
@@ -131,6 +132,7 @@ def default_providers() -> List[Provider]:
         DocusignProvider(),
         HubSpotProvider(),
         ApolloProvider(),
+        ZapierProvider(),
         # Everything else
         MakeProvider(),
         ComposioProvider(),

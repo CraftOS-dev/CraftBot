@@ -203,6 +203,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | discord           | token       | (none — user pastes a bot token)                                         |
 | wispr_flow        | both        | (none: each install registers its own client with Wispr Flow; PKCE, no secret. Or users paste their own dictation API key, which bills their credits) |
 | whatsapp_business | token       | (none — user supplies access token + phone_number_id)                    |
+| zapier            | both        | (none: each install registers its own client with Zapier; PKCE, no secret. Or users paste the connection token of their own Zapier server) |
 | line              | token       | (none — user pastes channel access token + channel secret)               |
 | make              | token       | (none: users paste a personal API token; the zone is found with it) |
 | lark              | token       | (none — user supplies App ID + App Secret from open.larksuite.com)       |

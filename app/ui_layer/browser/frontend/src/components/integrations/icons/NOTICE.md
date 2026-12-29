@@ -11,6 +11,7 @@ trademarks of their owners and are used here only to identify each service.
 | `apollo` | Apollo's own icon: the mark from [theSVG](https://github.com/glincker/thesvg) (MIT) on the icon's yellow tile |
 | `wispr_flow` | The mark from the logo on [wisprflow.ai](https://wisprflow.ai) |
 | `elevenlabs` | [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT, Copyright (c) 2023 LobeHub) |
+| `zapier` | [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0), as on zapier.com |
 | `evernote`, `hubspot`, `line`, `messenger`, `wechat` | [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0), in the brand's colour |
 | `higgsfield`, `jira`, `monday` | [SVG Logos](https://github.com/gilbarba/logos) (CC0) |
 | `make` | [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT, Copyright (c) 2023 LobeHub) |
