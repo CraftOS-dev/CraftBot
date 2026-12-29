@@ -27,6 +27,7 @@ def default_providers() -> List[Provider]:
     from .apollo import ApolloProvider
     from .calendly import CalendlyProvider
     from .dropbox import DropboxProvider
+    from .databricks import DatabricksProvider
     from .elevenlabs import ElevenLabsProvider
     from .docusign import DocusignProvider
     from .evernote import EvernoteProvider
@@ -105,6 +106,7 @@ def default_providers() -> List[Provider]:
         # Code and hosting
         GitHubProvider(),
         CloudflareProvider(),
+        DatabricksProvider(),
         SupabaseProvider(),
         N8nProvider(),
         VercelProvider(),

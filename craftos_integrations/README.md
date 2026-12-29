@@ -207,6 +207,7 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | line              | token       | (none — user pastes channel access token + channel secret)               |
 | make              | token       | (none: users paste a personal API token; the zone is found with it) |
 | lark              | token       | (none — user supplies App ID + App Secret from open.larksuite.com)       |
+| databricks        | token       | (none: users type their workspace address, then sign in with Databricks' own public app; PKCE, no secret. Or they paste a personal access token) |
 | telegram_bot      | token       | optional `TELEGRAM_SHARED_BOT_TOKEN`, `TELEGRAM_SHARED_BOT_USERNAME` for `invite` flow |
 | docusign          | token → oauth | `DOCUSIGN_SHARED_CLIENT_ID` (one-click; PKCE, no secret). Until set, users type the integration key of their own Docusign app |
 | telegram_user     | interactive | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`                                   |
