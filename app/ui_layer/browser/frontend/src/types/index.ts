@@ -68,6 +68,7 @@ export interface ChatMessage {
   continueWork?: boolean  // True for a mid-run agent progress update (send_message continue_work=true): the run keeps going after this bubble, so it must NOT hide the "Working…" live row
   questions?: AgentQuestion[]  // The set of questions this agent message asks: a question card under the bubble, open until questionResponse is set
   questionResponse?: QuestionResponse  // What the user did with the questions; absent while the set is open
+  card?: ChatCard  // The card the agent put under this message, with what became of it
   details?: string  // Expandable payload behind a disclosure (e.g. the raw body of an incoming integration message on the "📩 Incoming …" system stub)
 }
 
@@ -92,69 +93,7 @@ export interface ClosedGenerativeUIArtifact {
   title: string
   revision: number
   closed: true
-  /** Set when this is a card in the chat (show_card), not a closed output. */
-  card?: ChatCardContent
 }
-
-export interface NumbersCard {
-  title: string
-  items: { label: string; value: string; note: string; trend: 'up' | 'down' | null }[]
-}
-
-export interface ComparisonCard {
-  title: string
-  options: string[]
-  /** `best` and `pick` are positions in `options`. */
-  rows: { label: string; values: (string | boolean)[]; best: number[] }[]
-  pick: number | null
-  reason: string
-}
-
-/** An email the user finishes on the card and sends from it. */
-export interface EmailCard {
-  title: string
-  to: string
-  subject: string
-  body: string
-  status: 'open' | 'sending' | 'sent' | 'failed' | 'discarded'
-  error: string
-}
-
-/** What the user did on a card with a button that acts on the server. */
-export type CardAnswer =
-  | { decision: 'send'; values: Record<string, string> }
-  | { decision: 'discard' }
-
-export interface ChartCard { title: string; kind: 'bar' | 'line'; labels: string[]; values: number[]; prefix: string; suffix: string; x_label?: string; y_label?: string }
-export interface TableCard { title: string; columns: string[]; rows: (string | number)[][] }
-export interface LinksCard { title: string; items: { title: string; url: string; note: string }[] }
-export interface IssueCard { title: string; app: 'github' | 'jira'; key: string; url: string; state: 'open' | 'progress' | 'done' | 'closed'; note: string }
-export interface FormCard {
-  title: string
-  fields: { label: string; kind: 'text' | 'number' | 'date' | 'select'; options: string[]; value: string }[]
-}
-export interface ConnectCard { title: string; app: string; reason: string }
-export interface EventCard {
-  title: string; name: string; date: string; start: string; end: string; people: string
-  status: EmailCard['status']; error: string
-}
-export interface MessageCard { title: string; app: string; to: string; text: string; post: boolean }
-export interface MascotCard { title: string; mood: 'happy' | 'sorry' | 'thinking' }
-
-/** A ready-made card, already checked by the server (app/chat_cards.py). */
-export type ChatCardContent =
-  | { type: 'numbers'; data: NumbersCard }
-  | { type: 'comparison'; data: ComparisonCard }
-  | { type: 'email'; data: EmailCard }
-  | { type: 'chart'; data: ChartCard }
-  | { type: 'table'; data: TableCard }
-  | { type: 'links'; data: LinksCard }
-  | { type: 'issue'; data: IssueCard }
-  | { type: 'form'; data: FormCard }
-  | { type: 'connect'; data: ConnectCard }
-  | { type: 'event'; data: EventCard }
-  | { type: 'message'; data: MessageCard }
-  | { type: 'mascot'; data: MascotCard }
 
 /** One question of a set the agent asks (send_message's questions). */
 export interface AgentQuestion {
@@ -176,6 +115,69 @@ export interface QuestionResponse {
   answers: QuestionAnswer[]
   /** True when the user wrote in the chat input instead of answering. */
   closed?: boolean
+}
+
+// A card the agent composed (send_message's card), as app/chat_cards.py
+// checked and stored it.
+
+export interface ChartPart {
+  type: 'chart'
+  kind: 'bar' | 'line'
+  labels: string[]
+  values: number[]
+  prefix: string
+  suffix: string
+}
+
+export interface FieldPart {
+  type: 'field'
+  name: string
+  label: string
+  kind: 'text' | 'long' | 'number' | 'date' | 'time' | 'choice'
+  options: string[]
+  value: string
+  required: boolean
+  placeholder: string
+}
+
+export type CardPart =
+  | { type: 'text'; text: string }
+  | { type: 'numbers'; items: { label: string; value: string; note: string }[] }
+  | ChartPart
+  | { type: 'table'; columns: string[]; rows: string[][] }
+  | FieldPart
+
+export type CardButton =
+  | {
+    type: 'action'
+    label: string
+    /** The action's name for people, its app and the account it uses. */
+    runs: string
+    integration: string
+    account: string
+    /** Every value it sends that is not one of the card's fields. */
+    sends: { label: string; value: string }[]
+  }
+  | { type: 'reply'; label: string }
+  /** Opens the window that connects the app. */
+  | { type: 'connect'; label: string; integration: string }
+  | { type: 'link'; label: string; url: string; host: string }
+
+export interface ChatCard {
+  id: string
+  title: string
+  parts: CardPart[]
+  buttons: CardButton[]
+  state: {
+    status: 'open' | 'running' | 'done' | 'failed' | 'unknown' | 'discarded'
+    /** The button that was pressed. */
+    button: number | null
+    /** What the user left in the fields when they pressed it. */
+    values: Record<string, string>
+    error: string
+  }
+  /** The card in words, for Copy and Reply. */
+  text: string
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -426,6 +428,9 @@ export type WSMessageType =
   // Pinned agent question (suggested responses): answer/dismiss + broadcast
   | 'question_response'
   | 'question_answered'
+  // A card in the chat: a button pressed; what became of the card
+  | 'chat_card_press'
+  | 'chat_card_changed'
   // Onboarding
   | 'onboarding_step'
   | 'onboarding_step_get'

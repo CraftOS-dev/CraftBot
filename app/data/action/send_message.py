@@ -75,6 +75,7 @@ from app import edition
                 "as one user message. Omit for non-questions."
             ),
         },
+        **edition.card_input(),
     },
     output_schema={
         "status": {
@@ -91,7 +92,8 @@ from app import edition
             "type": "boolean",
             "example": True,
             "description": (
-                "True when this message ends the run WITH questions - i.e. the "
+                "True when this message ends the run WITH questions or a card "
+                "that waits for the user - i.e. the "
                 "run waits for the user's answers, not the agent stopping. "
                 "Supervisors must not read it as a surrender."
             ),
@@ -108,6 +110,7 @@ async def send_message(input_data: dict) -> dict:
     import asyncio
 
     from agent_core.core.session import MAIN_SESSION_ID
+    from app.chat_cards import make_card, waits
     from app.chat_questions import (
         normalize_questions,
         open_question_sets,
@@ -121,8 +124,27 @@ async def send_message(input_data: dict) -> dict:
     session_id = input_data.get("_session_id")
     try:
         questions = normalize_questions(input_data.get("questions"))
+        card = None
+        if input_data.get("card"):
+            if questions:
+                raise ValueError("Send questions or a card, not both.")
+            card = await asyncio.to_thread(make_card, input_data["card"])
+            if waits(card) and not simulated_mode:
+                from app.security.gate import gate
+
+                run = gate.runs.get(session_id)
+                if not run.interactive or run.remote_platform:
+                    raise ValueError(
+                        "Nobody is at the CraftBot window to press a button in this "
+                        "run. Call the action itself, or send the message without "
+                        "the button."
+                    )
     except ValueError as exc:
-        return {"status": "error", "message": str(exc), "end_turn": False}
+        return {
+            "status": "error",
+            "message": f"Not sent: {exc}",
+            "end_turn": False,
+        }
 
     # In simulated mode, skip the actual interface call for testing
     if not simulated_mode:
@@ -143,6 +165,7 @@ async def send_message(input_data: dict) -> dict:
             session_id=session_id,
             continue_work=continue_work,
             questions=questions,
+            card=card,
         )
 
     # Return 'success' for test compatibility, but keep 'ok' in production if needed
@@ -156,5 +179,5 @@ async def send_message(input_data: dict) -> dict:
         # from the agent's own declared intent rather than from anyone
         # guessing at the prose. App-task completion also uses this flag to
         # distinguish waiting for input from a finished response.
-        "awaiting_answer": bool(ends_run and questions),
+        "awaiting_answer": bool(ends_run and (questions or (card and waits(card)))),
     }

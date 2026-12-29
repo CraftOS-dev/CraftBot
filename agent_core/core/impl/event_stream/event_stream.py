@@ -426,6 +426,7 @@ class EventStream:
         questions: Optional[List[dict]] = None,
         attachments: Optional[List[str]] = None,
         ui_artifact: Optional[dict] = None,
+        card: Optional[dict] = None,
         schema_actions: Optional[List[str]] = None,
         skill_name: Optional[str] = None,
         action_status: Optional[str] = None,
@@ -471,6 +472,7 @@ class EventStream:
                 shown as a question card under the message.
             attachments: For AGENT_MESSAGE events: the paths of the files the
                 message sends, shown under the message.
+            card: For AGENT_MESSAGE events: the card under the message.
             schema_actions: For ACTION_SCHEMAS events: the action names whose
                 schemas ``message`` carries (drives the fold rule).
             action_status: For ACTION_END events: how the run ended
@@ -517,6 +519,7 @@ class EventStream:
             questions=questions,
             attachments=attachments,
             ui_artifact=ui_artifact,
+            card=card,
             schema_actions=schema_actions,
             skill_name=skill_name,
             action_status=action_status,

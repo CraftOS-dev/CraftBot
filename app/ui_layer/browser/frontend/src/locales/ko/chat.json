@@ -119,25 +119,18 @@
     "micDenied": "마이크 접근이 거부되었습니다. 브라우저 설정에서 마이크 권한을 허용해 주세요."
   },
   "card": {
-    "email": {
-      "name": "이메일",
-      "message": "내용",
-      "badAddress": "올바른 이메일 주소를 입력하세요.",
-      "empty": "제목이나 내용을 먼저 입력하세요.",
-      "status": {
-        "open": "초안",
-        "sending": "보내는 중…",
-        "sent": "보냄",
-        "failed": "보내지 못함",
-        "discarded": "취소됨"
-      }
-    },
-    "bestFit": "추천",
+    "aria": "에이전트의 카드",
     "choose": "선택",
-    "chosen": "선택됨",
-    "choice": "{{option}}(으)로 할게요",
-    "yes": "예",
-    "no": "아니요"
+    "runsAs": "{{account}} 계정으로 {{action}}",
+    "discard": "취소",
+    "again": "다시 {{label}}",
+    "running": "실행 중…",
+    "done": "완료",
+    "answered": "CraftBot에 보냄",
+    "discarded": "취소됨",
+    "failed": "실행하지 못했습니다: {{reason}}",
+    "unknown": "실행되었을 수도 있습니다. 응답이 오지 않았습니다({{reason}}). 다시 시도하기 전에 앱에서 확인하세요.",
+    "notConnected": "연결되어 있지 않아 아무 작업도 하지 않았습니다. CraftBot이 돌아오면 다시 시도하세요."
   },
   "question": {
     "aria": "에이전트의 질문",

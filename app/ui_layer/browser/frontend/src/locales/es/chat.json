@@ -119,25 +119,18 @@
     "micDenied": "Acceso al micrófono denegado. Concede el permiso del micrófono en los ajustes de tu navegador."
   },
   "card": {
-    "email": {
-      "name": "Correo",
-      "message": "Mensaje",
-      "badAddress": "Escribe una dirección de correo válida.",
-      "empty": "Escribe primero un asunto o un mensaje.",
-      "status": {
-        "open": "Borrador",
-        "sending": "Enviando…",
-        "sent": "Enviado",
-        "failed": "No enviado",
-        "discarded": "Descartado"
-      }
-    },
-    "bestFit": "Mejor opción",
+    "aria": "Tarjeta del agente",
     "choose": "Elegir",
-    "chosen": "Elegido",
-    "choice": "Elijo {{option}}",
-    "yes": "Sí",
-    "no": "No"
+    "runsAs": "{{action}} como {{account}}",
+    "discard": "Descartar",
+    "again": "{{label}} de nuevo",
+    "running": "En curso…",
+    "done": "Hecho",
+    "answered": "Enviado a CraftBot",
+    "discarded": "Descartado",
+    "failed": "No ha funcionado: {{reason}}",
+    "unknown": "Puede que se haya hecho: no llegó respuesta ({{reason}}). Compruébalo en la aplicación antes de volver a intentarlo.",
+    "notConnected": "Sin conexión, así que no se ha hecho nada. Inténtalo de nuevo cuando CraftBot vuelva."
   },
   "question": {
     "aria": "Pregunta del agente",

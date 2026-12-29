@@ -7,7 +7,9 @@ envelope. ``request`` (sync) and ``arequest`` (async) handle the full pattern:
   - send the HTTP request via httpx
   - on a successful status code → wrap the parsed body via ``transform`` (or pass it through)
   - on any other status → return ``{error: "API error: <code>", details: <body text>}``
-  - on any exception → return ``{error: str(e)}``
+  - on any exception → return ``{error: str(e)}``, with
+    ``details: OUTCOME_UNKNOWN`` when a request that changes something was sent
+    and no answer came back
 
 Usage in an integration::
 
@@ -42,6 +44,20 @@ import httpx
 from .result import Result
 
 _DEFAULT_EXPECTED = (200, 201)
+
+# The ``details`` of an error that says nothing about whether the request was
+# carried out: it left, and the answer never came (a timeout, a dropped
+# connection). Repeating it could do the same thing twice.
+OUTCOME_UNKNOWN = "outcome_unknown"
+_READS = ("GET", "HEAD", "OPTIONS")
+# Raised before anything was sent.
+_NOT_SENT = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+    httpx.UnsupportedProtocol,
+    httpx.ProxyError,
+)
 
 
 def _shape(
@@ -89,6 +105,10 @@ def request(
         if response_hook is not None:
             response_hook(r)
         return _shape(r, expected, transform)
+    except httpx.TransportError as e:
+        if method.upper() in _READS or isinstance(e, _NOT_SENT):
+            return {"error": str(e)}
+        return {"error": str(e), "details": OUTCOME_UNKNOWN}
     except Exception as e:
         return {"error": str(e)}
 

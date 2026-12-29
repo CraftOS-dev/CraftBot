@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import FrozenSet
+from typing import Any, Dict, FrozenSet
 
 ENV_VAR = "CRAFTBOT_FRONTEND"
 
@@ -26,8 +26,8 @@ EDITIONS = (BROWSER, TERMINAL)
 # Actions that cannot work without a web page in front of the user. The
 # terminal edition leaves them out of every compiled action list, so the agent
 # is never offered them (render_ui produces sandboxed HTML for the browser's
-# output panel, show_card a card that only the web chat draws).
-_TERMINAL_EXCLUDED_ACTIONS: FrozenSet[str] = frozenset({"render_ui", "show_card"})
+# output panel; no terminal can run it).
+_TERMINAL_EXCLUDED_ACTIONS: FrozenSet[str] = frozenset({"render_ui"})
 
 
 def current() -> str:
@@ -70,6 +70,40 @@ def reply_format() -> str:
         "The chat renders it as Markdown: bold, lists, tables, links and code "
         "blocks show formatted, and a single line break is kept."
     )
+
+
+def card_input() -> Dict[str, Any]:
+    """send_message's ``card`` input, for the edition that can draw one."""
+    if is_terminal():
+        return {}
+    return {
+        "card": {
+            "type": "object",
+            "required": False,
+            "example": {
+                "parts": [{"numbers": [{"label": "Per person", "value": "$21"}]}]
+            },
+            "description": (
+                "A small card under the message, when figures, a chart or a form say it "
+                "better than text: {title?, parts?: [], buttons?: []}. "
+                "Parts, in any order: {text}, {numbers: [{label, value, note?}]}, "
+                "{chart: {kind: bar|line, labels, values, prefix?, suffix?}}, "
+                "{table: {columns, rows}}, {field: name, label?, value?, kind?: "
+                "text|long|number|date|time|choice, options?} for the user to fill in. "
+                "Buttons: {label} sends the label and the fields back to you; {label, "
+                "url} opens a page; {label, connect: app} opens the window that connects "
+                "the app; {label, action, params} runs that action of a "
+                "connected app when pressed. In params, \"$name\" stands for a field. "
+                "Just {buttons: [{label: 'Send', action: 'send_gmail', params: {...}}]} is "
+                "an editable draft, and params you do not know are asked of the user, the "
+                "account too when there are several. CraftBot lists every value a button "
+                "sends, so do not repeat params in parts, or the card in message. The user "
+                "can change only what is a field, so never say an event's times can be "
+                "changed there. Where an input takes a name or an id, give the name: the "
+                "user reads it."
+            ),
+        }
+    }
 
 
 def terminal_client_dir() -> Path:

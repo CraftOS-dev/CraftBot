@@ -119,10 +119,6 @@ export const UI_STATE = {
     }),
     /** By message id: "Show message" details disclosure. */
     messageDetailsExpanded: defineUiStateFamily('chat.messageDetailsExpanded', false, 'session'),
-    /** By card id: what the user is filling in on a card (null: as the agent wrote it). */
-    cardDraft: defineUiStateFamily<Record<string, string> | null>('chat.cardDraft', null, 'session'),
-    /** By card id: the card's answer went to the chat, so it is locked. */
-    cardAnswered: defineUiStateFamily('chat.cardAnswered', false, 'session'),
     /** By [session id, artifact id]: progress survives tabs/restarts in this browser profile. */
     artifactState: defineUiStateFamily<Record<string, unknown>>('chat.artifactState', {}, 'preference', {
       persistDefault: true,
@@ -151,6 +147,10 @@ export const UI_STATE = {
         && Array.isArray((value as QuestionProgress).answers)
         && (value as QuestionProgress).answers.every(answer => answer === null || Array.isArray(answer))
         && Array.isArray((value as QuestionProgress).drafts),
+    }),
+    /** By card id: what the user typed into the fields of a card. */
+    cardDraft: defineUiStateFamily<Record<string, string>>('chat.cardDraft', {}, 'session', {
+      isValid: value => typeof value === 'object' && value !== null && !Array.isArray(value),
     }),
     /** Newest message id seen per session (unread dots); synced across tabs. */
     lastSeenMessageIds: defineUiState<Record<string, string>>('chat.lastSeenMessageIds', {}, 'preference'),

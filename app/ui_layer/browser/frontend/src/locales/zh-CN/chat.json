@@ -119,25 +119,18 @@
     "micDenied": "麦克风访问被拒绝。请在浏览器设置中允许麦克风权限。"
   },
   "card": {
-    "email": {
-      "name": "邮件",
-      "message": "正文",
-      "badAddress": "请输入有效的邮箱地址。",
-      "empty": "请先填写主题或正文。",
-      "status": {
-        "open": "草稿",
-        "sending": "发送中…",
-        "sent": "已发送",
-        "failed": "未发送",
-        "discarded": "已放弃"
-      }
-    },
-    "bestFit": "最合适",
+    "aria": "来自智能体的卡片",
     "choose": "选择",
-    "chosen": "已选择",
-    "choice": "我选择{{option}}",
-    "yes": "是",
-    "no": "否"
+    "runsAs": "以 {{account}} 的身份{{action}}",
+    "discard": "放弃",
+    "again": "再次{{label}}",
+    "running": "正在执行…",
+    "done": "已完成",
+    "answered": "已发送给 CraftBot",
+    "discarded": "已放弃",
+    "failed": "未能成功：{{reason}}",
+    "unknown": "可能已经执行：没有收到回应（{{reason}}）。重试前请先在应用中确认。",
+    "notConnected": "未连接，因此没有执行任何操作。请在 CraftBot 恢复后重试。"
   },
   "question": {
     "aria": "来自智能体的问题",

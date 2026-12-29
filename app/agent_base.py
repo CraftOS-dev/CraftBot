@@ -3457,18 +3457,9 @@ class AgentBase:
                     f" from {platform} (reply on {platform}, NOT send_message)"
                 )
             else:
-                from app import edition
-
-                reply_action = (
-                    "send_message"
-                    if "show_card" in edition.excluded_actions()
-                    else "show_card if one of its card types fits the answer, "
-                    "or at once with type email, event or message when the user "
-                    "wants to send or add one, otherwise send_message"
-                )
                 platform_hint = (
                     " typed in the CraftBot chat interface (reply with "
-                    f"{reply_action}, NOT a platform send action)"
+                    "send_message, NOT a platform send action)"
                 )
             if is_third_party and not payload.get("app_event"):
                 if payload.get("auto_reply_allowed") is True:

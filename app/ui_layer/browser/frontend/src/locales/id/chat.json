@@ -119,25 +119,18 @@
     "micDenied": "Akses mikrofon ditolak. Mohon izinkan mikrofon di pengaturan peramban Anda."
   },
   "card": {
-    "email": {
-      "name": "Email",
-      "message": "Pesan",
-      "badAddress": "Masukkan alamat email yang valid.",
-      "empty": "Tulis subjek atau pesan dulu.",
-      "status": {
-        "open": "Draf",
-        "sending": "Mengirim…",
-        "sent": "Terkirim",
-        "failed": "Tidak terkirim",
-        "discarded": "Dibuang"
-      }
-    },
-    "bestFit": "Paling cocok",
+    "aria": "Kartu dari agen",
     "choose": "Pilih",
-    "chosen": "Dipilih",
-    "choice": "Saya pilih {{option}}",
-    "yes": "Ya",
-    "no": "Tidak"
+    "runsAs": "{{action}} sebagai {{account}}",
+    "discard": "Buang",
+    "again": "{{label}} lagi",
+    "running": "Sedang berjalan…",
+    "done": "Selesai",
+    "answered": "Dikirim ke CraftBot",
+    "discarded": "Dibuang",
+    "failed": "Tidak berhasil: {{reason}}",
+    "unknown": "Mungkin sudah terlaksana: tidak ada jawaban ({{reason}}). Periksa di aplikasinya sebelum mencoba lagi.",
+    "notConnected": "Tidak terhubung, jadi tidak ada yang dilakukan. Coba lagi setelah CraftBot kembali."
   },
   "question": {
     "aria": "Pertanyaan dari agen",

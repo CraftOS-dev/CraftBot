@@ -350,6 +350,7 @@ class BrowserChatComponent(ChatComponentProtocol):
             self._storage = get_chat_storage()
 
             # Load recent messages from storage (initial page)
+            self._storage.end_interrupted_cards("CraftBot stopped while it ran.")
             stored_messages = self._storage.get_recent_messages(limit=50)
             for stored in stored_messages:
                 self._messages.append(self._stored_to_chat_message(stored))
@@ -401,6 +402,7 @@ class BrowserChatComponent(ChatComponentProtocol):
             details=stored.details,
             ui_artifact=stored.ui_artifact,
             references=stored.references,
+            card=stored.card,
         )
 
     async def append_message(
@@ -451,6 +453,7 @@ class BrowserChatComponent(ChatComponentProtocol):
                     details=message.details,
                     ui_artifact=message.ui_artifact,
                     references=message.references,
+                    card=message.card,
                 )
                 await self.run_storage(self._storage.insert_message, stored)
             except Exception:
@@ -1916,9 +1919,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "generative_ui_close":
             await self._handle_generative_ui_close(data)
 
-        elif msg_type == "chat_card_answer":
-            await self._handle_chat_card_answer(data)
-
         elif msg_type == "session_list":
             await self._handle_session_list(ws)
 
@@ -2012,6 +2012,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type in _SECURITY_MESSAGES:
             await self._handle_security_message(msg_type, data)
+
+        elif msg_type == "chat_card_press":
+            await self._handle_chat_card_press(data)
 
         elif msg_type == "question_response":
             await self._handle_question_response(
@@ -3887,6 +3890,36 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 exc_info=True,
             )
 
+    async def _handle_chat_card_press(self, data: Dict[str, Any]) -> None:
+        """The user pressed a button of a card in the chat (or discarded it)."""
+        from app.chat_card_press import press
+
+        if not self._chat or self._chat._storage is None:
+            return
+        try:
+            await press(
+                data,
+                agent=self._controller.agent,
+                storage=self._chat._storage,
+                run_storage=self._chat.run_storage,
+                show=self._show_card,
+                reply=lambda bubble, text, session_id: (
+                    self._controller.submit_user_text(
+                        bubble, text, session_id, self._adapter_id
+                    )
+                ),
+            )
+        except Exception as e:
+            logger.error(f"[CHAT_CARD] Error handling a press: {e}", exc_info=True)
+
+    async def _show_card(self, card: Dict[str, Any]) -> None:
+        """A card changed: in the live buffer and on every client, in every
+        chat that shows it (a fork shows the same card)."""
+        for m in self._chat._messages:
+            if m.card and m.card["id"] == card["id"]:
+                m.card = card
+        await self._broadcast({"type": "chat_card_changed", "data": {"card": card}})
+
     async def _close_open_questions(self, session_id: str, agent_message: str) -> str:
         """A message from the chat input closes the session's open question
         sets: the user wrote instead of answering. Their cards turn inactive
@@ -4266,75 +4299,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 "data": {"sessionId": session_id, "artifactId": artifact_id},
             }
         )
-
-    async def _handle_chat_card_answer(self, data: Dict[str, Any]) -> None:
-        """The user pressed the button of a card (show_card) that acts, such as
-        Send on an email, or Discard. It does what the card shows, without the
-        agent: the user has just read it and pressed the button. The agent is
-        told what happened."""
-        from agent_core.core.event_stream.event import EventType
-        from app.chat_cards import ready
-
-        session_id, card_id = data.get("sessionId"), data.get("cardId")
-        storage = self._chat._storage if self._chat else None
-        if storage is None or not isinstance(session_id, str) or not card_id:
-            return
-        stored = await self._chat.run_storage(
-            storage.get_latest_ui_artifact, session_id, card_id
-        )
-        card_type = ((stored or {}).get("card") or {}).get("type")
-
-        async def change(status_from: tuple, **values) -> bool:
-            artifact = await self._chat.run_storage(
-                storage.update_card, session_id, card_id, status_from, values
-            )
-            if artifact is None:
-                return False
-            for message in self._chat._messages:
-                if (message.ui_artifact or {}).get("id") == card_id:
-                    message.ui_artifact = artifact
-            await self._broadcast(
-                {
-                    "type": "chat_card_changed",
-                    "data": {"sessionId": session_id, "artifact": artifact},
-                }
-            )
-            return True
-
-        def tell_agent(text: str) -> None:
-            self._controller.agent.event_stream_manager.log(
-                "card", text, event_type=EventType.INTERNAL, task_id=session_id
-            )
-
-        waiting = ("open", "failed")
-        if data.get("decision") == "discard":
-            if await change(waiting, status="discarded", error=""):
-                tell_agent(f"The user discarded the {card_type} card; nothing was done.")
-            return
-        try:
-            todo = ready(card_type, data.get("values"))
-        except ValueError as exc:
-            await change(waiting, status="failed", error=str(exc))
-            return
-        # From here on a second press (a double click, another window) does nothing.
-        if not await change(waiting, status="sending", error="", **todo.values):
-            return
-        try:
-            from app.integrations import get_system
-
-            result = await get_system().execute(
-                todo.provider, todo.operation, todo.payload
-            )
-        except Exception as exc:
-            result = {"status": "error", "message": str(exc)}
-        if result.get("status") in ("success", "ok"):
-            await change(("sending",), status="sent")
-            tell_agent(f"On the card, the user {todo.done}")
-            return
-        reason = str(result.get("message") or result.get("error") or "")[:300]
-        logger.warning(f"[CHAT_CARD] {card_type} failed: {reason}")
-        await change(("sending",), status="failed", error=reason or "It did not work.")
-        tell_agent(f"The {card_type} card did not work: {reason}")
 
     async def _handle_session_seen(self, data: Dict[str, Any]) -> None:
         """Acknowledge read status only after its SQLite transaction commits."""

@@ -119,25 +119,18 @@
     "micDenied": "麥克風存取遭拒。請在瀏覽器設定中允許麥克風權限。"
   },
   "card": {
-    "email": {
-      "name": "郵件",
-      "message": "內文",
-      "badAddress": "請輸入有效的電子郵件地址。",
-      "empty": "請先填寫主旨或內文。",
-      "status": {
-        "open": "草稿",
-        "sending": "傳送中…",
-        "sent": "已傳送",
-        "failed": "未傳送",
-        "discarded": "已捨棄"
-      }
-    },
-    "bestFit": "最適合",
+    "aria": "來自代理的卡片",
     "choose": "選擇",
-    "chosen": "已選擇",
-    "choice": "我選擇{{option}}",
-    "yes": "是",
-    "no": "否"
+    "runsAs": "以 {{account}} 的身分{{action}}",
+    "discard": "捨棄",
+    "again": "再次{{label}}",
+    "running": "執行中…",
+    "done": "已完成",
+    "answered": "已傳送給 CraftBot",
+    "discarded": "已捨棄",
+    "failed": "未能成功：{{reason}}",
+    "unknown": "可能已經執行：沒有收到回應（{{reason}}）。重試前請先在應用程式中確認。",
+    "notConnected": "未連線，因此沒有執行任何操作。請在 CraftBot 恢復後重試。"
   },
   "question": {
     "aria": "來自代理的問題",

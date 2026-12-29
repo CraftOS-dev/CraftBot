@@ -45,4 +45,4 @@ def test_render_ui_is_compiled_only_in_the_browser_edition(monkeypatch):
     # Only the browser-only action goes; the rest of core stays.
     monkeypatch.setenv(edition.ENV_VAR, "browser")
     browser_actions = action_set_manager.compile_action_list([])
-    assert set(browser_actions) - set(terminal_actions) == {"render_ui", "show_card"}
+    assert set(browser_actions) - set(terminal_actions) == {"render_ui"}

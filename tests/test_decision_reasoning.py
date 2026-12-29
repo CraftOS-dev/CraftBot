@@ -72,7 +72,7 @@ def _examples(text: str):
 
 @pytest.mark.parametrize(
     "template, removed, examples",
-    [(SELECT_ACTION_INSTRUCTIONS, 4, 3), (SUBAGENT_DECISION_INSTRUCTIONS, 1, 0)],
+    [(SELECT_ACTION_INSTRUCTIONS, 3, 2), (SUBAGENT_DECISION_INSTRUCTIONS, 1, 0)],
 )
 def test_without_reasoning_drops_only_the_field(template, removed, examples):
     rendered = template.format(action_candidates='{"name": "send_message"}')

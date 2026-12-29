@@ -118,6 +118,7 @@ class EventTransformer:
                 "questions": event.questions,
                 "attachments": event.attachments,
                 "ui_artifact": event.ui_artifact,
+                "card": event.card,
                 # The run of the action that sent it: the chat matches it to
                 # the message it showed while the reply was written.
                 "client_id": event.action_id,
