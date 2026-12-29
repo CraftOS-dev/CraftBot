@@ -103,7 +103,10 @@ def chat(tmp_path, gmail, monkeypatch):
         )
         return storage.get_card("main", card_id)["state"]
 
-    return SimpleNamespace(show=show, push=push, recorded=recorded, logged=logged, gmail=gmail)
+    return SimpleNamespace(
+        show=show, push=push, recorded=recorded, logged=logged, gmail=gmail,
+        words=lambda card_id: storage.get_card("main", card_id)["text"],
+    )
 
 
 def _sent(gmail):
@@ -135,8 +138,9 @@ def test_the_email_leaves_from_the_account_the_user_picked(chat):
 
 def test_a_dropped_connection_may_have_sent_it(chat):
     chat.gmail.answers.append(httpx.ReadTimeout("The read operation timed out"))
-    state = asyncio.run(chat.push(chat.show()))
-    assert state["status"] == "unknown"
+    card_id = chat.show()
+    assert asyncio.run(chat.push(card_id))["status"] == "unknown"
+    assert "may have happened" in chat.words(card_id)
 
 
 def test_an_error_from_gmail_can_be_tried_again(chat):

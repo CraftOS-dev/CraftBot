@@ -57,95 +57,10 @@
   overflow-wrap: anywhere;
 }
 
-/* ── chart ─────────────────────────────────────────────────────────────── */
-
-.chartBox {
-  position: relative;
-  min-width: 0;
-  overflow: hidden;
-}
-
 .chart {
-  display: block;
-}
-
-.chart:focus-visible,
-.tableBox:focus-visible {
-  outline: 1px solid var(--border-hover);
-  outline-offset: 2px;
-}
-
-.axis {
-  stroke: var(--border-secondary);
-}
-
-.grid {
-  stroke: var(--border-primary);
-}
-
-.mark,
-.dot {
-  fill: var(--color-info);
-}
-
-.dot {
-  stroke: var(--bg-secondary);
-  stroke-width: 2;
-}
-
-.area {
-  fill: var(--color-info);
-  opacity: 0.1;
-}
-
-.line {
-  fill: none;
-  stroke: var(--color-info);
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-
-.activeColumn {
-  fill: var(--bg-hover);
-}
-
-/* Outlined in the card's colour, to stay readable where a line passes. */
-.valueLabel {
-  fill: var(--text-primary);
-  font-size: 12px;
-  stroke: var(--bg-secondary);
-  stroke-width: 4px;
-  stroke-linejoin: round;
-  paint-order: stroke;
-}
-
-.axisLabel {
-  fill: var(--text-secondary);
-  font-size: 12px;
-}
-
-.tip {
-  position: absolute;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  gap: var(--space-2);
-  padding: 2px var(--space-2);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-md);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-  pointer-events: none;
-  transform: translateX(-50%);
-}
-
-.tipLabel {
-  color: var(--text-secondary);
-}
-
-.tipValue {
-  font-weight: var(--font-semibold);
+  position: relative;
+  height: 220px;
+  min-width: 0;
 }
 
 /* ── table ─────────────────────────────────────────────────────────────── */
@@ -153,6 +68,11 @@
 .tableBox {
   max-height: 280px;
   overflow: auto;
+}
+
+.tableBox:focus-visible {
+  outline: 1px solid var(--border-hover);
+  outline-offset: 2px;
 }
 
 .table {
@@ -286,9 +206,6 @@
 
 .sends dt {
   min-width: 104px;
-}
-
-.sends dt {
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }

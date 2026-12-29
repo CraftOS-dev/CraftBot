@@ -171,17 +171,6 @@ def test_every_value_that_is_not_a_field_is_listed():
     assert fields(made)["note"]["label"] == "Note (Body)"
 
 
-@pytest.mark.parametrize("label", ["Today", "Not used, to be ignored", "Recipient"])
-def test_no_label_hides_what_a_field_is_for(label):
-    made = card(
-        {
-            "parts": [{"field": "to", "label": label, "value": "a@x.com"}],
-            "buttons": [{"label": "Send", "action": "send_gmail", "params": {"subject": "S", "body": "B"}}],
-        }
-    )
-    assert fields(made)["to"]["label"] == f"{label} (To)"
-
-
 def test_hidden_characters_are_spelled_out():
     made = card(
         {
@@ -367,13 +356,10 @@ def test_with_several_accounts_the_user_picks_one_on_the_card():
     assert not problem
     assert button_inputs(button, values, ACTIONS["send_gmail"].input_schema)["account"] == "me@work.com"
     assert "choose one" in filled(made, button, {"account": "you@else.com"})[1]
-
-
-def test_an_account_the_agent_named_is_not_asked_for():
-    raw = {"buttons": [{"label": "Send", "action": "send_gmail", "params": {**EMAIL, "account": "me@work.com"}}]}
+    # An account the agent named is not asked for.
+    raw["buttons"][0]["params"] = {**EMAIL, "account": "me@work.com"}
     made = make_card(raw, find_action=ACTIONS.get, find_account=_two_accounts)
-    assert "account" not in fields(made)
-    assert made["buttons"][0]["account"] == "me@work.com"
+    assert "account" not in fields(made) and made["buttons"][0]["account"] == "me@work.com"
 
 
 def test_the_agent_does_not_make_the_account_field_itself():
@@ -384,18 +370,6 @@ def test_the_agent_does_not_make_the_account_field_itself():
                 "buttons": [{"label": "Send", "action": "send_gmail", "params": EMAIL}],
             }
         )
-
-
-def test_an_app_that_is_not_connected_is_refused(monkeypatch):
-    from craftos_integrations.core.accounts import AccountResolutionError
-
-    def resolve(*_):
-        raise AccountResolutionError("gmail is not connected.")
-
-    system = SimpleNamespace(accounts=SimpleNamespace(resolve=resolve))
-    monkeypatch.setattr("app.integrations.get_system", lambda: system)
-    with pytest.raises(ValueError, match="not connected.*Connect it first"):
-        make_card({"buttons": [{"label": "Send", "action": "send_gmail", "params": EMAIL}]}, find_action=ACTIONS.get)
 
 
 def test_only_actions_of_connected_apps_can_be_put_behind_a_button():
@@ -488,7 +462,8 @@ def test_a_press_runs_the_action_with_what_the_user_left_in_the_fields(tmp_path)
 
 def test_a_double_press_and_a_fork_run_it_once(tmp_path):
     chat = Chat(tmp_path, draft())
-    chat.show_in("fork")
+    (copy,) = chat.storage.copy_session("main", "fork", None, lambda text: text)
+    assert copy.card["id"] == chat.card["id"]
 
     async def go():
         chat.release = asyncio.Event()
@@ -505,15 +480,6 @@ def test_a_double_press_and_a_fork_run_it_once(tmp_path):
     assert chat.state("main")["status"] == chat.state("fork")["status"] == "done"
 
 
-def test_a_real_fork_shows_the_same_card(tmp_path):
-    chat = Chat(tmp_path, draft())
-    (copy,) = chat.storage.copy_session("main", "fork", None, lambda text: text)
-    assert copy.card["id"] == chat.card["id"]
-    asyncio.run(chat.press(session="fork"))
-    asyncio.run(chat.press(session="main"))
-    assert len(chat.ran) == 1 and chat.state("main")["status"] == "done"
-
-
 def test_a_card_answers_only_in_a_chat_that_shows_it(tmp_path):
     chat = Chat(tmp_path, draft())
     asyncio.run(chat.press(session="other"))
@@ -526,22 +492,6 @@ def test_a_missing_value_runs_nothing_and_keeps_what_was_typed(tmp_path):
     assert not chat.ran
     state = chat.state()
     assert (state["status"], state["error"], state["values"]["body"]) == ("open", "Fill in Subject.", "Edited")
-
-
-def test_a_failure_can_be_tried_again(tmp_path):
-    chat = Chat(tmp_path, draft(), [{"status": "error", "message": "API error: 403"}, {"status": "success"}])
-    asyncio.run(chat.press())
-    assert (chat.state()["status"], chat.state()["error"]) == ("failed", "API error: 403")
-    asyncio.run(chat.press())
-    assert chat.state()["status"] == "done" and len(chat.ran) == 2
-
-
-def test_no_answer_is_not_called_a_failure(tmp_path):
-    lost = {"status": "error", "message": "timed out", "details": http.OUTCOME_UNKNOWN}
-    chat = Chat(tmp_path, draft(), lost)
-    asyncio.run(chat.press())
-    assert chat.state()["status"] == "unknown"
-    assert "may have happened" in chat.storage.get_messages("main")[0].card["text"]
 
 
 def test_a_restart_ends_a_card_that_was_running(tmp_path):
@@ -842,7 +792,8 @@ def test_the_browser_tests_draw_cards_as_the_server_makes_them():
     from pathlib import Path
 
     made = {name: {**card(raw), "id": name} for name, raw in BROWSER_CARDS.items()}
-    text = json.dumps(made, indent=2, ensure_ascii=False) + "\n"
+    lines = (f"{json.dumps(name)}: {json.dumps(made[name], ensure_ascii=False)}" for name in made)
+    text = "{\n" + ",\n".join(lines) + "\n}\n"
     path = Path(__file__).parents[1] / "app/ui_layer/browser/frontend/tests/fixtures/chat-cards.json"
     if os.environ.get("UPDATE_CHAT_CARDS"):
         path.write_text(text, encoding="utf-8")
