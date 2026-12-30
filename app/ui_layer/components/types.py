@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 import time
+import uuid
 
 
 @dataclass
@@ -128,7 +129,9 @@ class ChatMessage:
     def __post_init__(self) -> None:
         """Generate message_id if not provided; normalize session id."""
         if self.message_id is None:
-            self.message_id = f"{self.sender}:{self.timestamp}"
+            # Not the time alone: two chats can get a message in the same
+            # moment, and storage keeps one message for each id.
+            self.message_id = f"{self.sender}:{self.timestamp}:{uuid.uuid4().hex[:12]}"
         if not self.session_id:
             self.session_id = "main"
 

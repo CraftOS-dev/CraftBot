@@ -17,6 +17,9 @@ const PROTOCOL = 1;
 const RECONNECT_MS = [500, 1000, 2000, 4000, 8000];
 const HELLO_MS = 15_000;
 const PING_MS = 30_000;
+// CraftBot reads messages up to 100 MB (browser_adapter.py). Files grow by a
+// third on the way.
+const MESSAGE_BYTES = 100 * 1024 * 1024;
 
 /** An error whose text the user reads. `code` says what kind it is. */
 export class CraftBotError extends Error {
@@ -43,6 +46,7 @@ export function readJson(file) {
 export class CraftBot extends EventEmitter {
   #socket = null;
   #connecting = null;
+  #trying = null;
   #requests = new Map();
   #nextId = 1;
   #closed = false;
@@ -67,7 +71,7 @@ export class CraftBot extends EventEmitter {
   /** "missing", "needed" (its first setup is not done) or "done". */
   get setup() {
     if (!this.installed) return "missing";
-    if (this.info) return this.info.setupNeeded ? "needed" : "done";
+    if (this.connected) return this.info.setupNeeded ? "needed" : "done";
     const saved = readJson(path.join(this.stateDir, "app", "config", "onboarding_config.json"));
     return saved?.hard_completed ? "done" : "needed";
   }
@@ -143,8 +147,17 @@ export class CraftBot extends EventEmitter {
     return Number.isInteger(ui?.backend_port) ? ui.backend_port : null;
   }
 
-  /** False when CraftBot is not running. Throws when it is too old. */
+  /** False when CraftBot is not running. Throws when it is too old. There is
+   *  one connection: whoever asks while one is made waits for that one. */
   async #tryConnect() {
+    if (this.#socket) return true;
+    this.#trying ??= this.#connect().finally(() => {
+      this.#trying = null;
+    });
+    return this.#trying;
+  }
+
+  async #connect() {
     const port = this.#backendPort();
     if (!port) return false;
     let token;
@@ -169,6 +182,10 @@ export class CraftBot extends EventEmitter {
       socket.close();
       if (!hello) return false;
       throw new CraftBotError("Restart CraftBot to finish its update.", "restart");
+    }
+    if (this.#closed) {
+      socket.close();
+      return false;
     }
     this.info = hello.data;
     this.connection++;
@@ -215,9 +232,10 @@ export class CraftBot extends EventEmitter {
   async reconnect(giveUpMs) {
     const until = Date.now() + giveUpMs;
     for (let i = 0; !this.#closed && !this.#socket; i++) {
+      // First a pause: one that is stopping still answers for a moment.
+      await sleep(RECONNECT_MS[Math.min(i, RECONNECT_MS.length - 1)]);
       if (await this.#tryConnect()) return true;
       if (Date.now() > until) return false;
-      await sleep(RECONNECT_MS[Math.min(i, RECONNECT_MS.length - 1)]);
     }
     return this.connected;
   }
@@ -226,9 +244,14 @@ export class CraftBot extends EventEmitter {
   request(type, data = {}) {
     if (!this.#socket) return Promise.reject(new CraftBotError("CraftBot is not connected.", "lost"));
     const requestId = `r${this.#nextId++}`;
+    const text = JSON.stringify({ ...data, type, requestId });
+    // CraftBot would close the connection.
+    if (Buffer.byteLength(text) > MESSAGE_BYTES) {
+      return Promise.reject(new CraftBotError("The message is too large. Its files can have 70 MB together.", "too_large"));
+    }
     return new Promise((resolve, reject) => {
       this.#requests.set(requestId, { resolve, reject });
-      this.#socket.send(JSON.stringify({ ...data, type, requestId }));
+      this.#socket.send(text);
     });
   }
 

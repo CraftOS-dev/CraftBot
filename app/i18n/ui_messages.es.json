@@ -18,6 +18,10 @@
   "session_fork_title": "{title} (bifurcación)",
   "project_folder_missing_title": "No se encontró la carpeta del proyecto",
   "project_folder_missing": "La carpeta del proyecto no existe: {folder}. Restáurala o inicia un chat nuevo en otra carpeta.",
+  "project_folder_none": "No se indicó ninguna carpeta del proyecto.",
+  "project_folder_not_full": "La carpeta del proyecto debe ser una ruta completa: {folder}",
+  "project_folder_not_there": "La carpeta no existe: {folder}",
+  "project_folder_not_opened": "No se puede abrir esta carpeta: {folder} ({reason})",
   "session_fork_busy": "El agente sigue trabajando. Prueba /fork de nuevo cuando termine.",
   "session_fork_empty": "Todavía no hay nada que bifurcar.",
 

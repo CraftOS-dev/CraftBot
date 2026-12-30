@@ -30,7 +30,6 @@ from dataclasses import asdict, dataclass, field
 from enum import Enum
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
 
-from agent_core.core.impl.action.context import current_action_run_id
 from agent_core.utils.logger import logger
 
 
@@ -61,7 +60,8 @@ class ApprovalRequest:
     inputs: Dict[str, Any]
     created_at: float
     expires_at: float
-    # The run of the action it is about: the id of its row in the chat.
+    # The id of the action's row in the chat; None for a sub-agent's action,
+    # which has none there.
     run_id: Optional[str] = None
     # What "allow for this session" grants; not shown on the card.
     grant_key: str = ""
@@ -215,6 +215,7 @@ class ApprovalBroker:
         grant_scope: str = "action",
         command_keys: Tuple[str, ...] = (),
         chat: Optional[Any] = None,
+        run_id: Optional[str] = None,
     ) -> Decision:
         now = time.time()
         request = ApprovalRequest(
@@ -228,7 +229,7 @@ class ApprovalBroker:
             inputs=_preview(inputs, command_keys),
             created_at=now,
             expires_at=now + timeout_s,
-            run_id=current_action_run_id.get(),
+            run_id=run_id,
             grant_key=grant_key or action_name,
             grant_scope=grant_scope,
             chat=chat,

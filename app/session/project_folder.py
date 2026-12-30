@@ -17,6 +17,8 @@ from pathlib import Path
 from string import ascii_uppercase
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Tuple
 
+from app.i18n import tui
+
 if TYPE_CHECKING:
     from app.subagent.worktree import Worktree
 
@@ -58,13 +60,13 @@ class Project:
 def _checked(path: Any) -> str:
     text = path.strip() if isinstance(path, str) else ""
     if not text:
-        raise ProjectFolderError("No project folder was given.")
+        raise ProjectFolderError(tui("project_folder_none"))
     text = os.path.expanduser(text)
     if not os.path.isabs(text):
-        raise ProjectFolderError(f"The project folder must be a full path: {text}")
+        raise ProjectFolderError(tui("project_folder_not_full", folder=text))
     text = os.path.normpath(text)
     if not os.path.isdir(text):
-        raise ProjectFolderError(f"The project folder does not exist: {text}")
+        raise ProjectFolderError(tui("project_folder_not_there", folder=text))
     return text
 
 
@@ -84,9 +86,12 @@ def checked_project(folder: Any, extra: Iterable[Any] = ()) -> Project:
 def _drives() -> List[str]:
     if os.name != "nt":
         return ["/"]
-    return [
-        f"{letter}:\\" for letter in ascii_uppercase if os.path.exists(f"{letter}:\\")
-    ]
+    # Windows knows them. To ask each drive instead can take many seconds: a
+    # network drive that is not connected answers only after a timeout.
+    import ctypes
+
+    known = ctypes.windll.kernel32.GetLogicalDrives()
+    return [f"{x}:\\" for place, x in enumerate(ascii_uppercase) if known >> place & 1]
 
 
 def _is_hidden(entry: os.DirEntry) -> bool:
@@ -113,7 +118,7 @@ def browse(path: Any = None) -> Dict[str, Any]:
                     continue  # a folder this user may not read
     except OSError as exc:
         raise ProjectFolderError(
-            f"This folder cannot be opened: {folder} ({exc.strerror})"
+            tui("project_folder_not_opened", folder=folder, reason=str(exc.strerror))
         ) from exc
     found.sort(key=lambda item: item["name"].casefold())
     parent = os.path.dirname(folder)

@@ -18,6 +18,10 @@
   "session_fork_title": "{title}（分支）",
   "project_folder_missing_title": "找不到專案資料夾",
   "project_folder_missing": "專案資料夾不存在：{folder}。請還原該資料夾，或在其他資料夾中開新聊天。",
+  "project_folder_none": "未指定專案資料夾。",
+  "project_folder_not_full": "專案資料夾必須是完整路徑：{folder}",
+  "project_folder_not_there": "資料夾不存在：{folder}",
+  "project_folder_not_opened": "無法開啟此資料夾：{folder}（{reason}）",
   "session_fork_busy": "代理仍在工作。請在完成後再次使用 /fork。",
   "session_fork_empty": "還沒有可以分支的內容。",
 

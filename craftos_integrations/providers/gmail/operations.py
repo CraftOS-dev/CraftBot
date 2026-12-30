@@ -697,7 +697,7 @@ def build_operations() -> List[Operation]:
             tags=("gmail_drafts", "gmail"),
             unwrap_envelope=True,
             fail_message="Failed to create draft.",
-            local_paths=("attachments", "inline_images"),
+            local_paths=("inline_images",),
             input_schema={
                 "to": {
                     "type": "string",

@@ -63,6 +63,7 @@ class Chat {
     this.connection = 0; // the one it is open on
     this.opening = null;
     this.turns = new Set();
+    this.stopped = new Set(); // ids of messages stopped while CraftBot was away
     this.approvals = new Map(); // id -> the request that is open in the app
     this.form = null;
     this.reasoning = null; // { model, choices, current }
@@ -75,7 +76,6 @@ class Turn {
   constructor() {
     this.waiting = new Set(); // ids of messages CraftBot works on
     this.unconfirmed = new Set(); // those it may not have yet
-    this.sent = false;
     this.cancelled = false;
     this.done = new Promise((resolve, reject) => {
       this.resolve = resolve;
@@ -94,6 +94,7 @@ export class Agent {
     this.craftbot = craftbot;
     this.version = version;
     this.install = install;
+    this.installing = null;
     this.chats = new Map();
     this.client = {};
     this.appName = "";
@@ -113,7 +114,7 @@ export class Agent {
       return await handler.call(this, params, context);
     } catch (error) {
       if (!(error instanceof CraftBotError)) throw error;
-      const codes = { setup: AUTH_REQUIRED, session_unknown: RESOURCE_NOT_FOUND, other_folder: INVALID_PARAMS, project_folder: INVALID_PARAMS };
+      const codes = { setup: AUTH_REQUIRED, session_unknown: RESOURCE_NOT_FOUND, other_folder: INVALID_PARAMS, project_folder: INVALID_PARAMS, too_large: INVALID_PARAMS };
       throw new RpcError(codes[error.code] ?? INTERNAL_ERROR, error.message);
     }
   }
@@ -189,7 +190,10 @@ export class Agent {
     context.onCancel(() => (cancelled = true));
     if (!this.craftbot.installed) {
       if (!this.install) throw new RpcError(INTERNAL_ERROR, this.craftbot.missing);
-      this.craftbot.launcher = await this.install();
+      this.installing ??= this.install().finally(() => {
+        this.installing = null;
+      });
+      this.craftbot.launcher = await this.installing;
     }
     const { code, output } = await this.craftbot.run(["open"]);
     if (code !== 0) throw new RpcError(INTERNAL_ERROR, `CraftBot could not be opened.\n${output.slice(-500)}`);
@@ -220,6 +224,8 @@ export class Agent {
   }
 
   #newChat(id, folders) {
+    const before = this.chats.get(id);
+    if (before) this.#leave(before); // opened again while it is open
     const chat = new Chat(id, folders, (update) => this.#update(chat, update));
     this.chats.set(id, chat);
     return chat;
@@ -287,14 +293,27 @@ export class Agent {
 
   /** Ask CraftBot something about a chat, opened again if it was away. */
   async #about(chat, type, data = {}) {
-    await this.craftbot.ready();
-    if (chat.connection !== this.craftbot.connection) await this.#open(chat, { create: !chat.exists });
+    await this.#opened(chat);
     return this.craftbot.request(type, { sessionId: chat.id, ...data });
+  }
+
+  /** The chat is open on the connection of now. When CraftBot goes away while
+   *  it opens, it opens again. */
+  async #opened(chat) {
+    for (;;) {
+      try {
+        await this.craftbot.ready();
+        if (chat.connection !== this.craftbot.connection) await this.#open(chat, { create: !chat.exists });
+        return;
+      } catch (error) {
+        if (error.code !== "lost") throw error;
+      }
+    }
   }
 
   async #openNow(chat, { create, history = false }) {
     const { connection } = this.craftbot;
-    const awaiting = [...chat.turns].flatMap((turn) => [...turn.waiting]);
+    const awaiting = [...chat.stopped, ...[...chat.turns].flatMap((turn) => [...turn.waiting])];
     const opened = await this.craftbot.request("session_open", {
       sessionId: chat.id,
       cwd: chat.cwd,
@@ -317,12 +336,22 @@ export class Agent {
     for (const approval of opened.approvals ?? []) this.#approval(chat, approval);
     // Messages this app waited for while CraftBot was away.
     for (const [id, { state, error }] of Object.entries(opened.messages ?? {})) {
-      if (state === "open") continue;
+      if (state === "open") {
+        for (const turn of chat.turns) turn.unconfirmed.delete(id); // CraftBot has it
+        continue;
+      }
       if (state === "unknown" && [...chat.turns].some((turn) => turn.unconfirmed.has(id))) continue;
       this.#settled(chat, {
         clientId: id,
         outcome: state === "unknown" ? "failed" : state,
         error: state === "unknown" ? { message: "CraftBot restarted, and this message was lost. Send it again." } : error,
+      });
+    }
+    // Before anything new is sent to the chat: it must not be stopped too.
+    const clientIds = stopWanted(chat);
+    if (clientIds.length) {
+      await this.craftbot.request("session_stop", { sessionId: chat.id, clientIds }).catch((error) => {
+        if (error.code === "lost") throw error; // else the chat is open all the same
       });
     }
     return opened;
@@ -347,6 +376,15 @@ export class Agent {
     };
   }
 
+  /** End what the app has open in a chat: nothing more reaches it there. */
+  #leave(chat) {
+    for (const turn of chat.turns) turn.resolve({ stopReason: "cancelled" });
+    for (const { asked } of chat.approvals.values()) asked.cancel();
+    chat.approvals.clear();
+    chat.form?.cancel();
+    chat.form = null;
+  }
+
   async closeSession({ sessionId }) {
     const chat = this.chats.get(sessionId);
     if (!chat) return {};
@@ -355,6 +393,7 @@ export class Agent {
       await this.craftbot.request("session_close", { sessionId }).catch(() => {});
     }
     this.chats.delete(sessionId);
+    this.#leave(chat);
     return {};
   }
 
@@ -407,13 +446,14 @@ export class Agent {
 
   // ── messages ──
 
-  async prompt({ sessionId, prompt }) {
+  async prompt({ sessionId, prompt }, context) {
     const chat = this.#chat(sessionId);
     const message = userMessage(prompt);
     if (!message.content && !message.attachments.length) return { stopReason: "end_turn" };
     const turn = new Turn();
     chat.turns.add(turn);
     chat.view.stopping = false;
+    context.onCancel(() => void this.cancel({ sessionId }));
     try {
       this.#deliver(chat, turn, message).catch((error) => turn.reject(error));
       return await turn.done;
@@ -429,9 +469,8 @@ export class Agent {
       await this.craftbot.ready().finally(() => clearTimeout(slow));
     }
     if (turn.cancelled) return;
-    if (chat.connection !== this.craftbot.connection) await this.#open(chat, { create: !chat.exists });
+    await this.#opened(chat);
     if (turn.cancelled) return;
-    turn.sent = true;
     await this.#hand(chat, turn, "message", message);
   }
 
@@ -444,7 +483,7 @@ export class Agent {
     turn.waiting.add(id);
     turn.unconfirmed.add(id);
     try {
-      while (turn.waiting.has(id) && !turn.cancelled) {
+      while (turn.unconfirmed.has(id) && turn.waiting.has(id) && !turn.cancelled) {
         try {
           await this.#about(chat, type, { clientId: id, ...data });
           return;
@@ -464,24 +503,31 @@ export class Agent {
     let running = false;
     for (const turn of chat.turns) {
       turn.cancelled = true;
-      if (turn.sent && this.craftbot.connected) running = true;
-      else turn.resolve({ stopReason: "cancelled" });
+      // The turn ends when the work really has. While CraftBot is away it ends
+      // now, and the work when CraftBot is back.
+      if (turn.waiting.size && this.craftbot.connected) {
+        running = true;
+        continue;
+      }
+      for (const id of turn.waiting) chat.stopped.add(id);
+      turn.resolve({ stopReason: "cancelled" });
     }
     chat.form?.cancel();
-    // The turn ends when the work really has.
+    chat.form = null;
     if (running) await this.#stop(chat);
   }
 
   async #stop(chat) {
     try {
-      await this.craftbot.request("session_stop", { sessionId: chat.id });
+      await this.#about(chat, "session_stop", { clientIds: stopWanted(chat) });
     } catch {
-      // Not connected: the message settles when CraftBot is back.
+      // The connection was lost: opening the chat again stops it.
     }
   }
 
   /** A message ended in CraftBot. */
   #settled(chat, { clientId, outcome, error }) {
+    chat.stopped.delete(clientId);
     const turn = [...chat.turns].find((t) => t.waiting.has(clientId));
     if (!turn) return chat.view.flushError();
     turn.waiting.delete(clientId);
@@ -549,6 +595,7 @@ export class Agent {
 
   async #approval(chat, request) {
     if (chat.approvals.has(request.id)) return;
+    // The action of a sub-agent has no row in the chat: it gets its own.
     const row = request.run_id || request.id;
     const title = approvalTitle(request);
     chat.view.waiting(row, title);
@@ -564,12 +611,13 @@ export class Agent {
       },
       options: APPROVAL_OPTIONS,
     });
-    chat.approvals.set(request.id, { asked, row });
+    chat.approvals.set(request.id, { asked, row, own: !request.run_id });
     let decision;
     try {
       const { outcome } = await asked;
       if (outcome?.outcome === "selected") decision = outcome.optionId;
     } catch {
+      if (chat.approvals.get(request.id)?.asked !== asked) return; // it ended meanwhile
       this.#tell(chat, "This app cannot ask you. Answer the request in CraftBot.", "warning");
       return;
     }
@@ -586,7 +634,8 @@ export class Agent {
     if (!open) return;
     chat.approvals.delete(id);
     open.asked.cancel();
-    if (decision !== "allow_once" && decision !== "allow_session") chat.view.refused(open.row);
+    const allowed = decision === "allow_once" || decision === "allow_session";
+    chat.view.answered(open.row, { allowed, own: open.own });
   }
 
   // ── frames from CraftBot ──
@@ -617,9 +666,7 @@ export class Agent {
       }
       case "session_busy":
         // The user stopped a message that CraftBot had not read yet.
-        if (data.state === "running" && [...chat.turns].some((t) => t.cancelled && t.waiting.size)) {
-          void this.#stop(chat);
-        }
+        if (data.state === "running" && stopWanted(chat).length) void this.#stop(chat);
         return;
       case "session_deleted":
         chat.exists = false;
@@ -645,11 +692,13 @@ export class Agent {
       why = error.message;
     }
     for (const chat of open) {
-      if (this.chats.get(chat.id) !== chat) continue;
+      // Closed in the app meanwhile: only its work is stopped.
+      if (this.chats.get(chat.id) !== chat && !chat.stopped.size) continue;
       try {
         if (!back) throw new CraftBotError(why);
         if (chat.connection !== this.craftbot.connection) await this.#open(chat, { create: false });
       } catch (error) {
+        if (error.code === "lost") return; // away again: its next "down" goes on
         for (const turn of chat.turns) turn.reject(new RpcError(INTERNAL_ERROR, error.message));
       }
     }
@@ -669,6 +718,11 @@ const METHODS = {
   "session/cancel": Agent.prototype.cancel,
   "session/set_config_option": Agent.prototype.setOption,
 };
+
+/** Ids of the messages the user stopped that have not ended in CraftBot. */
+function stopWanted(chat) {
+  return [...chat.stopped, ...[...chat.turns].flatMap((turn) => (turn.cancelled ? [...turn.waiting] : []))];
+}
 
 /** The pickers of a chat: the reasoning level, and the model that is used. */
 function configOf(chat) {

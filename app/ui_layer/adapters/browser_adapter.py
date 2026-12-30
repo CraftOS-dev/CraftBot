@@ -474,8 +474,7 @@ class BrowserChatComponent(ChatComponentProtocol):
                         for o in message.options
                     ]
                 stored = StoredChatMessage(
-                    message_id=message.message_id
-                    or f"{message.sender}:{message.timestamp}",
+                    message_id=message.message_id,
                     sender=message.sender,
                     content=message.content,
                     style=message.style,
@@ -1758,6 +1757,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         runs as its own task: a stop never waits behind another one."""
         from aiohttp import WSMsgType
 
+        if self._acp.closed:
+            return
         channel = ClientChannel(ws)
         self._acp.attach(ws, channel)
         try:

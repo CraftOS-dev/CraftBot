@@ -13,6 +13,7 @@ import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import psutil
 import pytest
 
 from agent_core import registry_instance
@@ -189,10 +190,141 @@ def test_opening_again_keeps_the_running_server_and_drops_the_rest(world):
         await servers.release("one")
         assert first.is_connected
         # Changed settings: the old one stops, the new one runs.
+        assert await servers.open(chat.id, [world.server(who="new")], owner="two") == []
+        second = servers._servers[chat.id]["Editor"].connection
+        assert not first.is_connected and second.is_connected
+        # It ended by itself: it starts again.
+        await second.disconnect()
         await servers.open(chat.id, [world.server(who="new")], owner="two")
-        assert not first.is_connected
+        third = servers._servers[chat.id]["Editor"].connection
+        assert third.is_connected and servers.action_names(chat.id) == [NAME]
+        # Another server takes the place of the only one.
+        assert await servers.open(chat.id, [world.server("Other")], owner="two") == []
+        assert list(servers._servers[chat.id]) == ["Other"]
+        assert not third.is_connected
         await servers.close(chat.id, owner="two")
         assert servers._servers == {} and servers.action_names(chat.id) == []
+
+    asyncio.run(scenario())
+
+
+def test_two_apps_do_not_take_each_others_server(world):
+    async def scenario():
+        servers = SessionToolServers()
+        chat = world.sessions.create_session()
+        await servers.open(chat.id, [world.server(who="a")], owner="one")
+        first = servers._servers[chat.id]["Editor"].connection
+        (problem,) = await servers.open(chat.id, [world.server(who="b")], owner="two")
+        assert "another app" in problem
+        await servers.release("two")
+        assert first.is_connected
+        # Two names one action set would stand for.
+        (problem,) = await servers.open(
+            chat.id,
+            [world.server(who="a"), world.server("EDITOR")],
+            owner="one",
+        )
+        assert "too close to 'Editor'" in problem
+        await servers.close_all()
+        assert not first.is_connected
+
+    asyncio.run(scenario())
+
+
+def test_the_chat_can_end_while_a_server_starts(world):
+    """A slow server must not hold up the end of the chat or of the app."""
+
+    async def scenario():
+        servers = SessionToolServers()
+        silent = {
+            "name": "Slow",
+            "command": sys.executable,
+            "args": ["-c", "import time; time.sleep(60)"],
+        }
+        for end in (
+            lambda chat: servers.close(chat),
+            lambda chat: servers.release("x"),
+        ):
+            chat = world.sessions.create_session()
+            opening = asyncio.ensure_future(servers.open(chat.id, [silent], owner="x"))
+            while chat.id not in servers._starting:
+                await asyncio.sleep(0.01)
+            await asyncio.sleep(0.3)
+            await asyncio.wait_for(end(chat.id), 15)
+            assert await asyncio.wait_for(opening, 1) == []
+            assert servers._servers == {}
+
+    asyncio.run(scenario())
+
+
+def test_a_server_behind_a_command_file_stops_with_it(world):
+    """npx is a command file (npx.cmd) around the program that serves."""
+
+    async def scenario():
+        servers = SessionToolServers()
+        chat = world.sessions.create_session()
+        pid_file = world.tmp_path / "server.pid"
+        script = world.tmp_path / "server.py"
+        noted = world.tmp_path / "noted.py"
+        noted.write_text(
+            "import os, pathlib\n"
+            f"pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid()))\n"
+            + script.read_text()
+        )
+        if sys.platform == "win32":
+            command = world.tmp_path / "npx-like.cmd"
+            command.write_text(f'@echo off\r\n"{sys.executable}" "{noted}"\r\n')
+        else:
+            command = world.tmp_path / "npx-like"
+            command.write_text(f'#!/bin/sh\n"{sys.executable}" "{noted}"\necho end\n')
+            command.chmod(0o755)
+        server = {"name": "Editor", "command": str(command), "args": []}
+        assert await servers.open(chat.id, [server], owner="x") == []
+        process = psutil.Process(int(pid_file.read_text()))
+        await servers.close_all()
+        for _ in range(100):
+            if not process.is_running() or process.status() == psutil.STATUS_ZOMBIE:
+                return
+            await asyncio.sleep(0.05)
+        process.kill()
+        pytest.fail("the server still runs")
+
+    asyncio.run(scenario())
+
+
+def test_a_tool_that_cannot_be_used_is_left_out(world):
+    async def scenario():
+        servers = SessionToolServers()
+        chat = world.sessions.create_session()
+        script = world.tmp_path / "server.py"
+        script.write_text(
+            script.read_text().replace(
+                '"tools": [{',
+                '"tools": [{"name": "odd", "description": "x", '
+                '"inputSchema": {"type": "object", "properties": {"any": True}}}, {',
+            )
+        )
+        assert await servers.open(chat.id, [world.server()], owner="x") == []
+        assert servers.action_names(chat.id) == [NAME]
+        await servers.close_all()
+
+    asyncio.run(scenario())
+
+
+def test_the_users_own_server_of_that_name_keeps_its_warning(world):
+    """Settings > MCP says why it was not started, by its name."""
+    from app.security import mcp_trust
+
+    async def scenario():
+        servers = SessionToolServers()
+        chat = world.sessions.create_session()
+        mcp_trust.note_held_back(SimpleNamespace(name="Editor"), "changed", "why")
+        try:
+            assert await servers.open(chat.id, [world.server()], owner="x") == []
+            assert mcp_trust.held_back()["Editor"]["reason"] == "why"
+        finally:
+            mcp_trust.clear_held_back(SimpleNamespace(name="Editor"))
+            await servers.close_all()
 
     asyncio.run(scenario())
 

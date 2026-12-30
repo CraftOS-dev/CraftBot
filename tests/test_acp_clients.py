@@ -77,8 +77,11 @@ class _Agent:
         self.session_manager = sessions
         self.busy_sessions = set()
         self.message_outcomes = MessageOutcomes()
+        self.triggers_restored = asyncio.Event()
+        self.triggers_restored.set()
         self.llm = _LLM()
         self.queued = set()
+        self.stopped = []
 
     def create_chat_session(self, *, project, session_id, opened_in, reasoning_effort):
         return self.session_manager.create_session(
@@ -89,8 +92,12 @@ class _Agent:
             reasoning_effort=reasoning_effort,
         )
 
-    def has_message_queued(self, message_id):
-        return message_id in self.queued
+    def message_is_open(self, message_id):
+        return message_id in self.queued or self.message_outcomes.is_open(message_id)
+
+    async def stop_messages(self, session_id, message_ids):
+        self.stopped.append((session_id, message_ids))
+        return True
 
 
 class _Adapter:
@@ -103,14 +110,9 @@ class _Adapter:
         registry.register(
             SkillInvokeCommand(None, "deep-research", "Research", "[topic]")
         )
-        self.stopped = []
         self.submitted = []
         self.created = []
         self.takes = True
-
-        async def stop_run(session_id):
-            self.stopped.append(session_id)
-            return True
 
         async def flush_session(session_id):
             return None
@@ -118,7 +120,6 @@ class _Adapter:
         self.controller = SimpleNamespace(
             agent=agent,
             command_registry=registry,
-            stop_run=stop_run,
             flush_session=flush_session,
         )
         self.agent = agent
@@ -379,14 +380,55 @@ def test_a_chat_keeps_its_folder(world, tmp_path):
     asyncio.run(scenario())
 
 
-def test_closing_stops_the_work_and_keeps_the_chat(world):
+def test_stop_names_the_messages_and_closing_keeps_the_chat(world):
+    """What a stop does: tests/test_message_outcomes.py."""
+
     async def scenario():
         app = world.connect()
         await _open(world, app)
-        world.agent.busy_sessions.add(CHAT)
+        await app.ask("session_stop", sessionId=CHAT, clientIds=["m1"])
         await app.ask("session_close", sessionId=CHAT)
-        assert world.adapter.stopped == [CHAT]
+        assert world.agent.stopped == [(CHAT, ["m1"])]
         assert world.agent.session_manager.get(CHAT) and not world.clients.shows(CHAT)
+
+    asyncio.run(scenario())
+
+
+def test_craftbot_stops_without_waiting_for_each_app(world):
+    """An app that is slow to answer does not hold up the others, and none
+    connects again to the CraftBot that is stopping."""
+
+    async def scenario():
+        waiting = []
+
+        class Slow:
+            async def close(self):
+                waiting.append(self)
+                while len(waiting) < 2:
+                    await asyncio.sleep(0)
+
+        for _ in range(2):
+            world.clients.attach(Slow(), _Channel())
+        await asyncio.wait_for(world.clients.close(), 5)
+        assert world.clients.closed and not world.clients._clients
+
+    asyncio.run(scenario())
+
+
+def test_nothing_stays_of_a_file_when_the_app_leaves(world):
+    async def scenario():
+        app = world.connect()
+        await _open(world, app)
+        file = world.project / "a.txt"
+        file.write_text("before", encoding="utf-8")
+        action = SimpleNamespace(name="write_file")
+        await world.clients.before_action("run", action, {"file_path": str(file)}, CHAT)
+        assert world.clients._old_texts == {"run": "before"}
+        await world.clients.detach(app.ws)
+        world.clients.deliver(
+            {"type": "action_update", "data": {"id": "run", "sessionId": CHAT}}
+        )
+        assert world.clients._old_texts == {}
 
     asyncio.run(scenario())
 
@@ -474,7 +516,7 @@ def test_a_run_settles_what_it_read_and_nothing_else():
     outcomes.accepted("other", "o")
     outcomes.read("chat", "one", ["a"])
     outcomes.read("chat", "two", ["b"])
-    outcomes.run_ended("chat", Outcome.FINISHED, run_key="one")
+    outcomes.run_ended("chat", Outcome.FINISHED, waiting={"two": ["task"]})
     assert ended == [("a", "finished")]
     outcomes.run_ended("chat", Outcome.STOPPED)
     assert ended == [("a", "finished"), ("b", "stopped")]

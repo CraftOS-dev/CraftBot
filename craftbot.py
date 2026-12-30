@@ -1121,22 +1121,34 @@ def cmd_acp(args: List[str]) -> int:
     `--setup` is for a terminal: an app offers it to the user before CraftBot
     is set up.
     """
-    if "--setup" in args:
-        code = cmd_tui(["--setup"])
-        if code == 0:
-            print(
-                f"  {GREEN}▸{RESET} {WHITE}CraftBot is set up. Go back to your app.{RESET}"
-            )
-        return code
-    if "--start" in args:
+    import json
+
+    if "--setup" in args or "--start" in args:
+        # The edition with the browser interface, also for the setup in the
+        # terminal: CraftBot goes on running, and the user opens it there.
         url, started = _running_or_start(
             [],
             lambda text: None,
             lambda: cmd_start(["--no-open-browser"], desktop_icon=False),
         )
-        return 0 if url or started else 1
-
-    import json
+        if not (url or started):
+            return 1
+        if "--start" in args:
+            return 0
+        code = cmd_tui(["--setup"])
+        if code:
+            return code
+        # The client also ends without an error when the user closes it early.
+        if not _is_set_up():
+            print(
+                f"  {WHITE}The setup is not finished. To go on with it, run this "
+                f"command again.{RESET}"
+            )
+            return 1
+        print(
+            f"  {GREEN}▸{RESET} {WHITE}CraftBot is set up. Go back to your app.{RESET}"
+        )
+        return 0
 
     from app import node_runtime
 
@@ -1172,10 +1184,28 @@ def cmd_acp(args: List[str]) -> int:
     if _PLATFORM != "win32":
         # The app's signals and pipes then belong to the bridge itself.
         os.execve(node, command, env)
+    import ctypes
+
+    # An app can start this without a console: Windows would then open one for
+    # Node, in a window of its own. Node with a hidden console of its own gets
+    # the app's pipes only when they are named.
+    hidden = {} if ctypes.windll.kernel32.GetConsoleWindow() else _quiet_windows_flags()
+    pipes = {"stdin": sys.stdin, "stdout": sys.stdout, "stderr": sys.stderr}
     try:
-        return subprocess.run(command, env=env).returncode
+        return subprocess.run(command, env=env, **pipes, **hidden).returncode
     except KeyboardInterrupt:
         return 130
+
+
+def _is_set_up() -> bool:
+    """Whether the user finished the first setup of this CraftBot."""
+    import json
+
+    saved = paths.STATE_ROOT / "app" / "config" / "onboarding_config.json"
+    try:
+        return bool(json.loads(saved.read_text(encoding="utf-8"))["hard_completed"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def _running_ui_url(args: List[str]) -> Optional[str]:

@@ -12,9 +12,10 @@ outcome for it:
 - ``failed``: that run ended on an error (its text is for the user);
 - ``command``: it was a slash command, and it ran.
 
-A message is open from the moment the agent accepts it. The run that reads it
-settles it. Nothing here is saved: after a restart, the messages of queued
-triggers are read again and settle as usual.
+A message is open from the moment the agent accepts it. The run whose turn
+takes it from the queue settles it. Nothing here is saved: the ids travel with
+the message in its trigger, then with its run from turn to turn (RUN_IDS_KEY),
+so a run that goes on after a restart still settles them.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from collections import OrderedDict
 from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any, Callable, Container, Dict, Iterable, List, Optional
 
 from app.logger import logger
 
@@ -32,6 +33,9 @@ from app.logger import logger
 current_message_id: ContextVar[Optional[str]] = ContextVar(
     "current_message_id", default=None
 )
+
+# Where a run's triggers carry the ids of the messages it took in.
+RUN_IDS_KEY = "app_message_ids"
 
 # How many past outcomes are kept, for an app that was disconnected when its
 # message ended and asks again.
@@ -76,21 +80,24 @@ class MessageOutcomes:
     def read(self, session_id: str, run_key: Optional[str], ids: Iterable[str]) -> None:
         """A run took these messages in."""
         for message_id in ids:
-            self._open[message_id] = [session_id, run_key]
+            if message_id not in self._settled:
+                self._open[message_id] = [session_id, run_key]
 
     def run_ended(
         self,
         session_id: str,
         outcome: Outcome,
         *,
-        run_key: Optional[str] = None,
+        waiting: Container[Optional[str]] = (),
         error: Optional[Dict[str, str]] = None,
     ) -> None:
-        """A run of the session ended: settle the messages it read (with no
-        ``run_key``, those of every run). Messages still in the queue stay
-        open: they start the next run."""
+        """The run at work in the session ended: settle the messages read so
+        far. Those of the runs in ``waiting`` (keys of runs that wait for
+        their background tasks) stay open, and so do messages still in the
+        queue: they start the next run. The run's own key does not name its
+        messages: it changes when a new message joins the run."""
         for message_id, (session, key) in list(self._open.items()):
-            if session == session_id and key is not None and run_key in (None, key):
+            if session == session_id and key is not None and key not in waiting:
                 self.settle(session_id, message_id, outcome, error)
 
     def session_gone(self, session_id: str) -> None:
@@ -123,6 +130,10 @@ class MessageOutcomes:
     def is_open(self, message_id: str) -> bool:
         return message_id in self._open
 
+    def is_read(self, message_id: str) -> bool:
+        """Open, and a run took it in."""
+        return self._open.get(message_id, (None, None))[1] is not None
+
     def outcome_of(self, message_id: str) -> Optional[Settled]:
         return self._settled.get(message_id)
 
@@ -136,10 +147,19 @@ def ids_of(payload: Optional[Dict[str, Any]]) -> List[str]:
     ]
 
 
+def run_ids_of(payload: Optional[Dict[str, Any]]) -> List[str]:
+    """The ids of every message the run of this trigger took in: those of its
+    turns so far, and those that come with the trigger."""
+    carried = (payload or {}).get(RUN_IDS_KEY) or []
+    return list(dict.fromkeys([*carried, *ids_of(payload)]))
+
+
 __all__ = [
     "MessageOutcomes",
     "Outcome",
+    "RUN_IDS_KEY",
     "Settled",
     "current_message_id",
     "ids_of",
+    "run_ids_of",
 ]

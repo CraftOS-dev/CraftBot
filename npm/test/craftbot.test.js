@@ -182,6 +182,8 @@ describe("main", () => {
     assert.equal(await main(["tui", "--folder", "."]), 0);
     assert.deepEqual(recorded(), [`tui --folder ${here}`]);
     assert.deepEqual(withFullFolder(["tui", "--folder=a b", "-x"], here), ["tui", `--folder=${path.join(here, "a b")}`, "-x"]);
+    assert.deepEqual(withFullFolder(["--folder", "~/site"], here), ["--folder", path.join(os.homedir(), "site")]);
+    assert.deepEqual(withFullFolder(["--folder", "~old"], here), ["--folder", path.join(here, "~old")]);
   });
 
   /** `craftbot acp` started by an app: the answers to these requests. */

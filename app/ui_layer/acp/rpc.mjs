@@ -2,7 +2,7 @@
 //
 // Both sides send requests. Nothing but protocol lines may reach stdout.
 
-import { createInterface } from "node:readline";
+import { StringDecoder } from "node:string_decoder";
 
 export const PARSE_ERROR = -32700;
 export const METHOD_NOT_FOUND = -32601;
@@ -34,14 +34,35 @@ export class Rpc {
     this.#output = output;
     this.handler = handler;
     this.closed = new Promise((resolve) => {
-      const lines = createInterface({ input, crlfDelay: Infinity });
-      lines.on("line", (line) => this.#line(line));
-      lines.on("close", resolve);
+      this.#read(input);
+      input.on("end", resolve);
+      input.on("close", resolve);
+      input.on("error", resolve);
     });
   }
 
+  /** Only a line feed ends a line. Node's readline also splits at U+2028 and
+   *  U+2029, which JSON allows inside a text. */
+  #read(input) {
+    const decoder = new StringDecoder("utf8");
+    let begun = [];
+    input.on("data", (chunk) => {
+      const parts = decoder.write(chunk).split("\n");
+      for (const part of parts.slice(0, -1)) {
+        begun.push(part);
+        const line = begun.join("");
+        begun = [];
+        this.#line(line);
+      }
+      begun.push(parts.at(-1));
+    });
+    input.on("end", () => this.#line(begun.join("")));
+  }
+
+  /** An app may read lines with readline: those two characters are escaped. */
   #send(message) {
-    this.#output.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+    const text = JSON.stringify({ jsonrpc: "2.0", ...message });
+    this.#output.write(`${text.replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029")}\n`);
   }
 
   notify(method, params) {

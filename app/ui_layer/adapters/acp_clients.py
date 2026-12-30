@@ -23,7 +23,16 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Awaitable,
+    Callable,
+    Dict,
+    List,
+    Optional,
+    Set,
+)
 
 from agent_core.core.action.project_folder import in_folder
 from agent_core.core.action_framework.registry import action_kind, registry_instance
@@ -107,7 +116,11 @@ class AcpClients:
         self._approvals: Dict[str, str] = {}
         # Old text of the files being written, by run id.
         self._old_texts: Dict[str, Optional[str]] = {}
+        # Ids of messages on their way to the agent.
+        self._submitting: Set[str] = set()
         self._counter = 0
+        # CraftBot is stopping: an app that connects again waits for the next.
+        self.closed = False
 
     # ── connections ──
 
@@ -132,9 +145,13 @@ class AcpClients:
         return any(session_id in c.sessions for c in self._clients.values())
 
     async def close(self) -> None:
-        for ws in list(self._clients):
+        self.closed = True
+
+        async def end(ws: Any) -> None:
             await self.detach(ws)
             await ws.close()
+
+        await asyncio.gather(*map(end, list(self._clients)), return_exceptions=True)
 
     @staticmethod
     def _state() -> Dict[str, Any]:
@@ -152,10 +169,10 @@ class AcpClients:
     def deliver(self, message: Dict[str, Any]) -> None:
         """A frame on its way to CraftBot's windows: the apps that opened its
         chat get it too."""
-        if not self._clients:
-            return
         kind = message.get("type")
         data = message.get("data") or {}
+        if kind == "action_update":
+            self._old_texts.pop(str(data.get("id")), None)
         if kind == "security_approval_resolved":
             session_id = self._approvals.pop(str(data.get("id")), None)
         elif kind in _FRAMES:
@@ -172,8 +189,6 @@ class AcpClients:
             self._approvals[str(data.get("id"))] = session_id
         elif kind == "action_add":
             message = {**message, "data": self._with_details(data)}
-        elif kind == "action_update":
-            self._old_texts.pop(str(data.get("id")), None)
         elif kind == "agent_stream" and data.get("actions"):
             actions = [{**a, "kind": action_kind(a["name"])} for a in data["actions"]]
             message = {**message, "data": {**data, "actions": actions}}
@@ -319,13 +334,15 @@ class AcpClients:
             result = {
                 "error": {"code": "internal", "message": str(exc) or type(exc).__name__}
             }
-        client.channel.send_json(
-            {
-                "type": "acp_reply",
-                "requestId": data.get("requestId"),
-                "data": result or {},
-            }
-        )
+        reply = {
+            "type": "acp_reply",
+            "requestId": data.get("requestId"),
+            "data": result or {},
+        }
+        if "history" in reply["data"]:  # can be many MB
+            client.channel.send_text(await asyncio.to_thread(json.dumps, reply))
+        else:
+            client.channel.send_json(reply)
 
     @property
     def _agent(self) -> Any:
@@ -391,7 +408,7 @@ class AcpClients:
             "reasoning": self._reasoning(session),
             "todos": manager.get_todos(session_id),
             "approvals": self._open_approvals(session_id),
-            "messages": self._outcomes(data.get("awaiting") or ()),
+            "messages": await self._outcomes(data.get("awaiting") or ()),
         }
         if data.get("history"):
             reply["history"] = await self._history(session_id)
@@ -400,17 +417,15 @@ class AcpClients:
     async def _start_tool_servers(
         self, client: _Client, session: Any, data: Dict[str, Any]
     ) -> List[str]:
-        from app.internal_action_interface import InternalActionInterface
-
         servers = data.get("toolServers")
         if servers is None:
             return []
         problems = await tool_servers.open(
             session.id, servers, owner=client.owner, cwd=session.project_folder
         )
-        sets = list(tool_servers.sets_of(session.id))
-        if sets:
-            InternalActionInterface.load_action_sets(sets, session.id)
+        if client not in self._clients.values():  # the app left meanwhile
+            await tool_servers.release(client.owner)
+        tool_servers.deliver(session.id)
         return problems
 
     async def _message(self, client: _Client, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -434,7 +449,7 @@ class AcpClients:
         self._submit(
             session.id,
             message_id,
-            self._adapter.submit_from_app(
+            lambda: self._adapter.submit_from_app(
                 content, data.get("attachments") or [], session.id, message_id
             ),
             Outcome.COMMAND if is_command else Outcome.FAILED,
@@ -448,7 +463,7 @@ class AcpClients:
         self._submit(
             session.id,
             message_id,
-            self._adapter._handle_question_response(
+            lambda: self._adapter._handle_question_response(
                 session.id, str(data.get("messageId") or ""), data.get("answers")
             ),
             # Answered in a CraftBot window first: the run it started there
@@ -458,22 +473,36 @@ class AcpClients:
         return {}
 
     def _submit(
-        self, session_id: str, message_id: str, work: Any, untaken: Outcome
+        self,
+        session_id: str,
+        message_id: str,
+        work: Callable[[], Awaitable[Any]],
+        untaken: Outcome,
     ) -> None:
         """Hand a message to the agent as its own task. ``untaken`` is how it
-        ended when the agent did not take it: a slash command that is done."""
+        ended when the agent did not take it: a slash command that is done.
+        A message that comes twice (an app sends it again when it lost the
+        connection before the answer) is handed on once."""
         outcomes = self._agent.message_outcomes
+        if (
+            message_id in self._submitting
+            or outcomes.outcome_of(message_id)
+            or self._agent.message_is_open(message_id)
+        ):
+            return
+        self._submitting.add(message_id)
 
         async def submit() -> None:
             token = current_message_id.set(message_id)
             error = None
             try:
-                await work
+                await work()
             except Exception as exc:
                 logger.exception("[ACP] A message could not be submitted")
                 error = {"category": "internal", "message": str(exc)}
             finally:
                 current_message_id.reset(token)
+                self._submitting.discard(message_id)
             if outcomes.is_open(message_id) or outcomes.outcome_of(message_id):
                 return
             if untaken is Outcome.FAILED and error is None:
@@ -485,8 +514,10 @@ class AcpClients:
         self._adapter.run_task(submit())
 
     async def _stop(self, client: _Client, data: Dict[str, Any]) -> Dict[str, Any]:
+        """The user stopped, in the app, the messages ``clientIds`` names."""
         session = self._session(client, data)
-        return {"stopped": await self._adapter.controller.stop_run(session.id)}
+        ids = [str(message_id) for message_id in data.get("clientIds") or ()]
+        return {"stopped": await self._agent.stop_messages(session.id, ids)}
 
     async def _approve(self, client: _Client, data: Dict[str, Any]) -> Dict[str, Any]:
         from app.ui_layer.settings.security_settings import answer_approval
@@ -523,10 +554,10 @@ class AcpClients:
         return {"sessions": [self._summary(s) for s in sessions]}
 
     async def _close(self, client: _Client, data: Dict[str, Any]) -> Dict[str, Any]:
-        """The chat was closed in the app: its work stops. The chat stays."""
+        """The chat was closed in the app. The app has stopped its messages
+        (``session_stop``). The chat stays, and so does work that is not of
+        this app."""
         session = self._session(client, data)
-        if session.id in self._agent.busy_sessions:
-            await self._adapter.controller.stop_run(session.id)
         await tool_servers.close(session.id, owner=client.owner)
         client.sessions.discard(session.id)
         return {}
@@ -588,11 +619,14 @@ class AcpClients:
             self._approvals[request["id"]] = session_id
         return waiting
 
-    def _outcomes(self, message_ids: Any) -> Dict[str, Any]:
+    async def _outcomes(self, message_ids: Any) -> Dict[str, Any]:
         """How the messages an app still waits for stand, after it connected
         again: open, ended (its outcome), or unknown (lost)."""
         outcomes = self._agent.message_outcomes
         found: Dict[str, Any] = {}
+        if message_ids:
+            # An app can be back before the work saved for the restart is.
+            await self._agent.triggers_restored.wait()
         for message_id in map(str, message_ids):
             settled = outcomes.outcome_of(message_id)
             if settled is not None:
@@ -601,7 +635,7 @@ class AcpClients:
                     "error": settled.error,
                 }
             else:
-                known = outcomes.is_open(message_id) or self._agent.has_message_queued(
+                known = message_id in self._submitting or self._agent.message_is_open(
                     message_id
                 )
                 found[message_id] = {"state": "open" if known else "unknown"}
@@ -620,18 +654,25 @@ class AcpClients:
                 get_action_storage().get_items, session_id, _HISTORY_ACTIONS
             ),
         )
-        frames = [
-            (m.timestamp, {"type": "chat_message", "data": self._with_files(shown)})
-            for m in messages
-            for shown in [self._adapter.stored_message(m)]
-        ]
-        frames += [
-            (i.created_at, {"type": "action_add", "data": self._with_details(shown)})
-            for i in items
-            for shown in [self._adapter.stored_item(i)]
-        ]
-        frames.sort(key=lambda frame: frame[0])
-        return [frame for _, frame in frames]
+
+        def frames() -> List[Dict[str, Any]]:
+            found = [
+                (m.timestamp, {"type": "chat_message", "data": self._with_files(shown)})
+                for m in messages
+                for shown in [self._adapter.stored_message(m)]
+            ]
+            found += [
+                (
+                    i.created_at,
+                    {"type": "action_add", "data": self._with_details(shown)},
+                )
+                for i in items
+                for shown in [self._adapter.stored_item(i)]
+            ]
+            found.sort(key=lambda frame: frame[0])
+            return [frame for _, frame in found]
+
+        return await asyncio.to_thread(frames)
 
 
 _HANDLERS: Dict[str, Callable[..., Any]] = {

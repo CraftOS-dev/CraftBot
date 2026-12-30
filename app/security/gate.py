@@ -34,6 +34,7 @@ import json
 import os
 from typing import Any, Dict, FrozenSet, Optional
 
+from agent_core.core.impl.action.context import current_action_run_id
 from agent_core.utils.logger import logger
 from app.security import audit
 from app.security.approvals import ApprovalBroker, Decision, broker as default_broker
@@ -328,15 +329,17 @@ class SecurityGate:
         return await self._ask_user(
             policy, action, effects, input_data, run, session,
             reason=reason, detail=detail, because="Auto mode is off", tell=_TELL_USER,
+            stream_id=session_id,
         )
 
     async def _ask_user(
         self, policy, action, effects, input_data, run, session: str, *,
-        reason: str, detail: str, because: str, tell: str,
+        reason: str, detail: str, because: str, tell: str, stream_id: Optional[str],
     ) -> Optional[Dict[str, Any]]:
         """Ask the user on the card, and in their chat app when there is one.
         None when allowed, else the refusal. ``because``: why they are asked;
-        ``tell``: what the agent should do when nobody can be asked."""
+        ``tell``: what the agent should do when nobody can be asked;
+        ``stream_id``: the acting session."""
         grant = grant_key(action, input_data, effects)
         if self.approvals.is_granted(session, grant):
             self._audit(policy, action, effects, "allowed_by_session_grant", session)
@@ -366,6 +369,8 @@ class SecurityGate:
             grant_scope=grant_scope(effects, input_data),
             command_keys=COMMAND_KEYS,
             chat=chat,
+            # A sub-agent's action has no row in the chat.
+            run_id=current_action_run_id.get() if stream_id == session else None,
         )
         if decision == Decision.UNDELIVERED:
             self._audit(policy, action, effects, "refused_no_reviewer", session)
@@ -435,6 +440,7 @@ class SecurityGate:
                 reason="risky_command",
                 detail=f"{risk}; {undecided}" if risk else undecided,
                 because=f"it looks risky ({risk}) and {undecided}" if risk else undecided,
+                stream_id=stream_id,
                 tell=(
                     "This is not a judgement on the command. Nothing is waiting "
                     "for an answer. Tell the user it was not run and why; they "

@@ -3,11 +3,12 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { CraftBot } from "../../app/ui_layer/acp/craftbot.mjs";
 import { FakeCraftBot, projectDir, stateDir } from "./fake_craftbot.mjs";
 
 const MAIN = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../app/ui_layer/acp/main.mjs");
@@ -18,9 +19,9 @@ afterEach(async () => {
 
 /** An app that starts the bridge. `launch` is what runs CraftBot's commands. */
 class App {
-  constructor(dir, { launch = "process.exit(1)", answer = {} } = {}) {
+  constructor(dir, { launch = "process.exit(1)", answer = {}, env = {} } = {}) {
     const launcher = { program: process.execPath, args: ["-e", launch, "--"], cwd: dir };
-    this.child = spawn(process.execPath, [MAIN, "--state-dir", dir, "--launcher", JSON.stringify(launcher), "--version", "1.5.0"], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    this.child = spawn(process.execPath, [MAIN, "--state-dir", dir, "--launcher", JSON.stringify(launcher), "--version", "1.5.0"], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, ...env } });
     this.updates = [];
     this.notes = [];
     this.asked = [];
@@ -33,8 +34,9 @@ class App {
       if (message.method === "session/update") this.updates.push(message.params.update);
       else if (message.method && message.id !== undefined) {
         this.asked.push(message);
-        const result = await answer[message.method]?.(message.params);
-        if (result !== undefined) this.write({ id: message.id, result });
+        const result = await answer[message.method]?.(message.params, message.id);
+        if (result?.error) this.write({ id: message.id, error: result.error });
+        else if (result !== undefined) this.write({ id: message.id, result });
       } else if (message.method) this.notes.push(message);
       else {
         const { resolve, reject } = this.waiting.get(message.id);
@@ -89,10 +91,10 @@ async function until(what, check) {
 const words = (text) => [{ type: "text", text }];
 
 /** An app with a chat, and the CraftBot behind it. */
-async function chat({ answers, capabilities, answer } = {}) {
+async function chat({ answers, capabilities, answer, env } = {}) {
   const bot = await new FakeCraftBot(stateDir(), answers).start();
   open.push(bot);
-  const app = new App(bot.dir, { answer });
+  const app = new App(bot.dir, { answer, env });
   await app.init(capabilities);
   const cwd = projectDir();
   const { sessionId } = await app.request("session/new", { cwd, mcpServers: [] });
@@ -359,13 +361,174 @@ test("CraftBot restarts: chats open again, and a lost message says so", async ()
 test("a message CraftBot never confirmed is sent again", async () => {
   let fail = true;
   const answers = { message: (_data, bot) => { if (!fail) return {}; fail = false; for (const socket of bot.sockets) socket.destroy(); } };
-  const { bot, say } = await chat({ answers });
+  const { app, bot, sessionId, say } = await chat({ answers });
   const turn = say("Go");
   await until("sent twice", () => bot.asked("message").length === 2);
   const [first, second] = bot.asked("message");
   assert.equal(first.clientId, second.clientId);
+  // One connection again: two would show everything twice.
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  assert.deepEqual([bot.sockets.size, bot.connections], [1, 2]);
+  bot.frame("chat_message", { sessionId, style: "agent", messageId: "m", content: "Hi" });
   bot.settle(second);
   assert.deepEqual(await turn, { stopReason: "end_turn" });
+  assert.equal(app.text(), "Hi");
+});
+
+test("after a restart every chat is open on the one connection", async () => {
+  const { app, bot, say, message } = await chat();
+  const first = say("One");
+  const sent = await message();
+  const other = await app.request("session/new", { cwd: projectDir(), mcpServers: [] });
+  bot.answers.session_open = (data) => ({ created: false, session: { id: data.sessionId }, problems: [], commands: [], reasoning: null, todos: [], approvals: [], history: [], messages: Object.fromEntries(data.awaiting.map((id) => [id, { state: "open" }])) });
+  for (const socket of bot.sockets) socket.destroy();
+  const second = app.request("session/prompt", { sessionId: other.sessionId, prompt: words("Two") });
+  const next = await message(1);
+  await until("open again", () => bot.asked("session_open").filter((open) => open.awaiting.includes(sent.clientId)).length);
+  bot.settle(next);
+  bot.settle(sent);
+  assert.deepEqual([await first, await second], [{ stopReason: "end_turn" }, { stopReason: "end_turn" }]);
+  assert.equal(bot.connections, 2);
+});
+
+test("a connection that is lost twice does not fail the message", async () => {
+  const { bot, say, message } = await chat();
+  const turn = say("Go");
+  const sent = await message();
+  let times = 0;
+  bot.answers.session_open = (data) => {
+    if (++times === 1) return void [...bot.sockets].forEach((socket) => socket.destroy());
+    return { created: false, session: {}, problems: [], commands: [], reasoning: null, todos: [], approvals: [], history: [], messages: Object.fromEntries(data.awaiting.map((id) => [id, { state: "open" }])) };
+  };
+  for (const socket of bot.sockets) socket.destroy();
+  await until("open again", () => times === 2);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  bot.settle(sent);
+  assert.deepEqual(await turn, { stopReason: "end_turn" });
+});
+
+test("a connection that is lost while the chat opens does not fail the message", async () => {
+  let times = 0;
+  const answers = { session_open: (data, bot) => {
+    if (++times === 1) return void [...bot.sockets].forEach((socket) => socket.destroy());
+    return { created: true, session: { id: data.sessionId }, problems: [], commands: [], reasoning: null, todos: [], approvals: [], messages: {}, history: [] };
+  } };
+  const { bot, say, message } = await chat({ answers });
+  const turn = say("Go");
+  bot.settle(await message());
+  assert.deepEqual(await turn, { stopReason: "end_turn" });
+  assert.equal(bot.asked("message").length, 1);
+});
+
+test("text with a line separator arrives and leaves whole", async () => {
+  const { app, bot, sessionId, say, message } = await chat();
+  const text = "one\u2028two\u2029three";
+  const turn = say(text);
+  const sent = await message();
+  assert.equal(sent.content, text);
+  bot.frame("chat_message", { sessionId, style: "agent", messageId: "m", content: text });
+  bot.settle(sent);
+  await turn;
+  assert.equal(app.text(), text); // this app reads lines with readline
+});
+
+test("closing a chat ends its message", async () => {
+  const { app, bot, sessionId, say, message } = await chat();
+  const turn = say("Go");
+  await message();
+  await app.request("session/close", { sessionId });
+  assert.deepEqual(await turn, { stopReason: "cancelled" });
+  assert.equal(bot.asked("session_close").length, 1);
+});
+
+test("the app can cancel the request of a message", async () => {
+  const { app, bot, say, message } = await chat();
+  const id = app.next;
+  const turn = say("Go");
+  const sent = await message();
+  app.notify("$/cancel_request", { requestId: id });
+  await until("stop", () => bot.asked("session_stop").length);
+  bot.settle(sent, "stopped");
+  assert.deepEqual(await turn, { stopReason: "cancelled" });
+});
+
+test("stop while a form is open ends the turn, and the next one works", async () => {
+  // This app leaves its form open.
+  const { app, bot, sessionId, say, message } = await chat({ capabilities: { elicitation: { form: {} } } });
+  const turn = say("Go");
+  const sent = await message();
+  bot.frame("chat_message", { sessionId, style: "agent", messageId: "q", content: "Tell me", questions: [{ question: "Color?", options: ["Red", "Blue"] }] });
+  bot.settle(sent);
+  await until("asked", () => app.asked.length);
+  app.notify("session/cancel", { sessionId });
+  assert.deepEqual(await turn, { stopReason: "cancelled" });
+  const next = say("Again");
+  bot.settle(await message(1));
+  assert.deepEqual(await next, { stopReason: "end_turn" });
+});
+
+test("an approval that ended elsewhere is no problem of the app", async () => {
+  let cancel;
+  const { app, bot, sessionId, say, message } = await chat({ answer: { "session/request_permission": () => new Promise((resolve) => (cancel = resolve)) } });
+  const turn = say("Go");
+  const sent = await message();
+  bot.frame("security_approval_request", { id: "p1", run_id: "run1", session_id: sessionId, action_display_name: "Run shell", effects: [], reason: "high_risk", reason_detail: "", inputs: {} });
+  await until("asked", () => cancel);
+  bot.frame("security_approval_resolved", { id: "p1", decision: "allow_once" });
+  await until("told", () => app.notes.some((note) => note.method === "$/cancel_request"));
+  cancel({ error: { code: -32800, message: "Cancelled" } });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  bot.settle(sent);
+  await turn;
+  assert.equal(app.text("agent_thought_chunk"), "");
+});
+
+test("the approval of a sub-agent's action has its own row", async () => {
+  const { app, bot, sessionId, say, message } = await chat();
+  const turn = say("Go");
+  const sent = await message();
+  const request = (id) => ({ id, run_id: null, session_id: sessionId, action_display_name: "Run shell", effects: ["execute"], reason: "high_risk", reason_detail: "", inputs: { command: "x" } });
+  bot.frame("security_approval_request", request("p1"));
+  await until("asked", () => app.asked.length === 1);
+  // The reply of the chat ends while the sub-agent waits.
+  bot.frame("agent_stream", { sessionId, phase: "end", keep: [] });
+  bot.frame("security_approval_resolved", { id: "p1", decision: "allow_once" });
+  bot.frame("security_approval_request", request("p2"));
+  bot.frame("security_approval_resolved", { id: "p2", decision: "deny" });
+  bot.settle(sent);
+  await turn;
+  assert.deepEqual(app.of("tool_call_update").map((u) => [u.toolCallId, u.status]), [["p1", "completed"], ["p2", "failed"]]);
+});
+
+test("CraftBot on this computer is never asked through a proxy", async () => {
+  const proxy = "http://127.0.0.1:9";
+  const { bot, say, message } = await chat({ env: { NODE_USE_ENV_PROXY: "1", HTTP_PROXY: proxy, http_proxy: proxy, NO_PROXY: "", no_proxy: "" } });
+  const turn = say("Go");
+  bot.settle(await message());
+  assert.deepEqual(await turn, { stopReason: "end_turn" });
+});
+
+test("a message larger than CraftBot reads is refused, not sent again and again", async () => {
+  const bot = await new FakeCraftBot(stateDir()).start();
+  open.push(bot);
+  const craftbot = new CraftBot({ stateDir: bot.dir, launcher: {} });
+  await craftbot.ready();
+  await assert.rejects(craftbot.request("message", { content: "x".repeat(100 * 1024 * 1024) }), { code: "too_large" });
+  assert.equal(craftbot.connected, true);
+  craftbot.close();
+});
+
+test("a setup that was finished while CraftBot was away counts", async () => {
+  const dir = stateDir({ setUp: false });
+  const bot = await new FakeCraftBot(dir, {}, { protocol: 1, version: "1.5.0", setupNeeded: true }).start();
+  const craftbot = new CraftBot({ stateDir: dir, launcher: {} });
+  await craftbot.ready();
+  assert.equal(craftbot.setup, "needed");
+  await bot.stop();
+  await until("away", () => !craftbot.connected);
+  writeFileSync(path.join(dir, "app", "config", "onboarding_config.json"), JSON.stringify({ hard_completed: true }));
+  assert.equal(craftbot.setup, "done");
+  craftbot.close();
 });
 
 test("stop works while CraftBot is away", async () => {
@@ -376,7 +539,18 @@ test("stop works while CraftBot is away", async () => {
   await until("told", () => /not running/.test(app.text("agent_thought_chunk")));
   app.notify("session/cancel", { sessionId });
   assert.deepEqual(await turn, { stopReason: "cancelled" });
+  // The work is still in CraftBot's queue: it stops there, and only it.
+  bot.answers.session_open = (data) => ({ created: false, session: {}, problems: [], commands: [], reasoning: null, todos: [], approvals: [], history: [], messages: Object.fromEntries(data.awaiting.map((id) => [id, { state: "open" }])) });
   await bot.start(bot.port);
+  const next = say("Something else");
+  const second = await message(1);
+  const order = bot.requests.map((request) => request.type).slice(-3);
+  assert.deepEqual(order, ["session_open", "session_stop", "message"]);
+  bot.settle(bot.asked("message")[0], "stopped");
+  bot.frame("session_busy", { sessionId, state: "running" });
+  bot.settle(second);
+  assert.deepEqual(await next, { stopReason: "end_turn" });
+  assert.equal(bot.asked("session_stop").length, 1);
 });
 
 test("the package copies the whole bridge", () => {

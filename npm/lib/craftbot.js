@@ -295,10 +295,12 @@ async function serveApp(version) {
 
 /** `--folder` is meant from where the user is; CraftBot runs elsewhere. */
 export function withFullFolder(args, cwd = process.cwd()) {
+  // cmd and Windows PowerShell pass "~" on as it is.
+  const resolve = (folder) => path.resolve(cwd, folder.replace(/^~(?=$|[\\/])/, () => os.homedir()));
   const full = [...args];
   for (let i = 0; i < full.length; i++) {
-    if (full[i] === "--folder" && full[i + 1]) full[i + 1] = path.resolve(cwd, full[i + 1]);
-    else if (full[i].startsWith("--folder=")) full[i] = `--folder=${path.resolve(cwd, full[i].slice(9))}`;
+    if (full[i] === "--folder" && full[i + 1]) full[i + 1] = resolve(full[i + 1]);
+    else if (full[i].startsWith("--folder=")) full[i] = `--folder=${resolve(full[i].slice(9))}`;
   }
   return full;
 }

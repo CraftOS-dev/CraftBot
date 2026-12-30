@@ -100,6 +100,7 @@ class Updater:
         self.python, self.pid = python, pid
         self.start_command, self.console = start, console
         self.log_file = root / "updater.log"
+        self.start_lock = state / ".opening.lock"
 
     # ── Helpers ─────────────────────────────────────────────────────────
 
@@ -155,6 +156,23 @@ class Updater:
             json.dumps({"status": status, "version": self._version()}),
             encoding="utf-8",
         )
+
+    # ── The start lock (craftbot.py _claim_start) ───────────────────────
+
+    def _hold_starts(self) -> None:
+        """Nothing else starts CraftBot while its files change: the desktop
+        icon and other apps wait for the process that holds this lock."""
+        try:
+            self.start_lock.write_text(str(os.getpid()), encoding="utf-8")
+        except OSError as exc:
+            self.log(f"The start lock could not be written: {exc}")
+
+    def _release_starts(self) -> None:
+        try:
+            if self.start_lock.read_text(encoding="utf-8").strip() == str(os.getpid()):
+                self.start_lock.unlink()
+        except OSError:
+            pass
 
     # ── Steps ───────────────────────────────────────────────────────────
 
@@ -226,6 +244,13 @@ class Updater:
     def run(self) -> str:
         """Do the update. Returns the status it saved."""
         self.log("=" * 60)
+        self._hold_starts()
+        try:
+            return self._update()
+        finally:
+            self._release_starts()
+
+    def _update(self) -> str:
         self.wait_for_stop()
         before = None
         try:

@@ -17,7 +17,10 @@ const PONG = 10;
 /** Events: "message" (text), "close". */
 export class WebSocketClient extends EventEmitter {
   #socket = null;
-  #pending = Buffer.alloc(0);
+  // What arrived and is not a whole frame yet, and how much the frame needs.
+  #chunks = [];
+  #size = 0;
+  #need = 0;
   #parts = [];
   #closed = false;
 
@@ -28,6 +31,8 @@ export class WebSocketClient extends EventEmitter {
         host: "127.0.0.1",
         port,
         path,
+        // Never through a proxy, also when Node takes one from the environment.
+        agent: false,
         timeout: timeoutMs,
         headers: {
           Host: `localhost:${port}`,
@@ -106,27 +111,22 @@ export class WebSocketClient extends EventEmitter {
   }
 
   #read(chunk) {
-    this.#pending = this.#pending.length ? Buffer.concat([this.#pending, chunk]) : chunk;
-    for (;;) {
-      const data = this.#pending;
-      if (data.length < 2) return;
-      let size = data[1] & 0x7f;
-      let start = 2;
-      if (size === 126) {
-        if (data.length < 4) return;
-        size = data.readUInt16BE(2);
-        start = 4;
-      } else if (size === 127) {
-        if (data.length < 10) return;
-        size = Number(data.readBigUInt64BE(2));
-        start = 10;
-      }
-      if (data.length < start + size) return;
-      const payload = data.subarray(start, start + size);
-      this.#pending = data.subarray(start + size);
-      this.#frame((data[0] & 0x80) !== 0, data[0] & 0x0f, payload);
-      if (this.#closed) return;
+    this.#chunks.push(chunk);
+    this.#size += chunk.length;
+    // A long frame comes in many chunks: they are joined once, at its end.
+    if (this.#size < this.#need) return;
+    let data = Buffer.concat(this.#chunks, this.#size);
+    while (!this.#closed) {
+      const { start, end } = frameBounds(data);
+      this.#need = end;
+      if (data.length < end) break;
+      const payload = data.subarray(start, end);
+      const [first] = data;
+      data = data.subarray(end);
+      this.#frame((first & 0x80) !== 0, first & 0x0f, payload);
     }
+    this.#chunks = [data];
+    this.#size = data.length;
   }
 
   #frame(final, opcode, payload) {
@@ -139,4 +139,15 @@ export class WebSocketClient extends EventEmitter {
     this.#parts = [];
     this.emit("message", text);
   }
+}
+
+/** Where the payload of the frame at the start of `data` begins and ends. For
+ *  a header that is not whole yet, `end` is how much is needed to read it. */
+function frameBounds(data) {
+  if (data.length < 2) return { start: 2, end: 2 };
+  const size = data[1] & 0x7f;
+  if (size < 126) return { start: 2, end: 2 + size };
+  const start = size === 126 ? 4 : 10;
+  if (data.length < start) return { start, end: start };
+  return { start, end: start + (size === 126 ? data.readUInt16BE(2) : Number(data.readBigUInt64BE(2))) };
 }

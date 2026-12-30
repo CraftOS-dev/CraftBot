@@ -1068,7 +1068,7 @@ In such a chat:
 - Read, create and change the project's files in that folder. A relative path starts from it, and a command or a search without a folder runs in it. This holds for your sub-agents too.
 - Keep notes, drafts and downloads in the Session Workspace. Add no files to the project that the user did not ask for.
 - The project's `AGENTS.md` (or `CLAUDE.md`, when it has no `AGENTS.md`) is in your event stream as `project_instructions`. Follow it for work in this project. You get it again when it changed and the chat is opened again.
-- A scheduled task or cron job runs in another session, which does not have this folder: put its full path in the instruction.
+- A scheduled task or cron job that you create in this chat runs in this chat, so it works in this folder too.
 - Clearing or deleting the chat never touches the project folder.
 
 ### Lifecycle rules

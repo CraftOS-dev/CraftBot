@@ -55,6 +55,17 @@ def _memory_file_text(name: str, path) -> str:
     return path.read_text(encoding="utf-8") if path.exists() else ""
 
 
+def own_folder() -> str:
+    """The folder CraftBot's own files are in: configuration, skills, agent
+    file system, logs."""
+    try:
+        from app.config import PROJECT_ROOT
+
+        return str(PROJECT_ROOT)
+    except ImportError:
+        return "."
+
+
 class EventStreamContext:
     """The event-stream half of a context engine: renders a session's stream
     for a prompt and tracks how far its LLM session history has been sent.
@@ -659,6 +670,13 @@ class ContextEngine(EventStreamContext):
                     "without cwd runs in it, and a relative path starts from it. "
                     "Keep notes and drafts in the Session Workspace, so they do not "
                     "enter the project."
+                )
+                # Those start from CraftBot's own folder in every other chat.
+                lines.append(
+                    f"Your own files are in {own_folder()}: `app/config/...`, "
+                    "`skills/...`, `agent_file_system/...` and `logs/...` in your "
+                    "instructions, manual and skills start there. Write their full "
+                    "path in this chat."
                 )
                 if session.extra_folders:
                     lines.append(

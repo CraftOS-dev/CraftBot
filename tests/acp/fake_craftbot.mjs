@@ -27,6 +27,7 @@ export class FakeCraftBot {
     this.dir = dir;
     this.hello = { type: "acp_ready", data: hello };
     this.requests = [];
+    this.connections = 0;
     this.answers = {
       options: () => ({ commands: [{ name: "help", description: "Help", hint: "" }], reasoning: { model: "m", choices: ["low", "high"], current: "high" } }),
       session_open: (data) => ({
@@ -46,10 +47,12 @@ export class FakeCraftBot {
       const accept = createHash("sha1").update(request.headers["sec-websocket-key"] + GUID).digest("base64");
       socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\nSec-WebSocket-Protocol: craftbot\r\n\r\n`);
       this.sockets.add(socket);
+      this.connections++;
+      socket.chats = new Set(); // open on this connection
       socket.on("close", () => this.sockets.delete(socket));
       socket.on("error", () => {});
       this.#read(socket);
-      this.send(this.hello);
+      this.send(this.hello, { to: [socket] });
     });
     await new Promise((resolve) => this.server.listen(port, "127.0.0.1", resolve));
     this.port = this.server.address().port;
@@ -63,8 +66,11 @@ export class FakeCraftBot {
     await new Promise((resolve) => this.server.close(resolve));
   }
 
-  /** `pieces`: send the frame in several parts. */
-  send(frame, { pieces = 1 } = {}) {
+  /** To the connections the frame's chat is open on, as CraftBot does.
+   *  `pieces`: send the frame in several parts. */
+  send(frame, { pieces = 1, to = null } = {}) {
+    const chat = frame.data?.sessionId ?? frame.data?.session_id;
+    to ??= [...this.sockets].filter((socket) => !chat || socket.chats.has(chat));
     const body = Buffer.from(JSON.stringify(frame));
     const step = Math.ceil(body.length / pieces);
     for (let i = 0; i < pieces; i++) {
@@ -73,7 +79,7 @@ export class FakeCraftBot {
       if (part.length >= 65536) { head[1] = 127; head.writeBigUInt64BE(BigInt(part.length), 2); }
       else if (part.length >= 126) { head[1] = 126; head.writeUInt16BE(part.length, 2); }
       head[0] = (i === pieces - 1 ? 0x80 : 0) | (i === 0 ? 1 : 0);
-      for (const socket of this.sockets) socket.write(Buffer.concat([head, part]));
+      for (const socket of to) socket.write(Buffer.concat([head, part]));
     }
   }
 
@@ -97,16 +103,21 @@ export class FakeCraftBot {
         const mask = data.subarray(at, at + 4), body = Buffer.from(data.subarray(at + 4, at + 4 + size)).map((b, i) => b ^ mask[i & 3]);
         const opcode = data[0] & 15;
         data = data.subarray(at + 4 + size);
-        if (opcode === 1) this.#request(JSON.parse(Buffer.from(body).toString("utf8")));
+        if (opcode === 1) this.#request(JSON.parse(Buffer.from(body).toString("utf8")), socket);
       }
     });
   }
 
-  #request(message) {
+  #request(message, socket) {
     if (message.type === "ping") return;
     this.requests.push(message);
+    if (message.type === "session_open") socket.chats.add(message.sessionId);
+    else if (message.sessionId && !socket.chats.has(message.sessionId)) {
+      const error = { code: "session_unknown", message: "This chat is not open here." };
+      return this.send({ type: "acp_reply", requestId: message.requestId, data: { error } }, { to: [socket] });
+    }
     const reply = (this.answers[message.type] ?? (() => ({})))(message, this);
-    if (reply !== undefined) this.send({ type: "acp_reply", requestId: message.requestId, data: reply });
+    if (reply !== undefined) this.send({ type: "acp_reply", requestId: message.requestId, data: reply }, { to: [socket] });
   }
 
   asked(type) {

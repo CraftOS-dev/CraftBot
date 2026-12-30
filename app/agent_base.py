@@ -117,8 +117,10 @@ from agent_core.core.impl.action.background import StopReason
 from app.session.message_outcomes import (
     MessageOutcomes,
     Outcome,
+    RUN_IDS_KEY,
     current_message_id,
     ids_of,
+    run_ids_of,
 )
 from app.session.project_folder import Project, folder_of, missing_folder, project_of
 from app.session.session_manager import SessionManager
@@ -276,8 +278,10 @@ RUN_CARRY_KEYS = (
     "run_source",
     "skill_workflow",
     "framework_task_key",
-    # Which run of its session a turn belongs to (react gives each run one).
+    # Which run of its session a turn belongs to (_on_turn_claimed gives each
+    # run one), and the messages from other apps it took in.
     "run_key",
+    RUN_IDS_KEY,
     # The run was woken by the user's own message, so it must not end without
     # a reply; and whether it was already reminded (_chase_missing_reply).
     "reply_owed",
@@ -439,6 +443,7 @@ class AgentBase:
         # Per-session runtime: one trigger queue + one serial loop per session.
         self.session_runtime = SessionRuntimeManager(react=self.react)
         self.session_runtime.set_stop_finalizer(self._on_run_stopped)
+        self.session_runtime.set_claim_listener(self._on_turn_claimed)
         # A wait in the Mini Browser ends when the user writes in the chat.
         self._notify_mini_browser(
             "set_user_message_probe", self.session_runtime.has_user_message
@@ -613,6 +618,8 @@ class AgentBase:
         self.busy_sessions: set[str] = set()
         # How each message another app waits for ended.
         self.message_outcomes = MessageOutcomes()
+        # Set once the triggers saved before a restart are in the queues.
+        self.triggers_restored = asyncio.Event()
         # Runs waiting for their background tasks: session id -> run key (an
         # Agent App task's framework_task_key, a fresh id for any other run)
         # -> the task ids the run waits for. The run is still open
@@ -851,6 +858,11 @@ class AgentBase:
             from app.security.gate import forget_session
 
             forget_session(session_id)
+            # Their schemas went with the event stream, and no catalog names
+            # the tools of the app the chat is open in.
+            from app.session.tool_servers import tool_servers
+
+            tool_servers.deliver(session_id)
             self._persist_llm_session(session_id)
             return True
 
@@ -1020,7 +1032,6 @@ class AgentBase:
             # the next turn dismiss it as already-handled input). Called for
             # every trigger: aggregated batches may carry user messages even
             # when the base trigger is a different source.
-            message_ids = ids_of(trigger.payload)
             await self._log_deferred_user_messages(trigger, session_id)
 
             trigger_data = self._extract_trigger_data(trigger, session_id)
@@ -1039,18 +1050,6 @@ class AgentBase:
             typing_task = start_typing(trigger_data.payload or {})
 
             # ----- Run-start bookkeeping -----
-            # Every run has its own key, carried turn to turn (RUN_CARRY_KEYS):
-            # a run waits only for the background tasks it started. An Agent
-            # App task's run is keyed by its framework_task_key.
-            payload = trigger.payload or {}
-            if not payload.get("run_key"):
-                trigger.payload = {
-                    **payload,
-                    "run_key": payload.get("framework_task_key") or uuid.uuid4().hex,
-                }
-            self.message_outcomes.read(
-                session_id, self._run_key(trigger.payload), message_ids
-            )
             if self._owes_reply(trigger.payload):
                 # Carried turn to turn (RUN_CARRY_KEYS) to the run's end.
                 trigger.payload["reply_owed"] = True
@@ -2428,13 +2427,53 @@ class AgentBase:
         await self._display_react_error(session.id, info, critical=False)
         return False
 
-    def has_message_queued(self, message_id: str) -> bool:
-        """Whether a message an app named waits for its run (also one from
-        before a restart, which the queue kept)."""
-        return any(
-            message_id in ids_of(trigger.payload)
-            for trigger in self.session_runtime.pending_triggers()
-        )
+    def _on_turn_claimed(self, session_id: str, trigger: Trigger) -> None:
+        """A turn took ``trigger`` from the queue: its messages now end as its
+        run does, also when that is stopped before the turn begins.
+
+        Every run has its own key, carried turn to turn (RUN_CARRY_KEYS): a run
+        waits only for the background tasks it started. An Agent App task's
+        run is keyed by its framework_task_key."""
+        payload = dict(trigger.payload or {})
+        if not payload.get("run_key"):
+            payload["run_key"] = payload.get("framework_task_key") or uuid.uuid4().hex
+        message_ids = run_ids_of(payload)
+        if message_ids:
+            payload[RUN_IDS_KEY] = message_ids
+            self.message_outcomes.read(session_id, payload["run_key"], message_ids)
+        trigger.payload = payload
+
+    def message_is_open(self, message_id: str) -> bool:
+        """Whether the end of a message an app named is still to come. After a
+        restart only the queue knows it: it is followed again from here on."""
+        outcomes = self.message_outcomes
+        if outcomes.is_open(message_id):
+            return True
+        for trigger in self.session_runtime.pending_triggers():
+            if message_id in ids_of(trigger.payload):
+                outcomes.accepted(trigger.session_id, message_id)
+                return True
+            if message_id in run_ids_of(trigger.payload):
+                run_key = self._run_key(trigger.payload)
+                outcomes.read(trigger.session_id, run_key, [message_id])
+                return outcomes.is_open(message_id)
+        return False
+
+    async def stop_messages(self, session_id: str, message_ids: Iterable[str]) -> bool:
+        """The user stopped these messages in the app that sent them. One that
+        no run has read leaves the queue; the run that read one stops. Other
+        work of the chat (from a window, or another app) goes on."""
+        await self.triggers_restored.wait()
+        wanted = {m for m in message_ids if self.message_is_open(m)}
+        unread = {m for m in wanted if not self.message_outcomes.is_read(m)}
+        await self.session_runtime.withdraw_messages(session_id, unread)
+        for message_id in unread:
+            # A turn can have taken it from the queue meanwhile.
+            if not self.message_outcomes.is_read(message_id):
+                self.message_outcomes.settle(session_id, message_id, Outcome.STOPPED)
+        if any(self.message_outcomes.is_read(m) for m in wanted):
+            return await self.request_run_stop(session_id)
+        return bool(unread)
 
     def at_work(self, session_id: str) -> bool:
         """Whether a run of the session is taking its turns now; a run that
@@ -2454,12 +2493,10 @@ class AgentBase:
         run_key = self._run_key(run_payload)
         self._take_wait(session.id, run_key)
         self._emit_run_state(session.id, "idle")
-        # A run that recovered from an error goes on under a new key: when no
-        # other run waits here, every message read so far ends with this one.
         self.message_outcomes.run_ended(
             session.id,
             Outcome.FINISHED,
-            run_key=run_key if self.waiting_runs.get(session.id) else None,
+            waiting=self.waiting_runs.get(session.id, ()),
         )
 
         # Unload temporary workflow skills loaded at run start.
@@ -2633,7 +2670,9 @@ class AgentBase:
             pass
 
         self._emit_run_state(session_id, "idle")
-        self.message_outcomes.run_ended(session_id, Outcome.STOPPED)
+        self.message_outcomes.run_ended(
+            session_id, Outcome.STOPPED, waiting=self.waiting_runs.get(session_id, ())
+        )
         logger.info(f"[RUN] Run force-stopped for session {session_id}")
 
     # ----- Background tasks -----
@@ -3218,6 +3257,7 @@ class AgentBase:
                 self.message_outcomes.run_ended(
                     session_id,
                     Outcome.FAILED,
+                    waiting=self.waiting_runs.get(session_id, ()),
                     error={"category": info.category.value, "message": info.message},
                 )
             else:
@@ -5246,6 +5286,10 @@ class AgentBase:
         # Sessions restored before skills were initialized: every loaded
         # skill gets its instructions in its session's stream.
         self.session_manager.restore_instructions()
+        # On its own: a project on a network share that is away can take long.
+        self._project_instructions_task = asyncio.create_task(
+            self.session_manager.restore_project_instructions()
+        )
 
         # Start usage reporter background flush
         mark("Starting background services")
@@ -5306,6 +5350,13 @@ class AgentBase:
                 f"ask me to try again if it still matters.",
                 session_id=trig.session_id or MAIN_SESSION_ID,
             )
+            for message_id in run_ids_of(trig.payload):
+                self.message_outcomes.settle(
+                    trig.session_id or MAIN_SESSION_ID,
+                    message_id,
+                    Outcome.FAILED,
+                    {"category": "internal", "message": "CraftBot could not do this."},
+                )
 
         self.trigger_service.set_dead_letter_handler(_on_dead_letter)
 
@@ -5317,6 +5368,7 @@ class AgentBase:
             requeued = await self.trigger_service.rehydrate()
         except Exception as e:
             logger.warning(f"[RESTORE] Trigger rehydration failed: {e}")
+        self.triggers_restored.set()
 
         # Process unprocessed events into memory at startup (if enabled).
         # After the replay: a run started before it would have its trigger

@@ -29,6 +29,8 @@ export class Translator {
   #sent = new Map();
   // Action ids the app knows.
   #rows = new Map();
+  // Rows that wait for an approval.
+  #asked = new Set();
   // An error card: part of the failure when the message fails right after it.
   #heldError = null;
 
@@ -114,7 +116,7 @@ export class Translator {
       const kept = new Set(data.keep ?? []);
       for (const [id, status] of this.#rows) {
         // Prepared, and then not done after all.
-        if (status === "pending" && !kept.has(id)) this.#setRow(id, "failed");
+        if (status === "pending" && !kept.has(id) && !this.#asked.has(id)) this.#setRow(id, "failed");
       }
       return;
     }
@@ -191,13 +193,17 @@ export class Translator {
 
   /** The action an approval is about, shown as waiting. */
   waiting(id, title) {
+    this.#asked.add(id);
     if (this.#rows.has(id)) return;
     this.#rows.set(id, "pending");
     this.emit({ sessionUpdate: "tool_call", toolCallId: id, title, status: "pending" });
   }
 
-  refused(id) {
-    this.#setRow(id, "failed");
+  /** `own`: no action follows in this chat that ends the row. */
+  answered(id, { allowed, own }) {
+    this.#asked.delete(id);
+    if (!allowed) this.#setRow(id, "failed");
+    else if (own) this.#setRow(id, "completed");
   }
 
   #row(item) {

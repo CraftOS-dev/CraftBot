@@ -21,7 +21,7 @@ import asyncio
 import concurrent.futures
 import re
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Dict, Iterable, List, Optional, Set
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from agent_core import registry_instance
 from agent_core.core.action_framework import ActionMetadata, RegisteredAction
@@ -68,14 +68,20 @@ class _Server:
     actions: Dict[str, ActionMetadata] = field(default_factory=dict)
 
 
+def _connection(config: MCPServerConfig) -> MCPServerConnection:
+    return MCPServerConnection(config, in_settings=False)
+
+
 class SessionToolServers:
     """Every chat's own tool servers."""
 
-    def __init__(self, connect: Callable[..., Any] = MCPServerConnection) -> None:
+    def __init__(self, connect: Callable[..., Any] = _connection) -> None:
         self._connect = connect
         self._servers: Dict[str, Dict[str, _Server]] = {}
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._locks: Dict[str, asyncio.Lock] = {}
+        # Starts that go on now, by chat: the app that waits for them.
+        self._starting: Dict[str, Tuple[str, List[asyncio.Task]]] = {}
 
     # ── start and stop ──
 
@@ -110,18 +116,49 @@ class SessionToolServers:
                 except (MCPConfigError, TypeError, AttributeError) as exc:
                     problems.append(f"The tool server '{name}' was not started: {exc}")
                     continue
+                twin = next((n for n in configs if set_name(n) == set_name(name)), None)
+                if twin is not None:
+                    problems.append(
+                        f"The tool server '{name}' was not started: its name is "
+                        f"too close to '{twin}'."
+                    )
+                    continue
                 configs[name] = config
             running = self._servers.setdefault(session_id, {})
-            for name in [n for n, s in running.items() if owner in s.owners]:
-                if name not in configs:
-                    await self._leave(session_id, name, owner)
-            started = await asyncio.gather(
-                *(self._start(session_id, c, owner) for c in configs.values())
-            )
-            problems.extend(problem for problem in started if problem)
-            if not running:
-                self._servers.pop(session_id, None)
+            try:
+                for name in [n for n, s in running.items() if owner in s.owners]:
+                    if name not in configs:
+                        await self._leave(session_id, name, owner)
+                starts = [
+                    asyncio.ensure_future(self._start(session_id, config, owner))
+                    for config in configs.values()
+                ]
+                self._starting[session_id] = (owner, starts)
+                started = await asyncio.gather(*starts, return_exceptions=True)
+            finally:
+                self._starting.pop(session_id, None)
+                self._forget_empty(session_id)
+        for name, result in zip(configs, started):
+            if isinstance(result, asyncio.CancelledError):
+                continue  # the chat was closed meanwhile: nobody waits for it
+            if isinstance(result, BaseException):
+                logger.error(f"[APP TOOLS] '{name}' failed to start: {result!r}")
+                result = f"The tool server '{name}' was not started: {result}"
+            if result:
+                problems.append(result)
         return problems
+
+    def _cancel_starts(self, session_id: str, owner: Optional[str]) -> None:
+        """Nobody waits any longer for the servers that are starting: a slow
+        one must not hold up the end of the chat."""
+        starting = self._starting.get(session_id)
+        if starting is not None and owner in (None, starting[0]):
+            for start in starting[1]:
+                start.cancel()
+
+    def _forget_empty(self, session_id: str) -> None:
+        if not self._servers.get(session_id):
+            self._servers.pop(session_id, None)
 
     async def _start(
         self, session_id: str, config: MCPServerConfig, owner: str
@@ -134,6 +171,7 @@ class SessionToolServers:
             config = replace(config, cwd=None)
         running = self._servers[session_id]
         known = running.get(config.name)
+        owners = {owner}
         if known is not None:
             same = (
                 known.connection.config.connection_fingerprint()
@@ -142,6 +180,12 @@ class SessionToolServers:
             if same and known.connection.is_connected:
                 known.owners.add(owner)
                 return None
+            if not same and known.owners - owners:
+                return (
+                    f"The tool server '{config.name}' was not started: another app "
+                    "has this chat open with a different server of this name."
+                )
+            owners |= known.owners
             await self._stop(session_id, config.name)
 
         if refusal(config):
@@ -153,6 +197,9 @@ class SessionToolServers:
         connection = self._connect(config)
         try:
             connected = await asyncio.wait_for(connection.connect(), START_TIMEOUT_S)
+        except asyncio.CancelledError:
+            await connection.disconnect()
+            raise
         except asyncio.TimeoutError:
             await connection.disconnect()
             connected, why = False, f"no answer in {START_TIMEOUT_S:g} seconds"
@@ -160,7 +207,7 @@ class SessionToolServers:
             why = connection.last_error or "it could not be started"
         if not connected:
             return f"The tool server '{config.name}' was not started: {why}"
-        server = _Server(connection, {owner})
+        server = _Server(connection, owners)
         running[config.name] = server
         self._register(session_id, config.name, server)
         return None
@@ -168,18 +215,18 @@ class SessionToolServers:
     async def release(self, owner: str) -> None:
         """An app disconnected: stop the servers only it asked for."""
         for session_id in list(self._servers):
-            async with self._locks.setdefault(session_id, asyncio.Lock()):
-                for name in list(self._servers.get(session_id, {})):
-                    await self._leave(session_id, name, owner)
+            await self.close(session_id, owner=owner)
 
     async def close(self, session_id: str, *, owner: Optional[str] = None) -> None:
         """The chat was closed in an app (``owner``) or deleted (None)."""
+        self._cancel_starts(session_id, owner)
         async with self._locks.setdefault(session_id, asyncio.Lock()):
             for name in list(self._servers.get(session_id, {})):
                 if owner is None:
                     await self._stop(session_id, name)
                 else:
                     await self._leave(session_id, name, owner)
+            self._forget_empty(session_id)
         if session_id not in self._servers:
             self._locks.pop(session_id, None)
 
@@ -194,10 +241,9 @@ class SessionToolServers:
             await self._stop(session_id, name)
 
     async def _stop(self, session_id: str, name: str) -> None:
-        servers = self._servers[session_id]
-        server = servers.pop(name)
-        if not servers:
-            self._servers.pop(session_id, None)
+        # The chat's entry stays, also when it is empty now: a server that
+        # takes the place of this one goes into it.
+        server = self._servers[session_id].pop(name)
         still_used = {
             action
             for others in self._servers.values()
@@ -214,7 +260,11 @@ class SessionToolServers:
 
     def _register(self, session_id: str, name: str, server: _Server) -> None:
         for tool in server.connection.tools:
-            base = MCPActionAdapter.mcp_tool_to_registered_action(name, tool, "")
+            try:
+                base = MCPActionAdapter.mcp_tool_to_registered_action(name, tool, "")
+            except Exception as exc:
+                logger.warning(f"[APP TOOLS] '{name}/{tool.name}' is left out: {exc}")
+                continue
             metadata = replace(
                 base.metadata,
                 name=f"{set_name(name)}_{_identifier(tool.name)}",
@@ -232,6 +282,14 @@ class SessionToolServers:
         logger.info(
             f"[APP TOOLS] '{name}' gives {len(server.actions)} tool(s) to {session_id}"
         )
+
+    def deliver(self, session_id: str) -> None:
+        """Give the chat the schemas of these tools that it does not have."""
+        from app.internal_action_interface import InternalActionInterface
+
+        sets = list(self.sets_of(session_id))
+        if sets:
+            InternalActionInterface.load_action_sets(sets, session_id)
 
     def sets_of(self, session_id: str) -> Dict[str, List[ActionMetadata]]:
         """The chat's own action sets: one for each server."""

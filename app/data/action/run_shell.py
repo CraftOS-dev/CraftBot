@@ -364,6 +364,22 @@ def shell_exec_windows(input_data: dict) -> dict:
             "message": "Working directory does not exist.",
         }
 
+    # cmd.exe starts in the Windows folder instead, and says so only in its
+    # error output: the command would work on the wrong files.
+    if cwd and os.path.splitdrive(cwd)[0][:2] in ("\\\\", "//"):
+        return {
+            "status": "error",
+            "stdout": "",
+            "stderr": "",
+            "return_code": -1,
+            "message": (
+                f"Not run: cmd.exe cannot work in a network folder ({cwd}). Use "
+                "run_powershell with the same cwd. A program that starts through a "
+                ".cmd file (npm, npx) cannot work there either: for those, ask the "
+                "user to connect the folder to a drive letter."
+            ),
+        }
+
     # Resolved Node runtime leads PATH: the agent is instructed to run the
     # agent-app CLI (TypeScript, needs node >= 24) via bare `node` through this
     # action — the system default may be an older major (app/node_runtime.py).

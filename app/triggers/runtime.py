@@ -20,7 +20,7 @@ import functools
 import logging
 import traceback
 from contextlib import nullcontext
-from typing import Awaitable, Callable, Dict, Optional, TYPE_CHECKING
+from typing import Awaitable, Callable, Dict, Optional, Set, TYPE_CHECKING
 
 from agent_core.core.trigger import Trigger
 from agent_core.core.impl.event_stream.event_stream import user_message_for_query
@@ -30,6 +30,7 @@ from agent_core.core.impl.trigger.session_queue import (
 )
 from agent_core.core.session import MAIN_SESSION_ID
 from agent_core.core.state.session import StateSession
+from app.session.message_outcomes import RUN_IDS_KEY, ids_of
 from app.triggers.sources import TriggerSource
 
 if TYPE_CHECKING:
@@ -64,6 +65,7 @@ STOP_SETTLE_TIMEOUT_S = 15.0
 
 ReactFn = Callable[[Trigger], Awaitable[None]]
 StopFinalizer = Callable[[str], Awaitable[None]]
+ClaimListener = Callable[[str, Trigger], None]
 
 
 class _StopSignal:
@@ -238,6 +240,7 @@ def _merge_triggers(base: Trigger, extras: list[Trigger]) -> Trigger:
             "workflow_skills",
             "workflow_action_sets",
             "background_task_ids",
+            RUN_IDS_KEY,
         ):
             incoming = p.get(list_key)
             if incoming:
@@ -269,6 +272,7 @@ class SessionRuntimeManager:
         self._turn_triggers: Dict[str, Trigger] = {}
         self._stops: Dict[str, _StopSignal] = {}
         self._on_stopped: Optional[StopFinalizer] = None
+        self._on_claimed: Optional[ClaimListener] = None
         self._turn_semaphore = asyncio.Semaphore(max_concurrent_turns)
         self._running = False
         self._service: Optional["TriggerService"] = None
@@ -280,6 +284,11 @@ class SessionRuntimeManager:
     def set_stop_finalizer(self, finalizer: StopFinalizer) -> None:
         """Register the run-stopped hook (AgentBase._on_run_stopped)."""
         self._on_stopped = finalizer
+
+    def set_claim_listener(self, listener: ClaimListener) -> None:
+        """Called with each turn's trigger as it leaves the queue, before the
+        turn can be stopped or wait for its place."""
+        self._on_claimed = listener
 
     def is_session_active(self, session_id: str) -> bool:
         """A turn is executing right now, or triggers are queued for this
@@ -457,6 +466,14 @@ class SessionRuntimeManager:
             )
             raise
         return True
+
+    async def withdraw_messages(self, session_id: str, message_ids: Set[str]) -> None:
+        """Take user messages that no turn has read out of the queue."""
+        queue = self._queues.get(session_id)
+        if queue is not None:
+            await queue.purge(
+                lambda t: bool(ids := ids_of(t.payload)) and message_ids.issuperset(ids)
+            )
 
     async def _purge_continuations(
         self, session_id: str, framework_task_key=None
@@ -649,6 +666,8 @@ class SessionRuntimeManager:
                     trig = _merge_triggers(trig, extras)
 
                 try:
+                    if self._on_claimed:
+                        self._on_claimed(session_id, trig)
                     # Track capacity waits too: claimed work must not start
                     # after a stop/clear simply because another lane was busy.
                     turn = asyncio.create_task(

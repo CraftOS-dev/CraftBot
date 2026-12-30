@@ -34,6 +34,7 @@ from agent_core.core.impl.event_stream.manager import EventStreamManager
 from agent_core.core.impl.session.manager import SessionManager
 from agent_core.core.session import Session
 from agent_core.core.state.session import StateSession
+from app.config import PROJECT_ROOT
 from app.session import project_folder as pf
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -211,6 +212,22 @@ def test_every_local_path_input_is_declared(registry):
     assert missing == []
 
 
+def test_every_declared_path_is_an_input(registry):
+    """A declared name the action does not have protects nothing."""
+    unknown = [
+        (name, param)
+        for name, impls in registry._registry.items()
+        for impl in impls.values()
+        for param in (
+            *(impl.metadata.file_params or ()),
+            *(impl.metadata.path_params or ()),
+            *filter(None, [impl.metadata.folder_param]),
+        )
+        if param not in impl.metadata.input_schema
+    ]
+    assert unknown == []
+
+
 def test_the_declarations_never_reach_the_prompt(registry):
     from agent_core.core.action_framework.formatting import (
         candidate_dict_from_action,
@@ -354,6 +371,9 @@ def test_the_session_block_names_the_folder(world, tmp_path):
         "files here, and run its commands here: a command without cwd runs in it, "
         "and a relative path starts from it. Keep notes and drafts in the Session "
         "Workspace, so they do not enter the project.\n"
+        f"Your own files are in {PROJECT_ROOT}: `app/config/...`, `skills/...`, "
+        "`agent_file_system/...` and `logs/...` in your instructions, manual and "
+        "skills start there. Write their full path in this chat.\n"
         f"Other project folders: {other}\n"
         "The user may read this chat in another app, which shows text and files "
         "only: do not use render_ui.\n"
@@ -412,6 +432,30 @@ def test_checking_a_folder(tmp_path):
             pf.checked_project(bad)
 
 
+@pytest.mark.skipif(not WINDOWS, reason="only Windows has them")
+def test_the_drives_come_without_asking_each_one(monkeypatch, tmp_path):
+    """A network drive that is not connected answers only after a timeout."""
+    monkeypatch.setattr(pf.os.path, "exists", lambda path: pytest.fail(path))
+    assert tmp_path.drive + "\\" in pf._drives()
+
+
+@pytest.mark.skipif(not WINDOWS, reason="only Windows has them")
+@pytest.mark.parametrize("slash", ["\\", "/"])
+def test_cmd_never_runs_in_the_windows_folder_instead(monkeypatch, slash):
+    """cmd.exe cannot start in a network folder: it starts in C:\\Windows and
+    runs the command there."""
+    from app.data.action import run_shell
+
+    monkeypatch.setattr(os.path, "isdir", lambda path: True)
+    for start in ("Popen", "run"):
+        monkeypatch.setattr(subprocess, start, lambda *a, **k: pytest.fail("it ran"))
+    result = run_shell.shell_exec_windows(
+        {"command": "echo hi", "cwd": f"{slash * 2}server{slash}share{slash}site"}
+    )
+    assert result["status"] == "error"
+    assert "run_powershell" in result["message"]
+
+
 def test_a_folder_that_is_gone_is_reported(world, tmp_path):
     folder = _project(tmp_path)
     chat = world.sessions.create_session(project_folder=str(folder))
@@ -444,7 +488,7 @@ def test_project_instructions_enter_once_and_again_when_changed(world, tmp_path)
         "\n\nRun npm test. テスト"
     )
     world.sessions.log_project_instructions(chat.id)
-    world.sessions.restore_instructions()
+    asyncio.run(world.sessions.restore_project_instructions())
     assert len(_instructions(world, chat.id)) == 1
     (folder / "AGENTS.md").write_text("Run pytest.")
     world.sessions.log_project_instructions(chat.id)

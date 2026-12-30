@@ -19,6 +19,7 @@ Persistence hooks:
 - on_session_delete: called when a session is deleted
 """
 
+import asyncio
 import json
 import re
 import shutil
@@ -583,8 +584,7 @@ class SessionManager:
         return True
 
     def restore_instructions(self) -> None:
-        """Give every loaded skill, and every project whose instructions
-        changed, its instructions in its session's stream.
+        """Give every loaded skill its instructions in its session's stream.
 
         Run at boot once skills are initialized (sessions restore before
         that): a skill the stream does not hold as loaded, e.g. a session
@@ -593,18 +593,34 @@ class SessionManager:
         for session in list(self.sessions.values()):
             for skill_name in session.selected_skills:
                 self._log_skill_instructions(session.id, skill_name)
-            self.log_project_instructions(session.id)
+
+    async def restore_project_instructions(self) -> None:
+        """Give every chat the instructions of its project that changed while
+        CraftBot was closed. Reads the folders off the event loop."""
+        folders = {s.id: s.project_folder for s in self.sessions.values()}
+        for folder in dict.fromkeys(filter(None, folders.values())):
+            instructions = await asyncio.to_thread(read_project_instructions, folder)
+            for session_id, its_folder in folders.items():
+                if its_folder == folder:
+                    self._log_project_instructions(session_id, instructions)
 
     def log_project_instructions(self, session_id: str) -> None:
         """Log the project folder's instructions file (AGENTS.md) into the
         session's stream, unless the stream already holds the same text. Run
         when the chat gets its folder and when it is opened again."""
         session = self.sessions.get(session_id)
+        if session is not None and session.project_folder:
+            self._log_project_instructions(
+                session_id, read_project_instructions(session.project_folder)
+            )
+
+    def _log_project_instructions(
+        self, session_id: str, instructions: Optional[str]
+    ) -> None:
         stream = self._session_stream(session_id)
-        if session is None or stream is None or not session.project_folder:
+        if stream is None or not instructions:
             return
-        instructions = read_project_instructions(session.project_folder)
-        if not instructions or instructions == stream.project_instructions():
+        if instructions == stream.project_instructions():
             return
         self.event_stream_manager.log(
             "project_instructions",

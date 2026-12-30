@@ -10,7 +10,9 @@ ACP can run CraftBot in a terminal.
   app.
 - Each chat is also in CraftBot, with the same memory, skills and
   integrations. The work goes on in CraftBot when the app is closed.
-- The app gets only the chats it opened. Your other chats stay private.
+- The app can list and open your chats that have a project folder, also the ones
+  you started in CraftBot. It gets the messages of the chats it opens. Your
+  other chats stay private.
 
 ## The command
 
@@ -22,7 +24,7 @@ The app starts this command itself. Do not run it in a terminal. It needs
 Node.js 18.17 or later. With `npm install -g craftbot`, the command is
 `craftbot acp`. From a source checkout, it is `python craftbot.py acp`.
 
-If CraftBot is not running, the first message starts it. The first start can
+If CraftBot is not running, a new chat in the app starts it. The first start can
 take a few minutes. If CraftBot is not installed or not set up, the app shows
 "Set up CraftBot".
 
@@ -102,9 +104,8 @@ input of a new chat, and select a folder.
 
 ## Approvals
 
-CraftBot's own security settings decide when it asks. When Auto mode is off,
-the app shows the request with three answers: **Allow once**, **Allow for this
-chat** and **Do not allow**. You can also answer in CraftBot. The first answer
+CraftBot's own security settings decide when it asks. The app shows the request
+with three answers: **Allow once**, **Allow for this chat** and **Do not allow**. You can also answer in CraftBot. The first answer
 counts.
 
 ## Tool servers of the app
@@ -132,4 +133,4 @@ and Strict, CraftBot starts only servers that are saved in **Settings > MCP**.
 | CraftBot did not start | Read the log with `npx craftbot logs`. |
 | Restart CraftBot to finish its update | Run `npx craftbot restart`. |
 | The project folder does not exist | Put the folder back, or start a new chat in another folder. |
-| This chat works in another folder | Open the chat in its own folder. |
+| This chat works in <folder> | Open the chat in that folder, or start a new chat. |
