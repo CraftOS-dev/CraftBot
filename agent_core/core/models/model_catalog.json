@@ -1060,6 +1060,11 @@
     "together/thinkingmachines/Inkling-2-Small": {"context_window": 1048576},
     "together/zai-org/GLM-5.2": {"context_window": 1048575},
     "together/zai-org/GLM-5.3": {"context_window": 1048575},
-    "together/zai-org/GLM-5.3-Flash": {"context_window": 1048575}
+    "together/zai-org/GLM-5.3-Flash": {"context_window": 1048575},
+    "voight/mistralai/mistral-5-nano": {"context_window": 200000},
+    "voight/qwen/qwen3.8-27b": {"context_window": 131072},
+    "voight/qwen/qwen4-35b-a3b": {"context_window": 131072},
+    "voight/z-ai/glm-5.3-flash": {"context_window": 1000000},
+    "voight/z-ai/glm-5.4": {"context_window": 1000000}
   }
 }

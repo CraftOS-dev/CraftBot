@@ -246,3 +246,22 @@ def test_no_request_without_a_key(http, monkeypatch):
     result = model_settings.get_provider_models("anthropic")
     assert result["success"] is False and result["models"] == []
     assert http.calls == []
+
+
+@pytest.mark.parametrize(
+    "provider, url",
+    [
+        ("voight", "https://gateway.voight.xyz/v1/key"),
+        ("deepseek", "https://api.deepseek.com/models"),
+    ],
+)
+def test_connection_test_reads_an_endpoint_that_checks_the_key(http, provider, url):
+    """Voight's model list is public and answers any key, so the test without a
+    model reads GET /v1/key. Other providers keep reading /models."""
+    from agent_core.core.models import connection_tester
+
+    result = connection_tester.test_provider_connection(provider, api_key="sk-typed")
+    assert result["success"], result
+    (call,) = http.calls
+    assert call["url"] == url
+    assert call["headers"] == {"Authorization": "Bearer sk-typed"}
