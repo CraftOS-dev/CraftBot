@@ -135,7 +135,7 @@ class SecurityPolicy:
     # ── Secrets and data ──
     scrub_child_env: bool = False
     log_prompts: bool = True
-    retention_days: int = 0  # 0 keeps everything
+    retention_days: int = 14  # 0: no age limit
 
     # ── Channels ──
     # Only these senders' emails reach the agent (exact addresses). Empty:

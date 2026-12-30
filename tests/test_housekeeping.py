@@ -155,6 +155,51 @@ def test_old_calls_of_sessions_that_are_gone_are_deleted(monkeypatch, calls):
     assert calls.count() == 5
 
 
+def test_the_oldest_calls_go_first_when_all_are_too_large(calls):
+    for i in range(500):
+        calls.insert(_call("main", prompt=f"{i} " + "x" * 10_000))
+    limit = 2_500_000
+    assert calls.delete_over_size(limit) == 400  # two batches
+    left = [r["user_prompt"].split()[0] for r in calls.recent(500)]
+    assert left == [str(i) for i in range(499, 399, -1)]
+    assert calls.delete_over_size(limit) == 0
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_recorded_calls_are_readable_by_the_owner_only(tmp_path):
+    path = tmp_path / "llm_calls.db"
+    LLMCallStorage(str(path)).insert(_call("main"))
+    path.chmod(0o644)  # as earlier versions left it
+    store = LLMCallStorage(str(path))
+    assert path.stat().st_mode & 0o777 == 0o600
+    store.insert(_call("main"))
+    assert store.count() == 2
+
+
+def test_calls_are_kept_14_days_unless_the_user_chose_otherwise(tmp_path):
+    from app.security.policy import SecurityStore
+
+    store = SecurityStore(tmp_path / "security.json")
+    assert store.policy.retention_days == 14
+    store.update({"retention_days": 0})
+    assert SecurityStore(store.path).policy.retention_days == 0
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows keeps open files")
+def test_a_session_logs_on_after_its_log_was_deleted(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_logger, "_run_log_dir", tmp_path)
+    log = tmp_path / "idle" / "session.log"
+    app_logger.ensure_session_log_sink("idle")
+    try:
+        log.unlink()
+        with app_logger.logger.contextualize(session="idle"):
+            app_logger.logger.error("back again")
+        app_logger.logger.complete()
+        assert "back again" in log.read_text()
+    finally:
+        app_logger.remove_session_log_sink("idle")
+
+
 # ── Database space ──────────────────────────────────────────────────────
 
 
