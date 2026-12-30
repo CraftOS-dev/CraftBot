@@ -10,6 +10,7 @@ Manages connections to individual MCP servers with support for multiple transpor
 """
 
 import asyncio
+import functools
 import json
 import os
 import re
@@ -23,6 +24,7 @@ from urllib.parse import urljoin, urlparse
 from agent_core.utils.logger import logger
 from agent_core.utils.windows_process import hidden_console_kwargs
 from agent_core.core.impl.mcp.config import MCPConfigError, MCPServerConfig, redact_url
+from agent_core.core.impl.mcp.oauth import MCPAuth
 
 # Default client info - can be overridden
 DEFAULT_CLIENT_NAME = "Agent"
@@ -842,6 +844,14 @@ class _HTTPTransportError(Exception):
     never contains header values, and URLs in it are redacted."""
 
 
+class _Unauthorized(_HTTPTransportError):
+    """HTTP 401. ``challenge``: the server's WWW-Authenticate header."""
+
+    def __init__(self, message: str, challenge: str):
+        super().__init__(message)
+        self.challenge = challenge
+
+
 class _SessionExpired(_HTTPTransportError):
     """HTTP 404 on a request that carried a session id: the session ended."""
 
@@ -1004,11 +1014,14 @@ class StreamableHTTPTransport(MCPTransport):
         timeout: float = 30.0,
         server_name: str = "",
         *,
+        auth: Optional[MCPAuth] = None,
         _http_transport: Any = None,
     ):
         self.url = url
         self.timeout = float(timeout)
         self.server_name = server_name or redact_url(url)
+        # Browser sign-in; None when the user configured a key instead.
+        self.auth = auth
         # Copied: this transport never shares a header dict with another.
         self._headers: Dict[str, str] = dict(headers or {})
         self._http_transport = _http_transport  # test seam (httpx.MockTransport)
@@ -1120,7 +1133,11 @@ class StreamableHTTPTransport(MCPTransport):
             return
         try:
             if send_delete and session_id:
-                headers = {**self._headers, "Mcp-Session-Id": session_id}
+                headers = {
+                    **self._headers,
+                    **self._bearer(await self._access_token()),
+                    "Mcp-Session-Id": session_id,
+                }
                 if self._protocol_version:
                     headers["MCP-Protocol-Version"] = self._protocol_version
                 try:
@@ -1241,10 +1258,17 @@ class StreamableHTTPTransport(MCPTransport):
             raise _HTTPTransportError(f"server answered '{method}' with no response")
         return response
 
+    async def _access_token(self) -> Optional[str]:
+        return await self.auth.access_token() if self.auth else None
+
+    @staticmethod
+    def _bearer(token: Optional[str]) -> Dict[str, str]:
+        return {"Authorization": f"Bearer {token}"} if token else {}
+
     def _request_headers(
-        self, *, accept: str, with_session: bool = True
+        self, *, accept: str, with_session: bool = True, token: Optional[str] = None
     ) -> Dict[str, str]:
-        headers = dict(self._headers)
+        headers = {**self._headers, **self._bearer(token)}
         headers["Accept"] = accept
         # initialize never carries a session or version: it starts a session.
         if with_session and self._session_id:
@@ -1258,6 +1282,28 @@ class StreamableHTTPTransport(MCPTransport):
     ) -> Optional[Dict[str, Any]]:
         """POST one message. For a request, returns its response; for a
         notification or response, returns None once the server accepted it."""
+        token = await self._access_token()
+        try:
+            return await self._post_once(message, initializing, token)
+        except _Unauthorized as refused:
+            if self.auth is None:
+                raise
+            renewed = await self.auth.after_refusal(token, refused.challenge)
+            if renewed:
+                return await self._post_once(message, initializing, renewed)
+            if self.auth.sign_in_required:
+                raise _HTTPTransportError(self._sign_in_text()) from None
+            raise
+
+    def _sign_in_text(self) -> str:
+        return (
+            "sign-in required: open Settings > MCP and choose Sign in for "
+            f"'{self.server_name}'"
+        )
+
+    async def _post_once(
+        self, message: Dict[str, Any], initializing: bool, token: Optional[str]
+    ) -> Optional[Dict[str, Any]]:
         import httpx
 
         if self._client is None:
@@ -1269,6 +1315,7 @@ class StreamableHTTPTransport(MCPTransport):
         headers = self._request_headers(
             accept="application/json, text/event-stream",
             with_session=not initializing,
+            token=token,
         )
         headers["Content-Type"] = "application/json"
         body = json.dumps(message).encode("utf-8")
@@ -1372,11 +1419,20 @@ class StreamableHTTPTransport(MCPTransport):
             ):
                 detail = self._error_text(parsed["error"])
         if status in (401, 403):
-            raise _HTTPTransportError(
+            challenge = response.headers.get("www-authenticate", "")
+            if status == 403 and self.auth and self.auth.needs_scope(challenge):
+                raise _HTTPTransportError(
+                    f"'{method}' needs a permission this sign-in lacks; "
+                    + self._sign_in_text()
+                )
+            text = (
                 f"'{method}' was refused with HTTP {status} (authentication "
                 "failed or not permitted); check this server's headers"
                 + (f": {detail}" if detail else "")
             )
+            if status == 401:
+                raise _Unauthorized(text, challenge)
+            raise _HTTPTransportError(text)
         if status == 404 and sent_session:
             # The session ended on the server; send_request starts a new one.
             raise _SessionExpired("the server ended the MCP session (HTTP 404)")
@@ -1505,7 +1561,9 @@ class StreamableHTTPTransport(MCPTransport):
         return outcome.response
 
     async def _resume(self, last_event_id: str):
-        headers = self._request_headers(accept="text/event-stream")
+        headers = self._request_headers(
+            accept="text/event-stream", token=await self._access_token()
+        )
         headers["Last-Event-ID"] = last_event_id
         request = self._client.build_request("GET", self.url, headers=headers)
         return await self._client.send(request, stream=True)
@@ -1582,6 +1640,18 @@ class _StreamOutcome(_SSEStreamState):
     response: Optional[Dict[str, Any]] = None
 
 
+def auth_for(config: MCPServerConfig) -> Optional[MCPAuth]:
+    """Browser sign-in for a server, unless the user gave it a key."""
+    if (
+        config.transport != "http"
+        or not config.url
+        or not MCPAuth.available()
+        or any(name.lower() == "authorization" for name in config.headers)
+    ):
+        return None
+    return MCPAuth(config.name, config.url, config.env)
+
+
 class MCPServerConnection:
     """
     Manages connection to a single MCP server.
@@ -1595,6 +1665,11 @@ class MCPServerConnection:
         self._tools: List[MCPTool] = []
         # Why the last connect() failed; safe to show (no credentials).
         self.last_error: Optional[str] = None
+
+    @functools.cached_property
+    def auth(self) -> Optional[MCPAuth]:
+        """Browser sign-in; None when the server does not use it."""
+        return auth_for(self.config)
 
     @property
     def is_connected(self) -> bool:
@@ -1633,6 +1708,7 @@ class MCPServerConnection:
                 headers=self.config.resolve_headers(),
                 timeout=self.config.effective_timeout,
                 server_name=self.config.name,
+                auth=self.auth,
             )
         else:
             raise ValueError(f"Unknown transport: {self.config.transport}")

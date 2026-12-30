@@ -762,6 +762,12 @@
     "needsConfig": "設定が必要",
     "configure": "設定",
     "remove": "削除",
+    "signIn": "サインイン",
+    "cancelSignIn": "サインインをキャンセル",
+    "signOut": "サインアウト",
+    "signedIn": "{{name}} にサインインしました",
+    "signInFailed": "{{name}} にサインインできませんでした。もう一度お試しください。",
+    "signInToDo": "{{name}} にサインインする前に、もう一つ手順が必要です",
     "addServer": "サーバーを追加",
     "addHint": "JSON 設定で新しい MCP サーバーを追加します",
     "toast": {

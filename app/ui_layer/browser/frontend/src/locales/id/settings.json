@@ -762,6 +762,12 @@
     "needsConfig": "Perlu Konfigurasi",
     "configure": "Konfigurasikan",
     "remove": "Hapus",
+    "signIn": "Masuk",
+    "cancelSignIn": "Batalkan masuk",
+    "signOut": "Keluar",
+    "signedIn": "Berhasil masuk ke {{name}}",
+    "signInFailed": "Proses masuk ke {{name}} tidak berhasil. Coba lagi.",
+    "signInToDo": "{{name}} memerlukan satu langkah lagi sebelum Anda bisa masuk",
     "addServer": "Tambah Server",
     "addHint": "Tambahkan server MCP baru dengan konfigurasi JSON",
     "toast": {

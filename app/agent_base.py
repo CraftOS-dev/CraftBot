@@ -4599,6 +4599,11 @@ class AgentBase:
             AGENT_WORKSPACE_ROOT.mkdir(parents=True, exist_ok=True)
             set_default_stdio_cwd(str(AGENT_WORKSPACE_ROOT))
 
+            # Remote servers whose users sign in with the browser.
+            from app.mcp import sign_in
+
+            sign_in.enable()
+
             # Initialize MCP client (loads config and connects to servers)
             await mcp_client.initialize(config_path)
 
