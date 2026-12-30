@@ -12,6 +12,7 @@ other sessions' streams and caches shared between sessions.
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from pathlib import Path
 from types import MethodType, SimpleNamespace
@@ -322,25 +323,33 @@ def test_clear_settles_runtime_work_even_without_a_busy_marker(tmp_path, active)
     asyncio.run(scenario())
 
 
-def test_clear_cancels_a_claimed_turn_waiting_for_capacity(tmp_path):
+def test_clear_cancels_a_turn_whose_ai_call_waits_for_a_slot(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from agent_core.core.hooks import usage
     from app.agent_base import AgentBase
     from app.triggers import TriggerService, TriggerSource, TriggerSpec
     from app.triggers.runtime import SessionRuntimeManager
     from app.triggers.store import TriggerStore
 
+    monkeypatch.setattr(usage, "_ai_calls", ThreadPoolExecutor(max_workers=1))
+
     async def scenario():
-        running = asyncio.Event()
+        running = threading.Event()
         claimed = asyncio.Event()
-        release = asyncio.Event()
+        release = threading.Event()
         executed = []
 
-        async def react(trigger):
-            executed.append(trigger.session_id)
-            if trigger.session_id == "other":
+        def ai_call(session_id):
+            executed.append(session_id)
+            if session_id == "other":
                 running.set()
-                await release.wait()
+                release.wait(10)
 
-        runtime = SessionRuntimeManager(react, max_concurrent_turns=1)
+        async def react(trigger):
+            await usage.to_thread_with_usage(ai_call, trigger.session_id)
+
+        runtime = SessionRuntimeManager(react)
         store = TriggerStore(db_path=str(tmp_path / "waiting.db"))
         service = TriggerService(store, runtime)
         original_claim = service.claim
@@ -375,7 +384,7 @@ def test_clear_cancels_a_claimed_turn_waiting_for_capacity(tmp_path):
                 )
 
             other = await emit("other")
-            await asyncio.wait_for(running.wait(), 2)
+            assert await asyncio.to_thread(running.wait, 2)
             target = await emit("target")
             await asyncio.wait_for(claimed.wait(), 2)
             assert await AgentBase.clear_session(agent, "target")

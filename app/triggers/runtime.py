@@ -6,8 +6,9 @@ SessionRuntimeManager — one trigger queue + one serial agent loop per session.
 
 Every session is a standalone agent lane: its triggers are processed strictly
 in order by its own consumer loop, while different sessions run their turns
-concurrently (bounded by a global turn semaphore so a Agent App build can't
-starve the main chat, and N sessions can't stampede the LLM provider).
+concurrently. What is limited is the AI calls they make at once
+(agent_core.core.hooks.usage.MAX_AI_CALLS), so a turn waiting for a command,
+a page or an approval holds up no other session.
 
 Durability stays in TriggerService/TriggerStore: the runtime claims a row
 when its loop picks the trigger up and acks/nacks when the turn settles.
@@ -51,11 +52,6 @@ except Exception:
     def remove_session_log_sink(session_id: str) -> None:  # type: ignore[misc]
         return None
 
-
-# How many session turns may run concurrently across all sessions. Serial
-# within a session is guaranteed by the per-session loop; this bounds the
-# cross-session parallelism (LLM rate limits, local resource pressure).
-DEFAULT_MAX_CONCURRENT_TURNS = 3
 
 # How long a stop/clear request waits before reporting failure. Timed-out
 # turns remain stopping until they actually settle; callers must not reset
@@ -255,11 +251,7 @@ def _merge_triggers(base: Trigger, extras: list[Trigger]) -> Trigger:
 class SessionRuntimeManager:
     """Owns the per-session queues and their serial consumer loops."""
 
-    def __init__(
-        self,
-        react: ReactFn,
-        max_concurrent_turns: int = DEFAULT_MAX_CONCURRENT_TURNS,
-    ) -> None:
+    def __init__(self, react: ReactFn) -> None:
         self._react = react
         self._queues: Dict[str, SessionTriggerQueue] = {}
         self._loops: Dict[str, asyncio.Task] = {}
@@ -269,7 +261,6 @@ class SessionRuntimeManager:
         self._turn_triggers: Dict[str, Trigger] = {}
         self._stops: Dict[str, _StopSignal] = {}
         self._on_stopped: Optional[StopFinalizer] = None
-        self._turn_semaphore = asyncio.Semaphore(max_concurrent_turns)
         self._running = False
         self._service: Optional["TriggerService"] = None
 
@@ -561,14 +552,13 @@ class SessionRuntimeManager:
         if signal is not None:
             await signal.settled.wait()
         try:
-            async with self._turn_semaphore:
-                from app.agent_app.framework_host import get_host
+            from app.agent_app.framework_host import get_host
 
-                host = get_host()
-                if host and host.bridge.is_task_turn(session_id, trig):
-                    await host.bridge.run_turn(session_id, trig, self._react)
-                else:
-                    await self._react(trig)
+            host = get_host()
+            if host and host.bridge.is_task_turn(session_id, trig):
+                await host.bridge.run_turn(session_id, trig, self._react)
+            else:
+                await self._react(trig)
         finally:
             signal = self._stops.get(session_id)
             if signal is not None and signal.requested:
@@ -645,8 +635,8 @@ class SessionRuntimeManager:
                     trig = _merge_triggers(trig, extras)
 
                 try:
-                    # Track capacity waits too: claimed work must not start
-                    # after a stop/clear simply because another lane was busy.
+                    # Tracked from its first step: claimed work must not start
+                    # after a stop/clear.
                     turn = asyncio.create_task(
                         self._run_turn(session_id, trig), name=f"turn-{session_id}"
                     )

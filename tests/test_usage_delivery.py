@@ -176,3 +176,36 @@ def test_shutdown_can_drain_usage_owned_by_another_running_loop():
     assert not thread.is_alive()
     assert not errors
     assert delivered == ["foreign"]
+
+
+def test_ai_calls_share_one_limit_and_one_cancelled_while_waiting_is_never_made():
+    from agent_core.core.hooks.usage import MAX_AI_CALLS
+
+    release, lock = threading.Event(), threading.Event()
+    made = []
+
+    def call(i):
+        made.append(i)
+        if len(made) == MAX_AI_CALLS:
+            lock.set()
+        assert release.wait(5)
+        return i
+
+    async def run():
+        calls = [
+            asyncio.create_task(to_thread_with_usage(call, i))
+            for i in range(MAX_AI_CALLS + 2)
+        ]
+        # The default threads stay free for everything else.
+        assert await asyncio.to_thread(lock.wait, 5)
+        await asyncio.sleep(0.05)
+        assert len(made) == MAX_AI_CALLS
+        calls[-1].cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await calls[-1]
+        release.set()
+        assert await asyncio.gather(*calls[:-1]) == list(range(MAX_AI_CALLS + 1))
+        await drain_usage()
+
+    asyncio.run(run())
+    assert sorted(made) == list(range(MAX_AI_CALLS + 1))
