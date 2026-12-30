@@ -246,7 +246,7 @@ use_skill(name) / unload_skill(name)    load / unload skills mid-run
 
 ### Background tasks
 
-`run_shell`, `run_powershell`, `spawn_subagent` and `wait` calls can run as background tasks: pass `run_in_background=true` (`spawn_subagent` and `wait` always run in the background). The call returns a `task_id` at once and you are notified with its result when it ends; do not poll. `wait_for_result` (default true) keeps the run open after you end your turn, and it continues when the task ends. Set `wait_for_result=false` for a process that keeps running, such as a dev server or a watcher.
+`run_shell`, `run_powershell`, `spawn_subagent` and `wait` calls can run as background tasks: pass `run_in_background=true` (`spawn_subagent` and `wait` always run in the background). A command still running after 60 seconds becomes one by itself. The call returns a `task_id` at once and you are notified with its result when it ends; do not poll. `wait_for_result` (default true) keeps the run open after you end your turn, and it continues when the task ends. Set `wait_for_result=false` for a process that keeps running, such as a dev server or a watcher.
 
 ```
 task_list()                    this session's tasks and its sub-agents' tasks, with state

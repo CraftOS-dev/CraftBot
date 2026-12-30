@@ -31,6 +31,7 @@ from agent_core.core.action.action import (
     BackgroundMode,
 )
 from agent_core.core.impl.action.background import (
+    BACKGROUND_AFTER_S,
     ENDED as BACKGROUND_ENDED,
     STOP_REASON_TEXT,
     BackgroundTask,
@@ -559,19 +560,28 @@ class ActionManager:
             session_id=session_id,
         )
 
-        # ── A background task: the call returns its handle now ──
-        wait = self._background_wait(action, input_data, session_id)
-        if wait is not None:
-            refusal = self.background.refusal(session_id)
+        # ── A call that may go on as a background task: the one that asks
+        # returns its handle now, any other once it outlasts its turn ──
+        if self._may_run_in_background(action, session_id):
+            asked = (
+                action.background == BackgroundMode.ALWAYS.value
+                or input_data.get(RUN_IN_BACKGROUND_INPUT) is True
+            )
+            refusal = self.background.refusal(session_id) if asked else None
             if refusal is None:
-                return self._start_background(
+                task = self._start_task(
                     action,
                     input_data,
                     run_id=run_id,
                     session_id=session_id,
                     parent_id=parent_id,
                     is_gui_task=is_gui_task,
-                    wait=wait,
+                    in_background=asked,
+                )
+                if not asked and await self._ends_in_turn(task):
+                    return task.result
+                return self._continue_in_background(
+                    task, action, is_gui_task=is_gui_task
                 )
             refused = {"status": "error", "error": refusal}
             await self._finish_run(
@@ -812,24 +822,33 @@ class ActionManager:
     # Background tasks
     # ------------------------------------------------------------------
 
-    def _background_wait(
-        self, action: Action, input_data: Dict, session_id: Optional[str]
-    ) -> Optional[bool]:
-        """Whether this call goes on as a background task: None when it runs
-        in its turn, else whether its run waits for it."""
+    def _may_run_in_background(self, action: Action, session_id: Optional[str]) -> bool:
+        """Whether this call may go on as a background task."""
         mode = getattr(action, "background", BackgroundMode.NEVER.value)
-        if mode != BackgroundMode.ALWAYS.value and (
-            mode != BackgroundMode.OPTIONAL.value
-            or input_data.get(RUN_IN_BACKGROUND_INPUT) is not True
-        ):
-            return None
-        if not session_id or not self.event_stream_manager.has_stream(session_id):
-            # A task's handle and end are logged to its session's stream: a
-            # call made for no session, or one without a stream (whose events
-            # would land in the main session's), runs in its turn.
-            return None
-        # The run waits for the task unless the call says otherwise.
-        return input_data.get(WAIT_FOR_RESULT_INPUT) is not False
+        if mode == BackgroundMode.NEVER.value:
+            return False
+        # A task's handle and end are logged to its session's stream: a call
+        # made for no session, or one without a stream (whose events would
+        # land in the main session's), runs in its turn.
+        return bool(session_id) and self.event_stream_manager.has_stream(session_id)
+
+    async def _ends_in_turn(self, task: BackgroundTask) -> bool:
+        """Wait for a call that started in its turn; whether it ended there.
+        False once it has run for BACKGROUND_AFTER_S and the limits leave room
+        for one more background task."""
+        while True:
+            try:
+                ended, _ = await asyncio.wait(
+                    {task.asyncio_task}, timeout=BACKGROUND_AFTER_S
+                )
+            except asyncio.CancelledError:
+                # The turn was stopped: the call stops with it.
+                await self.background.stop(task, StopReason.RUN_STOPPED)
+                raise
+            if ended:
+                return True
+            if task.running and self.background.refusal(task.session_id) is None:
+                return False
 
     def _task_output_dir(self, session_id: str) -> Path:
         """Where a session's tasks write their output: its workspace."""
@@ -843,7 +862,7 @@ class ActionManager:
             logger.debug(f"[BACKGROUND] No workspace for {session_id}: {exc}")
         return Path(tempfile.gettempdir()) / "craftbot_tasks" / session_id
 
-    def _start_background(
+    def _start_task(
         self,
         action: Action,
         input_data: Dict,
@@ -852,19 +871,33 @@ class ActionManager:
         session_id: str,
         parent_id: Optional[str],
         is_gui_task: bool,
-        wait: bool,
-    ) -> Dict:
-        """Start a background task for this run and return its handle. The
-        handle's ACTION_BACKGROUND event takes the place of the run's
-        action_end in the turn; the action_end comes when the task ends."""
+        in_background: bool,
+    ) -> BackgroundTask:
+        """Start this run as a task: in the background, or in its turn."""
         task = self.background.create(
             run_id=run_id,
             session_id=session_id,
             action_name=action.name,
-            wait_for_result=wait,
+            # The run waits for the task unless the call says otherwise.
+            wait_for_result=input_data.get(WAIT_FOR_RESULT_INPUT) is not False,
             output_dir=self._task_output_dir(session_id),
             carry=current_run_carry.get() or {},
+            in_background=in_background,
         )
+        task.asyncio_task = asyncio.ensure_future(
+            self._run_background(
+                task, action, input_data, parent_id=parent_id, is_gui_task=is_gui_task
+            )
+        )
+        return task
+
+    def _continue_in_background(
+        self, task: BackgroundTask, action: Action, *, is_gui_task: bool
+    ) -> Dict:
+        """The task goes on in the background: return its handle. The
+        handle's ACTION_BACKGROUND event takes the place of the run's
+        action_end in the turn; the action_end comes when the task ends."""
+        wait = task.wait_for_result
         handle = {
             "status": "running_in_background",
             "task_id": task.id,
@@ -893,22 +926,17 @@ class ActionManager:
             display_message=f"{action.display_name} → running in background",
             action_name=action.name,
             action_display_name=action.display_name,
-            action_id=run_id,
+            action_id=task.run_id,
             # What the run carries goes with the logged handle (never into a
             # prompt: the model reads the message), so a restart that
             # interrupts the task wakes the run with its origin.
             action_output={**handle, "carry": task.carry},
-            session_id=session_id,
-        )
-        task.asyncio_task = asyncio.ensure_future(
-            self._run_background(
-                task, action, input_data, parent_id=parent_id, is_gui_task=is_gui_task
-            )
+            session_id=task.session_id,
         )
         self.background.started(task)
         logger.info(
-            f"[BACKGROUND] {action.name} started as task {task.id} "
-            f"(session={session_id}, wait_for_result={wait})"
+            f"[BACKGROUND] {action.name} runs as task {task.id} "
+            f"(session={task.session_id}, wait_for_result={wait})"
         )
         return handle
 
@@ -974,7 +1002,22 @@ class ActionManager:
     ) -> None:
         """The end of a background task's run (once), then its session is
         notified when the end is one the agent did not ask for."""
+        if not task.in_background and action_status is ActionStatus.STOPPED:
+            outputs = {"error": "Action cancelled", "error_code": "cancelled"}
         if not self.background.finish(task, action_status, outputs):
+            return
+        if not task.in_background:
+            # It ended in its turn: an ordinary run.
+            await self._finish_run(
+                action,
+                run_id=task.run_id,
+                session_id=task.session_id,
+                parent_id=parent_id,
+                outputs=outputs,
+                status="success" if action_status is ActionStatus.COMPLETED else "error",
+                action_status=action_status,
+                is_gui_task=is_gui_task,
+            )
             return
         if task.stop_reason is StopReason.SHUTDOWN:
             # Not logged: the next boot finds the task unfinished in the
