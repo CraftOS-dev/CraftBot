@@ -39,7 +39,6 @@
   },
   "projectFolder": {
     "picker": "Carpeta del proyecto",
-    "label": "Carpeta",
     "hint": "CraftBot lee y modifica los archivos de esta carpeta y ejecuta comandos en ella.",
     "recent": "Carpetas recientes",
     "none": "Sin carpeta del proyecto",

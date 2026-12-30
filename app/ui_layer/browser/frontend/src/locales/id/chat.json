@@ -39,7 +39,6 @@
   },
   "projectFolder": {
     "picker": "Folder proyek",
-    "label": "Folder",
     "hint": "CraftBot membaca dan mengubah file di folder ini, serta menjalankan perintah di dalamnya.",
     "recent": "Folder terbaru",
     "none": "Tanpa folder proyek",

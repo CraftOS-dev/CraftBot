@@ -39,7 +39,6 @@
   },
   "projectFolder": {
     "picker": "项目文件夹",
-    "label": "文件夹",
     "hint": "CraftBot 会读取和修改此文件夹中的文件，并在其中运行命令。",
     "recent": "最近使用的文件夹",
     "none": "不使用项目文件夹",

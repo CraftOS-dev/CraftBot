@@ -73,7 +73,6 @@
   },
   "projectFolder": {
     "picker": "Project folder",
-    "label": "Folder",
     "hint": "CraftBot reads and changes the files of this folder, and runs commands in it.",
     "recent": "Recent folders",
     "none": "No project folder",

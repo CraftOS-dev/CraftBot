@@ -39,7 +39,6 @@
   },
   "projectFolder": {
     "picker": "專案資料夾",
-    "label": "資料夾",
     "hint": "CraftBot 會讀取和修改此資料夾中的檔案，並在其中執行指令。",
     "recent": "最近使用的資料夾",
     "none": "不使用專案資料夾",

@@ -1061,7 +1061,7 @@ project file, in a chat with a Project Folder     → the Project Folder
 
 ### Project folder
 
-A chat can work in a folder of the user's own: a code repository, a website, a set of documents. Your `<session>` block then names it as `Project Folder`. The user picks it with the Folder button in the input of a new chat, with `craftbot tui --folder <path>`, or by starting the chat in another app (an editor, an agent manager) that uses CraftBot as its agent. It is fixed for the life of the chat: for another folder, the user starts a new chat. A chat without that line has no project folder.
+A chat can work in a folder of the user's own: a code repository, a website, a set of documents. Your `<session>` block then names it as `Project Folder`. The user picks it in the "+" menu of a new chat's input (Project folder), with `craftbot tui --folder <path>`, or by starting the chat in another app (an editor, an agent manager) that uses CraftBot as its agent. It is fixed for the life of the chat: for another folder, the user starts a new chat. A chat without that line has no project folder.
 
 In such a chat:
 

@@ -39,7 +39,6 @@
   },
   "projectFolder": {
     "picker": "프로젝트 폴더",
-    "label": "폴더",
     "hint": "CraftBot이 이 폴더의 파일을 읽고 변경하며, 이곳에서 명령을 실행합니다.",
     "recent": "최근 폴더",
     "none": "프로젝트 폴더 없음",
