@@ -588,6 +588,9 @@
       "network_guard": {
         "label": "Bloquear solicitudes a redes locales"
       },
+      "allow_other_apps": {
+        "label": "Permitir que otras aplicaciones usen CraftBot (ACP)"
+      },
       "scrub_child_env": {
         "label": "Ocultar las claves API a las herramientas"
       },

@@ -415,6 +415,54 @@ def test_craftbot_stops_without_waiting_for_each_app(world):
     asyncio.run(scenario())
 
 
+def test_other_apps_can_be_turned_off(world, tmp_path, monkeypatch):
+    """Settings > Security: on by default. Off disconnects the apps at once,
+    refuses new ones, and stays off when the level changes."""
+    from app.security import policy
+    from app.ui_layer.adapters.browser_adapter import BrowserAdapter
+
+    store = policy.SecurityStore(tmp_path / "security.json")
+    monkeypatch.setattr(policy, "_store", store)
+    store.subscribe(lambda _: world.clients.policy_changed())
+    assert all(policy.preset(level).allow_other_apps for level in policy.SecurityLevel)
+
+    class Socket:
+        def __init__(self):
+            self.sent, self.closed = [], False
+
+        async def send_json(self, message):
+            self.sent.append(message)
+
+        async def close(self):
+            self.closed = True
+
+    async def scenario():
+        app = world.connect()
+        await _open(world, app)
+        socket = Socket()
+        world.clients.attach(socket, _Channel())
+        store.update({"log_prompts": False})
+        assert world.clients.shows(CHAT) and not socket.closed
+
+        store.update({"allow_other_apps": False})
+        await asyncio.gather(*world.adapter.tasks)
+        assert socket.closed and not world.clients.shows(CHAT)
+        # The chat stays.
+        assert world.agent.session_manager.get(CHAT)
+
+        for level in policy.SecurityLevel:
+            assert not store.set_level(level).allow_other_apps
+            assert not store.policy.customized
+        assert not policy.SecurityStore(store.path).policy.allow_other_apps
+        refused = Socket()
+        adapter = SimpleNamespace(_acp=world.clients)
+        await BrowserAdapter._serve_acp(adapter, refused)
+        assert refused.sent == [{"type": "acp_off"}] and not world.clients._clients
+        assert store.update({"allow_other_apps": True}).allow_other_apps
+
+    asyncio.run(scenario())
+
+
 def test_nothing_stays_of_a_file_when_the_app_leaves(world):
     async def scenario():
         app = world.connect()

@@ -1314,6 +1314,14 @@ class BrowserAdapter(InterfaceAdapter):
             self._acp.todos_changed
         )
         self._controller.agent.action_manager.add_run_observer(self._acp.before_action)
+        from app.security.policy import get_store
+
+        def security_changed(policy: Any) -> None:
+            # Apps that may not connect any longer are disconnected at once.
+            self._acp.policy_changed()
+            notify_resource_changed(Resource.SECURITY)
+
+        get_store().subscribe(security_changed)
         self._controller.agent.message_outcomes.set_listener(
             lambda settled: self.run_task(self._acp.report_outcome(settled))
         )
@@ -1758,6 +1766,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         from aiohttp import WSMsgType
 
         if self._acp.closed:
+            return
+        if not self._acp.allowed():
+            await ws.send_json({"type": "acp_off"})
             return
         channel = ClientChannel(ws)
         self._acp.attach(ws, channel)

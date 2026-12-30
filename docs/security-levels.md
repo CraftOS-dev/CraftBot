@@ -63,7 +63,9 @@ How an action is classified comes from what the action declares about itself (it
 | Write full prompts to logs | On | Off | Off |
 | Delete old logs and recorded AI calls | Never | After 90 days | After 30 days |
 
-Changing any single setting shows the level as **Custom**; **Reset** returns to the level's defaults. Your own lists (extra protected paths, allowed folders, allowed domains, email senders) are kept when you switch levels.
+Changing any single setting shows the level as **Custom**; **Reset** returns to the level's defaults. Your own lists (extra protected paths, allowed folders, allowed domains, email senders) and the switch for other apps are kept when you switch levels.
+
+**Let other apps use CraftBot (ACP)** is on by default at every level. Apps on this computer, such as Zed or T3 Code, can then use CraftBot as their agent ([Use CraftBot in other apps](use-craftbot-in-other-apps.md)). Only programs that run under your user account can connect, because they need the interface's session token. When you turn it off, connected apps are disconnected at once and CraftBot refuses new ones. Work that an app started continues in CraftBot, where you can stop it.
 
 **Only act on new emails from** lets only the listed addresses' new Gmail and Outlook messages reach the agent (a +tag after the name is ignored); an email left out is logged. Empty, the default, lets every new email through. The agent can still read your inbox when you ask. A sender address can be forged, so the list narrows what arrives; marking outside content and approvals still apply to what gets through.
 

@@ -1174,7 +1174,6 @@
   },
   "security": {
     "title": "安全性",
-    "subtitle": "保護你的電腦、金鑰和資料",
     "loading": "正在載入安全性設定…",
     "about": "關於{{name}}",
     "autoMode": {
@@ -1260,6 +1259,10 @@
         "label": "允許這些本機位址",
         "placeholder": "localhost",
         "tip": "網頁工具和 Mini Browser 可以存取這台電腦或你網路中的這些位址，例如開發伺服器或 Ollama。填寫名稱或 IP 位址。"
+      },
+      "allow_other_apps": {
+        "label": "允許其他應用程式使用 CraftBot（ACP）",
+        "tip": "此電腦上支援 Agent Client Protocol 的應用程式（例如 Zed 或 T3 Code）可以與 CraftBot 聊天，並開啟您含有專案資料夾的聊天。關閉後，已連線的應用程式會中斷連線，任何應用程式都無法連線。進行中的工作會在 CraftBot 中繼續。"
       },
       "scrub_child_env": {
         "label": "不向指令和 MCP 伺服器傳遞 API 金鑰",

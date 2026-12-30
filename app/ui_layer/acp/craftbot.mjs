@@ -20,6 +20,7 @@ const PING_MS = 30_000;
 // CraftBot reads messages up to 100 MB (browser_adapter.py). Files grow by a
 // third on the way.
 const MESSAGE_BYTES = 100 * 1024 * 1024;
+const TURNED_OFF = 'CraftBot does not accept other apps now. To change this, turn on "Let other apps use CraftBot" in CraftBot, in Settings > Security.';
 
 /** An error whose text the user reads. `code` says what kind it is. */
 export class CraftBotError extends Error {
@@ -126,6 +127,9 @@ export class CraftBot extends EventEmitter {
   async #open() {
     if (!this.installed) throw new CraftBotError(this.missing, "setup");
     if (await this.#tryConnect()) return;
+    // Do not start it only to be refused.
+    const security = readJson(path.join(this.stateDir, "app", "config", "security.json"));
+    if (security?.overrides?.allow_other_apps === false) throw new CraftBotError(TURNED_OFF, "off");
     const { code, output } = await this.run(["acp", "--start"]);
     if (code !== 0) {
       const why = lastLines(output);
@@ -147,7 +151,8 @@ export class CraftBot extends EventEmitter {
     return Number.isInteger(ui?.backend_port) ? ui.backend_port : null;
   }
 
-  /** False when CraftBot is not running. Throws when it is too old. There is
+  /** False when CraftBot is not running. Throws when it is too old, or when
+   *  the user does not let other apps use it. There is
    *  one connection: whoever asks while one is made waits for that one. */
   async #tryConnect() {
     if (this.#socket) return true;
@@ -181,6 +186,7 @@ export class CraftBot extends EventEmitter {
       // One from before ACP answers as it does to its windows.
       socket.close();
       if (!hello) return false;
+      if (hello.type === "acp_off") throw new CraftBotError(TURNED_OFF, "off");
       throw new CraftBotError("Restart CraftBot to finish its update.", "restart");
     }
     if (this.#closed) {

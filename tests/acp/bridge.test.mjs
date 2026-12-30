@@ -335,6 +335,35 @@ test("a CraftBot from before this feature asks for a restart", async () => {
   await assert.rejects(app.request("session/prompt", { sessionId, prompt: words("Hi") }), /Restart CraftBot to finish its update/);
 });
 
+const OFF = /does not accept other apps now.*Settings > Security/;
+
+test("a CraftBot that is closed to other apps says so, and is not started for them", async () => {
+  const dir = stateDir();
+  const mark = path.join(dir, "started");
+  writeFileSync(path.join(dir, "app", "config", "security.json"), JSON.stringify({ level: "standard", overrides: { allow_other_apps: false } }));
+  const app = new App(dir, { launch: `require("fs").writeFileSync(${JSON.stringify(mark)}, "")` });
+  await app.init();
+  const { sessionId } = await app.request("session/new", { cwd: projectDir(), mcpServers: [] });
+  await assert.rejects(app.request("session/prompt", { sessionId, prompt: words("Hi") }), OFF);
+  assert.equal(existsSync(mark), false);
+  // The user turns it on: the same chat works.
+  writeFileSync(path.join(dir, "app", "config", "security.json"), JSON.stringify({ level: "standard", overrides: { allow_other_apps: true } }));
+  const bot = await new FakeCraftBot(dir).start();
+  open.push(bot);
+  const turn = app.request("session/prompt", { sessionId, prompt: words("Hi") });
+  bot.settle(await until("the message", () => bot.asked("message")[0]));
+  assert.deepEqual(await turn, { stopReason: "end_turn" });
+});
+
+test("closed to other apps in the middle of a message: the app is told", async () => {
+  const { bot, say, message } = await chat();
+  const turn = say("Go");
+  await message();
+  bot.hello = { type: "acp_off" };
+  for (const socket of bot.sockets) socket.destroy();
+  await assert.rejects(turn, OFF);
+});
+
 test("a CraftBot that cannot start is an error with its own words", async () => {
   const app = new App(stateDir(), { launch: 'console.log("\\u001b[31mNo module named x\\u001b[0m"); process.exit(1)' });
   await app.init();

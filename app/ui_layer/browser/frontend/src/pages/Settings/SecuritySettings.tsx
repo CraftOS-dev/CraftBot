@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -29,6 +29,16 @@ import type {
 } from '../../store/slices/securitySlice'
 import styles from './SettingsPage.module.css'
 import sec from './SecuritySettings.module.css'
+import {
+  SettingsBlock,
+  SettingsEmpty,
+  SettingsPanel,
+  SettingsRow,
+  SettingsSection,
+  SettingsSelect,
+  SettingsToggle,
+  settingsLayoutStyles as layout,
+} from './SettingsLayout'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 
 const LEVELS: SecurityLevel[] = ['standard', 'enhanced', 'strict']
@@ -58,6 +68,7 @@ type ToggleKey =
   | 'guard_memory'
   | 'confine_writes'
   | 'network_guard'
+  | 'allow_other_apps'
   | 'scrub_child_env'
   | 'log_prompts'
 
@@ -127,22 +138,13 @@ export function SecuritySettings() {
     }, apply)
   }
 
-  const header = (
-    <div className={styles.sectionHeader}>
-      <h3>{t('settings:security.title')}</h3>
-      <p>{t('settings:security.subtitle')}</p>
-    </div>
-  )
-
   if (!hasLoaded || !policy) {
     return (
-      <div className={styles.settingsSection}>
-        {header}
-        <div className={styles.loadingState}>
-          <Loader2 size={20} className={styles.spinning} />
-          <span>{t('settings:security.loading')}</span>
-        </div>
-      </div>
+      <SettingsPanel title={t('settings:security.title')}>
+        <SettingsSection>
+          <SettingsEmpty>{t('settings:security.loading')}</SettingsEmpty>
+        </SettingsSection>
+      </SettingsPanel>
     )
   }
 
@@ -153,67 +155,45 @@ export function SecuritySettings() {
 
   const label = (key: ToggleKey | ListKey | 'retention_days') => t(`settings:security.fields.${key}.label`)
 
-  // A label with its ⓘ: what the setting does, on hover or focus.
-  const withTip = (text: string, tip: string) => (
-    <span className={sec.labelTip}>
-      <span className={sec.rowLabel}>{text}</span>
-      <InfoTip label={t('settings:security.about', { name: text })} lines={[tip]} />
-    </span>
-  )
-  const fieldTip = (key: ToggleKey | 'allowed_local_hosts' | 'email_allowed_senders' | 'retention_days') =>
-    withTip(label(key), t(`settings:security.fields.${key}.tip`))
+  const tip = (key: ToggleKey | 'allowed_local_hosts' | 'email_allowed_senders' | 'retention_days') =>
+    t(`settings:security.fields.${key}.tip`)
 
   // A protection; a list that only applies while it is on shows under it.
   const toggleRow = (key: ToggleKey, list?: ListKey) => (
-    <div className={sec.item} key={key}>
-      <div className={sec.row}>
-        {fieldTip(key)}
-        <input
-          type="checkbox"
-          className={styles.toggle}
-          aria-label={label(key)}
-          checked={policy[key]}
-          onChange={e => update(key, e.target.checked)}
-        />
-      </div>
-      {list && policy[key] && listField(list, true)}
-    </div>
+    <Fragment key={key}>
+      <SettingsRow label={label(key)} tip={tip(key)}>
+        <SettingsToggle label={label(key)} checked={policy[key]} onChange={on => update(key, on)} />
+      </SettingsRow>
+      {list && policy[key] && listField(list)}
+    </Fragment>
   )
 
-  const listField = (key: ListKey, nested = false, heading?: ReactNode) => (
-    <ListField
-      key={key}
-      label={label(key)}
-      heading={heading}
-      nested={nested}
-      placeholder={t(`settings:security.fields.${key}.placeholder`)}
-      emptyText={isAllowList(key) ? t(`settings:security.fields.${key}.empty`) : undefined}
-      items={policy[key]}
-      onChange={items => update(key, items)}
-    />
+  const listField = (key: ListKey, about?: string) => (
+    <SettingsBlock key={key}>
+      <ListField
+        label={label(key)}
+        tip={about}
+        nested={!about}
+        placeholder={t(`settings:security.fields.${key}.placeholder`)}
+        emptyText={isAllowList(key) ? t(`settings:security.fields.${key}.empty`) : undefined}
+        items={policy[key]}
+        onChange={items => update(key, items)}
+      />
+    </SettingsBlock>
   )
 
   const group = (id: 'files' | 'content' | 'network' | 'messages' | 'tools' | 'logs', rows: ReactNode) => (
-    <div className={sec.group}>
-      <div className={sec.groupTitle}>{t(`settings:security.groups.${id}`)}</div>
-      <div className={sec.panel}>{rows}</div>
-    </div>
+    <SettingsSection title={t(`settings:security.groups.${id}`)}>{rows}</SettingsSection>
   )
 
   return (
-    <div className={styles.settingsSection}>
-      {header}
-
-      {error && (
-        <div className={`${styles.errorText} ${sec.error}`} role="alert">
-          {error}
-        </div>
-      )}
+    <SettingsPanel title={t('settings:security.title')}>
+      {error && <div className={sec.error} role="alert">{error}</div>}
 
       {/* Level: presets over the settings below */}
-      <div>
-        <div className={sec.titleRow}>
-          <h4 className={styles.subsectionTitle}>{t('settings:security.level.title')}</h4>
+      <section className={layout.section}>
+        <div className={layout.sectionHeading}>
+          <h3 className={layout.sectionTitle}>{t('settings:security.level.title')}</h3>
           {policy.customized && (
             <Button
               variant="ghost"
@@ -250,28 +230,20 @@ export function SecuritySettings() {
             )
           })}
         </div>
-      </div>
+      </section>
 
       {/* Auto mode; off, chosen actions wait for an approval card */}
-      <div className={`${sec.panel} ${sec.autoMode}`}>
-        <div className={sec.item}>
-          <div className={sec.row}>
-            <span className={sec.rowText}>
-              <span className={sec.rowLabel}>{t('settings:security.autoMode.label')}</span>
-              <span className={sec.rowDesc}>{t('settings:security.autoMode.desc')}</span>
-            </span>
-            <input
-              type="checkbox"
-              className={styles.toggle}
-              aria-label={t('settings:security.autoMode.label')}
-              checked={policy.auto_mode}
-              onChange={e => update('auto_mode', e.target.checked)}
-            />
-          </div>
-        </div>
+      <SettingsSection>
+        <SettingsRow label={t('settings:security.autoMode.label')} tip={t('settings:security.autoMode.desc')}>
+          <SettingsToggle
+            label={t('settings:security.autoMode.label')}
+            checked={policy.auto_mode}
+            onChange={on => update('auto_mode', on)}
+          />
+        </SettingsRow>
         {!policy.auto_mode && (
           <>
-            <div className={sec.item}>
+            <SettingsBlock>
               <div className={sec.askTitle}>{t('settings:security.autoMode.askTitle')}</div>
               <div className={sec.askGrid}>
                 {EFFECTS.map(effect => (
@@ -299,86 +271,69 @@ export function SecuritySettings() {
                   />
                 </span>
               </div>
-            </div>
-            <div className={sec.item}>
-              <div className={sec.row}>
-                <label htmlFor="security-approval-timeout" className={sec.rowLabel}>
-                  {t('settings:security.autoMode.timeout')}
-                </label>
-                <select
-                  id="security-approval-timeout"
-                  className={sec.select}
-                  value={policy.approval_timeout_s}
-                  onChange={e => update('approval_timeout_s', Number(e.target.value))}
-                >
-                  {withCurrent(TIMEOUT_OPTIONS, policy.approval_timeout_s).map(seconds => (
-                    <option key={seconds} value={seconds}>{formatTimeout(seconds)}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
+            </SettingsBlock>
+            <SettingsRow label={t('settings:security.autoMode.timeout')}>
+              <SettingsSelect
+                aria-label={t('settings:security.autoMode.timeout')}
+                value={policy.approval_timeout_s}
+                onChange={e => update('approval_timeout_s', Number(e.target.value))}
+              >
+                {withCurrent(TIMEOUT_OPTIONS, policy.approval_timeout_s).map(seconds => (
+                  <option key={seconds} value={seconds}>{formatTimeout(seconds)}</option>
+                ))}
+              </SettingsSelect>
+            </SettingsRow>
           </>
         )}
-      </div>
+      </SettingsSection>
 
       {/* Each protection on its own */}
-      <div className={`${styles.subsection} ${sec.groups}`}>
-        {group('files', <>
-          {toggleRow('protect_secret_files', 'extra_protected_paths')}
-          {toggleRow('protect_os_credentials')}
-          {toggleRow('confine_writes', 'workspace_paths')}
-        </>)}
-        {group('content', <>
-          {toggleRow('redact_tool_output')}
-          {toggleRow('strip_chat_tokens')}
-          {toggleRow('guard_memory')}
-        </>)}
-        {group('network', <>
-          {toggleRow('network_guard', 'allowed_domains')}
-          <div className={sec.item}>{listField('allowed_local_hosts', false, fieldTip('allowed_local_hosts'))}</div>
-        </>)}
-        {group('messages', <>
-          {toggleRow('limit_third_party_runs')}
-          <div className={sec.item}>{listField('email_allowed_senders', false, fieldTip('email_allowed_senders'))}</div>
-        </>)}
-        {group('tools', <>
-          {toggleRow('check_commands')}
-          {toggleRow('scrub_child_env')}
-          {toggleRow('verify_mcp_servers')}
-          {toggleRow('check_mcp_packages')}
-          {toggleRow('scan_skills')}
-          {toggleRow('verify_downloads')}
-        </>)}
-        {group('logs', <>
-          {toggleRow('log_prompts')}
-          <div className={sec.item}>
-            <div className={sec.row}>
-              <span className={sec.labelTip}>
-                <label htmlFor="security-retention" className={sec.rowLabel}>{label('retention_days')}</label>
-                <InfoTip
-                  label={t('settings:security.about', { name: label('retention_days') })}
-                  lines={[t('settings:security.fields.retention_days.tip')]}
-                />
-              </span>
-              <select
-                id="security-retention"
-                className={sec.select}
-                value={policy.retention_days}
-                onChange={e => update('retention_days', Number(e.target.value))}
-              >
-                {withCurrent(RETENTION_OPTIONS, policy.retention_days).map(days => (
-                  <option key={days} value={days}>{formatRetention(days)}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </>)}
-      </div>
+      {group('files', <>
+        {toggleRow('protect_secret_files', 'extra_protected_paths')}
+        {toggleRow('protect_os_credentials')}
+        {toggleRow('confine_writes', 'workspace_paths')}
+      </>)}
+      {group('content', <>
+        {toggleRow('redact_tool_output')}
+        {toggleRow('strip_chat_tokens')}
+        {toggleRow('guard_memory')}
+      </>)}
+      {group('network', <>
+        {toggleRow('network_guard', 'allowed_domains')}
+        {listField('allowed_local_hosts', tip('allowed_local_hosts'))}
+        {toggleRow('allow_other_apps')}
+      </>)}
+      {group('messages', <>
+        {toggleRow('limit_third_party_runs')}
+        {listField('email_allowed_senders', tip('email_allowed_senders'))}
+      </>)}
+      {group('tools', <>
+        {toggleRow('check_commands')}
+        {toggleRow('scrub_child_env')}
+        {toggleRow('verify_mcp_servers')}
+        {toggleRow('check_mcp_packages')}
+        {toggleRow('scan_skills')}
+        {toggleRow('verify_downloads')}
+      </>)}
+      {group('logs', <>
+        {toggleRow('log_prompts')}
+        <SettingsRow label={label('retention_days')} tip={tip('retention_days')}>
+          <SettingsSelect
+            aria-label={label('retention_days')}
+            value={policy.retention_days}
+            onChange={e => update('retention_days', Number(e.target.value))}
+          >
+            {withCurrent(RETENTION_OPTIONS, policy.retention_days).map(days => (
+              <option key={days} value={days}>{formatRetention(days)}</option>
+            ))}
+          </SettingsSelect>
+        </SettingsRow>
+      </>)}
 
       <SecurityCheckSection send={send} onMessage={onMessage} />
 
       <ConfirmModal {...confirmModalProps} />
-    </div>
+    </SettingsPanel>
   )
 }
 
@@ -386,8 +341,8 @@ export function SecuritySettings() {
 
 interface ListFieldProps {
   label: string
-  /** Shown in place of the label, e.g. the label with its ⓘ. */
-  heading?: ReactNode
+  tip?: string
+  /** Belongs to the setting above it. */
   nested: boolean
   placeholder: string
   emptyText?: string
@@ -396,7 +351,7 @@ interface ListFieldProps {
 }
 
 /** Paths, domains or addresses: entries as chips, then an add box. */
-function ListField({ label, heading, nested, placeholder, emptyText, items, onChange }: ListFieldProps) {
+function ListField({ label, tip, nested, placeholder, emptyText, items, onChange }: ListFieldProps) {
   const { t } = useTranslation(['settings'])
   const [draft, setDraft] = useState('')
   const [duplicate, setDuplicate] = useState(false)
@@ -422,7 +377,10 @@ function ListField({ label, heading, nested, placeholder, emptyText, items, onCh
   return (
     <div className={`${sec.list} ${nested ? sec.listNested : ''}`}>
       <div className={sec.row}>
-        {heading ?? <span className={nested ? sec.listLabel : sec.rowLabel}>{label}</span>}
+        <span className={sec.labelTip}>
+          <span className={nested ? sec.listLabel : sec.rowLabel}>{label}</span>
+          {tip && <InfoTip label={t('settings:security.about', { name: label })} lines={[tip]} />}
+        </span>
         {items.length === 0 && emptyText && <span className={sec.chipEmpty}>{emptyText}</span>}
       </div>
       <div className={sec.chips}>
@@ -461,7 +419,7 @@ function ListField({ label, heading, nested, placeholder, emptyText, items, onCh
           aria-label={t('settings:security.list.add')}
         />
       </div>
-      {duplicate && <span className={styles.formError}>{t('settings:security.list.duplicate')}</span>}
+      {duplicate && <span className={sec.formError}>{t('settings:security.list.duplicate')}</span>}
     </div>
   )
 }
@@ -498,9 +456,9 @@ function SecurityCheckSection({ send, onMessage }: { send: Send; onMessage: OnMe
   }
 
   return (
-    <div className={styles.subsection}>
-      <div className={sec.titleRow}>
-        <h4 className={styles.subsectionTitle}>{t('settings:security.check.title')}</h4>
+    <SettingsSection
+      title={t('settings:security.check.title')}
+      actions={
         <Button
           variant="ghost"
           size="sm"
@@ -510,26 +468,21 @@ function SecurityCheckSection({ send, onMessage }: { send: Send; onMessage: OnMe
         >
           {busy === 'run' ? t('settings:security.check.running') : t('settings:security.check.runAgain')}
         </Button>
-      </div>
-
+      }
+    >
       {!hasLoaded ? (
-        <div className={styles.loadingState}>
-          <Loader2 size={20} className={styles.spinning} />
-          <span>{t('settings:security.check.running')}</span>
-        </div>
+        <SettingsEmpty>{t('settings:security.check.running')}</SettingsEmpty>
       ) : checks.length === 0 ? (
-        <div className={styles.emptyState}>
-          <p>{t('settings:security.check.empty')}</p>
-        </div>
+        <SettingsEmpty>{t('settings:security.check.empty')}</SettingsEmpty>
       ) : (
-        <div className={sec.panel}>
+        <>
           {checks.map(check => {
             const status = check.status in CHECK_ICONS ? check.status : 'info'
             const Icon = CHECK_ICONS[status]
             // Passing checks speak for themselves; only problems say more.
             const showDetail = (status === 'warn' || status === 'fail') && check.detail
             return (
-              <div key={check.id} className={`${sec.item} ${sec.checkItem}`}>
+              <div key={check.id} className={sec.checkItem}>
                 <Icon
                   size={16}
                   className={`${sec.checkIcon} ${sec[`status_${status}`]}`}
@@ -555,8 +508,8 @@ function SecurityCheckSection({ send, onMessage }: { send: Send; onMessage: OnMe
               </div>
             )
           })}
-        </div>
+        </>
       )}
-    </div>
+    </SettingsSection>
   )
 }

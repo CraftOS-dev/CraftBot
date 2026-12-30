@@ -146,12 +146,28 @@ class AcpClients:
 
     async def close(self) -> None:
         self.closed = True
+        await self.disconnect()
+
+    async def disconnect(self) -> None:
+        """End every connection. The work the apps asked for goes on."""
 
         async def end(ws: Any) -> None:
             await self.detach(ws)
             await ws.close()
 
         await asyncio.gather(*map(end, list(self._clients)), return_exceptions=True)
+
+    @staticmethod
+    def allowed() -> bool:
+        """Whether apps may connect (Settings > Security)."""
+        from app.security.policy import get_policy
+
+        return get_policy().allow_other_apps
+
+    def policy_changed(self) -> None:
+        """The user changed a security setting (any thread)."""
+        if not self.allowed():
+            self._adapter.on_loop(lambda: self._adapter.run_task(self.disconnect()))
 
     @staticmethod
     def _state() -> Dict[str, Any]:

@@ -99,14 +99,20 @@ in it. Its own notes stay in its workspace, so they do not enter the project.
   start a new chat.
 - If you delete the chat, the project folder is not changed.
 
-You can also start such a chat in CraftBot itself: click **Folder** in the
-input of a new chat, and select a folder.
+You can also start such a chat in CraftBot itself: in the input of a new chat,
+click **+**, then **Project folder**, and select a folder.
 
 ## Approvals
 
 CraftBot's own security settings decide when it asks. The app shows the request
 with three answers: **Allow once**, **Allow for this chat** and **Do not allow**. You can also answer in CraftBot. The first answer
 counts.
+
+## Turn it off
+
+Other apps can use CraftBot by default. To stop this, open **Settings > Security**
+in CraftBot, and turn off **Let other apps use CraftBot (ACP)**. Connected apps
+are disconnected at once. Work that is running continues in CraftBot.
 
 ## Tool servers of the app
 
@@ -131,6 +137,7 @@ and Strict, CraftBot starts only servers that are saved in **Settings > MCP**.
 | CraftBot is not installed | Use "Set up CraftBot" in the app, or run `npx craftbot`. |
 | CraftBot is not set up yet | Use "Set up CraftBot" in the app, or run `npx craftbot acp --setup` in a terminal. |
 | CraftBot did not start | Read the log with `npx craftbot logs`. |
+| CraftBot does not accept other apps now | Turn on **Let other apps use CraftBot (ACP)** in **Settings > Security**. |
 | Restart CraftBot to finish its update | Run `npx craftbot restart`. |
 | The project folder does not exist | Put the folder back, or start a new chat in another folder. |
 | This chat works in <folder> | Open the chat in that folder, or start a new chat. |

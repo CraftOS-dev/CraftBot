@@ -1181,7 +1181,6 @@
   },
   "security": {
     "title": "Seguridad",
-    "subtitle": "Protege tu equipo, tus claves y tus datos",
     "loading": "Cargando los ajustes de seguridad...",
     "about": "Acerca de {{name}}",
     "autoMode": {
@@ -1267,6 +1266,10 @@
         "label": "Permitir estas direcciones locales",
         "placeholder": "localhost",
         "tip": "Las herramientas web y el Mini Browser pueden acceder a estas direcciones de este equipo o de tu red, como un servidor de desarrollo u Ollama. Usa un nombre o una dirección IP."
+      },
+      "allow_other_apps": {
+        "label": "Permitir que otras aplicaciones usen CraftBot (ACP)",
+        "tip": "Las aplicaciones de este equipo compatibles con Agent Client Protocol, como Zed o T3 Code, pueden chatear con CraftBot y abrir tus chats que tienen una carpeta del proyecto. Si está desactivado, las aplicaciones conectadas se desconectan y ninguna puede conectarse. El trabajo en curso continúa en CraftBot."
       },
       "scrub_child_env": {
         "label": "No pasar claves de API a comandos ni servidores MCP",

@@ -588,6 +588,9 @@
       "network_guard": {
         "label": "ローカルネットワークへのリクエストをブロック"
       },
+      "allow_other_apps": {
+        "label": "他のアプリにCraftBotの使用を許可（ACP）"
+      },
       "scrub_child_env": {
         "label": "ツールから API キーを隠す"
       },

@@ -588,6 +588,9 @@
       "network_guard": {
         "label": "Blokir permintaan ke jaringan lokal"
       },
+      "allow_other_apps": {
+        "label": "Izinkan aplikasi lain memakai CraftBot (ACP)"
+      },
       "scrub_child_env": {
         "label": "Sembunyikan kunci API dari alat"
       },
