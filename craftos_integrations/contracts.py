@@ -84,6 +84,8 @@ class Operation:
     selection is injected centrally by the host adapter and resolved by
     ``IntegrationSystem.execute()``; operations receive a ready client.
     ``destructive`` lets hosts add confirm-or-clarify behavior uniformly.
+    ``local_paths`` names the inputs that are files or folders of this
+    computer, so a host can start a relative one from the folder it works in.
     """
 
     name: str
@@ -94,6 +96,7 @@ class Operation:
     destructive: bool = False
     parallelizable: bool = True
     tags: Tuple[str, ...] = ()
+    local_paths: Tuple[str, ...] = ()
 
 
 @runtime_checkable

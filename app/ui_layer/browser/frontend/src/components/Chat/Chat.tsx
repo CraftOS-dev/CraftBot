@@ -62,6 +62,7 @@ import {
 import { ApprovalCards } from './ApprovalCard'
 import { BackgroundTasksButton } from './BackgroundTasksButton'
 import { ContextButton } from './ContextButton'
+import { ProjectFolderPicker } from './ProjectFolderPicker'
 import { ReasoningPicker } from './ReasoningPicker'
 import { forkedFromText, mergeTimeline, withForkMark, type TimelineEntry, type Translate } from './timeline'
 import { selectSessionActivity } from '../../store/selectors/activity'
@@ -2004,6 +2005,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                   </div>
                 )}
               </div>
+              <ProjectFolderPicker sessionId={sessionId} compact={composerCompact} />
               <ReasoningPicker sessionId={sessionId} compact={composerCompact} />
               {!isDraft && (
                 <BackgroundTasksButton

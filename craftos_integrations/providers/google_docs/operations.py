@@ -209,6 +209,7 @@ def build_operations() -> List[Operation]:
             tags=("google_docs_files",),
             unwrap_envelope=True,
             fail_message="Failed to export document.",
+            local_paths=("dest_path",),
             input_schema={
                 "document_id": {
                     "type": "string",

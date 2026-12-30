@@ -47,7 +47,7 @@ def test_spawn_and_end_notify_observers(monkeypatch, tmp_path):
     monkeypatch.setattr(
         subagent_manager,
         "get_subagent_definition",
-        lambda name: types.SimpleNamespace(compiled_actions=[]),
+        lambda name: types.SimpleNamespace(compiled_actions=[], app_tools=False),
     )
     subagent_manager.add_lifecycle_observer(observer)
     subagent_manager.add_lifecycle_observer(observer)  # added once only
@@ -73,7 +73,7 @@ def test_a_failing_observer_never_breaks_a_spawn(monkeypatch, tmp_path):
     monkeypatch.setattr(
         subagent_manager,
         "get_subagent_definition",
-        lambda name: types.SimpleNamespace(compiled_actions=[]),
+        lambda name: types.SimpleNamespace(compiled_actions=[], app_tools=False),
     )
     mgr = _manager(tmp_path)
     assert mgr.spawn(agent_type="x", query="q", parent_session_id="main").id.startswith(

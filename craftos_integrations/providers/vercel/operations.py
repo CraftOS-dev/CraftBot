@@ -256,6 +256,7 @@ def _deployments() -> List[Operation]:
             ),
             tags=(DEPLOYMENTS, MAIN),
             parallelizable=False,
+            local_paths=("folder",),
             input_schema={
                 "folder": _p(
                     "string", "Folder with the project.", "C:/Users/me/my-site", True

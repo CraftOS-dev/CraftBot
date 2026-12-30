@@ -738,6 +738,7 @@ def build_operations() -> List[Operation]:
             description="Upload a local file into an item's Files column (the first one unless column_id is given).",
             parallelizable=False,
             tags=("monday_files", "monday"),
+            local_paths=("file_path",),
             input_schema={
                 "item_id": _ITEM_ID,
                 "file_path": _LOCAL_FILE,
@@ -755,6 +756,7 @@ def build_operations() -> List[Operation]:
             description="Attach a local file to an update or reply.",
             parallelizable=False,
             tags=("monday_files",),
+            local_paths=("file_path",),
             input_schema={"update_id": _UPDATE_ID, "file_path": _LOCAL_FILE},
         ),
         client_op(
@@ -769,6 +771,7 @@ def build_operations() -> List[Operation]:
             "download_file",
             description="Save a monday.com file to a local file or folder.",
             tags=("monday_files",),
+            local_paths=("dest_path",),
             input_schema={
                 "asset_id": {
                     "type": "string",

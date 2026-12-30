@@ -16,6 +16,8 @@
   "agentapp_installing_marketplace": "正在從市集安裝…",
 
   "session_fork_title": "{title}（分支）",
+  "project_folder_missing_title": "找不到專案資料夾",
+  "project_folder_missing": "專案資料夾不存在：{folder}。請還原該資料夾，或在其他資料夾中開新聊天。",
   "session_fork_busy": "代理仍在工作。請在完成後再次使用 /fork。",
   "session_fork_empty": "還沒有可以分支的內容。",
 

@@ -16,6 +16,8 @@
   "agentapp_installing_marketplace": "Instalando desde el marketplace...",
 
   "session_fork_title": "{title} (bifurcación)",
+  "project_folder_missing_title": "No se encontró la carpeta del proyecto",
+  "project_folder_missing": "La carpeta del proyecto no existe: {folder}. Restáurala o inicia un chat nuevo en otra carpeta.",
   "session_fork_busy": "El agente sigue trabajando. Prueba /fork de nuevo cuando termine.",
   "session_fork_empty": "Todavía no hay nada que bifurcar.",
 

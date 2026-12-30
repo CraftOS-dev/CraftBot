@@ -22,9 +22,25 @@ npx craftbot@latest update   # update CraftBot to the latest release
 npx craftbot uninstall       # remove CraftBot; your data and settings stay
 npx craftbot stop            # also: start, restart, status, logs, tui,
                              # doctor, autostart, repair
+npx craftbot tui --folder .  # work in this project folder, in the terminal
+npx craftbot acp             # CraftBot as an agent in another app
 ```
 
 `npm install -g craftbot` gives you the `craftbot` command without `npx`.
+
+## Use CraftBot in other apps
+
+Apps that work with the [Agent Client Protocol](https://agentclientprotocol.com)
+can use CraftBot as their agent, as they use other coding agents. In the app's
+settings, add an agent with this command:
+
+```bash
+npx -y craftbot acp
+```
+
+CraftBot works in the project folder that is open in the app. Each chat is
+also in CraftBot, with the same memory, skills and integrations. If CraftBot
+is not installed yet, the app offers to set it up.
 
 ## How it works
 

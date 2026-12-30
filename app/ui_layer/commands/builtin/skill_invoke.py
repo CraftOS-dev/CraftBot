@@ -41,6 +41,10 @@ class SkillInvokeCommand(Command):
         return self._skill_description
 
     @property
+    def argument_hint(self) -> str:
+        return self._argument_hint
+
+    @property
     def usage(self) -> str:
         if self._argument_hint:
             return f"/{self._skill_name} {self._argument_hint}"

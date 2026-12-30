@@ -147,7 +147,7 @@ All in {agent_file_system_path}/ (full path = that folder + the file name, e.g. 
 - **PROACTIVE.md**: Cron jobs (hourly/daily/weekly/monthly, with instructions, conditions, priorities and run history), the Heartbeat checklist, and the planners' Goals, Plan, and Status.
 
 ## Working Directory
-- **{agent_file_system_path}/workspace/**: Your sandbox directory for work files. ALL files you create during execution MUST be saved here, not outside. Keep work that spans multiple sessions here too, so any later session can pick it up.
+- **{agent_file_system_path}/workspace/**: Your sandbox directory for work files. ALL files you create during execution MUST be saved here, not outside, except a project's files when the <session> block names a Project Folder. Keep work that spans multiple sessions here too, so any later session can pick it up.
 - **{agent_file_system_path}/workspace/sessions/{{session_id}}/**: THIS session's persistent scratch directory (plans, drafts, sketch pads); the Session Workspace line of the <session> block gives this full path with your session id. Cleaned up only when the session is deleted. It also holds this session's own event files:
   - **EVENT.md**: This session's complete event log (task execution, action results, messages). Older events in your live context are summarized, so `grep_files`/`read_file` this file to recover full detail of anything that scrolled off. Read-only — do NOT edit.
   - **EVENT_UNPROCESSED.md**: This session's buffer of recent events awaiting memory processing; periodically distilled into MEMORY.md. Read-only — do NOT edit.

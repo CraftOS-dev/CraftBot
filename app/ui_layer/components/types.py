@@ -22,6 +22,8 @@ class Attachment:
         url: URL to access the file (for browser display)
         width: Width of a picture in pixels, 0 when unknown
         height: Height of a picture in pixels, 0 when unknown
+        source: Where the file came from, when ``path`` is a copy of one
+            outside the workspace. For apps on this computer that open it.
     """
 
     name: str
@@ -31,6 +33,7 @@ class Attachment:
     url: str
     width: int = 0
     height: int = 0
+    source: str = ""
 
 
 @dataclass
@@ -151,6 +154,7 @@ class ChatMessage:
                     "type": att.type,
                     "size": att.size,
                     "url": att.url,
+                    **({"source": att.source} if att.source else {}),
                     # A picture's size lets the browser give it its final
                     # shape in the chat before the file has loaded.
                     **(

@@ -71,6 +71,25 @@
     "stopRun": "Stop run",
     "stoppingRun": "Stopping run"
   },
+  "projectFolder": {
+    "picker": "Project folder",
+    "label": "Folder",
+    "hint": "CraftBot reads and changes the files of this folder, and runs commands in it.",
+    "recent": "Recent folders",
+    "none": "No project folder",
+    "choose": "Choose a folder…",
+    "fixed": "The project folder of a chat cannot be changed. To work in another folder, start a new chat.",
+    "title": "Choose the project folder",
+    "path": "Folder path",
+    "go": "Open",
+    "up": "Parent folder",
+    "home": "Home folder",
+    "empty": "This folder contains no other folders.",
+    "loading": "Loading folders…",
+    "more": "{{value}} more folders are not listed. Enter the path above to open one.",
+    "use": "Use this folder",
+    "failed": "CraftBot is not connected. Try again when the connection is restored."
+  },
   "reasoning": {
     "title": "Reasoning",
     "picker": "Reasoning effort",

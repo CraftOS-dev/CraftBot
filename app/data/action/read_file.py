@@ -3,7 +3,7 @@ from agent_core import action
 
 @action(
     name="read_file",
-    effects=[],
+    effects=[], kind="read", path_params=["file_path"],
     description="Reads a file and returns its contents with line numbers. PDF files are returned as their extracted text (text layer only, one '## Page N' heading per page). By default reads up to 2000 lines from the beginning. Use offset and limit parameters to read specific sections of large files. To read text exactly, including lines too long to show whole (such as a saved long user message), pass char_offset instead: the text then comes back as is, by character, without line numbers. For searching within files, use grep_files instead.",
     mode="CLI",
     action_sets=["core"],

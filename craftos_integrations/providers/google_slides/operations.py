@@ -161,6 +161,7 @@ def _files() -> List[Operation]:
             ),
             tags=(FILES, TEXT, MAIN),
             parallelizable=False,
+            local_paths=("images",),
             input_schema={
                 **_DECK,
                 "values": _p("object", "Texts by name.", {"client": "Acme"}),
@@ -204,6 +205,7 @@ def _files() -> List[Operation]:
             description="Turn a local PowerPoint or ODP file into a presentation.",
             tags=(FILES,),
             parallelizable=False,
+            local_paths=("file",),
             input_schema={
                 "file": _p("string", "Local file.", "C:/data/pitch.pptx", True),
                 "name": _p("string", "Name (default: the file's).", "Pitch"),
@@ -216,6 +218,7 @@ def _files() -> List[Operation]:
             description="Save a presentation as a local .pptx, .pdf, .odp or .txt file.",
             tags=(FILES, MAIN),
             parallelizable=False,
+            local_paths=("file",),
             input_schema={
                 **_DECK,
                 "file": _p("string", "New file.", "C:/data/pitch.pdf", True),
@@ -281,6 +284,7 @@ def _slides() -> List[Operation]:
                 "Save slides as PNG files, to look at the result or use them elsewhere."
             ),
             tags=(SLIDES, MAIN),
+            local_paths=("folder",),
             input_schema={
                 **_DECK,
                 "folder": _p("string", "Local folder.", "C:/data/slides", True),
@@ -464,6 +468,7 @@ def _elements() -> List[Operation]:
             description="Add a picture. It keeps its proportions inside the box.",
             tags=(ELEMENTS, MAIN),
             parallelizable=False,
+            local_paths=("image",),
             input_schema={
                 **_DECK,
                 **_SLIDE,
@@ -480,6 +485,7 @@ def _elements() -> List[Operation]:
             description="Swap a picture and keep its place.",
             tags=(ELEMENTS,),
             parallelizable=False,
+            local_paths=("image",),
             input_schema={
                 **_DECK,
                 **_ELEMENT,

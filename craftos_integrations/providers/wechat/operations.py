@@ -78,6 +78,7 @@ def build_operations() -> List[Operation]:
             destructive=True,  # outward-facing send
             parallelizable=False,
             tags=("wechat_messages", "wechat"),
+            local_paths=("file_path",),
             input_schema={
                 "file_path": {
                     "type": "string",
@@ -130,6 +131,7 @@ def build_operations() -> List[Operation]:
                 "saved path."
             ),
             tags=("wechat_chats", "wechat"),
+            local_paths=("save_dir",),
             input_schema={
                 "media_id": {
                     "type": "string",

@@ -202,6 +202,7 @@ def build_operations() -> List[Operation]:
             "download_file",
             description="Download a Dropbox file to the local machine. Returns where it was saved.",
             tags=("dropbox_files", "dropbox"),
+            local_paths=("dest_path",),
             input_schema={"path": _PATH, "dest_path": _LOCAL_DEST},
         ),
         client_op(
@@ -233,6 +234,7 @@ def build_operations() -> List[Operation]:
             ),
             parallelizable=False,
             tags=("dropbox_files", "dropbox"),
+            local_paths=("local_path",),
             input_schema={
                 "local_path": {
                     "type": "string",
@@ -277,6 +279,7 @@ def build_operations() -> List[Operation]:
             "download_folder_zip",
             description="Download a whole Dropbox folder as one zip (folder under 20 GB and 10,000 files).",
             tags=("dropbox_files",),
+            local_paths=("dest_path",),
             input_schema={"path": _FOLDER, "dest_path": _LOCAL_DEST},
         ),
         client_op(
@@ -288,6 +291,7 @@ def build_operations() -> List[Operation]:
                 "file. Metadata shows 'downloadable: false' and the export format."
             ),
             tags=("dropbox_files",),
+            local_paths=("dest_path",),
             input_schema={
                 "path": _PATH,
                 "dest_path": _LOCAL_DEST,
@@ -311,6 +315,7 @@ def build_operations() -> List[Operation]:
             "get_thumbnail",
             description="Save a thumbnail of an image or video file to a local path.",
             tags=("dropbox_files",),
+            local_paths=("dest_path",),
             input_schema={
                 "path": _PATH,
                 "dest_path": _LOCAL_DEST,

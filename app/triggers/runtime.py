@@ -339,6 +339,10 @@ class SessionRuntimeManager:
         if self._running:
             self._ensure_loop(session_id)
 
+    def pending_triggers(self) -> list[Trigger]:
+        """A snapshot of every queued trigger. Read-only."""
+        return [t for q in self._queues.values() for t in q.pending_triggers()]
+
     def has_pending(self, session_id: str) -> bool:
         """Whether a session has queued triggers (non-blocking)."""
         queue = self._queues.get(session_id)

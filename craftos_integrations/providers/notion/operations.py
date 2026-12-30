@@ -1048,6 +1048,7 @@ def _file_upload_ops() -> List[Operation]:
             ),
             tags=("notion_files", "notion"),
             parallelizable=False,
+            local_paths=("file_path",),
             input_schema={
                 "file_path": {
                     "type": "string",
@@ -1126,6 +1127,7 @@ def _file_upload_ops() -> List[Operation]:
             ),
             tags=("notion_files",),
             parallelizable=False,
+            local_paths=("file_path",),
             input_schema={
                 "file_upload_id": {
                     "type": "string",

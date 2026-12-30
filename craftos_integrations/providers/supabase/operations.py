@@ -858,6 +858,7 @@ def build_operations() -> List[Operation]:
                 "Fails if the path exists unless upsert=true. Returns bucket, "
                 "path, size and content type."
             ),
+            local_paths=("file_path",),
             input_schema={
                 "bucket": _bucket(required=True),
                 "path": _object_path(required=True),
@@ -882,6 +883,7 @@ def build_operations() -> List[Operation]:
                 "Download a file from a bucket to a local path. Returns "
                 "saved_to, size and content type."
             ),
+            local_paths=("save_to",),
             input_schema={
                 "bucket": _bucket(required=True),
                 "path": _object_path(required=True),
@@ -1167,6 +1169,7 @@ def build_operations() -> List[Operation]:
                 "'source_dir'. Redeploying an existing slug replaces its code. "
                 "Returns the function with its new version."
             ),
+            local_paths=("source_dir",),
             input_schema={
                 "slug": _s(
                     "Function slug (letters, digits, - and _).",

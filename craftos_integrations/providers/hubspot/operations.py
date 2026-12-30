@@ -2144,6 +2144,7 @@ def build_operations() -> List[Operation]:
                 ),
                 parallelizable=False,
                 tags=("hubspot_files",),
+                local_paths=("file_path",),
                 input_schema={
                     "file_path": _s(
                         "Local path to the file.", "/tmp/contract.pdf", required=True

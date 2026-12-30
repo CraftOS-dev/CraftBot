@@ -11,9 +11,10 @@ what make that router a sub-agent's. The router gets from it:
   environment with the current DATE. Built once per run, so the cached
   prefix never moves. The router appends SUBAGENT_DECISION_INSTRUCTIONS
   (batching rules, reply format, <actions>).
-- the session state: the type, that it has no turn or time limit, and
-  with worktree isolation the worktree it works in, shown in the first user
-  message after the query (SUBAGENT_DECISION_PROMPT).
+- the session state: the type, that it has no turn or time limit, in a chat
+  with a project folder that folder, and with worktree isolation the worktree
+  it works in, shown in the first user message after the query
+  (SUBAGENT_DECISION_PROMPT).
 - the actions: the definition's list (sub_task_end included).
 - the event stream: the sub-agent's own (EventStreamContext).
 
@@ -165,8 +166,8 @@ class SubAgentContextEngine(EventStreamContext):
     def get_session_state(self, session_id: Optional[str] = None) -> str:
         """The type, and that it has no turn or time limit. Models without a
         stated budget invent scarcity: a verifier with 50 turns concluded at
-        turn 8 citing 'limited turns' (observed 2026-08-05). With worktree
-        isolation, also where it works."""
+        turn 8 citing 'limited turns' (observed 2026-08-05). In a chat with a
+        project folder, and with worktree isolation, also where it works."""
         state = (
             "<subagent>\n"
             f"Type: {self.definition.name}\n"
@@ -174,6 +175,13 @@ class SubAgentContextEngine(EventStreamContext):
             "turn can batch several independent actions.\n"
             "</subagent>"
         )
+        project = self.sub.project
+        if project is not None:
+            state += (
+                f"\n\n<project>\nProject folder: {project.folder}. A command "
+                "without cwd runs in it, and a relative path starts from it.\n"
+                "</project>"
+            )
         worktree = self.sub.worktree
         if worktree is None:
             return state

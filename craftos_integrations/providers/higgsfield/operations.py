@@ -649,6 +649,7 @@ def _jobs() -> List[Operation]:
             "download_results",
             description="Save a finished job's result files (images, videos, audio, GLB) into a local folder.",
             tags=(_J, _U),
+            local_paths=("save_dir",),
             input_schema={
                 "job_id": _JOB_ID,
                 "save_dir": {
@@ -682,6 +683,7 @@ def _media() -> List[Operation]:
             ),
             parallelizable=False,
             tags=(_M, _U),
+            local_paths=("file_path",),
             input_schema={
                 "file_path": {
                     "type": "string",
@@ -1009,6 +1011,7 @@ def _characters() -> List[Operation]:
             ),
             parallelizable=False,
             tags=(_C,),
+            local_paths=("file_path",),
             input_schema={
                 "name": {
                     "type": "string",

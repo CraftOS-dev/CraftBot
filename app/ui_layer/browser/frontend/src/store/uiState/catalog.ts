@@ -105,6 +105,11 @@ export const UI_STATE = {
     draftReasoningEffort: defineUiStateFamily<ReasoningChoice | null>('chat.draftReasoningEffort', null, 'session', {
       isValid: oneOf([null, ...REASONING_CHOICES]),
     }),
+    /** By unsent session id: the project folder (full path) of the session
+     *  its first message creates; null: none. */
+    draftProjectFolder: defineUiStateFamily<string | null>('chat.draftProjectFolder', null, 'session', {
+      isValid: value => value === null || typeof value === 'string',
+    }),
     /** Sent inputs for ↑/↓ recall, oldest first, shared by all sessions. */
     inputHistory: defineUiState<string[]>('chat.inputHistory', [], 'session'),
     /** By session id: ids of the expanded "Action steps" chunks. */

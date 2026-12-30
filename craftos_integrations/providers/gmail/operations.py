@@ -217,6 +217,7 @@ def build_operations() -> List[Operation]:
             unwrap_envelope=True,
             success_message="Email sent.",
             fail_message="Failed to send email.",
+            local_paths=("attachments", "inline_images"),
             input_schema={
                 "to": {
                     "type": "string",
@@ -387,6 +388,7 @@ def build_operations() -> List[Operation]:
             tags=("gmail_mail", "gmail"),
             unwrap_envelope=True,
             fail_message="Failed to send reply.",
+            local_paths=("attachments", "inline_images"),
             input_schema={
                 "message_id": {
                     "type": "string",
@@ -427,6 +429,7 @@ def build_operations() -> List[Operation]:
             tags=("gmail_mail", "gmail"),
             unwrap_envelope=True,
             fail_message="Failed to forward.",
+            local_paths=("attachments",),
             input_schema={
                 "message_id": {
                     "type": "string",
@@ -694,6 +697,7 @@ def build_operations() -> List[Operation]:
             tags=("gmail_drafts", "gmail"),
             unwrap_envelope=True,
             fail_message="Failed to create draft.",
+            local_paths=("attachments", "inline_images"),
             input_schema={
                 "to": {
                     "type": "string",
@@ -727,6 +731,7 @@ def build_operations() -> List[Operation]:
             tags=("gmail_drafts",),
             unwrap_envelope=True,
             fail_message="Failed to update draft.",
+            local_paths=("attachments", "inline_images"),
             input_schema={
                 "draft_id": {
                     "type": "string",
@@ -976,6 +981,7 @@ def build_operations() -> List[Operation]:
             tags=("gmail_attachments", "gmail"),
             unwrap_envelope=True,
             fail_message="Failed to download attachment.",
+            local_paths=("save_to",),
             input_schema={
                 "message_id": {
                     "type": "string",

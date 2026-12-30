@@ -88,4 +88,5 @@ register_subagent(
         "web_fetch",
         "http_request",
     ],
+    app_tools=True,
 )

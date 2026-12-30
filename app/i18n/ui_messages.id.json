@@ -16,6 +16,8 @@
   "agentapp_installing_marketplace": "Menginstal dari pasar...",
 
   "session_fork_title": "{title} (cabang)",
+  "project_folder_missing_title": "Folder proyek tidak ditemukan",
+  "project_folder_missing": "Folder proyek tidak ada: {folder}. Kembalikan folder itu, atau mulai chat baru di folder lain.",
   "session_fork_busy": "Agen masih bekerja. Coba /fork lagi setelah selesai.",
   "session_fork_empty": "Belum ada yang bisa dicabangkan.",
 

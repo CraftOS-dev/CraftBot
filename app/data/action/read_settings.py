@@ -27,7 +27,7 @@ def _mcp_servers(hide_secrets) -> list:
 
 @action(
     name="read_settings",
-    effects=[],
+    effects=[], kind="read",
     description=(
         "Read CraftBot's settings (models and providers per interface, "
         "endpoints, proactive, memory, GUI and other options) with every API "

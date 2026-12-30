@@ -846,6 +846,7 @@ def _files() -> List[Operation]:
             ),
             tags=(FILES, MAIN),
             parallelizable=False,
+            local_paths=("file",),
             input_schema={
                 "file": _p("string", "Path.", "C:/Users/me/Pictures/error.png", True),
                 "issue": _p("string", "Issue to attach it to.", "ENG-123"),
@@ -858,6 +859,7 @@ def _files() -> List[Operation]:
             description="Save a file that is kept in Linear to a local folder.",
             tags=(FILES,),
             parallelizable=False,
+            local_paths=("folder",),
             input_schema={
                 "url": _p(
                     "string",

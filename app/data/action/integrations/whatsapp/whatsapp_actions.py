@@ -376,7 +376,7 @@ async def star_whatsapp_message(input_data: dict) -> dict:
 
 
 @action(
-    name="download_whatsapp_message_media",
+    name="download_whatsapp_message_media", path_params=["dest_path"],
     description="Download an attached image/video/audio/document from a WhatsApp message to a local path.",
     action_sets=["whatsapp_messages", "whatsapp"],
     input_schema={

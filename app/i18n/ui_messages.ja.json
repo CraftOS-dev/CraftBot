@@ -16,6 +16,8 @@
   "agentapp_installing_marketplace": "マーケットプレイスからインストール中...",
 
   "session_fork_title": "{title}（分岐）",
+  "project_folder_missing_title": "プロジェクトフォルダが見つかりません",
+  "project_folder_missing": "プロジェクトフォルダがありません: {folder}。フォルダを元に戻すか、別のフォルダで新しいチャットを始めてください。",
   "session_fork_busy": "エージェントはまだ作業中です。終わったら、もう一度 /fork をお試しください。",
   "session_fork_empty": "分岐できる内容がまだありません。",
 

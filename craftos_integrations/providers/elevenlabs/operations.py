@@ -114,6 +114,7 @@ def _speech() -> List[Operation]:
             ),
             tags=(SPEECH, MAIN),
             parallelizable=False,
+            local_paths=("save_dir",),
             input_schema={
                 "text": _p("string", "Text to speak.", "Welcome to the show.", True),
                 "save_dir": _SAVE_DIR,
@@ -149,6 +150,7 @@ def _speech() -> List[Operation]:
             ),
             tags=(SPEECH, MAIN),
             parallelizable=False,
+            local_paths=("save_dir",),
             input_schema={
                 "lines": _p(
                     "array",
@@ -179,6 +181,7 @@ def _speech() -> List[Operation]:
             description="Generate a sound effect from a description and save it.",
             tags=(SPEECH, MAIN),
             parallelizable=False,
+            local_paths=("save_dir",),
             input_schema={
                 "description": _p(
                     "string", "The sound to make.", "Heavy rain on a tin roof", True
@@ -204,6 +207,7 @@ def _speech() -> List[Operation]:
             ),
             tags=(SPEECH, MAIN),
             parallelizable=False,
+            local_paths=("file_path", "save_dir"),
             input_schema={
                 "file_path": _AUDIO_FILE,
                 "save_dir": _SAVE_DIR,
@@ -228,6 +232,7 @@ def _speech() -> List[Operation]:
             ),
             tags=(SPEECH, MAIN),
             parallelizable=False,
+            local_paths=("file_path", "save_dir"),
             input_schema={
                 "file_path": _AUDIO_FILE,
                 "save_dir": _SAVE_DIR,
@@ -249,6 +254,7 @@ def _music() -> List[Operation]:
             ),
             tags=(MUSIC, MAIN),
             parallelizable=False,
+            local_paths=("save_dir",),
             input_schema={
                 "save_dir": _SAVE_DIR,
                 "prompt": _p(
@@ -292,6 +298,7 @@ def _music() -> List[Operation]:
             description="Compose background music that fits one or more videos.",
             tags=(MUSIC,),
             parallelizable=False,
+            local_paths=("video_paths", "save_dir"),
             input_schema={
                 "video_paths": _p(
                     "array",
@@ -323,6 +330,7 @@ def _transcripts() -> List[Operation]:
             ),
             tags=(TRANSCRIPTS, MAIN),
             parallelizable=False,
+            local_paths=("file_path", "save_dir"),
             input_schema={
                 "file_path": _p(
                     "string",
@@ -368,6 +376,7 @@ def _transcripts() -> List[Operation]:
             "get_transcript",
             description="Read an earlier transcript by its transcription id.",
             tags=(TRANSCRIPTS,),
+            local_paths=("save_dir",),
             input_schema={
                 "transcription_id": _p(
                     "string", "Transcription id.", "WuU1Fq8ZJcYs2LrLm8Xq", True
@@ -384,6 +393,7 @@ def _transcripts() -> List[Operation]:
             ),
             tags=(TRANSCRIPTS,),
             parallelizable=False,
+            local_paths=("file_path", "save_dir"),
             input_schema={
                 "file_path": _AUDIO_FILE,
                 "text": _p("string", "The exact words spoken.", "Welcome back.", True),
@@ -499,6 +509,7 @@ def _voices() -> List[Operation]:
             ),
             tags=(VOICES, MAIN),
             parallelizable=False,
+            local_paths=("file_paths",),
             input_schema={
                 "name": _p("string", "Name of the new voice.", "My voice", True),
                 "file_paths": _p(
@@ -523,6 +534,7 @@ def _voices() -> List[Operation]:
             ),
             tags=(VOICES, MAIN),
             parallelizable=False,
+            local_paths=("save_dir",),
             input_schema={
                 "description": _p(
                     "string",
@@ -549,6 +561,7 @@ def _voices() -> List[Operation]:
             ),
             tags=(VOICES,),
             parallelizable=False,
+            local_paths=("save_dir",),
             input_schema={
                 "voice_id": _VOICE_ID,
                 "change": _p("string", "What to change.", "Make it sound older", True),
@@ -581,6 +594,7 @@ def _voices() -> List[Operation]:
             "find_similar_voices",
             description="Find library voices that sound like a recording.",
             tags=(VOICES,),
+            local_paths=("file_path",),
             input_schema={
                 "file_path": _AUDIO_FILE,
                 "limit": _p("integer", "Voices to return (max 100).", 10),
@@ -593,6 +607,7 @@ def _voices() -> List[Operation]:
             description="Rename a voice, change its description or labels, or add samples.",
             tags=(VOICES,),
             parallelizable=False,
+            local_paths=("add_file_paths",),
             input_schema={
                 "voice_id": _VOICE_ID,
                 "name": _p("string", "New name.", "Narrator 2"),
@@ -651,6 +666,7 @@ def _dubbing() -> List[Operation]:
             ),
             tags=(DUBBING, MAIN),
             parallelizable=False,
+            local_paths=("file_path",),
             input_schema={
                 "target_languages": _p(
                     "array", "Language codes to dub into.", ["es", "ja"], True
@@ -694,6 +710,7 @@ def _dubbing() -> List[Operation]:
             ),
             tags=(DUBBING, MAIN),
             parallelizable=False,
+            local_paths=("save_dir",),
             input_schema={
                 "project_id": _PROJECT,
                 "language": language,
@@ -759,6 +776,7 @@ def _dubbing() -> List[Operation]:
             ),
             tags=(DUBBING,),
             parallelizable=False,
+            local_paths=("video_path", "audio_path"),
             input_schema={
                 "video_path": _p(
                     "string",
@@ -782,6 +800,7 @@ def _dubbing() -> List[Operation]:
             "get_lipsync",
             description="Get a lipsync job, and save the video once it is done.",
             tags=(DUBBING,),
+            local_paths=("save_dir",),
             input_schema={
                 "lipsync_id": _p("string", "Lipsync id.", "lipsync_4hq8", True),
                 "save_dir": _p(
@@ -838,6 +857,7 @@ def _history() -> List[Operation]:
             description="Save generated audio again. Several items arrive as a zip.",
             tags=(HISTORY,),
             parallelizable=False,
+            local_paths=("save_dir",),
             input_schema={
                 "history_item_ids": _p(
                     "array", "History item ids.", ["VW7YKqPnjY4h39yTbx2L"], True
@@ -1083,6 +1103,7 @@ def _conversations() -> List[Operation]:
             description="Save the recording of a conversation.",
             tags=(CONVERSATIONS,),
             parallelizable=False,
+            local_paths=("save_dir",),
             input_schema={"conversation_id": _CONVERSATION, "save_dir": _SAVE_DIR},
         ),
         client_op(
@@ -1120,6 +1141,7 @@ def _knowledge() -> List[Operation]:
             ),
             tags=(KNOWLEDGE,),
             parallelizable=False,
+            local_paths=("file_path",),
             input_schema={
                 "name": _p("string", "Document name.", "Price list"),
                 "text": _p("string", "Text content.", ""),

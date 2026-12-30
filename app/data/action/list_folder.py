@@ -3,7 +3,7 @@ from agent_core import action
 
 @action(
     name="list_folder",
-    effects=[],
+    effects=[], kind="read", path_params=["path"], folder_param="path",
     description="Lists the contents of a specified folder/directory. Use absolute paths.",
     mode="CLI",
     action_sets=["core"],

@@ -11,10 +11,14 @@ on:
     tags: ["v*"]
     paths:
       - "npm/**"
+      - "app/ui_layer/acp/**"
+      - "tests/acp/**"
       - ".github/workflows/npm.yml"
   pull_request:
     paths:
       - "npm/**"
+      - "app/ui_layer/acp/**"
+      - "tests/acp/**"
       - ".github/workflows/npm.yml"
   workflow_dispatch:
     inputs:
@@ -45,6 +49,9 @@ jobs:
       - name: Test
         working-directory: npm
         run: npm test
+      # The bridge to other apps: the package carries a copy of it.
+      - name: Test the bridge
+        run: node --test tests/acp/bridge.test.mjs
 
   publish:
     name: Publish

@@ -333,6 +333,7 @@ def _files() -> List[Operation]:
             description="Upload a local file to a task or project.",
             tags=(FILES, MAIN),
             parallelizable=False,
+            local_paths=("file",),
             input_schema={
                 "file": _p("string", "Path.", "C:/Users/me/Documents/brief.pdf", True),
                 "task": _p("string", "Task id or link.", "1208123456789012"),
@@ -360,6 +361,7 @@ def _files() -> List[Operation]:
             description="Save a file from Asana to a local folder.",
             tags=(FILES,),
             parallelizable=False,
+            local_paths=("folder",),
             input_schema={
                 "file_id": file_id,
                 "folder": _p("string", "Folder.", "C:/Users/me/Downloads", True),

@@ -16,13 +16,13 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const PACKAGE_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const RELEASES = "https://github.com/CraftOS-dev/CraftBot/releases";
 
 /** Commands that set CraftBot up first when it is not installed. */
-const INSTALLS_FIRST = new Set([undefined, "open", "start", "install"]);
+const INSTALLS_FIRST = new Set([undefined, "open", "start", "install", "acp"]);
 
 export function packageVersion() {
   return JSON.parse(readFileSync(path.join(PACKAGE_DIR, "package.json"), "utf8")).version;
@@ -191,9 +191,14 @@ function progress(text) {
  * Run one installer job (`install`, `repair`) with no window. The installer
  * is this package version's, so it installs that CraftBot version.
  */
-export async function runInstaller(job, version = packageVersion(), checksums = loadChecksums()) {
+export async function runInstaller(
+  job,
+  version = packageVersion(),
+  checksums = loadChecksums(),
+  options = {},
+) {
   const local = process.env.CRAFTBOT_INSTALLER;
-  if (local) return run(local, ["--headless", ...job]);
+  if (local) return run(local, ["--headless", ...job], options);
 
   const asset = installerAsset();
   if (!asset) {
@@ -222,7 +227,7 @@ export async function runInstaller(job, version = packageVersion(), checksums = 
       exe = path.join(tmp, "CraftBotInstaller.app", "Contents", "MacOS", "CraftBotInstaller");
     }
     if (process.platform !== "win32") await chmod(exe, 0o755);
-    return await run(exe, ["--headless", ...job]);
+    return await run(exe, ["--headless", ...job], options);
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
@@ -235,6 +240,69 @@ function runCraftbot(record, args) {
   });
 }
 
+/** The bridge inside a folder that holds one (app/ui_layer/acp), or null. */
+function bridgeIn(folder) {
+  const file = path.join(folder, "serve.mjs");
+  return existsSync(file) ? file : null;
+}
+
+/** How the bridge runs CraftBot's commands. */
+function launcherOf(record) {
+  return {
+    program: record.python,
+    args: [path.join(record.dir, "craftbot.py")],
+    cwd: record.dir,
+    env: childEnv(record.python),
+  };
+}
+
+const TOO_OLD = "This CraftBot is too old to work in other apps. Its setup updates it.";
+
+/**
+ * `craftbot acp`: CraftBot as an agent in another app, which talks to this
+ * program over stdin and stdout. Answers the app also when CraftBot is not
+ * installed, and then offers to set it up.
+ *
+ * The installed CraftBot's own bridge is used when it has one, so the two
+ * always match; this package's copy serves until then.
+ */
+async function serveApp(version) {
+  const record = readRecord();
+  const installed = record && bridgeIn(path.join(record.dir, "app", "ui_layer", "acp"));
+  // In a source checkout the package has no copy of its own (stamp.mjs).
+  const own =
+    bridgeIn(path.join(PACKAGE_DIR, "acp")) ??
+    bridgeIn(path.join(path.dirname(PACKAGE_DIR), "app", "ui_layer", "acp"));
+  const { serve } = await import(pathToFileURL(installed ?? own).href);
+  await serve({
+    stateDir: dataRoot(),
+    launcher: installed ? launcherOf(record) : null,
+    missing: record ? TOO_OLD : undefined,
+    version: record?.version || version,
+    async install() {
+      // Nothing it prints may reach the app.
+      const quiet = { stdio: "ignore", windowsHide: true };
+      const code = await runInstaller([record ? "repair" : "install"], version, loadChecksums(), quiet);
+      const now = readRecord();
+      if (code !== 0 || !now) {
+        throw new Error(`CraftBot could not be installed. See ${path.join(dataRoot(), "launcher.log")}`);
+      }
+      return launcherOf(now);
+    },
+  });
+  return 0;
+}
+
+/** `--folder` is meant from where the user is; CraftBot runs elsewhere. */
+export function withFullFolder(args, cwd = process.cwd()) {
+  const full = [...args];
+  for (let i = 0; i < full.length; i++) {
+    if (full[i] === "--folder" && full[i + 1]) full[i + 1] = path.resolve(cwd, full[i + 1]);
+    else if (full[i].startsWith("--folder=")) full[i] = `--folder=${path.resolve(cwd, full[i].slice(9))}`;
+  }
+  return full;
+}
+
 function usage(version) {
   return `craftbot ${version}: install and run CraftBot
 
@@ -244,6 +312,10 @@ function usage(version) {
   npx craftbot <command>    run a CraftBot command:
                             start, stop, restart, status, logs, tui, doctor,
                             autostart, repair
+  npx craftbot tui --folder .
+                            work in a project folder, in this terminal
+  npx craftbot acp          run as an agent in another app (the app starts it);
+                            acp --setup sets CraftBot up in this terminal
 
 CraftBot opens in its desktop app when that is installed, else in your browser.
 More: ${RELEASES}`;
@@ -262,6 +334,8 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(`craftbot ${version}${record ? ` (CraftBot ${record.version} installed)` : ""}`);
     return 0;
   }
+
+  if (command === "acp" && !rest.includes("--setup")) return serveApp(version);
 
   let record = readRecord();
 
@@ -289,6 +363,13 @@ export async function main(argv = process.argv.slice(2)) {
     return runInstaller(["uninstall"], version);
   }
 
+  if (command === "acp" && record && !bridgeIn(path.join(record.dir, "app", "ui_layer", "acp"))) {
+    console.log(`Updating CraftBot ${record.version} to ${version}…`);
+    const code = await runInstaller(["repair"], version);
+    if (code !== 0) return code;
+    record = readRecord();
+  }
+
   if (!record) {
     if (!INSTALLS_FIRST.has(command)) {
       console.error("CraftBot is not installed. Run: npx craftbot");
@@ -308,5 +389,5 @@ export async function main(argv = process.argv.slice(2)) {
     console.error(`CraftBot ${record.version} is installed; ${version} is available: npx craftbot@latest update`);
   }
 
-  return runCraftbot(record, command === undefined ? ["open"] : argv);
+  return runCraftbot(record, command === undefined ? ["open"] : withFullFolder(argv));
 }

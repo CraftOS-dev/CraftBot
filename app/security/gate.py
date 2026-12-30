@@ -344,7 +344,7 @@ class SecurityGate:
 
         effect_names = sorted(e.value for e in effects)
         chat = self._approval_chat(run)
-        unavailable = self._why_unanswerable(run, chat)
+        unavailable = self._why_unanswerable(run, chat, session)
         if unavailable:
             self._audit(policy, action, effects, "refused_no_reviewer", session)
             return _blocked(
@@ -460,7 +460,7 @@ class SecurityGate:
             return self.runs.last_owner_chat()
         return None
 
-    def _why_unanswerable(self, run, chat) -> str:
+    def _why_unanswerable(self, run, chat, session: str) -> str:
         in_chat = chat is not None and self.approvals.chat_available()
         if run.remote_platform:
             if in_chat:
@@ -470,7 +470,7 @@ class SecurityGate:
                 f"CraftBot cannot ask them"
             )
         if not run.interactive:
-            if in_chat or self.approvals.ui_available():
+            if in_chat or self.approvals.ui_available(session):
                 return ""
             started_by = _STARTED_BY.get(run.source, "a background task")
             return (
@@ -478,7 +478,7 @@ class SecurityGate:
                 f"window or terminal is open and the user has not written "
                 f"from a chat app to ask them in"
             )
-        if not self.approvals.ui_available():
+        if not self.approvals.ui_available(session):
             return "no CraftBot window or terminal is open to approve it"
         return ""
 

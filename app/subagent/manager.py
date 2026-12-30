@@ -43,6 +43,8 @@ from agent_core.core.event_stream.event import EventType
 from agent_core.core.impl.action.background import CONTROL_ACTIONS, StopReason
 from agent_core.core.session import MAIN_SESSION_ID
 from app.logger import add_subagent_log_sink, logger, remove_subagent_log_sink
+from app.session.project_folder import project_of
+from app.session.tool_servers import tool_servers
 from app.subagent import worktree
 from app.subagent.registry import get_subagent_definition
 from app.subagent.runner import SubAgentRunner
@@ -145,8 +147,16 @@ class SubAgentManager:
             agent_type=agent_type,
             parent_session_id=parent_session_id,
             query=query,
-            compiled_actions=self._with_task_controls(definition.compiled_actions),
+            compiled_actions=self._with_task_controls(
+                definition.compiled_actions
+                + (
+                    tool_servers.action_names(self.chat_of(parent_session_id or ""))
+                    if definition.app_tools
+                    else []
+                )
+            ),
             repository=repository,
+            project=project_of(parent_session_id),
         )
         self.subagents[sub.id] = sub
         from app.security.content import runs as security_runs
@@ -195,6 +205,8 @@ class SubAgentManager:
                             sub.id,
                             self._parent_workspace(sub.parent_session_id) / sub.id,
                         )
+                        if sub.project:
+                            sub.project = sub.project.in_worktree(sub.worktree)
                     await SubAgentRunner(self, sub).run()
                 except worktree.WorktreeError as e:
                     self.end(sub.id, "error", str(e))

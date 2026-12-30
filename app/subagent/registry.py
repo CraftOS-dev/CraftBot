@@ -64,6 +64,8 @@ class SubAgentDefinition:
         decision_prompt: Optional replacement for SUBAGENT_DECISION_PROMPT
             (the first request's user message, with ``{query}``,
             ``{session_state}`` and ``{event_stream}``).
+        app_tools: Whether it also gets the tools another app gives to the
+            chat it works for (app/session/tool_servers.py).
     """
 
     name: str
@@ -74,6 +76,7 @@ class SubAgentDefinition:
     reasoning: Optional[str] = None
     decision_instructions: Optional[str] = None
     decision_prompt: Optional[str] = None
+    app_tools: bool = False
 
     @property
     def compiled_actions(self) -> List[str]:
@@ -96,6 +99,7 @@ def register_subagent(
     reasoning: Optional[str] = None,
     decision_instructions: Optional[str] = None,
     decision_prompt: Optional[str] = None,
+    app_tools: bool = False,
 ) -> None:
     """Register a sub-agent type.
 
@@ -112,6 +116,7 @@ def register_subagent(
         decision_instructions: Optional decision instructions (see
             :class:`SubAgentDefinition`).
         decision_prompt: Optional first-request prompt.
+        app_tools: Whether it gets the tools another app gives to its chat.
 
     Raises:
         ValueError: if ``name`` is already registered, ``description`` is
@@ -162,6 +167,7 @@ def register_subagent(
         reasoning=reasoning,
         decision_instructions=decision_instructions,
         decision_prompt=decision_prompt,
+        app_tools=app_tools,
     )
     logger.debug(f"[SubAgentRegistry] Registered {name!r} with {len(cleaned)} actions")
 

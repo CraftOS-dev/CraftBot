@@ -1055,7 +1055,7 @@ async def upload_lark_im_file(input_data: dict) -> dict:
 
 
 @action(
-    name="download_lark_message_resource",
+    name="download_lark_message_resource", path_params=["dest_path"],
     description="Download an attached image/file/audio from a Lark message to a local path. file_key comes from the message content.",
     action_sets=["lark_messages", "lark"],
     input_schema={

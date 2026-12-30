@@ -256,6 +256,7 @@ def _dns() -> List[Operation]:
             "export_dns",
             description="Export a domain's DNS records as a zone file, as a backup.",
             tags=(DNS,),
+            local_paths=("save_to",),
             input_schema={
                 "zone": _ZONE,
                 "save_to": _p(
@@ -271,6 +272,7 @@ def _dns() -> List[Operation]:
             description="Add the DNS records of a zone file (BIND format) to a domain.",
             tags=(DNS,),
             parallelizable=False,
+            local_paths=("file_path",),
             input_schema={
                 "zone": _ZONE,
                 "file_path": _p("string", "Zone file.", "C:/Users/me/acme.txt", True),
@@ -494,6 +496,7 @@ def _workers() -> List[Operation]:
             ),
             tags=(WORKERS, MAIN),
             parallelizable=False,
+            local_paths=("file_path",),
             input_schema={
                 "name": _WORKER,
                 "code": _p(
@@ -524,6 +527,7 @@ def _workers() -> List[Operation]:
             ),
             tags=(WORKERS, MAIN),
             parallelizable=False,
+            local_paths=("folder",),
             input_schema={
                 "folder": _p(
                     "string",
@@ -655,6 +659,7 @@ def _pages() -> List[Operation]:
             ),
             tags=(PAGES, MAIN),
             parallelizable=False,
+            local_paths=("folder",),
             input_schema={
                 "folder": _p(
                     "string", "Build output.", "C:/Users/me/my-site/dist", True
@@ -798,6 +803,7 @@ def _r2() -> List[Operation]:
             description="Upload a local file to an R2 bucket. Replaces the same key.",
             tags=(R2,),
             parallelizable=False,
+            local_paths=("file_path",),
             input_schema={
                 "bucket": _BUCKET,
                 "file_path": _p("string", "Local file.", "C:/Users/me/cover.png", True),
@@ -811,6 +817,7 @@ def _r2() -> List[Operation]:
             description="Save a file from an R2 bucket.",
             tags=(R2,),
             parallelizable=False,
+            local_paths=("save_dir",),
             input_schema={
                 "bucket": _BUCKET,
                 "key": key,
@@ -930,6 +937,7 @@ def _kv() -> List[Operation]:
             "get_value",
             description="Read the value of a KV key, or save it as a file.",
             tags=(KV,),
+            local_paths=("save_dir",),
             input_schema={
                 "namespace": _NAMESPACE,
                 "key": _KEY,
