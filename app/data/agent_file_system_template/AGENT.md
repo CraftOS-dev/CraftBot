@@ -1720,6 +1720,10 @@ context:                         (event-stream budget; a fold is decided on the 
                                   against the serving model's window less its output cap)
   keep_recent_tokens: int        (default 20000; most recent events kept verbatim after a fold,
                                   never more than half the room the model's budget leaves)
+  idle_fold_minutes: int         (default 60; the main session is folded once it has made no
+                                  model call for this long; 0 turns the idle fold off)
+  idle_fold_percent: int         (default 40; ...and the events a fold would collapse are at
+                                  least this percent of the model's input budget; 0 turns it off)
 
 model:
   llm_provider: any provider key registered in the code (see ## Models);

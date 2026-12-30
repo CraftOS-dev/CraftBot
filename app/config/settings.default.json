@@ -16,7 +16,9 @@
     "processing_threshold": 23
   },
   "context": {
-    "keep_recent_tokens": 20000
+    "keep_recent_tokens": 20000,
+    "idle_fold_minutes": 60,
+    "idle_fold_percent": 40
   },
   "model": {
     "slow_mode": true,
