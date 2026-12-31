@@ -8,7 +8,7 @@ To ensure contributor feels welcome, we have this guide to help you get started 
 
 ## 🌟 Links
 
-- [Discord Community](https://discord.gg/W8jdMKdE)  
+- [Discord Community](https://discord.gg/ZN9YHc37HG)  
 - [Issue Tracker](https://github.com/CraftOS-dev/CraftBot/issues)
 
 ## 1. 🚀 Ways to Contribute
@@ -29,7 +29,7 @@ Here are all the things you to contribute to the community.
 - Join ongoing discussions in existing issues and PRs
 
 ### Community Channels
-- Join our [Discord community](https://discord.gg/W8jdMKdE) for real-time discussions
+- Join our [Discord community](https://discord.gg/ZN9YHc37HG) for real-time discussions
 - Join our voice channel for direct communication.
 - Participate in community events (if we have any).
 - Get help from other community members
