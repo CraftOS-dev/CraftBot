@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
   Loader2,
@@ -746,6 +747,19 @@ export function IntegrationsSettings() {
       startQr(integration.id)
     }
   }
+
+  // A connect card in the chat links here with the app it is about: its
+  // connect window opens, once, when the list has arrived.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const wanted = new URLSearchParams(location.search).get('connect')
+  useEffect(() => {
+    if (!wanted || !hasLoaded) return
+    const target = integrations.find(item => item.id === wanted)
+    navigate('/settings?tab=integrations', { replace: true })
+    if (target && !target.connected) handleOpenConnect(target)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, hasLoaded])
 
   const startQr = (integrationId: string | null) => {
     if (!integrationId) return

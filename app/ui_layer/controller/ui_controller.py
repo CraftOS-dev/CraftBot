@@ -422,8 +422,23 @@ class UIController:
             session_id: The session the questions belong to.
             adapter_id: ID of the adapter that sent the response.
         """
-        # Paint the answers as a user bubble (and persist it); the marked
-        # copy is agent-facing context.
+        await self.submit_user_text(
+            self.answers_bubble_text(questions, answers),
+            self.question_answer_text(questions, answers),
+            session_id,
+            adapter_id,
+        )
+
+    async def submit_user_text(
+        self,
+        bubble: str,
+        agent_text: str,
+        session_id: Optional[str] = None,
+        adapter_id: str = "",
+    ) -> None:
+        """What the user said by pressing something in the chat (an answered
+        question, a card's button): ``bubble`` is their message as the chat
+        shows it, ``agent_text`` the copy the agent reads."""
         self._event_bus.emit(
             UIEvent(
                 type=UIEventType.AGENT_STATE_CHANGED,
@@ -439,7 +454,7 @@ class UIController:
             UIEvent(
                 type=UIEventType.USER_MESSAGE,
                 data={
-                    "message": self.answers_bubble_text(questions, answers),
+                    "message": bubble,
                     "adapter_id": adapter_id,
                     "session_id": session_id,
                 },
@@ -449,7 +464,7 @@ class UIController:
 
         await self._agent._handle_chat_message(
             {
-                "text": self.question_answer_text(questions, answers),
+                "text": agent_text,
                 "sender": {"id": adapter_id or "user", "type": "user"},
                 "session_id": session_id,
             }

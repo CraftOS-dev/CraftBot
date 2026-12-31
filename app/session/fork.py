@@ -85,6 +85,8 @@ def records_from_messages(messages: List["StoredChatMessage"]) -> List[EventReco
             continue
         kind, event_type = kinds[message.style]
         text = message.content
+        if message.card:
+            text += f"\n[Card shown:\n{message.card['text']}]"
         for attachment in message.attachments or []:
             text += f"\n[Attachment: {attachment.get('path', '')}]"
         ts = datetime.fromtimestamp(message.timestamp, timezone.utc)

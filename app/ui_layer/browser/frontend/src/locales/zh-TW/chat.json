@@ -118,6 +118,20 @@
     "notSupported": "此瀏覽器不支援語音辨識。",
     "micDenied": "麥克風存取遭拒。請在瀏覽器設定中允許麥克風權限。"
   },
+  "card": {
+    "aria": "來自代理的卡片",
+    "choose": "選擇",
+    "runsAs": "以 {{account}} 的身分{{action}}",
+    "discard": "捨棄",
+    "again": "再次{{label}}",
+    "running": "執行中…",
+    "done": "已完成",
+    "answered": "已傳送給 CraftBot",
+    "discarded": "已捨棄",
+    "failed": "未能成功：{{reason}}",
+    "unknown": "可能已經執行：沒有收到回應（{{reason}}）。重試前請先在應用程式中確認。",
+    "notConnected": "未連線，因此沒有執行任何操作。請在 CraftBot 恢復後重試。"
+  },
   "question": {
     "aria": "來自代理的問題",
     "selectAll": "選擇所有適用項目",
@@ -189,6 +203,14 @@
     "stopAria": "停止 {{name}}"
   },
   "approval": {
+    "email": {
+      "title": "傳送前請檢查這封郵件",
+      "to": "收件者",
+      "yourself": "你自己（你的信箱地址）",
+      "subject": "主旨",
+      "send": "傳送",
+      "discard": "捨棄"
+    },
     "aria": "核准請求",
     "title": "{{action}} 需要你的核准",
     "inSession": "在 {{session}} 中",

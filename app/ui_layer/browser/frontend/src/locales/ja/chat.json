@@ -118,6 +118,20 @@
     "notSupported": "このブラウザは音声認識に対応していません。",
     "micDenied": "マイクへのアクセスが拒否されました。ブラウザの設定でマイクの使用を許可してください。"
   },
+  "card": {
+    "aria": "エージェントからのカード",
+    "choose": "選ぶ",
+    "runsAs": "{{account}}として{{action}}",
+    "discard": "破棄",
+    "again": "もう一度{{label}}",
+    "running": "実行中…",
+    "done": "完了",
+    "answered": "CraftBotに送信済み",
+    "discarded": "破棄済み",
+    "failed": "うまくいきませんでした：{{reason}}",
+    "unknown": "実行された可能性があります。応答がありませんでした（{{reason}}）。もう一度試す前に、アプリで確認してください。",
+    "notConnected": "接続されていないため、何も実行されていません。CraftBotが復帰してからもう一度お試しください。"
+  },
   "question": {
     "aria": "エージェントからの質問",
     "selectAll": "当てはまるものをすべて選択",
@@ -189,6 +203,14 @@
     "stopAria": "{{name}} を停止"
   },
   "approval": {
+    "email": {
+      "title": "送信前にこのメールを確認してください",
+      "to": "宛先",
+      "yourself": "自分（自分のアドレス）",
+      "subject": "件名",
+      "send": "送信",
+      "discard": "破棄"
+    },
     "aria": "承認リクエスト",
     "title": "{{action}} にはあなたの承認が必要です",
     "inSession": "{{session}} 内",

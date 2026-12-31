@@ -120,6 +120,8 @@ class ChatMessage:
     # "📩 Incoming …" system stub (PR #419).
     details: Optional[str] = None
     ui_artifact: Optional[dict] = None
+    # The card under the message, with its state (app/chat_cards.py).
+    card: Optional[dict] = None
     references: Optional[List[dict]] = None
 
     def __post_init__(self) -> None:
@@ -191,6 +193,8 @@ class ChatMessage:
             data["details"] = self.details
         if self.ui_artifact:
             data["uiArtifact"] = self.ui_artifact
+        if self.card:
+            data["card"] = self.card
         return data
 
 

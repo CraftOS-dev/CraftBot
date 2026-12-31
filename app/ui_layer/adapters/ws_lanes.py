@@ -103,6 +103,9 @@ _PREFIX_LANES = (
 
 GENERAL_LANE = "general"
 
+# A card's button waits on the app it acts in: nothing else waits for it.
+_CARD_PRESS = "chat_card_press"
+
 
 def message_lane(message: Mapping[str, Any]) -> str:
     """The lane a browser message runs in (see module docstring)."""
@@ -115,6 +118,8 @@ def message_lane(message: Mapping[str, Any]) -> str:
     if msg_type == "composio_apps":
         # Each waits on Composio; one app's changes stay in order.
         return f"composio:{message.get('action') or ''}:{message.get('app') or ''}"
+    if msg_type == _CARD_PRESS:
+        return f"card:{message.get('cardId') or ''}"
     if msg_type in _SESSION_TYPES:
         return f"session:{message.get('sessionId') or 'main'}"
     if msg_type in _TYPE_LANES:

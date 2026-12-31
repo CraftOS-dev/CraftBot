@@ -118,6 +118,20 @@
     "notSupported": "此浏览器不支持语音识别。",
     "micDenied": "麦克风访问被拒绝。请在浏览器设置中允许麦克风权限。"
   },
+  "card": {
+    "aria": "来自智能体的卡片",
+    "choose": "选择",
+    "runsAs": "以 {{account}} 的身份{{action}}",
+    "discard": "放弃",
+    "again": "再次{{label}}",
+    "running": "正在执行…",
+    "done": "已完成",
+    "answered": "已发送给 CraftBot",
+    "discarded": "已放弃",
+    "failed": "未能成功：{{reason}}",
+    "unknown": "可能已经执行：没有收到回应（{{reason}}）。重试前请先在应用中确认。",
+    "notConnected": "未连接，因此没有执行任何操作。请在 CraftBot 恢复后重试。"
+  },
   "question": {
     "aria": "来自智能体的问题",
     "selectAll": "选择所有适用项",
@@ -189,6 +203,14 @@
     "stopAria": "停止 {{name}}"
   },
   "approval": {
+    "email": {
+      "title": "发送前请检查这封邮件",
+      "to": "收件人",
+      "yourself": "你自己（你的邮箱地址）",
+      "subject": "主题",
+      "send": "发送",
+      "discard": "放弃"
+    },
     "aria": "批准请求",
     "title": "{{action}} 需要你的批准",
     "inSession": "在 {{session}} 中",

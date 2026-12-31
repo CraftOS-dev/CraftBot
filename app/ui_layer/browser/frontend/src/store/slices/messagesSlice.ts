@@ -1,5 +1,5 @@
 import { createSlice, current, isDraft, PayloadAction } from '@reduxjs/toolkit'
-import type { ChatMessage, QuestionResponse } from '../../types'
+import type { ChatCard, ChatMessage, QuestionResponse } from '../../types'
 import type { AppDispatch, RootState } from '../index'
 import { register } from '../socket/messageRegistry'
 import { UI_STATE } from '../uiState'
@@ -245,6 +245,15 @@ const messagesSlice = createSlice({
         entry.questionResponse = action.payload.response
       }
     },
+    /** What became of a card, in every chat that shows it (a fork shows the
+     *  same card as the chat it was copied from). */
+    cardChanged(state, action: PayloadAction<ChatCard>) {
+      for (const bucket of Object.values(state.bySession)) {
+        for (const message of bucket.items) {
+          if (message.card?.id === action.payload.id) message.card = action.payload
+        }
+      }
+    },
   },
 })
 
@@ -265,6 +274,7 @@ export const {
   uiArtifactClosed,
   markOptionSelected,
   questionResponded,
+  cardChanged,
 } = messagesSlice.actions
 
 export default messagesSlice.reducer
@@ -355,6 +365,11 @@ register('question_answered', (data, dispatch) => {
   if (d?.sessionId && d.messageId && Array.isArray(d.response?.answers)) {
     dispatch(questionResponded({ sessionId: d.sessionId, messageId: d.messageId, response: d.response, authoritative: true }))
   }
+})
+
+register('chat_card_changed', (data, dispatch) => {
+  const card = (data as { card?: ChatCard } | undefined)?.card
+  if (card?.id) dispatch(cardChanged(card))
 })
 
 register('message_rejected', (data, dispatch) => {

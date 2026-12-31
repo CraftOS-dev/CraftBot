@@ -153,6 +153,10 @@ export const UI_STATE = {
         && (value as QuestionProgress).answers.every(answer => answer === null || Array.isArray(answer))
         && Array.isArray((value as QuestionProgress).drafts),
     }),
+    /** By card id: what the user typed into the fields of a card. */
+    cardDraft: defineUiStateFamily<Record<string, string>>('chat.cardDraft', {}, 'session', {
+      isValid: value => typeof value === 'object' && value !== null && !Array.isArray(value),
+    }),
     /** Newest message id seen per session (unread dots); synced across tabs. */
     lastSeenMessageIds: defineUiState<Record<string, string>>('chat.lastSeenMessageIds', {}, 'preference'),
   },

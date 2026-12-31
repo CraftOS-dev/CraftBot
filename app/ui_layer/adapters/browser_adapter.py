@@ -384,6 +384,7 @@ class BrowserChatComponent(ChatComponentProtocol):
             self._storage = get_chat_storage()
 
             # Load recent messages from storage (initial page)
+            self._storage.end_interrupted_cards("CraftBot stopped while it ran.")
             stored_messages = self._storage.get_recent_messages(limit=50)
             for stored in stored_messages:
                 self._messages.append(self._stored_to_chat_message(stored))
@@ -435,6 +436,7 @@ class BrowserChatComponent(ChatComponentProtocol):
             details=stored.details,
             ui_artifact=stored.ui_artifact,
             references=stored.references,
+            card=stored.card,
         )
 
     async def append_message(
@@ -485,6 +487,7 @@ class BrowserChatComponent(ChatComponentProtocol):
                     details=message.details,
                     ui_artifact=message.ui_artifact,
                     references=message.references,
+                    card=message.card,
                 )
                 await self.run_storage(self._storage.insert_message, stored)
             except Exception:
@@ -2081,6 +2084,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type in _SECURITY_MESSAGES:
             await self._handle_security_message(msg_type, data)
+
+        elif msg_type == "chat_card_press":
+            await self._handle_chat_card_press(data)
 
         elif msg_type == "question_response":
             await self._handle_question_response(
@@ -3959,6 +3965,36 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 f"[QUESTION_RESPONSE] Error handling question response: {e}",
                 exc_info=True,
             )
+
+    async def _handle_chat_card_press(self, data: Dict[str, Any]) -> None:
+        """The user pressed a button of a card in the chat (or discarded it)."""
+        from app.chat_card_press import press
+
+        if not self._chat or self._chat._storage is None:
+            return
+        try:
+            await press(
+                data,
+                agent=self._controller.agent,
+                storage=self._chat._storage,
+                run_storage=self._chat.run_storage,
+                show=self._show_card,
+                reply=lambda bubble, text, session_id: (
+                    self._controller.submit_user_text(
+                        bubble, text, session_id, self._adapter_id
+                    )
+                ),
+            )
+        except Exception as e:
+            logger.error(f"[CHAT_CARD] Error handling a press: {e}", exc_info=True)
+
+    async def _show_card(self, card: Dict[str, Any]) -> None:
+        """A card changed: in the live buffer and on every client, in every
+        chat that shows it (a fork shows the same card)."""
+        for m in self._chat._messages:
+            if m.card and m.card["id"] == card["id"]:
+                m.card = card
+        await self._broadcast({"type": "chat_card_changed", "data": {"card": card}})
 
     async def _close_open_questions(self, session_id: str, agent_message: str) -> str:
         """A message from the chat input closes the session's open question

@@ -15,6 +15,7 @@ import { formatTime } from '../../i18n/format'
 import styles from './ChatPage.module.css'
 import { OutputReference } from '../../components/ChatWorkspace/OutputReference'
 import { QuestionCard } from '../../components/Chat/QuestionCard'
+import { ChatCard } from '../../components/Chat/ChatCard'
 import { quoteSourceProps } from '../../features/quote'
 
 interface ChatMessageProps {
@@ -108,17 +109,20 @@ export const ChatMessageItem = memo(function ChatMessageItem({
     return { userMessage: message.content, replyContext: null }
   }, [message.content, message.style])
 
+  // What Copy and Reply take: the text, and the card under it in words.
+  const said = message.card ? `${message.content}\n\n${message.card.text}`.trim() : message.content
+
   const handleReply = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (!canReply) return
-    onReply?.(message.content)
+    onReply?.(said)
   }
 
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation()
     // For user messages strip the [REPLYING TO ...] marker so the
     // clipboard only contains what the user actually typed.
-    const text = message.style === 'user' ? userMessage : message.content
+    const text = message.style === 'user' ? userMessage : said
     navigator.clipboard.writeText(text).catch(() => {})
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
@@ -215,6 +219,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           onSend={onQuestionSend}
         />
       )}
+      {isAgent && message.card && <ChatCard card={message.card} sessionId={message.sessionId} />}
       {message.submissionError && <div role="alert">{message.submissionError} {message.clientId && <RetrySubmission clientId={message.clientId} />}</div>}
       {message.attachments && message.attachments.length > 0 && (
         <div className={styles.messageAttachments}>
@@ -267,7 +272,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   return (
     <div
-      className={`${styles.messageWrapper} ${styles[message.style + 'Wrapper']} ${isAgent && message.uiArtifact ? styles.artifactWrapper : ''} ${isAgent && message.questions?.length ? styles.questionWrapper : ''}`}
+      className={`${styles.messageWrapper} ${styles[message.style + 'Wrapper']} ${isAgent && message.uiArtifact ? styles.artifactWrapper : ''} ${isAgent && (message.questions?.length || message.card) ? styles.questionWrapper : ''}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -286,6 +291,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   && prev.message.optionSelected === next.message.optionSelected
   && prev.message.questions === next.message.questions
   && prev.message.questionResponse === next.message.questionResponse
+  && prev.message.card === next.message.card
   && prev.onQuestionSend === next.onQuestionSend
   && prev.message.content === next.message.content
   && prev.message.details === next.message.details

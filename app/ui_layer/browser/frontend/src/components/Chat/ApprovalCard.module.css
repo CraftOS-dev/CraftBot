@@ -136,6 +136,44 @@
   text-decoration: underline;
 }
 
+.email {
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--text-primary);
+}
+
+.emailFields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.emailFields dt {
+  color: var(--text-secondary);
+}
+
+.emailFields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.emailSubject {
+  font-weight: var(--font-semibold);
+}
+
+.emailBody {
+  max-height: 260px;
+  padding: var(--space-3);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

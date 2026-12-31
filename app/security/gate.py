@@ -32,7 +32,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from typing import Any, Dict, FrozenSet, Optional
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any, Dict, FrozenSet, Iterator, Optional
 
 from agent_core.utils.logger import logger
 from app.security import audit
@@ -225,6 +227,22 @@ def _file_refusal(action: Any, input_data: Dict[str, Any]) -> str:
     return ""
 
 
+# The action whose button the user just pressed on a card. The card listed
+# everything it sends (app/chat_cards.py), so the press is the approval.
+_pressed: ContextVar[Optional[str]] = ContextVar("pressed_on_card", default=None)
+
+
+@contextmanager
+def approved_on_card(action_name: str) -> Iterator[None]:
+    """Run ``action_name`` inside as approved by the user: not asked again,
+    and recorded in the audit log whatever Auto mode is set to."""
+    token = _pressed.set(action_name)
+    try:
+        yield
+    finally:
+        _pressed.reset(token)
+
+
 def _blocked(message: str, code: str) -> Dict[str, Any]:
     return {"status": "error", "error": message, "error_code": code}
 
@@ -250,6 +268,11 @@ class SecurityGate:
                 f"Not run: {action.display_name} would send a protected file. {refused}",
                 "file_protected",
             )
+        if _pressed.get() == action.name:
+            self._audit(
+                policy, action, effects_of(action), "user_pressed_card", session_id or ""
+            )
+            return None
         if not policy.gate_needed:
             return None
 

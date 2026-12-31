@@ -118,6 +118,20 @@
     "notSupported": "Este navegador no admite el reconocimiento de voz.",
     "micDenied": "Acceso al micrófono denegado. Concede el permiso del micrófono en los ajustes de tu navegador."
   },
+  "card": {
+    "aria": "Tarjeta del agente",
+    "choose": "Elegir",
+    "runsAs": "{{action}} como {{account}}",
+    "discard": "Descartar",
+    "again": "{{label}} de nuevo",
+    "running": "En curso…",
+    "done": "Hecho",
+    "answered": "Enviado a CraftBot",
+    "discarded": "Descartado",
+    "failed": "No ha funcionado: {{reason}}",
+    "unknown": "Puede que se haya hecho: no llegó respuesta ({{reason}}). Compruébalo en la aplicación antes de volver a intentarlo.",
+    "notConnected": "Sin conexión, así que no se ha hecho nada. Inténtalo de nuevo cuando CraftBot vuelva."
+  },
   "question": {
     "aria": "Pregunta del agente",
     "selectAll": "Selecciona todas las que correspondan",
@@ -189,6 +203,14 @@
     "stopAria": "Detener {{name}}"
   },
   "approval": {
+    "email": {
+      "title": "Revisa este correo antes de enviarlo",
+      "to": "Para",
+      "yourself": "Tú (tu propia dirección)",
+      "subject": "Asunto",
+      "send": "Enviar",
+      "discard": "Descartar"
+    },
     "aria": "Solicitud de aprobación",
     "title": "{{action}} necesita tu aprobación",
     "inSession": "En {{session}}",

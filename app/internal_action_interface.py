@@ -632,6 +632,7 @@ class InternalActionInterface:
         continue_work: bool = False,
         questions: Optional[List[dict]] = None,
         ui_artifact: Optional[dict] = None,
+        card: Optional[dict] = None,
     ) -> None:
         """Record an agent-authored chat message to the event stream.
 
@@ -646,6 +647,7 @@ class InternalActionInterface:
             questions: The set of questions the message asks the user
                 (app.chat_questions.normalize_questions shape), shown as a
                 question card under the message.
+            card: The card under the message (app.chat_cards.make_card shape).
         """
         if InternalActionInterface.state_manager is None:
             raise RuntimeError(
@@ -661,6 +663,7 @@ class InternalActionInterface:
             continue_work=continue_work,
             questions=questions,
             ui_artifact=ui_artifact,
+            card=card,
         )
 
     @staticmethod

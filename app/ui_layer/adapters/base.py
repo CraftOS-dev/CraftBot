@@ -311,6 +311,7 @@ class InterfaceAdapter(ABC):
                 continue_work=bool(event.data.get("continue_work", False)),
                 questions=questions,
                 ui_artifact=event.data.get("ui_artifact"),
+                card=event.data.get("card"),
                 attachments=event.data.get("attachments") or None,
             )
         )
@@ -459,6 +460,7 @@ class InterfaceAdapter(ABC):
         details: Optional[str] = None,
         ui_artifact: Optional[dict] = None,
         attachments: Optional[List[str]] = None,
+        card: Optional[dict] = None,
     ) -> None:
         """
         Display a chat message.
@@ -477,6 +479,7 @@ class InterfaceAdapter(ABC):
             details: Optional expandable payload rendered behind a disclosure
                 (e.g. the raw body of an incoming integration message)
             attachments: Paths of the files the message sends, shown under it
+            card: The card under the message (app.chat_cards shape)
         """
         import time
 
@@ -504,6 +507,7 @@ class InterfaceAdapter(ABC):
                 questions=questions,
                 details=details,
                 ui_artifact=ui_artifact,
+                card=card,
                 attachments=files,
             )
         )

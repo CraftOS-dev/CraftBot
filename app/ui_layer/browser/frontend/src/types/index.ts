@@ -68,6 +68,7 @@ export interface ChatMessage {
   continueWork?: boolean  // True for a mid-run agent progress update (send_message continue_work=true): the run keeps going after this bubble, so it must NOT hide the "Working…" live row
   questions?: AgentQuestion[]  // The set of questions this agent message asks: a question card under the bubble, open until questionResponse is set
   questionResponse?: QuestionResponse  // What the user did with the questions; absent while the set is open
+  card?: ChatCard  // The card the agent put under this message, with what became of it
   details?: string  // Expandable payload behind a disclosure (e.g. the raw body of an incoming integration message on the "📩 Incoming …" system stub)
 }
 
@@ -114,6 +115,69 @@ export interface QuestionResponse {
   answers: QuestionAnswer[]
   /** True when the user wrote in the chat input instead of answering. */
   closed?: boolean
+}
+
+// A card the agent composed (send_message's card), as app/chat_cards.py
+// checked and stored it.
+
+export interface ChartPart {
+  type: 'chart'
+  kind: 'bar' | 'line'
+  labels: string[]
+  values: number[]
+  prefix: string
+  suffix: string
+}
+
+export interface FieldPart {
+  type: 'field'
+  name: string
+  label: string
+  kind: 'text' | 'long' | 'number' | 'date' | 'time' | 'choice'
+  options: string[]
+  value: string
+  required: boolean
+  placeholder: string
+}
+
+export type CardPart =
+  | { type: 'text'; text: string }
+  | { type: 'numbers'; items: { label: string; value: string; note: string }[] }
+  | ChartPart
+  | { type: 'table'; columns: string[]; rows: string[][] }
+  | FieldPart
+
+export type CardButton =
+  | {
+    type: 'action'
+    label: string
+    /** The action's name for people, its app and the account it uses. */
+    runs: string
+    integration: string
+    account: string
+    /** Every value it sends that is not one of the card's fields. */
+    sends: { label: string; value: string }[]
+  }
+  | { type: 'reply'; label: string }
+  /** Opens the window that connects the app. */
+  | { type: 'connect'; label: string; integration: string }
+  | { type: 'link'; label: string; url: string; host: string }
+
+export interface ChatCard {
+  id: string
+  title: string
+  parts: CardPart[]
+  buttons: CardButton[]
+  state: {
+    status: 'open' | 'running' | 'done' | 'failed' | 'unknown' | 'discarded'
+    /** The button that was pressed. */
+    button: number | null
+    /** What the user left in the fields when they pressed it. */
+    values: Record<string, string>
+    error: string
+  }
+  /** The card in words, for Copy and Reply. */
+  text: string
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -364,6 +428,9 @@ export type WSMessageType =
   // Pinned agent question (suggested responses): answer/dismiss + broadcast
   | 'question_response'
   | 'question_answered'
+  // A card in the chat: a button pressed; what became of the card
+  | 'chat_card_press'
+  | 'chat_card_changed'
   // Onboarding
   | 'onboarding_step'
   | 'onboarding_step_get'

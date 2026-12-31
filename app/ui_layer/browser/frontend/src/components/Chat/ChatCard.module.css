@@ -1,0 +1,274 @@
+/* A card the agent composed, attached under its message bubble. The frame
+   and the type follow QuestionCard. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  corner-shape: var(--corner-continuous);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--font-semibold);
+  overflow-wrap: anywhere;
+}
+
+/* Text longer than a card should be scrolls inside it. */
+.text {
+  max-height: 260px;
+  overflow: auto;
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.number {
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-hover);
+  border-radius: var(--radius-md);
+}
+
+.number dt,
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.value {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--font-semibold);
+  overflow-wrap: anywhere;
+}
+
+.chart {
+  position: relative;
+  height: 220px;
+  min-width: 0;
+}
+
+/* ── table ─────────────────────────────────────────────────────────────── */
+
+.tableBox {
+  max-height: 280px;
+  overflow: auto;
+}
+
+.tableBox:focus-visible {
+  outline: 1px solid var(--border-hover);
+  outline-offset: 2px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.table th,
+.table td {
+  min-width: 72px;
+  padding: var(--space-1) var(--space-3) var(--space-1) 0;
+  border-bottom: 1px solid var(--border-primary);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-weight: var(--font-normal);
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.table .right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── fields ────────────────────────────────────────────────────────────── */
+
+.field {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.field.long {
+  align-items: start;
+}
+
+.field label {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.field.long label {
+  padding-top: var(--space-1);
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  outline: none;
+  border-color: var(--border-hover);
+}
+
+/* A card that is over is a record: readable, not greyed out. */
+.field input:disabled,
+.field select:disabled,
+.field textarea:disabled {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-primary);
+  opacity: 1;
+  resize: none;
+}
+
+:global([data-theme='dark']) .field input,
+:global([data-theme='dark']) .field select {
+  color-scheme: dark;
+}
+
+/* ── what a button does ────────────────────────────────────────────────── */
+
+.does {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-primary);
+}
+
+.doesHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.doesHead strong {
+  color: var(--text-primary);
+}
+
+.sends {
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  margin: 0;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.sends > div {
+  display: contents;
+}
+
+.sends dt {
+  min-width: 104px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.sends dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── how it ended, and the buttons ─────────────────────────────────────── */
+
+.error,
+.warning {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.error svg,
+.warning svg {
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
+.error svg {
+  color: var(--color-error);
+}
+
+.warning svg {
+  color: var(--color-warning);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-height: 28px;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-right: auto;
+  color: var(--text-secondary);
+}
+
+.status svg {
+  color: var(--color-success);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-primary);
+}
+
+.link span,
+.link svg {
+  color: var(--text-secondary);
+}

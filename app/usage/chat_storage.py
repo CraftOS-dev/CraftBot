@@ -45,7 +45,17 @@ def _ui_session_key(session_id: str) -> str:
 _ROW_COLUMNS = (
     "message_id, sender, content, style, timestamp, attachments, "
     "session_id, options, option_selected, continue_work, "
-    "questions, question_response, details, ui_artifact, reference_snapshots"
+    "questions, question_response, details, ui_artifact, reference_snapshots, card_id"
+)
+
+# A message names its card; the card itself is one record, whichever chats
+# show it (app/chat_cards.py). Reads take the record in place of the name.
+_CARD = "(SELECT card FROM chat_cards WHERE chat_cards.id = chat_messages.card_id)"
+_READ_COLUMNS = _ROW_COLUMNS.replace("card_id", _CARD)
+# What a message says, its card in words included.
+_SAID = (
+    "(content || COALESCE(char(10) || "
+    "json_extract(" + _CARD + ", '$.text'), ''))"
 )
 
 
@@ -76,6 +86,8 @@ class StoredChatMessage:
     details: Optional[str] = None
     ui_artifact: Optional[Dict[str, Any]] = None
     references: Optional[List[Dict[str, Any]]] = None
+    # The card under the message (app/chat_cards.py), with its state.
+    card: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
@@ -105,6 +117,8 @@ class StoredChatMessage:
             result["details"] = self.details
         if self.ui_artifact:
             result["uiArtifact"] = self.ui_artifact
+        if self.card:
+            result["card"] = self.card
         return result
 
 
@@ -125,6 +139,7 @@ def _row_to_message(row) -> StoredChatMessage:
         details=row[12],
         ui_artifact=json.loads(row[13]) if row[13] else None,
         references=json.loads(row[14]) if row[14] else None,
+        card=json.loads(row[15]) if row[15] else None,
     )
 
 
@@ -228,6 +243,12 @@ class ChatStorage:
                 )
             if "ui_artifact" not in columns:
                 cursor.execute("ALTER TABLE chat_messages ADD COLUMN ui_artifact TEXT")
+            if "card_id" not in columns:
+                cursor.execute("ALTER TABLE chat_messages ADD COLUMN card_id TEXT")
+            cursor.execute(
+                "CREATE TABLE IF NOT EXISTS chat_cards "
+                "(id TEXT PRIMARY KEY, card TEXT NOT NULL)"
+            )
 
             cursor.execute("""
                 CREATE INDEX IF NOT EXISTS idx_chat_session
@@ -309,8 +330,8 @@ class ChatStorage:
             cursor.execute(
                 """
                 INSERT OR REPLACE INTO chat_messages
-                (message_id, sender, content, style, timestamp, attachments, session_id, options, option_selected, continue_work, questions, question_response, details, ui_artifact, reference_snapshots)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (message_id, sender, content, style, timestamp, attachments, session_id, options, option_selected, continue_work, questions, question_response, details, ui_artifact, reference_snapshots, card_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
                 (
                     message.message_id,
@@ -332,10 +353,18 @@ class ChatStorage:
                     message.details,
                     json.dumps(message.ui_artifact) if message.ui_artifact else None,
                     json.dumps(message.references) if message.references else None,
+                    message.card["id"] if message.card else None,
                 ),
             )
+            row_id = cursor.lastrowid
+            if message.card:
+                # A card that is already stored keeps what became of it.
+                cursor.execute(
+                    "INSERT OR IGNORE INTO chat_cards (id, card) VALUES (?, ?)",
+                    (message.card["id"], json.dumps(message.card)),
+                )
             conn.commit()
-            return cursor.lastrowid
+            return row_id
 
     def copy_session(
         self,
@@ -392,7 +421,13 @@ class ChatStorage:
                 f"VALUES ({', '.join('?' * len(_ROW_COLUMNS.split(', ')))})",
                 copies,
             )
-        return [_row_to_message(row) for row in copies]
+            # Read back: a copy shows the same card as the original.
+            shown = conn.execute(
+                f"SELECT {_READ_COLUMNS} FROM chat_messages "
+                "WHERE session_id = ? ORDER BY timestamp, id",
+                (target_id,),
+            ).fetchall()
+        return [_row_to_message(row) for row in shown]
 
     def get_message_by_id(
         self, session_id: str, message_id: str
@@ -400,7 +435,7 @@ class ChatStorage:
         """Read an accepted message without crossing session boundaries."""
         with sqlite3.connect(self._db_path) as conn:
             row = conn.execute(
-                f"SELECT {_ROW_COLUMNS} FROM chat_messages WHERE session_id = ? AND message_id = ?",
+                f"SELECT {_READ_COLUMNS} FROM chat_messages WHERE session_id = ? AND message_id = ?",
                 (session_id, message_id),
             ).fetchone()
             return _row_to_message(row) if row else None
@@ -496,7 +531,7 @@ class ChatStorage:
                     )
             rows = conn.execute(
                 "SELECT id, message_id, sender, timestamp, "
-                "CASE WHEN id = ? THEN substr(content, ? + 1, ?) ELSE substr(content, 1, ?) END, length(content) "
+                f"CASE WHEN id = ? THEN substr({_SAID}, ? + 1, ?) ELSE substr({_SAID}, 1, ?) END, length({_SAID}) "
                 "FROM chat_messages WHERE session_id = ? AND style IN ('user', 'agent') "
                 "AND id <= ? AND id < ? ORDER BY id DESC LIMIT 80",
                 (
@@ -669,7 +704,7 @@ class ChatStorage:
             if session_id:
                 cursor.execute(
                     f"""
-                    SELECT {_ROW_COLUMNS}
+                    SELECT {_READ_COLUMNS}
                     FROM chat_messages
                     WHERE session_id = ?
                     ORDER BY timestamp ASC
@@ -680,7 +715,7 @@ class ChatStorage:
             else:
                 cursor.execute(
                     f"""
-                    SELECT {_ROW_COLUMNS}
+                    SELECT {_READ_COLUMNS}
                     FROM chat_messages
                     ORDER BY timestamp ASC
                     LIMIT ? OFFSET ?
@@ -707,7 +742,7 @@ class ChatStorage:
             if session_id:
                 cursor.execute(
                     f"""
-                    SELECT {_ROW_COLUMNS}
+                    SELECT {_READ_COLUMNS}
                     FROM chat_messages
                     WHERE session_id = ?
                     ORDER BY timestamp DESC
@@ -718,7 +753,7 @@ class ChatStorage:
             else:
                 cursor.execute(
                     f"""
-                    SELECT {_ROW_COLUMNS}
+                    SELECT {_READ_COLUMNS}
                     FROM chat_messages
                     ORDER BY timestamp DESC
                     LIMIT ?
@@ -780,12 +815,67 @@ class ChatStorage:
                 count = cursor.fetchone()[0]
                 cursor.execute("DELETE FROM chat_messages")
                 cursor.execute("DELETE FROM chat_session_reads")
+            # A card goes with the last message that shows it.
+            cursor.execute(
+                "DELETE FROM chat_cards WHERE id NOT IN "
+                "(SELECT card_id FROM chat_messages WHERE card_id IS NOT NULL)"
+            )
             conn.commit()
         if session_id:
             self._remove_ui_images(_ui_session_key(session_id))
         else:
             self._remove_ui_images()
         return count
+
+    def get_card(self, session_id: str, card_id: str) -> Optional[Dict[str, Any]]:
+        """A card that a message of this session shows, as it is now."""
+        with sqlite3.connect(self._db_path) as conn:
+            row = conn.execute(
+                "SELECT card FROM chat_cards WHERE id = ? AND EXISTS (SELECT 1 "
+                "FROM chat_messages WHERE card_id = ? AND session_id = ?)",
+                (card_id, card_id, session_id),
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def update_card(
+        self, card_id: str, status_from: Tuple[str, ...], **state: Any
+    ) -> Optional[Dict[str, Any]]:
+        """Change a card's state, only while its status is one of
+        ``status_from``: of two presses, one runs. Returns the changed card,
+        or None when nothing changed."""
+        from app.chat_cards import with_text
+
+        with sqlite3.connect(self._db_path, isolation_level=None) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT card FROM chat_cards WHERE id = ?", (card_id,)
+            ).fetchone()
+            card = json.loads(row[0]) if row else None
+            if card is None or card["state"]["status"] not in status_from:
+                conn.execute("ROLLBACK")
+                return None
+            card["state"].update(state)
+            card = with_text(card)
+            conn.execute(
+                "UPDATE chat_cards SET card = ? WHERE id = ?",
+                (json.dumps(card), card_id),
+            )
+            conn.execute("COMMIT")
+        return card
+
+    def end_interrupted_cards(self, error: str) -> int:
+        """At startup nothing runs any more: a card still marked running was
+        cut off, and what it did may have happened. Returns how many."""
+        with sqlite3.connect(self._db_path) as conn:
+            cut_off = conn.execute(
+                "SELECT id FROM chat_cards "
+                "WHERE json_extract(card, '$.state.status') = 'running'"
+            ).fetchall()
+        return sum(
+            self.update_card(card_id, ("running",), status="unknown", error=error)
+            is not None
+            for (card_id,) in cut_off
+        )
 
     def get_open_question_sets(
         self, session_id: str
@@ -889,7 +979,7 @@ class ChatStorage:
             if session_id:
                 cursor.execute(
                     f"""
-                    SELECT {_ROW_COLUMNS}
+                    SELECT {_READ_COLUMNS}
                     FROM chat_messages
                     WHERE timestamp < ? AND session_id = ?
                     ORDER BY timestamp DESC
@@ -900,7 +990,7 @@ class ChatStorage:
             else:
                 cursor.execute(
                     f"""
-                    SELECT {_ROW_COLUMNS}
+                    SELECT {_READ_COLUMNS}
                     FROM chat_messages
                     WHERE timestamp < ?
                     ORDER BY timestamp DESC
