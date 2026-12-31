@@ -193,7 +193,6 @@ _PRESETS: Dict[SecurityLevel, Dict[str, Any]] = {
         "protect_os_credentials": True,
         "guard_memory": True,
         "log_prompts": False,
-        "retention_days": 90,
     },
     SecurityLevel.STRICT: {
         "auto_mode": False,
@@ -214,7 +213,6 @@ _PRESETS: Dict[SecurityLevel, Dict[str, Any]] = {
         "protect_os_credentials": True,
         "guard_memory": True,
         "log_prompts": False,
-        "retention_days": 30,
     },
 }
 

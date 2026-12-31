@@ -151,6 +151,35 @@ def test_a_failed_fold_is_not_retried_before_the_next_model_call():
     assert main.folds == 1
 
 
+def test_the_loop_survives_an_invalid_setting(monkeypatch):
+    """Invalid when CraftBot starts, corrected later: main is folded then,
+    without a restart."""
+    monkeypatch.setattr(idle_fold, "CHECK_INTERVAL_SECONDS", 0.01)
+    minutes = {"value": None}
+
+    def read():
+        if minutes["value"] is None:
+            raise app_config.ConfigurationError("idle_fold_minutes is invalid")
+        return minutes["value"]
+
+    monkeypatch.setattr(idle_fold, "get_idle_fold_minutes", read)
+    main = _Main()
+
+    async def run():
+        task = asyncio.create_task(main.watcher().run())
+        await asyncio.sleep(0.05)
+        assert not task.done() and main.folds == 0
+        minutes["value"] = 60
+        for _ in range(200):
+            if main.folds:
+                break
+            await asyncio.sleep(0.01)
+        task.cancel()
+
+    asyncio.run(run())
+    assert main.folds == 1
+
+
 def test_the_loop_survives_a_failed_fold(monkeypatch):
     main = _Main()
     main.fails = True

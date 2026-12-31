@@ -81,10 +81,6 @@ class IdleFold:
 
     async def run(self) -> None:
         """Check every CHECK_INTERVAL_SECONDS until cancelled."""
-        logger.info(
-            f"[IDLE FOLD] Watching main: folds after {get_idle_fold_minutes()} min "
-            f"idle with {get_idle_fold_percent()}% of the input budget foldable"
-        )
         while True:
             await asyncio.sleep(CHECK_INTERVAL_SECONDS)
             try:
@@ -93,5 +89,6 @@ class IdleFold:
                 raise
             except Exception as e:
                 # The stream is as it was (a failed summary leaves it
-                # untouched); the next stretch tries again.
+                # untouched) and the next stretch tries again. An invalid
+                # setting is read again at the next check.
                 logger.warning(f"[IDLE FOLD] Skipped: {e}")

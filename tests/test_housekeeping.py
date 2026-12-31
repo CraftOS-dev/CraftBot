@@ -177,8 +177,9 @@ def test_recorded_calls_are_readable_by_the_owner_only(tmp_path):
 
 
 def test_calls_are_kept_14_days_unless_the_user_chose_otherwise(tmp_path):
-    from app.security.policy import SecurityStore
+    from app.security.policy import SecurityLevel, SecurityStore, preset
 
+    assert {preset(level).retention_days for level in SecurityLevel} == {14}
     store = SecurityStore(tmp_path / "security.json")
     assert store.policy.retention_days == 14
     store.update({"retention_days": 0})

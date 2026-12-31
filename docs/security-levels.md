@@ -61,7 +61,7 @@ How an action is classified comes from what the action declares about itself (it
 | Scan skills before installing or enabling them | Off | On | On |
 | Check downloaded programs against their publisher's checksum | Off | On | On |
 | Write full prompts to logs | On | Off | Off |
-| Delete old logs and recorded AI calls | Never | After 90 days | After 30 days |
+| Delete old logs and recorded AI calls | After 14 days | After 14 days | After 14 days |
 
 Changing any single setting shows the level as **Custom**; **Reset** returns to the level's defaults. Your own lists (extra protected paths, allowed folders, allowed domains, email senders) are kept when you switch levels.
 
