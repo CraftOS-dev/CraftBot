@@ -44,6 +44,8 @@ export interface SecurityPolicy {
   network_guard: boolean
   allowed_domains: string[]
   allowed_local_hosts: string[]
+  /** Apps on this computer may use CraftBot as their agent (ACP). */
+  allow_other_apps: boolean
   scrub_child_env: boolean
   log_prompts: boolean
   retention_days: number

@@ -23,9 +23,9 @@ import { closeAllScreens, linkSubagent, openScreen, pushToast, setHello } from '
 import { persistentStorage } from '../platform/globals'
 import { notify, setBusyProgress, setTitle, terminalCaps } from '../caps/terminal'
 import { sessionTitle } from '../chat/transcriptWriter'
-import { isQuitting, startNewChat } from './actions'
+import { isQuitting, requestQuit, startNewChat } from './actions'
 import { Splash } from './Splash'
-import { startupMessageReady } from './startupMessage'
+import { setupDone, startupMessageReady } from './startupMessage'
 import { sendChat } from '../chat/intents'
 
 /** Extra frames this client reads beyond the browser's (backend client_hello). */
@@ -98,11 +98,19 @@ export async function startClient(): Promise<void> {
   // agent can take it (see startupMessage.ts).
   let initSeen = false
   let startupMessage = config().message
+  let startupFolder = config().folder
   const sendStartupMessage = () => {
-    if (!startupMessage || !startupMessageReady(store.getState(), initSeen)) return
+    if (config().setup) {
+      if (setupDone(store.getState(), initSeen)) requestQuit(shutdown)
+      return
+    }
+    if (!startupMessage && !startupFolder) return
+    if (!startupMessageReady(store.getState(), initSeen)) return
     const message = startupMessage
     startupMessage = null
+    startupFolder = null
     startNewChat()
+    if (!message) return
     sendChat(message, 'new').catch(err => {
       store.dispatch(pushToast(i18n.t('tui:composer.sendFailed', { error: String((err as Error)?.message ?? err) }), 'error'))
     })
@@ -139,6 +147,10 @@ export async function startClient(): Promise<void> {
         if (d.needsHardOnboarding) {
           store.dispatch(closeAllScreens())
           store.dispatch(openScreen({ id: 'onboarding' }))
+        } else if (config().setup && !initSeen) {
+          // Set up already, but an app asked for it: the AI key or its
+          // provider is what can still be wrong.
+          store.dispatch(openScreen({ id: 'settings', arg: 'model' }))
         }
         client.send('settings_get', {})
         initSeen = true

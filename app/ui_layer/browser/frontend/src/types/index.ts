@@ -166,6 +166,10 @@ export interface SessionInfo {
   shownAppKey?: string | null
   /** Every Agent App it has shown, latest first: their panels list it. */
   linkedAppKeys?: string[]
+  /** The user's folder the chat works in: full path. Fixed for its life. */
+  projectFolder?: string | null
+  /** The app outside CraftBot it was started from. */
+  openedIn?: string | null
   /** The session it was forked from, and when (epoch seconds). */
   forkedFrom?: { sessionId: string; at: number } | null
   agentAppBuild?: { building: boolean; verifying?: boolean; todos: { id: string; content?: string; active_form?: string; status: 'pending' | 'in_progress' | 'completed' }[]; checkpoint?: BuildCheckpoint | null } | null

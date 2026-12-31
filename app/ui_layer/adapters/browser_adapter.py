@@ -15,7 +15,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set, Tuple
 
 from aiohttp.client_exceptions import ClientConnectionResetError
 
@@ -32,6 +32,7 @@ from app import edition
 from app.config import AGENT_FILE_SYSTEM_PATH, AGENT_WORKSPACE_ROOT, APP_DATA_PATH
 from app.desktop_mascot import DesktopMascot
 from app.i18n import tui
+from app.session.project_folder import ProjectFolderError, browse, checked_project
 from app.ui_layer.adapters.base import InterfaceAdapter
 from app.ui_layer.settings import (
     # General settings
@@ -140,6 +141,7 @@ from app.ui_layer.commands.executor import CommandExecutor
 from app.utils.picture_size import picture_size
 from app.ui_layer.onboarding import OnboardingFlowController
 from app.ui_layer.diagnostics import LoopStallMonitor
+from app.ui_layer.adapters.acp_clients import CLIENT as ACP_CLIENT, AcpClients
 from app.ui_layer.adapters.ws_channel import CLIENT_PROTOCOL, ClientChannel
 from app.ui_layer.adapters.ws_lanes import message_lane
 from app.ui_layer.adapters.ws_auth import WS_PROTOCOL, WsAuth
@@ -405,6 +407,7 @@ class BrowserChatComponent(ChatComponentProtocol):
                     type=att.get("type", ""),
                     size=att.get("size", 0),
                     url=att.get("url", ""),
+                    source=att.get("source", ""),
                     **_picture_fields(att.get("path", ""), att.get("type", "")),
                 )
                 for att in stored.attachments
@@ -460,6 +463,7 @@ class BrowserChatComponent(ChatComponentProtocol):
                             "type": att.type,
                             "size": att.size,
                             "url": att.url,
+                            **({"source": att.source} if att.source else {}),
                         }
                         for att in message.attachments
                     ]
@@ -470,8 +474,7 @@ class BrowserChatComponent(ChatComponentProtocol):
                         for o in message.options
                     ]
                 stored = StoredChatMessage(
-                    message_id=message.message_id
-                    or f"{message.sender}:{message.timestamp}",
+                    message_id=message.message_id,
                     sender=message.sender,
                     content=message.content,
                     style=message.style,
@@ -1084,6 +1087,9 @@ class BrowserAdapter(InterfaceAdapter):
         self._channels: Dict[Any, ClientChannel] = {}
         self._lane_locks: Dict[tuple, asyncio.Lock] = {}
         self._lane_tasks: Set[asyncio.Task] = set()
+        # Other apps connected through `craftbot acp`: each gets the frames
+        # of its own chats only.
+        self._acp = AcpClients(self)
         # One shared read-only query of the framework registry.
         self._framework_app_list_task: Optional[asyncio.Task] = None
         self._framework_app_list_version = 0
@@ -1287,7 +1293,11 @@ class BrowserAdapter(InterfaceAdapter):
         # Approval cards (Settings > Security, Auto mode off) show in every
         # connected window and terminal; with none connected, actions that
         # need approval are refused instead of left waiting.
-        approval_broker.attach_ui(self._broadcast, lambda: bool(self._channels))
+        # An app connected through ACP counts for the chats it shows.
+        approval_broker.attach_ui(
+            self._broadcast,
+            lambda session_id: bool(self._channels) or self._acp.shows(session_id),
+        )
         # Local programs of the same user (the terminal client) read the
         # session token from an owner-only file; /api/session-token answers
         # the CraftBot window and any local program that sends no other
@@ -1301,6 +1311,21 @@ class BrowserAdapter(InterfaceAdapter):
             logger.warning(f"[BROWSER ADAPTER] Could not write the session token file: {exc}")
         self._controller.agent.session_manager.add_post_update_todos_hook(
             make_todo_broadcast_hook(self._broadcast)
+        )
+        self._controller.agent.session_manager.add_post_update_todos_hook(
+            self._acp.todos_changed
+        )
+        self._controller.agent.action_manager.add_run_observer(self._acp.before_action)
+        from app.security.policy import get_store
+
+        def security_changed(policy: Any) -> None:
+            # Apps that may not connect any longer are disconnected at once.
+            self._acp.policy_changed()
+            notify_resource_changed(Resource.SECURITY)
+
+        get_store().subscribe(security_changed)
+        self._controller.agent.message_outcomes.set_listener(
+            lambda settled: self.run_task(self._acp.report_outcome(settled))
         )
         # The construction dock follows each build from the builder's own actions.
         feed = self._framework_host.feed
@@ -1537,6 +1562,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         for channel in list(self._channels.values()):
             await channel.close()
         self._channels.clear()
+        await self._acp.close()
 
         # Shut down the aiohttp server and release the port
         if self._runner:
@@ -1616,6 +1642,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 f"| failures={self._ws_prepare_failures} | ua={user_agent!r}\n"
                 f"{_tb.format_exc()}"
             )
+            return ws
+
+        if request.query.get("client") == ACP_CLIENT:
+            await self._serve_acp(ws)
             return ws
 
         # The connect snapshot's blocking read runs in a worker thread BEFORE
@@ -1730,6 +1760,70 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 del self._lane_locks[key]
 
         return ws
+
+    async def _serve_acp(self, ws: Any) -> None:
+        """The connection of `craftbot acp` (acp_clients.py): no snapshot, no
+        windows' frames, and only the requests an app may make. Each request
+        runs as its own task: a stop never waits behind another one."""
+        from aiohttp import WSMsgType
+
+        if self._acp.closed:
+            return
+        if not self._acp.allowed():
+            await ws.send_json({"type": "acp_off"})
+            return
+        channel = ClientChannel(ws)
+        self._acp.attach(ws, channel)
+        try:
+            async for msg in ws:
+                if msg.type != WSMsgType.TEXT:
+                    continue
+                try:
+                    data = json.loads(msg.data)
+                except ValueError:
+                    continue
+                if not isinstance(data, dict):
+                    continue
+                if data.get("type") == "ping":
+                    channel.send_json({"type": "pong"})
+                else:
+                    self.run_task(self._acp.handle(ws, data))
+        finally:
+            await self._acp.detach(ws)
+
+    def run_task(self, work: Any) -> asyncio.Task:
+        """Run a coroutine as its own task, held until it is done."""
+        task = asyncio.ensure_future(work)
+        self._lane_tasks.add(task)
+        task.add_done_callback(self._lane_tasks.discard)
+        return task
+
+    @staticmethod
+    def on_loop(call: Callable[..., None], *args: Any) -> None:
+        """Run ``call`` on the event loop, from any thread."""
+        from app.state.agent_state import STATE
+
+        loop = getattr(STATE, "main_loop", None)
+        if loop is not None and not loop.is_closed():
+            loop.call_soon_threadsafe(call, *args)
+
+    async def submit_from_app(
+        self,
+        content: str,
+        attachments: List[Dict[str, Any]],
+        session_id: str,
+        client_id: str,
+    ) -> None:
+        """A message written in an app connected through ACP: it goes the way
+        of one written in a CraftBot window."""
+        if attachments:
+            await self._handle_chat_message_with_attachments(
+                content, attachments, session_id, client_id, [], None, None
+            )
+        else:
+            await self.submit_message(
+                content, session_id=session_id, client_id=client_id
+            )
 
     def _handle_client_hello(
         self, channel: ClientChannel, data: Dict[str, Any]
@@ -1862,17 +1956,23 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # session_created is broadcast (with the sender's clientId) before
             # the message so the draft view can navigate to the real session.
             if self._is_draft(session_id):
-                session = await self._create_drafted_session(data)
-                session_id = session.id
-                await self._broadcast(
-                    {
-                        "type": "session_created",
-                        "data": {
-                            "session": self._session_info(session),
-                            "clientId": client_id,
+                try:
+                    session = await self._create_drafted_session(data)
+                except ProjectFolderError as e:
+                    await self._send_to(
+                        ws,
+                        {
+                            "type": "message_rejected",
+                            "data": {
+                                "sessionId": session_id,
+                                "clientId": client_id,
+                                "error": str(e),
+                            },
                         },
-                    }
-                )
+                    )
+                    return
+                session_id = session.id
+                await self.broadcast_session_created(session, client_id)
 
             # Dispatch chat submission as a background task so the WS message loop
             # can immediately read the next frame. Otherwise rapid-fire sends are
@@ -1940,7 +2040,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     name = command.strip().split()[0].lower() if command.strip() else ""
                     cmd = self._controller.command_registry.get(name) if name else None
                     if data.get("agentApp") or (cmd and cmd.requires_session):
-                        session = await self._create_drafted_session(data)
+                        try:
+                            session = await self._create_drafted_session(data)
+                        except ProjectFolderError as e:
+                            self._controller.event_bus.emit(
+                                UIEvent(
+                                    type=UIEventType.ERROR_MESSAGE,
+                                    data={"message": str(e)},
+                                    source_adapter=self._adapter_id,
+                                    task_id=session_id,
+                                )
+                            )
+                            return
                         session_id = session.id
                         await self._broadcast(
                             {
@@ -1996,6 +2107,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "session_app_set":
             await self._handle_session_app_set(data)
+
+        elif msg_type == "folder_browse":
+            await self._handle_folder_browse(data, ws)
 
         elif msg_type == "session_previews":
             await self._handle_session_previews(data, ws)
@@ -4014,6 +4128,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             }
         )
 
+    @staticmethod
+    def stored_message(stored: Any) -> Dict[str, Any]:
+        """A stored chat message in its wire shape."""
+        return BrowserChatComponent._stored_to_chat_message(stored).to_dict()
+
+    @staticmethod
+    def stored_item(stored: Any) -> Dict[str, Any]:
+        """A stored activity item in its wire shape."""
+        return BrowserActionPanelComponent._item_payload(
+            BrowserActionPanelComponent._stored_to_item(stored)
+        )
+
     # ─────────────────────────────────────────────────────────────────────
     # Session Handlers (sidebar surface)
     # ─────────────────────────────────────────────────────────────────────
@@ -4059,6 +4185,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 else None
             ),
             "reasoningEffort": session.reasoning_effort,
+            # The user's folder the chat works in, and the app it was started
+            # from; null for a chat without one.
+            "projectFolder": session.project_folder,
+            "openedIn": session.opened_in,
             # The last decision request, for the context menu's context and
             # cache readout; null until the session's first request.
             "lastRequest": (
@@ -4093,7 +4223,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         """The session a draft becomes with its first message: a chat, or a
         session in the Agent App whose panel it was written in."""
         app = data.get("agentApp")
+        folder = data.get("projectFolder")
         return self._controller.agent.create_chat_session(
+            project=(
+                await asyncio.to_thread(checked_project, folder) if folder else None
+            ),
             reasoning_effort=self._draft_reasoning(data),
             agent_app_framework_key=(
                 self._framework_host.app_key(app.get("path"), app.get("appId"))
@@ -4203,12 +4337,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         session_id = (data.get("sessionId") or "").strip()
         if not session_id:
             return
+        await self.set_session_reasoning(session_id, data.get("reasoningEffort"))
+
+    async def set_session_reasoning(self, session_id: str, value: Any) -> None:
         try:
-            choice = ReasoningChoice(data.get("reasoningEffort"))
+            choice = ReasoningChoice(value)
         except ValueError:
             logger.warning(
-                f"[SESSION] Unknown reasoning choice {data.get('reasoningEffort')!r} "
-                f"for {session_id}"
+                f"[SESSION] Unknown reasoning choice {value!r} for {session_id}"
             )
             return
         if self._controller.agent.set_session_reasoning_effort(session_id, choice):
@@ -4227,6 +4363,15 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             session_id, key
         ):
             await self.broadcast_session_updated(session_id)
+
+    async def _handle_folder_browse(self, data: Dict[str, Any], ws) -> None:
+        """List the folders of a folder on this computer, for the dialog that
+        picks a chat's project folder."""
+        try:
+            reply = await asyncio.to_thread(browse, data.get("path"))
+        except ProjectFolderError as e:
+            reply = {"error": str(e)}
+        self.send_only_to(ws, {"type": "folder_browse", "data": reply})
 
     async def _handle_session_previews(self, data: Dict[str, Any], ws) -> None:
         """Send the newest message of each session asked for: what an Agent
@@ -4382,6 +4527,20 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         far ("update"), then which of them run ("end"). Not stored: the
         events the turn logs replace it."""
         await self._broadcast({"type": "agent_stream", "data": data})
+
+    async def broadcast_session_created(
+        self, session, client_id: Optional[str] = None
+    ) -> None:
+        """Show a new chat in every window's list."""
+        await self._broadcast(
+            {
+                "type": "session_created",
+                "data": {
+                    "session": self._session_info(session),
+                    "clientId": client_id,
+                },
+            }
+        )
 
     async def broadcast_session_updated(self, session_id: str) -> None:
         """Broadcast a session's refreshed metadata (title, last-active, ...).
@@ -8765,6 +8924,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # that resource to refetch (resource_changes.py).
         for resource, ids in resource_changes_for_message(message):
             notify_resource_changed(resource, ids)
+        self._acp.deliver(message)
         if not self._channels:
             return
         text = json.dumps(message)
@@ -9838,7 +9998,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
             # Update paths for the attachment
             relative_path = f"download/{unique_name}"
+            source = str(target)
         else:
+            source = ""
             # File is already in workspace, get relative path
             relative_path = str(target.relative_to(workspace)).replace("\\", "/")
 
@@ -9853,6 +10015,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             type=mime_type,
             size=file_size,
             url=f"/api/workspace/{relative_path}",
+            source=source,
             **_picture_fields(relative_path, mime_type),
         )
 

@@ -39,6 +39,7 @@ import asyncio
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
+from agent_core.core.action.project_folder import in_folder
 from agent_core.core.event_stream.event import EventType
 from agent_core.core.impl.action import ActionRouter, AgentStep
 from agent_core.core.impl.action.background import current_task
@@ -299,7 +300,10 @@ class SubAgentRunner:
         worktree = self.sub.worktree
         if worktree is None:
             return None
-        target = Path(str(parameters.get("file_path") or "")).resolve()
+        written = str(parameters.get("file_path") or "")
+        if self.sub.project is not None:
+            written = in_folder(written, self.sub.project.folder)
+        target = Path(written).resolve()
         repository = Path(worktree.repository).resolve()
         own = Path(worktree.path).resolve()
         if not target.is_relative_to(repository) or target.is_relative_to(own):

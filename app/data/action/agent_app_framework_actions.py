@@ -118,7 +118,7 @@ async def agent_app_framework_workflow(input_data: dict) -> dict:
 
 
 @action(
-    name="agent_app_command",
+    name="agent_app_command", path_params=["cwd"],
     effects=["execute"],
     description=(
         "Build, evolve and manage apps through the bundled unchanged agent-app CLI: "
@@ -167,7 +167,7 @@ async def agent_app_command(input_data: dict) -> dict:
 
 
 @action(
-    name="a2app_command",
+    name="a2app_command", path_params=["cwd"],
     effects=["execute"],
     description=(
         "Connect to, inspect and control apps through the bundled unchanged a2app CLI. "

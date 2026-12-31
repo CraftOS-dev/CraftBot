@@ -86,9 +86,9 @@ def test_action_source_is_parsed_once_per_file_version(tmp_path, monkeypatch):
 
     monkeypatch.setattr(registry, "_SOURCE_CACHE", {})
     parses = []
-    strip = registry._strip_decorator
+    parse = registry.ast.parse
     monkeypatch.setattr(
-        registry, "_strip_decorator", lambda code: parses.append(1) or strip(code)
+        registry.ast, "parse", lambda *a, **k: parses.append(1) or parse(*a, **k)
     )
 
     assert "return 1" in registry._handler_source(handler)

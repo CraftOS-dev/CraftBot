@@ -112,6 +112,7 @@ from app.subagent import list_subagent_names, get_subagent_definition
             ),
         },
     },
+    path_params=["repository"],
     output_schema={
         "status": {
             "type": "string",
@@ -184,14 +185,21 @@ async def spawn_subagent(input_data: dict) -> dict:
             "message": "Sub-agent runtime is not initialized. Check AgentBase bootstrap.",
         }
 
+    # ActionManager injects _session_id: the spawning session's id.
+    session_id = input_data.get("_session_id")
+    isolation = (input_data.get("isolation") or "").strip() or None
+    repository = (input_data.get("repository") or "").strip() or None
+    if isolation and not repository:
+        from app.session.project_folder import folder_of
+
+        repository = folder_of(session_id)
     try:
-        # ActionManager injects _session_id: the spawning session's id.
         sub = manager.spawn(
             agent_type,
             query,
-            parent_session_id=input_data.get("_session_id"),
-            isolation=(input_data.get("isolation") or "").strip() or None,
-            repository=(input_data.get("repository") or "").strip() or None,
+            parent_session_id=session_id,
+            isolation=isolation,
+            repository=repository,
         )
     except ValueError as e:
         return {"status": "error", "result": "", "message": str(e)}

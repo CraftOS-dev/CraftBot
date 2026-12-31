@@ -573,7 +573,7 @@ class ActionRouter:
         more than half of the room the model's input budget leaves after
         what a fold does not shrink: the system prompt, the prompt around
         the event stream (``static_prompt``), the running summary and the
-        loaded skills' instructions. So
+        instructions of loaded skills and of the project. So
         every fold frees at least half of that room for new events, whatever
         the model's window. ``prune``: see EventStream.summarize_by_LLM.
 
@@ -602,8 +602,9 @@ class ActionRouter:
             - count_tokens(system_prompt)
             - count_tokens(static_prompt or "")
             - count_tokens(stream.head_summary or "")
-            # Loaded skills' instructions: a fold keeps them verbatim.
-            - stream.loaded_skill_tokens()
+            # Loaded skills' and the project's instructions: a fold keeps
+            # them verbatim.
+            - stream.loaded_instruction_tokens()
         )
         return min(get_keep_recent_tokens(), max(room, 0) // 2)
 

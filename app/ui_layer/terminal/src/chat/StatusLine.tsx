@@ -1,12 +1,13 @@
 /**
  * The line under the composer. Left: what the keys do right now (the
  * shortcut hint, the armed leader, "press again to quit"). Right: the open
- * session, other sessions that are busy or have something unread, the
+ * session, its project folder, other sessions that are busy or have something unread, the
  * reasoning effort, the cache hit rate of the last request, running Agent
  * Apps and the connection.
  *
  *   ? keys · Ctrl+X screens               Main ○ · effort high · cache 82%
  */
+import { basename } from 'node:path'
 import { Box, Text } from 'ink'
 import { useTranslation } from 'react-i18next'
 import { useAppSelector } from '../state/hooks'
@@ -45,11 +46,14 @@ export function StatusLine({ columns, hint, hintColor }: StatusLineProps) {
         ? t('session.newChat')
         : stripEmoji(sessions.find(s => s.id === id)?.title ?? '') || t('session.untitled')
   const session = sessions.find(s => s.id === active)
+  const draftFolder = useAppSelector(s => selectUiState(s, UI_STATE.chat.draftProjectFolder(active)))
+  const folder = session?.projectFolder ?? draftFolder
 
   // The first part is the open session; parts are dropped from the end of
   // the middle until the line fits.
   const parts: { text: string; color?: string }[] = []
   parts.push({ text: `${truncate(titleOf(active), 24)} ${runState[active] !== undefined ? g.busy : g.idle}`, color: ink.brand })
+  if (folder) parts.push({ text: truncate(basename(folder), 24) })
   if (!connected) parts.push({ text: t('status.offline'), color: ink.error })
   else if (backendBusy) parts.push({ text: t('status.backendBusy'), color: ink.warn })
 

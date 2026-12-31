@@ -14,7 +14,9 @@ from dataclasses import dataclass, field
 import logging
 import inspect
 import textwrap
+import tokenize
 import ast
+from enum import Enum
 
 from agent_core.core.action.action import BACKGROUND_INPUT_SCHEMA, BackgroundMode
 
@@ -55,6 +57,32 @@ def _strip_decorator(source_code: str) -> str:
         return source_code
 
 
+# The functions of an action file, by name: file -> (mtime, {name: source}).
+_FILE_FUNCTIONS: Dict[str, Tuple[int, Dict[str, str]]] = {}
+
+
+def _functions_in(path: str, mtime: int) -> Dict[str, str]:
+    """Source of every top-level function of a file, without decorators. A
+    name the file defines twice is left out: it does not say which one."""
+    cached = _FILE_FUNCTIONS.get(path)
+    if cached is not None and cached[0] == mtime:
+        return cached[1]
+    with tokenize.open(path) as file:
+        text = file.read()
+    lines = text.splitlines(keepends=True)
+    found: Dict[str, str] = {}
+    twice = set()
+    for node in ast.parse(text).body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name in found:
+                twice.add(node.name)
+            found[node.name] = "".join(lines[node.lineno - 1 : node.end_lineno])
+    for name in twice:
+        del found[name]
+    _FILE_FUNCTIONS[path] = (mtime, found)
+    return found
+
+
 # Extracted handler source, keyed by handler and revalidated against the
 # source file's mtime: an edited action file still takes effect on its next
 # call, but an unchanged one is no longer re-read and re-parsed on every
@@ -64,7 +92,12 @@ _SOURCE_CACHE: Dict[Callable, Tuple[int, str]] = {}
 
 def _handler_source(handler: Callable) -> str:
     """Decorator-stripped source of an action handler. Raises like
-    inspect.getsource when the source cannot be found."""
+    inspect.getsource when the source cannot be found.
+
+    Found by the function's name. Its line number is the one from when the
+    file was loaded: once the file changed under a running CraftBot (an
+    update, a branch switch), that line can belong to another action, whose
+    code would then run instead."""
     code = getattr(handler, "__code__", None)
     mtime: Optional[int] = None
     if code is not None:
@@ -75,10 +108,28 @@ def _handler_source(handler: Callable) -> str:
     cached = _SOURCE_CACHE.get(handler)
     if cached is not None and mtime is not None and cached[0] == mtime:
         return cached[1]
-    source = _strip_decorator(textwrap.dedent(inspect.getsource(handler)))
+    source = None
+    if mtime is not None:
+        try:
+            source = _functions_in(code.co_filename, mtime).get(handler.__name__)
+        except (OSError, SyntaxError, UnicodeDecodeError):
+            pass  # as inspect reads it, below
+    if source is None:
+        source = _strip_decorator(textwrap.dedent(inspect.getsource(handler)))
     if mtime is not None:
         _SOURCE_CACHE[handler] = (mtime, source)
     return source
+
+
+class ActionKind(str, Enum):
+    """What an action does, in the words other apps show it with."""
+
+    READ = "read"
+    SEARCH = "search"
+    EDIT = "edit"
+    EXECUTE = "execute"
+    FETCH = "fetch"
+    OTHER = "other"
 
 
 @dataclass
@@ -137,6 +188,19 @@ class ActionMetadata:
     # The input naming a web address the action opens. Whatever the agent
     # puts in it reaches that site, so a run a third party started may not.
     address_param: Optional[str] = None
+    # Inputs naming local files or folders (``file_params`` are too): one
+    # path, a list of them or a {name: path} object. In a chat with a project
+    # folder a relative one starts from that folder.
+    path_params: Optional[List[str]] = None
+    # The input naming the folder the action works in. In a chat with a
+    # project folder a call that gives none works in that folder.
+    folder_param: Optional[str] = None
+    # What separates the paths of an input that takes several in one text.
+    path_separator: Optional[str] = None
+    # What the action does, for apps that show CraftBot's work with their own
+    # icons (an ActionKind value). None: read from ``effects`` and
+    # ``result_source`` (``action_kind``).
+    kind: Optional[str] = None
     # Whether a call may go on as a background task (BackgroundMode value):
     # "optional" adds the run_in_background / wait_for_result inputs to the
     # schema the model reads.
@@ -275,10 +339,9 @@ class ActionRegistry:
         """Returns the entire registry structure for inspection."""
         return self._registry
 
-    def display_meta(self, name: str) -> Optional[Dict[str, Optional[str]]]:
-        """The icon of action ``name``'s line in the chat: its icon and
-        integration (ActionMetadata). ``name`` may be the canonical name or
-        its display form ("Web search"); None for an unknown action."""
+    def metadata_of(self, name: str) -> Optional[ActionMetadata]:
+        """What action ``name`` declares. ``name`` may be the canonical name
+        or its display form ("Web search"); None for an unknown action."""
         impls = self._registry.get(name)
         if impls is None:
             canonical = name.strip().lower().replace(" ", "_").replace("-", "_")
@@ -290,7 +353,15 @@ class ActionRegistry:
                 )
         if not impls:
             return None
-        meta = next(iter(impls.values())).metadata
+        return next(iter(impls.values())).metadata
+
+    def display_meta(self, name: str) -> Optional[Dict[str, Optional[str]]]:
+        """The icon of action ``name``'s line in the chat: its icon and
+        integration (ActionMetadata). ``name`` as in ``metadata_of``; None
+        for an unknown action."""
+        meta = self.metadata_of(name)
+        if meta is None:
+            return None
         return {
             "icon": meta.icon,
             "integration": meta.integration,
@@ -370,6 +441,9 @@ class ActionRegistry:
             "recipient_param": meta.recipient_param,
             "file_params": meta.file_params,
             "address_param": meta.address_param,
+            "path_params": meta.path_params,
+            "folder_param": meta.folder_param,
+            "path_separator": meta.path_separator,
             "background": meta.background,
         }
         if meta.background == BackgroundMode.OPTIONAL.value:
@@ -517,6 +591,24 @@ def action_row_display(name: str) -> Dict[str, str]:
     return wire
 
 
+def action_kind(name: str) -> str:
+    """What action ``name`` does (ActionKind): as it declares, or from its
+    effects and where its result comes from. "other" for an unknown one."""
+    meta = registry_instance.metadata_of(name)
+    if meta is None:
+        return ActionKind.OTHER.value
+    if meta.kind:
+        return meta.kind
+    effects = meta.effects or []
+    if "execute" in effects:
+        return ActionKind.EXECUTE.value
+    if "write_files" in effects:
+        return ActionKind.EDIT.value
+    if meta.result_source == "network":
+        return ActionKind.FETCH.value
+    return ActionKind.OTHER.value
+
+
 # ==========================================
 # The Decorator Implementation
 # ==========================================
@@ -542,6 +634,10 @@ def action(
     recipient_param: Optional[str] = None,
     file_params: Optional[List[str]] = None,
     address_param: Optional[str] = None,
+    path_params: Optional[List[str]] = None,
+    folder_param: Optional[str] = None,
+    path_separator: Optional[str] = None,
+    kind: Optional[str] = None,
     background: str = BackgroundMode.NEVER.value,
 ):
     """
@@ -586,6 +682,16 @@ def action(
         file_params: Inputs naming local files the action reads and sends out
                      (uploads, attachments).
         address_param: The input naming a web address the action opens.
+        path_params: Inputs naming local files or folders, besides
+                     file_params. In a chat with a project folder a relative
+                     path starts from that folder.
+        folder_param: The input naming the folder the action works in. In a
+                      chat with a project folder it is that folder when the
+                      call gives none.
+        path_separator: What separates the paths of an input that takes
+                        several in one text (e.g. "|").
+        kind: What the action does (ActionKind), when effects and
+              result_source do not say it: "read" or "search".
         background: Whether a call may go on as a background task:
                     "never" (default) or "optional" (the model chooses per
                     call with run_in_background). Not allowed with
@@ -623,6 +729,10 @@ def action(
             recipient_param=recipient_param,
             file_params=list(file_params) if file_params else None,
             address_param=address_param,
+            path_params=list(path_params) if path_params else None,
+            folder_param=folder_param,
+            path_separator=path_separator,
+            kind=ActionKind(kind).value if kind else None,
             background=BackgroundMode(background).value,
         )
 

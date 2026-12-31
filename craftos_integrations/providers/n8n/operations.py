@@ -89,6 +89,7 @@ def _workflows() -> List[Operation]:
                 "definition."
             ),
             tags=(WORKFLOWS, MAIN),
+            local_paths=("save_to",),
             input_schema={
                 "workflow": _WORKFLOW,
                 "whole": _p("boolean", "The full definition, to change it.", False),

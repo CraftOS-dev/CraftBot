@@ -761,7 +761,7 @@ async def delete_jira_attachment(input_data: dict) -> dict:
 
 
 @action(
-    name="download_jira_attachment",
+    name="download_jira_attachment", path_params=["dest_path"],
     description="Download an attachment's bytes to a local file path.",
     action_sets=["jira_attachments"],
     input_schema={

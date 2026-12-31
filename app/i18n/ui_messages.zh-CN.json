@@ -16,6 +16,12 @@
   "agentapp_installing_marketplace": "正在从市场安装…",
 
   "session_fork_title": "{title}（分叉）",
+  "project_folder_missing_title": "找不到项目文件夹",
+  "project_folder_missing": "项目文件夹不存在：{folder}。请恢复该文件夹，或在其他文件夹中新建聊天。",
+  "project_folder_none": "未指定项目文件夹。",
+  "project_folder_not_full": "项目文件夹必须是完整路径：{folder}",
+  "project_folder_not_there": "文件夹不存在：{folder}",
+  "project_folder_not_opened": "无法打开此文件夹：{folder}（{reason}）",
   "session_fork_busy": "智能体仍在工作。请在完成后再次使用 /fork。",
   "session_fork_empty": "还没有可以分叉的内容。",
 

@@ -1226,7 +1226,6 @@
   },
   "security": {
     "title": "Security",
-    "subtitle": "Protect your computer, keys and data",
     "loading": "Loading security settings...",
     "about": "About {{name}}",
     "autoMode": {
@@ -1312,6 +1311,10 @@
         "label": "Allow these local addresses",
         "placeholder": "localhost",
         "tip": "The web tools and the Mini Browser may reach these on this computer or your network, such as a dev server or Ollama. Use a name or an IP address."
+      },
+      "allow_other_apps": {
+        "label": "Let other apps use CraftBot (ACP)",
+        "tip": "Apps on this computer that support the Agent Client Protocol, such as Zed or T3 Code, can chat with CraftBot and open your chats that have a project folder. When off, connected apps are disconnected and no app can connect. Work in progress continues in CraftBot."
       },
       "scrub_child_env": {
         "label": "Keep API keys out of commands and MCP servers",

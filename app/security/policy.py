@@ -131,6 +131,9 @@ class SecurityPolicy:
     # Local addresses the user lets the web tools and the Mini Browser
     # reach (a dev server, Ollama, a NAS): host names or IP addresses.
     allowed_local_hosts: Tuple[str, ...] = ()
+    # Apps on this computer may use CraftBot as their agent (ACP,
+    # app/ui_layer/adapters/acp_clients.py).
+    allow_other_apps: bool = True
 
     # ── Secrets and data ──
     scrub_child_env: bool = False
@@ -173,8 +176,8 @@ class SecurityPolicy:
         return data
 
 
-# Settings a preset decides. The path/domain lists are the user's own and
-# never change with the level.
+# Settings a preset decides. The path/domain lists and whether other apps may
+# use CraftBot are the user's own and never change with the level.
 _PRESETS: Dict[SecurityLevel, Dict[str, Any]] = {
     SecurityLevel.STANDARD: {},
     SecurityLevel.ENHANCED: {
@@ -222,6 +225,7 @@ _USER_FIELDS = frozenset(
         "workspace_paths",
         "allowed_domains",
         "allowed_local_hosts",
+        "allow_other_apps",
         "email_allowed_senders",
     }
 )
@@ -356,7 +360,7 @@ class SecurityStore:
 
     def set_level(self, level: SecurityLevel, *, keep_overrides: bool = False) -> SecurityPolicy:
         """Switch level. Overrides of preset-controlled settings are dropped
-        unless asked to keep them; the user's own lists stay."""
+        unless asked to keep them; the user's own settings stay."""
         with self._lock:
             overrides = dict(self._stored.overrides)
             if not keep_overrides:

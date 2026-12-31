@@ -45,6 +45,8 @@ _TYPE_LANES = {
     # Copies files: other session work does not wait for it.
     "session_fork": "session_fork",
     "session_previews": "session_previews",
+    # A slow disk or network drive never holds up anything else.
+    "folder_browse": "folder_browse",
     "enhance_prompt": "enhance",
     "check_update": "update",
     "do_update": "update",

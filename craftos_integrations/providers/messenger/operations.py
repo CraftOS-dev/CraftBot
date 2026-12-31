@@ -99,6 +99,7 @@ def build_operations() -> List[Operation]:
             destructive=True,
             parallelizable=False,
             tags=("messenger_messages", _EVERYDAY),
+            local_paths=("file_path",),
             input_schema={
                 "to": {**_TO, "required": False},
                 "file_path": {
@@ -260,6 +261,7 @@ def build_operations() -> List[Operation]:
             "download_attachment",
             description="Save a photo, video, voice message or file from a message.",
             tags=("messenger_chats", _EVERYDAY),
+            local_paths=("save_dir",),
             input_schema={
                 "message_id": _MESSAGE_ID,
                 "save_dir": {

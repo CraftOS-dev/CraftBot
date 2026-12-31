@@ -110,6 +110,9 @@ class Action:
         recipient_param: Optional[str] = None,
         file_params: Optional[List[str]] = None,
         address_param: Optional[str] = None,
+        path_params: Optional[List[str]] = None,
+        folder_param: Optional[str] = None,
+        path_separator: Optional[str] = None,
         background: str = BackgroundMode.NEVER.value,
         chain_group: Optional[str] = None,
     ):
@@ -190,6 +193,11 @@ class Action:
         self.recipient_param = recipient_param
         self.file_params = list(file_params) if file_params else None
         self.address_param = address_param
+        # Its inputs that name local files and folders (see ActionMetadata):
+        # in a chat with a project folder they start from it.
+        self.path_params = list(path_params) if path_params else None
+        self.folder_param = folder_param
+        self.path_separator = path_separator
         self.background = BackgroundMode(background).value
         # Actions of one chain group may run in order in one turn (a chain).
         # Never for an irreversible action.
@@ -243,6 +251,9 @@ class Action:
             "recipient_param": self.recipient_param,
             "file_params": self.file_params,
             "address_param": self.address_param,
+            "path_params": self.path_params,
+            "folder_param": self.folder_param,
+            "path_separator": self.path_separator,
             "background": self.background,
             "chain_group": self.chain_group,
         }
@@ -292,6 +303,9 @@ class Action:
             recipient_param=data.get("recipient_param"),
             file_params=data.get("file_params"),
             address_param=data.get("address_param"),
+            path_params=data.get("path_params"),
+            folder_param=data.get("folder_param"),
+            path_separator=data.get("path_separator"),
             background=data.get("background", BackgroundMode.NEVER.value),
             chain_group=data.get("chain_group"),
         )

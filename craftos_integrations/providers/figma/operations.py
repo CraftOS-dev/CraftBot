@@ -77,6 +77,7 @@ def _op(
     core=False,
     write=False,
     destructive=False,
+    local_paths=(),
 ):
     return client_op(
         name,
@@ -86,6 +87,7 @@ def _op(
         tags=(f"figma_{group}", "figma") if core else (f"figma_{group}",),
         parallelizable=not write,
         destructive=destructive,
+        local_paths=local_paths,
     )
 
 
@@ -201,6 +203,7 @@ def build_operations():
             },
             core=True,
             write=True,
+            local_paths=("output_dir",),
         ),
         _op(
             "list_figma_comments",
@@ -575,6 +578,7 @@ def build_operations():
                 },
                 write=True,
                 destructive=True,
+                local_paths=("image_path",),
             ),
             _op(
                 "export_figma_canvas_image",
@@ -589,6 +593,7 @@ def build_operations():
                     "scale": SCALE,
                 },
                 write=True,
+                local_paths=("output_dir",),
             ),
         ]
     )

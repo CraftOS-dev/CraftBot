@@ -329,10 +329,14 @@ class StdioTransport(MCPTransport):
             return False
 
     async def disconnect(self) -> None:
-        """Terminate the subprocess."""
+        """Stop the server: its process and those it started. A command such
+        as npx is only a shell around the real server."""
+        from app.process_ledger import kill_tree
+
         if self._process:
             try:
-                self._process.terminate()
+                if self._process.returncode is None:
+                    await asyncio.to_thread(kill_tree, self._process.pid)
                 await asyncio.wait_for(self._process.wait(), timeout=5.0)
             except asyncio.TimeoutError:
                 self._process.kill()
@@ -1659,8 +1663,11 @@ class MCPServerConnection:
     Handles transport selection, connection lifecycle, tool discovery, and tool execution.
     """
 
-    def __init__(self, config: MCPServerConfig):
+    def __init__(self, config: MCPServerConfig, *, in_settings: bool = True):
         self.config = config
+        # Whether it is one of the user's own servers. Settings > MCP says of
+        # those, by name, why one was not started.
+        self._in_settings = in_settings
         self._transport: Optional[MCPTransport] = None
         self._tools: List[MCPTool] = []
         # Why the last connect() failed; safe to show (no credentials).
@@ -1668,8 +1675,13 @@ class MCPServerConnection:
 
     @functools.cached_property
     def auth(self) -> Optional[MCPAuth]:
-        """Browser sign-in; None when the server does not use it."""
-        return auth_for(self.config)
+        """Browser sign-in; None when the server does not use it. The user signs
+        in under Settings > MCP, so a server an app brought has one only when
+        the user signed in to the same server there."""
+        auth = auth_for(self.config)
+        if auth is not None and not self._in_settings and not auth.signed_in:
+            return None
+        return auth
 
     @property
     def is_connected(self) -> bool:
@@ -1733,7 +1745,8 @@ class MCPServerConnection:
         if held_back:
             logger.warning(f"[MCPServer:{self.config.name}] {held_back}")
             self.last_error = held_back
-            note_held_back(self.config, "changed", held_back)
+            if self._in_settings:
+                note_held_back(self.config, "changed", held_back)
             return False
 
         # Settings > Security > Check MCP packages: known malware in OSV.
@@ -1743,9 +1756,11 @@ class MCPServerConnection:
         if held_back:
             logger.warning(f"[MCPServer:{self.config.name}] {held_back}")
             self.last_error = held_back
-            note_held_back(self.config, "malware", held_back)
+            if self._in_settings:
+                note_held_back(self.config, "malware", held_back)
             return False
-        clear_held_back(self.config)
+        if self._in_settings:
+            clear_held_back(self.config)
 
         try:
             # Create and connect transport

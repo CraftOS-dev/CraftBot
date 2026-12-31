@@ -3,7 +3,7 @@ from agent_core import action
 
 @action(
     name="run_shell",
-    effects=["execute"],
+    effects=["execute"], path_params=["cwd"], folder_param="cwd",
     description="Executes a shell command using the appropriate OS shell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false. A command still running after 60 seconds goes on as a background task by itself. Never start a server on port 8765: CraftBot needs it free to sign in to integrations.",
     platforms=["linux"],
     default=True,
@@ -253,7 +253,7 @@ def shell_exec(input_data: dict) -> dict:
 
 @action(
     name="run_shell",
-    effects=["execute"],
+    effects=["execute"], path_params=["cwd"], folder_param="cwd",
     description="Executes a command line with cmd.exe, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For PowerShell, use run_powershell. For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false. A command still running after 60 seconds goes on as a background task by itself. Never start a server on port 8765: CraftBot needs it free to sign in to integrations. Keep helper processes hidden; use run_in_background=true with wait_for_result=false instead of opening a terminal with start, cmd /k, or PowerShell -NoExit. Open a visible interactive window only when the user explicitly requests it.",
     platforms=["windows"],
     default=True,
@@ -370,6 +370,22 @@ def shell_exec_windows(input_data: dict) -> dict:
             "stderr": "",
             "return_code": -1,
             "message": "Working directory does not exist.",
+        }
+
+    # cmd.exe starts in the Windows folder instead, and says so only in its
+    # error output: the command would work on the wrong files.
+    if cwd and os.path.splitdrive(cwd)[0][:2] in ("\\\\", "//"):
+        return {
+            "status": "error",
+            "stdout": "",
+            "stderr": "",
+            "return_code": -1,
+            "message": (
+                f"Not run: cmd.exe cannot work in a network folder ({cwd}). Use "
+                "run_powershell with the same cwd. A program that starts through a "
+                ".cmd file (npm, npx) cannot work there either: for those, ask the "
+                "user to connect the folder to a drive letter."
+            ),
         }
 
     # Resolved Node runtime leads PATH: the agent is instructed to run the
@@ -520,7 +536,7 @@ def shell_exec_windows(input_data: dict) -> dict:
 
 @action(
     name="run_shell",
-    effects=["execute"],
+    effects=["execute"], path_params=["cwd"], folder_param="cwd",
     description="Executes a shell command using the appropriate OS shell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long command, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a process that does not terminate (e.g., 'npm run dev', 'npm start', 'python -m http.server', 'flask run', watch processes, dev servers), set run_in_background=true and wait_for_result=false. A command still running after 60 seconds goes on as a background task by itself. Never start a server on port 8765: CraftBot needs it free to sign in to integrations.",
     platforms=["darwin"],
     default=True,

@@ -649,7 +649,7 @@ def send_line_imagemap(input_data: dict) -> dict:
 
 
 @action(
-    name="download_line_message_content",
+    name="download_line_message_content", path_params=["dest_path"],
     description="Download the binary content of a user-sent image/video/audio/file message to a local path.",
     action_sets=["line_messages", "line"],
     input_schema={

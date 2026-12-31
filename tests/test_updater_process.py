@@ -127,6 +127,19 @@ def wait_for_starts(world, count):
     return world.starts
 
 
+def test_nothing_else_starts_craftbot_during_an_update(world):
+    """The desktop icon and other apps wait for the holder of the start lock
+    (craftbot.py _claim_start)."""
+    read_lock = """
+state = pathlib.Path("..") / "state"
+(state / "seen.txt").write_text((state / ".opening.lock").read_text())
+"""
+    world.release(**{"VERSION": "1.1.0", "install.py": INSTALL_PY + read_lock})
+    assert world.update() == "updated"
+    assert (world.state / "seen.txt").read_text() == str(os.getpid())
+    assert not (world.state / ".opening.lock").exists()
+
+
 def test_an_update_installs_and_starts_the_new_version(world):
     world.release(VERSION="2.0.0")
     assert world.update() == "updated"

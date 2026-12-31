@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseConfig } from '../../src/config'
-import { startupMessageReady } from '../../src/runtime/startupMessage'
+import { setupDone, startupMessageReady } from '../../src/runtime/startupMessage'
 import type { RootState } from '../../src/state/store'
 
 function state(over: { connected?: boolean; hello?: boolean; needsHardOnboarding?: boolean; screens?: string[] } = {}): RootState {
@@ -33,5 +33,20 @@ describe('--message', () => {
     expect(startupMessageReady(state({ needsHardOnboarding: true }), true)).toBe(false)
     expect(startupMessageReady(state({ screens: ['onboarding'] }), true)).toBe(false)
     expect(startupMessageReady(state({ screens: ['settings'] }), true)).toBe(true)
+  })
+})
+
+describe('--folder and --setup', () => {
+  it('are read, and off by default', () => {
+    expect(parseConfig(['--folder', ' C:\\My project '], {}).folder).toBe('C:\\My project')
+    expect(parseConfig(['--folder=/home/me/app', '--setup'], {})).toMatchObject({ folder: '/home/me/app', setup: true })
+    expect(parseConfig([], {})).toMatchObject({ folder: null, setup: false })
+  })
+
+  it('a setup is done once the agent is set up and its screen is closed', () => {
+    expect(setupDone(state(), false)).toBe(false)
+    expect(setupDone(state({ needsHardOnboarding: true, screens: ['onboarding'] }), true)).toBe(false)
+    expect(setupDone(state({ screens: ['settings'] }), true)).toBe(false)
+    expect(setupDone(state(), true)).toBe(true)
   })
 })

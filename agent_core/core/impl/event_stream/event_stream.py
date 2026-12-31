@@ -126,7 +126,17 @@ MIN_FOLD_TOKENS = 2000
 # set_requirement, which always re-issues the COMPLETE list) defines the task's
 # scope/definition-of-done and lives ONLY in the event stream, so losing it to a
 # summary would drop the agent's success criteria. Add other kinds here to pin them.
-PROTECTED_SUMMARY_KINDS = frozenset({"requirements"})
+PROTECTED_SUMMARY_KINDS = frozenset({"requirements", "project_instructions"})
+
+# Event types whose message is only useful verbatim: never replaced by a
+# pointer to a file, however long.
+VERBATIM_EVENT_TYPES = frozenset(
+    {
+        EventType.ACTION_SCHEMAS,
+        EventType.SKILL_INSTRUCTIONS,
+        EventType.PROJECT_INSTRUCTIONS,
+    }
+)
 
 # How often to push a fresh `datetime` marker into the stream (minute-precision
 # wall-clock). Kept coarse on purpose: each new marker changes the cached prompt
@@ -387,11 +397,33 @@ class EventStream:
         with self._lock:
             return [r.event.skill_name for r in self._loaded_skill_records()]
 
-    def loaded_skill_tokens(self) -> int:
-        """Tokens of the loaded skills' instructions: a fold always keeps them,
-        so its budget counts them like the rest of what it does not shrink."""
+    def _project_instructions_record(self) -> Optional[EventRecord]:
+        """The newest PROJECT_INSTRUCTIONS record. Caller holds the lock."""
+        return next(
+            (
+                rec
+                for rec in reversed(self.tail_events)
+                if rec.event.event_type is EventType.PROJECT_INSTRUCTIONS
+            ),
+            None,
+        )
+
+    def project_instructions(self) -> Optional[str]:
+        """The project instructions the stream holds, or None."""
         with self._lock:
-            return sum(get_cached_token_count(r) for r in self._loaded_skill_records())
+            rec = self._project_instructions_record()
+            return rec.event.message if rec else None
+
+    def loaded_instruction_tokens(self) -> int:
+        """Tokens of the loaded skills' and the project's instructions: a fold
+        always keeps them, so its budget counts them like the rest of what it
+        does not shrink."""
+        with self._lock:
+            kept = self._loaded_skill_records()
+            project = self._project_instructions_record()
+            if project is not None:
+                kept.append(project)
+            return sum(get_cached_token_count(r) for r in kept)
 
     def _maybe_push_datetime(self) -> None:
         """Push a fresh datetime marker on the first event and then at most once
@@ -487,10 +519,10 @@ class EventStream:
         """
         if severity not in SEVERITIES:
             severity = "INFO"
-        if event_type in (EventType.ACTION_SCHEMAS, EventType.SKILL_INSTRUCTIONS):
-            # Schemas and skill instructions are only useful verbatim: a
-            # pointer would make the agent read them back through read_file
-            # before every call.
+        if event_type in VERBATIM_EVENT_TYPES:
+            # Schemas and instructions are only useful verbatim: a pointer
+            # would make the agent read them back through read_file before
+            # every call.
             msg, externalized = message.strip(), None
         else:
             msg, externalized = self._externalize(
@@ -847,10 +879,7 @@ class EventStream:
             message = rec.event.message
             if len(message) <= MAX_EVENT_INLINE_CHARS:
                 continue
-            if rec.event.event_type in (
-                EventType.ACTION_SCHEMAS,
-                EventType.SKILL_INSTRUCTIONS,
-            ):
+            if rec.event.event_type in VERBATIM_EVENT_TYPES:
                 continue
             pointer, meta = self._externalize(
                 message,

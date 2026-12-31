@@ -1180,7 +1180,6 @@
   },
   "security": {
     "title": "Keamanan",
-    "subtitle": "Lindungi komputer, kunci, dan data Anda",
     "loading": "Memuat pengaturan keamanan...",
     "about": "Tentang {{name}}",
     "autoMode": {
@@ -1266,6 +1265,10 @@
         "label": "Izinkan alamat lokal ini",
         "placeholder": "localhost",
         "tip": "Alat web dan Mini Browser boleh menjangkau alamat ini di komputer atau jaringan Anda, seperti server pengembangan atau Ollama. Gunakan nama atau alamat IP."
+      },
+      "allow_other_apps": {
+        "label": "Izinkan aplikasi lain memakai CraftBot (ACP)",
+        "tip": "Aplikasi di komputer ini yang mendukung Agent Client Protocol, seperti Zed atau T3 Code, dapat mengobrol dengan CraftBot dan membuka chat Anda yang memiliki folder proyek. Jika dimatikan, aplikasi yang tersambung diputus dan tidak ada aplikasi yang dapat tersambung. Pekerjaan yang sedang berjalan tetap berlanjut di CraftBot."
       },
       "scrub_child_env": {
         "label": "Jauhkan kunci API dari perintah dan server MCP",

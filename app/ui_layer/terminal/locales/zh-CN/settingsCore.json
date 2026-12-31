@@ -588,6 +588,9 @@
       "network_guard": {
         "label": "阻止访问本地网络"
       },
+      "allow_other_apps": {
+        "label": "允许其他应用使用 CraftBot（ACP）"
+      },
       "scrub_child_env": {
         "label": "向工具隐藏 API 密钥"
       },

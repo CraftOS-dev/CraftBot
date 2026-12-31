@@ -3,7 +3,7 @@ from agent_core import action
 
 @action(
     name="read_pdf",
-    effects=[],
+    effects=[], kind="read", path_params=["file_path"],
     description=(
         "Reads a PDF and returns its content. "
         "mode='text' (default): returns plain text and tables — use for summarising, "

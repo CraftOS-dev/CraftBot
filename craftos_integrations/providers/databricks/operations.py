@@ -73,6 +73,7 @@ def _sql() -> List[Operation]:
                 "rows, or saves all of them as CSV."
             ),
             tags=(SQL, MAIN),
+            local_paths=("save_to",),
             input_schema={
                 "statement": _STATEMENT,
                 "warehouse": _WAREHOUSE,
@@ -111,6 +112,7 @@ def _sql() -> List[Operation]:
             "get_statement",
             description="Get the state and rows of a statement that was still running.",
             tags=(SQL, MAIN),
+            local_paths=("save_to",),
             input_schema={
                 "statement_id": _p(
                     "string",
@@ -190,6 +192,7 @@ def _sql() -> List[Operation]:
             "run_saved_query",
             description="Run a saved query that only reads, and return its rows.",
             tags=(SQL,),
+            local_paths=("save_to",),
             input_schema={
                 "query_id": _QUERY,
                 "params": _PARAMS,
@@ -351,6 +354,7 @@ def _files() -> List[Operation]:
             description="Upload a local file to a volume.",
             tags=(FILES, MAIN),
             parallelizable=False,
+            local_paths=("file",),
             input_schema={
                 "file": _p("string", "Path.", "C:/Users/me/orders.csv", True),
                 "path": _p(
@@ -367,6 +371,7 @@ def _files() -> List[Operation]:
             "download_file",
             description="Save a file of a volume to a local folder.",
             tags=(FILES, MAIN),
+            local_paths=("folder",),
             input_schema={
                 "path": _p("string", "File.", f"{_VOLUME}/orders.csv", True),
                 "folder": _p("string", "Folder.", "C:/Users/me/Downloads", True),
@@ -665,6 +670,7 @@ def _workspace() -> List[Operation]:
             "read_notebook",
             description="Read a notebook or file as text, or save it locally.",
             tags=(WORKSPACE, MAIN),
+            local_paths=("save_to",),
             input_schema={
                 "path": _p("string", "Notebook or file.", _NOTEBOOK, True),
                 "save_to": _p("string", "Folder.", "C:/Users/me/Downloads"),
@@ -678,6 +684,7 @@ def _workspace() -> List[Operation]:
             ),
             tags=(WORKSPACE,),
             parallelizable=False,
+            local_paths=("file",),
             input_schema={
                 "path": _p("string", "Where it goes.", _NOTEBOOK, True),
                 "content": _p(

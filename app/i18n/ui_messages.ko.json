@@ -16,6 +16,12 @@
   "agentapp_installing_marketplace": "마켓플레이스에서 설치하는 중...",
 
   "session_fork_title": "{title} (분기)",
+  "project_folder_missing_title": "프로젝트 폴더를 찾을 수 없음",
+  "project_folder_missing": "프로젝트 폴더가 없습니다: {folder}. 폴더를 되돌려 놓거나 다른 폴더에서 새 채팅을 시작하세요.",
+  "project_folder_none": "프로젝트 폴더가 지정되지 않았습니다.",
+  "project_folder_not_full": "프로젝트 폴더는 전체 경로로 지정해야 합니다: {folder}",
+  "project_folder_not_there": "폴더가 없습니다: {folder}",
+  "project_folder_not_opened": "이 폴더를 열 수 없습니다: {folder} ({reason})",
   "session_fork_busy": "에이전트가 아직 작업 중입니다. 끝나면 /fork를 다시 시도하세요.",
   "session_fork_empty": "아직 분기할 내용이 없습니다.",
 

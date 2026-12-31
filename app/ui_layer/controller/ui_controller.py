@@ -575,6 +575,16 @@ class UIController:
                     f"action_id={getattr(event, 'action_id', None)})"
                 )
 
+    async def flush_session(self, session_id: str) -> None:
+        """Deliver what a session's stream holds now, and wait until its
+        messages and steps are stored and sent."""
+        streams = self._agent.event_stream_manager
+        if streams.has_stream(session_id):
+            self._drain_stream(
+                session_id, streams.get_stream_by_id(session_id), self._cursors
+            )
+        await self._event_bus.drain(session_id)
+
     def skip_events(self, session_id: str) -> None:
         """Count what a session's stream holds now as seen. A fork starts with
         a copy of another chat's events, and the chat got the same messages

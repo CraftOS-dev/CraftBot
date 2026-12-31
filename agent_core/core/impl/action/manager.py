@@ -19,6 +19,7 @@ import uuid
 from pathlib import Path
 
 from agent_core.core.action import Action
+from agent_core.core.action.project_folder import inputs_in_project
 from agent_core.decorators import profile, OperationCategory
 from agent_core.core.protocols.action import ActionLibraryProtocol
 from agent_core.core.protocols.database import DatabaseInterfaceProtocol
@@ -329,6 +330,26 @@ class ActionManager:
         # Optional security gate (app/security/gate.py). It reviews every
         # action before it runs and sees every result; None costs nothing.
         self._action_gate = None
+        self._run_observers: List[Callable[..., Any]] = []
+        # Optional: the project folder a session works in, or None
+        # (app/session/project_folder.py).
+        self._project_folder_of: Optional[Callable[[Optional[str]], Optional[str]]] = (
+            None
+        )
+
+    def add_run_observer(self, observer: Callable[..., Any]) -> None:
+        """``await observer(run_id, action, input_data, session_id)`` runs
+        right before each action, after every check. It must not raise."""
+        if observer not in self._run_observers:
+            self._run_observers.append(observer)
+
+    def set_project_folder_lookup(
+        self, lookup: Callable[[Optional[str]], Optional[str]]
+    ) -> None:
+        """Install how to find the project folder a session works in. Every
+        action that runs in such a session gets its paths from that folder
+        (agent_core/core/action/project_folder.py), sub-agents' included."""
+        self._project_folder_of = lookup
 
     def set_action_gate(self, gate) -> None:
         """Install the gate every action passes through before it runs.
@@ -412,6 +433,17 @@ class ActionManager:
         if session_id:
             input_data[SESSION_ID_INPUT_KEY] = session_id
 
+        # What the action runs with, and what the checks before it read: in a
+        # chat with a project folder, paths start from it. The event log keeps
+        # the input as the model wrote it: a changed one would not match the
+        # call the model made, and the whole call would be sent to it again.
+        logged_input = input_data
+        folder = (
+            self._project_folder_of(session_id) if self._project_folder_of else None
+        )
+        if folder:
+            input_data = inputs_in_project(action, input_data, folder)
+
         logger.debug(f"[INPUT DATA] {input_data}")
 
         # Generate the run_id up front so it is available to every
@@ -427,6 +459,8 @@ class ActionManager:
         # Before anything with a side effect, including the idempotency
         # ledger's intent record. A gate that fails blocks the action.
         if self._action_gate is not None:
+            # An approval it asks for names the run it is about.
+            run_token = current_action_run_id.set(run_id)
             try:
                 blocked = await self._action_gate.review(
                     action, input_data, session_id=session_id
@@ -440,6 +474,8 @@ class ActionManager:
                     "error": f"Blocked: the security check failed ({type(exc).__name__}).",
                     "error_code": "security_gate_error",
                 }
+            finally:
+                current_action_run_id.reset(run_token)
             if blocked is not None:
                 self._log_event_stream(
                     is_gui_task=is_gui_task,
@@ -521,6 +557,11 @@ class ActionManager:
                     await result
             except Exception as exc:
                 logger.warning(f"on_action_start hook failed: {exc}")
+        for observer in self._run_observers:
+            try:
+                await observer(run_id, action, input_data, session_id)
+            except Exception as exc:
+                logger.warning(f"A run observer failed: {exc}")
 
         logger.debug(f"Executing action {action.name} (run_id={run_id})...")
 
@@ -539,7 +580,7 @@ class ActionManager:
         # Log to event stream
         # Only pass session_id when is_running_task=True (task stream exists)
         # When no task exists, use global stream by not passing task_id
-        pretty_input = _to_json(input_data)
+        pretty_input = _to_json(logged_input)
         self._log_event_stream(
             is_gui_task=is_gui_task,
             event_kind="action_start",
@@ -549,7 +590,7 @@ class ActionManager:
             action_name=action.name,
             action_display_name=action.display_name,
             action_id=run_id,
-            action_input=input_data,
+            action_input=logged_input,
             action_description=description,
             # Always pass session_id when present so the event_stream_manager can route
             # to the correct task stream OR fall back to main_stream for transient

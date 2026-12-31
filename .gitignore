@@ -97,6 +97,8 @@ downloads-cache/
 # Prefetched by scripts/prefetch_runtimes.py so Sandbox tests do not
 # re-download ~300MB every run. Regenerable, machine-specific.
 npm-cache/
+# The bridge to other apps, copied into the package when it is published.
+npm/acp/
 playwright-browsers/
 
 hf-cache/

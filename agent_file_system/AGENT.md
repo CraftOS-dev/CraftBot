@@ -1,5 +1,5 @@
 ---
-version: 19
+version: 20
 purpose: agent operations manual
 ---
 
@@ -32,6 +32,7 @@ read / edit a file      → ## Files
 discover an action      → ## Actions
 persistent storage      → ## File System
 long-running work       → ## Workspace
+a chat's project folder → ## Workspace
 self-improve            → ## Self-Improvement
 edit AGENT/USER/SOUL.md → ## Self-Edit
 look up a term          → ## Glossary
@@ -309,6 +310,7 @@ Rules:
 
 ### Output destinations
 
+- A project's files, in a chat whose `<session>` block names a Project Folder → that folder
 - Files the user should keep across sessions → `agent_file_system/workspace/`
 - Anything you must not lose when the event stream is summarized → `agent_file_system/workspace/sessions/{session_id}/NOTE.md` (your per-session note, created automatically)
 - Drafts, sketches, intermediate state → `agent_file_system/workspace/sessions/{session_id}/` (persists for the session's life; removed when the session is deleted)
@@ -1054,7 +1056,20 @@ draft, sketch, intermediate state, scratch        → workspace/sessions/{sessio
 anything you must not lose to summarization       → workspace/sessions/{session_id}/NOTE.md
 work that spans multiple sessions                 → workspace/<filename>
 Agent App project file                            → workspace/agent_app/<name>_<hash>/...
+project file, in a chat with a Project Folder     → the Project Folder
 ```
+
+### Project folder
+
+A chat can work in a folder of the user's own: a code repository, a website, a set of documents. Your `<session>` block then names it as `Project Folder`. The user picks it in the "+" menu of a new chat's input (Project folder), with `craftbot tui --folder <path>`, or by starting the chat in another app (an editor, an agent manager) that uses CraftBot as its agent. It is fixed for the life of the chat: for another folder, the user starts a new chat. A chat without that line has no project folder.
+
+In such a chat:
+
+- Read, create and change the project's files in that folder. A relative path starts from it, and a command or a search without a folder runs in it. This holds for your sub-agents too.
+- Keep notes, drafts and downloads in the Session Workspace. Add no files to the project that the user did not ask for.
+- The project's `AGENTS.md` (or `CLAUDE.md`, when it has no `AGENTS.md`) is in your event stream as `project_instructions`. Follow it for work in this project. You get it again when it changed and the chat is opened again.
+- A scheduled task or cron job that you create in this chat runs in this chat, so it works in this folder too.
+- Clearing or deleting the chat never touches the project folder.
 
 ### Lifecycle rules
 
@@ -1064,7 +1079,7 @@ Agent App project file                            → workspace/agent_app/<name>
 
 ### Path discipline
 
-- Always use absolute paths when invoking actions: `agent_file_system/workspace/<...>`. Never relative paths.
+- Always use absolute paths when invoking actions: `agent_file_system/workspace/<...>`. Never relative paths, except for files of a Project Folder.
 - Inside an action result you may receive a path; pass it through verbatim. Do not normalize.
 - Filenames: lowercase, snake_case or kebab-case, no spaces. Example: `tsla_analysis_2026_05_04.pdf`.
 - For session-scoped files use the actual `session_id`, not a guess.

@@ -118,6 +118,7 @@ def _envelopes() -> List[Operation]:
             description="Send files for signature, or save them as a draft.",
             tags=(ENVELOPES, MAIN),
             parallelizable=False,
+            local_paths=("files",),
             input_schema={
                 "subject": _p("string", "Subject (max 100).", "Contract Acme", True),
                 "files": _FILES,
@@ -256,6 +257,7 @@ def _documents() -> List[Operation]:
             "download_documents",
             description="Save an envelope's documents to a local folder.",
             tags=(DOCUMENTS, MAIN),
+            local_paths=("folder",),
             input_schema={
                 "envelope_id": _ENVELOPE,
                 "folder": _FOLDER,
@@ -277,6 +279,7 @@ def _documents() -> List[Operation]:
             description="Add files to a draft envelope.",
             tags=(DOCUMENTS,),
             parallelizable=False,
+            local_paths=("files",),
             input_schema={"envelope_id": _ENVELOPE, "files": _FILES},
         ),
         client_op(
@@ -385,6 +388,7 @@ def _templates() -> List[Operation]:
             description="Create a template from files, with roles instead of people.",
             tags=(TEMPLATES,),
             parallelizable=False,
+            local_paths=("files",),
             input_schema={
                 "name": _p("string", "Name.", "NDA", True),
                 "files": _FILES,
@@ -434,6 +438,7 @@ def _templates() -> List[Operation]:
             "download_template",
             description="Save a template's documents as one PDF.",
             tags=(TEMPLATES,),
+            local_paths=("folder",),
             input_schema={"template": _TEMPLATE, "folder": _FOLDER},
         ),
     ]

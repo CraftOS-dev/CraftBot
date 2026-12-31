@@ -103,6 +103,7 @@ def _register(provider: Provider, op: Operation) -> None:
         parallelizable=op.parallelizable,
         irreversible=op.destructive,
         integration=provider.id,
+        path_params=op.local_paths,
     )(_make_handler(provider.id, op.name))
     # Each set is described by, and listed only while connected with, the
     # provider it serves (ActionSetManager.list_all_sets).

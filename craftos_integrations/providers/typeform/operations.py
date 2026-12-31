@@ -261,6 +261,7 @@ def _responses() -> List[Operation]:
                 "Read the responses of a form, newest first, or save all of them as CSV."
             ),
             tags=(RESPONSES, MAIN),
+            local_paths=("save_to",),
             input_schema={
                 "form": _FORM,
                 "words": _p("string", "Words in the answers.", "refund"),
@@ -326,6 +327,7 @@ def _responses() -> List[Operation]:
             "download_files",
             description="Save the files people uploaded: all as a zip, or one.",
             tags=(RESPONSES, MAIN),
+            local_paths=("folder",),
             input_schema={
                 "form": _FORM,
                 "folder": _p("string", "Folder.", "C:/Users/me/Downloads", True),
@@ -556,6 +558,7 @@ def _looks() -> List[Operation]:
             description="Upload a picture for questions, screens or themes.",
             tags=(LOOKS,),
             parallelizable=False,
+            local_paths=("file",),
             input_schema={"file": _p("string", "Path.", "C:/Users/me/logo.png", True)},
         ),
         client_op(

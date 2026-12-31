@@ -1180,7 +1180,6 @@
   },
   "security": {
     "title": "セキュリティ",
-    "subtitle": "コンピューター、キー、データを保護します",
     "loading": "セキュリティ設定を読み込み中...",
     "about": "{{name}} について",
     "autoMode": {
@@ -1266,6 +1265,10 @@
         "label": "許可するローカルアドレス",
         "placeholder": "localhost",
         "tip": "Web ツールと Mini Browser は、開発サーバーや Ollama など、このコンピューターやネットワーク上のこれらのアドレスにアクセスできます。名前または IP アドレスで指定します。"
+      },
+      "allow_other_apps": {
+        "label": "他のアプリにCraftBotの使用を許可（ACP）",
+        "tip": "Agent Client Protocolに対応したこのコンピューター上のアプリ（ZedやT3 Codeなど）が、CraftBotとチャットし、プロジェクトフォルダのあるチャットを開けるようになります。オフにすると、接続中のアプリは切断され、どのアプリも接続できません。進行中の作業はCraftBotで続きます。"
       },
       "scrub_child_env": {
         "label": "コマンドと MCP サーバーに API キーを渡さない",

@@ -1095,6 +1095,7 @@ def build_operations() -> List[Operation]:
             ),
             parallelizable=False,
             tags=("slack_files", "slack"),
+            local_paths=("file_path",),
             input_schema={
                 "file_path": {
                     "type": "string",
@@ -1230,6 +1231,7 @@ def build_operations() -> List[Operation]:
                 "predates it."
             ),
             tags=("slack_files", "slack"),
+            local_paths=("dest_path",),
             input_schema={
                 "file_id": {
                     "type": "string",

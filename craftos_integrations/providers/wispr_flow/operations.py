@@ -145,6 +145,7 @@ def _meetings() -> List[Operation]:
             description="Save a meeting as a Markdown file: summary, notes, transcript.",
             tags=(MEETINGS,),
             parallelizable=False,
+            local_paths=("folder",),
             input_schema={
                 "meeting_id": _MEETING,
                 "folder": _p("string", "Folder.", "C:/Users/me/Documents", True),
@@ -192,6 +193,7 @@ def _notes() -> List[Operation]:
             description="Save a scratchpad note as a Markdown file.",
             tags=(NOTES,),
             parallelizable=False,
+            local_paths=("folder",),
             input_schema={
                 "note_id": _NOTE,
                 "folder": _p("string", "Folder.", "C:/Users/me/Documents", True),
@@ -340,6 +342,7 @@ def _dictation() -> List[Operation]:
             ),
             tags=(DICTATION, MAIN),
             parallelizable=False,
+            local_paths=("file", "save_to"),
             input_schema={
                 "file": _p("string", "Path.", "C:/Users/me/Music/memo.wav", True),
                 "languages": _LANGUAGES,
@@ -359,6 +362,7 @@ def _dictation() -> List[Operation]:
             ),
             tags=(DICTATION,),
             parallelizable=False,
+            local_paths=("folder",),
             input_schema={
                 "folder": _p("string", "Folder.", "C:/Users/me/Memos", True),
                 "languages": _LANGUAGES,

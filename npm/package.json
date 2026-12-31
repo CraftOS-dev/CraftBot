@@ -15,13 +15,16 @@
     "craftbot",
     "ai",
     "agent",
-    "assistant"
+    "assistant",
+    "acp",
+    "agent-client-protocol"
   ],
   "type": "module",
   "bin": {
     "craftbot": "bin/craftbot.js"
   },
   "files": [
+    "acp/",
     "bin/",
     "lib/",
     "checksums.json"

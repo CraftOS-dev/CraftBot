@@ -266,6 +266,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
           // The session now holds the draft's reasoning choice; the next
           // draft starts untouched (the model's default level) again.
           dispatch(resetUiState(UI_STATE.chat.draftReasoningEffort(draftId)))
+          dispatch(resetUiState(UI_STATE.chat.draftProjectFolder(draftId)))
           // A new, empty session's page gives way to the session. From an
           // app's panel the app's page stays behind it: Back returns there.
           navigateRef.current(`/session/${session.id}`, { replace: pathnameRef.current === '/session/new', state: { focusComposer: true } })
@@ -341,14 +342,20 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
   // A draft chat's reasoning choice rides along with whatever turns the
   // draft into a session (first message, session command) or calls the LLM
   // for it (prompt enhance); a real session's choice is read server-side.
-  // An untouched draft sends none: the model's default level applies. A
-  // draft in an Agent App's panel names its app.
+  // An untouched draft sends none: the model's default level applies. So does
+  // the project folder the user picked for it. A draft in an Agent App's
+  // panel names its app.
   const draftFields = useCallback(
-    (sessionId: string): { reasoningEffort?: ReasoningChoice; agentApp?: { path: string; appId: string } } => {
+    (sessionId: string): { reasoningEffort?: ReasoningChoice; projectFolder?: string; agentApp?: { path: string; appId: string } } => {
       if (!isDraftSession(sessionId)) return {}
       const choice = selectUiState(store.getState(), UI_STATE.chat.draftReasoningEffort(sessionId))
+      const projectFolder = selectUiState(store.getState(), UI_STATE.chat.draftProjectFolder(sessionId))
       const agentApp = draftSessionApp(sessionId)
-      return { ...(choice === null ? {} : { reasoningEffort: choice }), ...(agentApp ? { agentApp } : {}) }
+      return {
+        ...(choice === null ? {} : { reasoningEffort: choice }),
+        ...(projectFolder && !agentApp ? { projectFolder } : {}),
+        ...(agentApp ? { agentApp } : {}),
+      }
     },
     [store],
   )

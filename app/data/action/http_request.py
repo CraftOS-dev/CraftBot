@@ -3,7 +3,7 @@ from agent_core import action
 
 @action(
     name="http_request",
-    effects=["send_external"],
+    effects=["send_external"], kind="fetch", path_params=["save_to"],
     result_source="network",
     description=(
         "Sends HTTP requests (GET, POST, PUT, PATCH, DELETE) with optional headers, "

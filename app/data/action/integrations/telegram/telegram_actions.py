@@ -1492,7 +1492,7 @@ async def get_telegram_file(input_data: dict) -> dict:
 
 
 @action(
-    name="download_telegram_file",
+    name="download_telegram_file", path_params=["dest_path"],
     description="Resolve a file_id and stream the bytes to a local path.",
     action_sets=["telegram_media"],
     input_schema={
@@ -3123,7 +3123,7 @@ async def search_telegram_user_contacts(input_data: dict) -> dict:
 
 
 @action(
-    name="download_telegram_user_media",
+    name="download_telegram_user_media", path_params=["dest_path"],
     description=(
         "Download the media of a Telegram user-account message (photo/"
         "document/voice/video) to a local path. Use the chat_id and "

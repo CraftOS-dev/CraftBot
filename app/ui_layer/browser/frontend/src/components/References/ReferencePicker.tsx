@@ -1,9 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AppWindow, Check, MessageSquare, Search } from 'lucide-react'
 import { referenceKey, searchReferences, type ReferenceCandidate } from './references'
 import type { ReferenceInput } from '../../types'
+import { useSubmenuPlacement } from '../../hooks'
 import styles from './References.module.css'
+
+const SIZE = { width: 260, height: 400 }
 
 interface Props {
   open: boolean
@@ -18,29 +21,13 @@ interface Props {
 export function ReferencePicker({ open, items, selected, onSelect, onRemove, onClose }: Props) {
   const { t } = useTranslation(['chat', 'common'])
   const [query, setQuery] = useState('')
-  const [placement, setPlacement] = useState({ left: 0, top: 0, maxHeight: 400 })
   const root = useRef<HTMLDivElement>(null)
+  const placement = useSubmenuPlacement(open, root, SIZE)
   const search = useRef<HTMLInputElement>(null)
   const close = useRef(onClose)
   close.current = onClose
   const results = useMemo(() => searchReferences(items, query).sort((a, b) => Number(a.kind === 'agent_app') - Number(b.kind === 'agent_app')), [items, query])
   const selectedKeys = new Set(selected.map(referenceKey))
-
-  useLayoutEffect(() => {
-    if (!open) return
-    const position = () => {
-      const anchor = root.current?.parentElement?.getBoundingClientRect()
-      if (!anchor) return
-      const width = Math.min(260, window.innerWidth - 16)
-      const height = Math.min(root.current?.scrollHeight || 400, 400, window.innerHeight - 16)
-      const right = anchor.right + 6
-      const left = right + width <= window.innerWidth - 8 ? right : Math.max(8, anchor.left - width - 6)
-      setPlacement({ left, top: Math.max(8, Math.min(anchor.top, window.innerHeight - height - 8)), maxHeight: Math.min(400, window.innerHeight - 16) })
-    }
-    position()
-    window.addEventListener('resize', position)
-    return () => window.removeEventListener('resize', position)
-  }, [open])
 
   useEffect(() => {
     if (!open) return

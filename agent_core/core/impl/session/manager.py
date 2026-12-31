@@ -19,12 +19,13 @@ Persistence hooks:
 - on_session_delete: called when a session is deleted
 """
 
+import asyncio
 import json
 import re
 import shutil
 import uuid
 from pathlib import Path
-from typing import Callable, List, Dict, Any, Optional
+from typing import Callable, Iterable, List, Dict, Any, Optional
 
 from agent_core.core.session import (
     Session,
@@ -32,6 +33,7 @@ from agent_core.core.session import (
     TodoItem,
     MAIN_SESSION_ID,
 )
+from agent_core.core.session.project_instructions import read_project_instructions
 from agent_core.core.state import StateSession
 from agent_core.core.event_stream.event import EventType
 from agent_core.core.impl.llm import LLMCallType
@@ -146,6 +148,9 @@ class SessionManager:
         agent_app_main: bool = False,
         gui_mode: bool = False,
         reasoning_effort: Optional[ReasoningChoice] = None,
+        project_folder: Optional[str] = None,
+        extra_folders: Iterable[str] = (),
+        opened_in: Optional[str] = None,
     ) -> Session:
         """
         Create a new persistent session.
@@ -163,6 +168,11 @@ class SessionManager:
                 chat's picker value when a draft becomes a session); None
                 stores no choice, so each request runs at the default level
                 of the model serving it.
+            project_folder: The user's project the session works in, an
+                existing folder (app/session/project_folder.py checks it).
+            extra_folders: More folders of that project.
+            opened_in: Name of the app the chat is started from, when that is
+                not CraftBot.
 
         Returns:
             The created Session.
@@ -181,6 +191,9 @@ class SessionManager:
             title=title or ("Main" if session_type == SessionType.MAIN else "New chat"),
             selected_skills=list(selected_skills or []),
             workspace_dir=str(workspace_dir),
+            project_folder=project_folder,
+            extra_folders=list(extra_folders),
+            opened_in=opened_in,
             agent_app_project_id=agent_app_project_id,
             agent_app_framework_key=agent_app_framework_key,
             agent_app_framework_pending=agent_app_framework_pending,
@@ -203,6 +216,7 @@ class SessionManager:
         # Preloaded skills bring their instructions into the new stream.
         for skill_name in session.selected_skills:
             self._log_skill_instructions(sid, skill_name)
+        self.log_project_instructions(sid)
 
         self._persist(session)
 
@@ -260,7 +274,8 @@ class SessionManager:
         token counters, loaded skills and per-session runtime state; a session
         titled from its first request goes back to "New chat" so its next
         request titles it again. Its identity stays: id, type, workspace
-        folder, Agent App, reasoning choice and GUI mode. The caller stops any run first.
+        folder, project folder, Agent App, reasoning choice and GUI mode. The
+        caller stops any run first.
         """
         session = self.sessions.get(session_id)
         if not session:
@@ -286,6 +301,7 @@ class SessionManager:
             session_id
         ):
             self.event_stream_manager.get_stream_by_id(session_id).clear()
+            self.log_project_instructions(session_id)
 
         # Forget the session's conversation on the LLM side and register it
         # afresh, as create_session does, so the next request starts a new
@@ -567,7 +583,7 @@ class SessionManager:
         self._log_skill_unloaded(session_id, skill_name)
         return True
 
-    def restore_skill_instructions(self) -> None:
+    def restore_instructions(self) -> None:
         """Give every loaded skill its instructions in its session's stream.
 
         Run at boot once skills are initialized (sessions restore before
@@ -577,6 +593,42 @@ class SessionManager:
         for session in list(self.sessions.values()):
             for skill_name in session.selected_skills:
                 self._log_skill_instructions(session.id, skill_name)
+
+    async def restore_project_instructions(self) -> None:
+        """Give every chat the instructions of its project that changed while
+        CraftBot was closed. Reads the folders off the event loop."""
+        folders = {s.id: s.project_folder for s in self.sessions.values()}
+        for folder in dict.fromkeys(filter(None, folders.values())):
+            instructions = await asyncio.to_thread(read_project_instructions, folder)
+            for session_id, its_folder in folders.items():
+                if its_folder == folder:
+                    self._log_project_instructions(session_id, instructions)
+
+    def log_project_instructions(self, session_id: str) -> None:
+        """Log the project folder's instructions file (AGENTS.md) into the
+        session's stream, unless the stream already holds the same text. Run
+        when the chat gets its folder and when it is opened again."""
+        session = self.sessions.get(session_id)
+        if session is not None and session.project_folder:
+            self._log_project_instructions(
+                session_id, read_project_instructions(session.project_folder)
+            )
+
+    def _log_project_instructions(
+        self, session_id: str, instructions: Optional[str]
+    ) -> None:
+        stream = self._session_stream(session_id)
+        if stream is None or not instructions:
+            return
+        if instructions == stream.project_instructions():
+            return
+        self.event_stream_manager.log(
+            "project_instructions",
+            instructions,
+            event_type=EventType.PROJECT_INSTRUCTIONS,
+            task_id=session_id,
+            to_memory=False,
+        )
 
     def _session_stream(self, session_id: str):
         manager = self.event_stream_manager

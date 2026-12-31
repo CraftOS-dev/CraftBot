@@ -16,6 +16,12 @@
   "agentapp_installing_marketplace": "Installing from marketplace...",
 
   "session_fork_title": "{title} (fork)",
+  "project_folder_missing_title": "Project folder not found",
+  "project_folder_missing": "The project folder does not exist: {folder}. Put it back, or start a new chat in another folder.",
+  "project_folder_none": "No project folder was given.",
+  "project_folder_not_full": "The project folder must be a full path: {folder}",
+  "project_folder_not_there": "The folder does not exist: {folder}",
+  "project_folder_not_opened": "This folder cannot be opened: {folder} ({reason})",
   "session_fork_busy": "The agent is still working. Try /fork again when it is done.",
   "session_fork_empty": "There is nothing to fork yet.",
 

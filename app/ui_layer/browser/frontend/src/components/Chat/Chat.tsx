@@ -62,6 +62,7 @@ import {
 import { ApprovalCards } from './ApprovalCard'
 import { BackgroundTasksButton } from './BackgroundTasksButton'
 import { ContextButton } from './ContextButton'
+import { ProjectFolderDialog, ProjectFolderMenu } from './ProjectFolderMenu'
 import { ReasoningPicker } from './ReasoningPicker'
 import { forkedFromText, mergeTimeline, withForkMark, type TimelineEntry, type Translate } from './timeline'
 import { selectSessionActivity } from '../../store/selectors/activity'
@@ -584,6 +585,8 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
 
   // "+" menu inside the input shell (attach file / AI enhance)
   const [plusOpen, setPlusOpen] = useState(false)
+  const [folderMenuOpen, setFolderMenuOpen] = useState(false)
+  const [choosingFolder, setChoosingFolder] = useState(false)
   const plusMenuRef = useRef<HTMLDivElement>(null)
 
   // Playbook suggestion chips under the input + the full playbook browser.
@@ -1958,7 +1961,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                 <button
                   type="button"
                   className={styles.plusBtn}
-                  onClick={() => { setReferencePickerOpen(false); setPlusOpen(o => !o) }}
+                  onClick={() => { setReferencePickerOpen(false); setFolderMenuOpen(false); setPlusOpen(o => !o) }}
                   title={t('chat:composer.attachAndTools')}
                   aria-label={t('chat:composer.attachAndTools')}
                   aria-expanded={plusOpen}
@@ -1978,12 +1981,12 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                       <span>{t('chat:composer.attachFiles')}</span>
                     </button>
                     <div className={styles.contextSubmenu}
-                      onMouseEnter={() => { if (contextHoverTimer.current) clearTimeout(contextHoverTimer.current); setReferencePickerOpen(true) }}
+                      onMouseEnter={() => { if (contextHoverTimer.current) clearTimeout(contextHoverTimer.current); setFolderMenuOpen(false); setReferencePickerOpen(true) }}
                       onMouseLeave={() => { contextHoverTimer.current = setTimeout(() => setReferencePickerOpen(false), 180) }}>
                       <button type="button" data-context-trigger className={styles.plusMenuItem}
                         aria-haspopup="dialog" aria-expanded={referencePickerOpen}
                         onClick={() => setReferencePickerOpen(true)}
-                        onFocus={() => setReferencePickerOpen(true)}
+                        onFocus={() => { setFolderMenuOpen(false); setReferencePickerOpen(true) }}
                         onKeyDown={event => { if (event.key === 'ArrowRight') { event.preventDefault(); setReferencePickerOpen(true); requestAnimationFrame(() => plusMenuRef.current?.querySelector<HTMLInputElement>('[data-context-search]')?.focus()) } }}>
                         <BookOpen size={15} /><span>{t('chat:references.title')}</span><ChevronRight size={13} className={styles.submenuArrow} />
                       </button>
@@ -1991,6 +1994,13 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         onSelect={addReference} onRemove={item => setPendingReferences(previous => previous.filter(r => referenceKey(r) !== referenceKey(item)))}
                         onClose={() => { setReferencePickerOpen(false); setPlusOpen(false); inputRef.current?.focus() }} />
                     </div>
+                    <ProjectFolderMenu
+                      sessionId={sessionId}
+                      open={folderMenuOpen}
+                      onOpenChange={open => { if (open) setReferencePickerOpen(false); setFolderMenuOpen(open) }}
+                      onChoose={() => { setPlusOpen(false); setFolderMenuOpen(false); setChoosingFolder(true) }}
+                      onDone={() => { setPlusOpen(false); setFolderMenuOpen(false); inputRef.current?.focus() }}
+                    />
                     <button
                       className={styles.plusMenuItem}
                       onClick={() => { setPlusOpen(false); handleEnhancePrompt() }}
@@ -2004,6 +2014,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                   </div>
                 )}
               </div>
+              {choosingFolder && <ProjectFolderDialog sessionId={sessionId} onClose={() => setChoosingFolder(false)} />}
               <ReasoningPicker sessionId={sessionId} compact={composerCompact} />
               {!isDraft && (
                 <BackgroundTasksButton

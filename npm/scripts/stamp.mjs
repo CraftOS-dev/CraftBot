@@ -5,10 +5,12 @@
 //
 // Sets the package version to the tag's and writes checksums.json, the
 // SHA-256 of every installer the package may download. The package refuses
-// to run an installer that does not match.
+// to run an installer that does not match. Copies the bridge to other apps
+// (app/ui_layer/acp) into acp/: `npx craftbot acp` works before CraftBot is
+// installed.
 
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -35,6 +37,9 @@ for (const name of ASSETS) {
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 writeFileSync(path.join(root, "checksums.json"), `${JSON.stringify({ version, assets }, null, 2)}\n`);
+const bridge = path.join(root, "acp");
+rmSync(bridge, { recursive: true, force: true });
+cpSync(path.join(path.dirname(root), "app", "ui_layer", "acp"), bridge, { recursive: true });
 const manifest = path.join(root, "package.json");
 const pkg = JSON.parse(readFileSync(manifest, "utf8"));
 pkg.version = version;

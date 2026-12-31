@@ -607,9 +607,11 @@ def test_a_job_s_name_in_words():
 def _agent(world):
     """The real agent's run state and session controls over this world."""
     from app.agent_base import AgentBase
+    from app.session.message_outcomes import MessageOutcomes
 
     agent = AgentBase.__new__(AgentBase)
     agent.busy_sessions, agent.waiting_runs = world.busy, {}
+    agent.message_outcomes = MessageOutcomes()
     agent.session_manager = world.sessions
     agent.ui_controller = None
     agent.event_stream_manager = None

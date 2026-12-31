@@ -218,6 +218,7 @@ def _scenarios() -> List[Operation]:
             "get_blueprint",
             description="Get a scenario's blueprint: all modules and their settings.",
             tags=(SCENARIOS, MAIN),
+            local_paths=("save_to",),
             input_schema={
                 "scenario": _SCENARIO,
                 "version": _p("integer", "An older version.", 12),

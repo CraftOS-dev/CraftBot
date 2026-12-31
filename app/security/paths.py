@@ -8,7 +8,8 @@ comparing locations, never file names:
   the session token, the audit log) plus any paths the user adds. The file
   tools neither read nor write inside them.
 - Confined writes (Strict): file tools write only inside the agent's file
-  system, its workspace, and folders the user allows.
+  system, its workspace, folders the user allows, and for a chat with a
+  project folder, that project (for that chat only).
 - System credentials: no writes to
   SSH, cloud and package-registry credentials or system account files, no
   writes to files that run commands at login or SSH connect, and no reads
@@ -65,17 +66,21 @@ def _is_env_file(name: str) -> bool:
     return name.startswith(".env.") and not name.endswith(_ENV_TEMPLATE_SUFFIXES)
 
 
+def _current_session_id() -> Optional[str]:
+    """The session whose action runs in this context, or None."""
+    from agent_core.core.event_stream.event import SESSION_ID_INPUT_KEY
+    from agent_core.core.impl.action.context import current_input_data
+
+    return (current_input_data.get() or {}).get(SESSION_ID_INPUT_KEY)
+
+
 def _read_outside_content() -> str:
     """Why the current run may be following planted instructions (it read
     outside content or a third party started it), or ""."""
     try:
-        from agent_core.core.event_stream.event import SESSION_ID_INPUT_KEY
-        from agent_core.core.impl.action.context import current_input_data
-
         from app.security.content import runs
 
-        session_id = (current_input_data.get() or {}).get(SESSION_ID_INPUT_KEY)
-        state = runs.get(session_id)
+        state = runs.get(_current_session_id())
     except Exception:
         return ""
     if state.third_party:
@@ -188,19 +193,22 @@ def protected_roots(policy: Optional[SecurityPolicy] = None) -> List[Path]:
 
 def writable_roots(policy: Optional[SecurityPolicy] = None) -> List[Path]:
     """Where the file tools may write at Strict: the agent's own folders,
-    the Agent App framework's apps, the system temp folder, and the folders
-    the user adds."""
+    the Agent App framework's apps, the system temp folder, the folders the
+    user adds, and the project folders of the chat whose action asks."""
     import tempfile
 
     from app.agent_app.framework import home as agent_app_home
     from app.config import AGENT_FILE_SYSTEM_PATH, AGENT_WORKSPACE_ROOT
+    from app.session.project_folder import project_of
 
     policy = policy or get_policy()
+    project = project_of(_current_session_id())
     roots = (
         str(AGENT_FILE_SYSTEM_PATH),
         str(AGENT_WORKSPACE_ROOT),
         str(agent_app_home()),
         tempfile.gettempdir(),
+        *(project.folders if project else ()),
     ) + tuple(policy.workspace_paths)
     return _resolved(roots)
 

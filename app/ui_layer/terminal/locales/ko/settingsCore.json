@@ -588,6 +588,9 @@
       "network_guard": {
         "label": "로컬 네트워크 요청 차단"
       },
+      "allow_other_apps": {
+        "label": "다른 앱의 CraftBot 사용 허용(ACP)"
+      },
       "scrub_child_env": {
         "label": "도구에서 API 키 숨기기"
       },

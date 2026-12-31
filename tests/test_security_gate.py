@@ -57,7 +57,7 @@ def _gate(answer=None):
                     approvals.resolve, message["data"]["id"], answer
                 )
 
-        approvals.attach_ui(notify, lambda: True)
+        approvals.attach_ui(notify, lambda session_id: True)
     return SecurityGate(approvals, runs), runs, asked
 
 
@@ -543,6 +543,31 @@ def test_a_sub_agents_approvals_show_and_are_granted_in_its_chat(store):
     assert asyncio.run(gate.review(act, {}, session_id="sub_2")) is None
     assert asyncio.run(gate.review(act, {}, session_id="chat-1")) is None
     assert len(asked) == 1
+
+
+@pytest.mark.parametrize("auto_mode", [False, True])
+def test_an_approval_names_the_row_of_its_action(store, monkeypatch, auto_mode):
+    """In the chat itself; the action of a sub-agent has no row there."""
+    from agent_core.core.impl.action.context import current_action_run_id
+    from app.security import command_review
+
+    async def undecided(*args, **kwargs):
+        return "ask", "no model"
+
+    monkeypatch.setattr(command_review, "review_with_model", undecided)
+    store.update({"auto_mode": auto_mode, "check_commands": True})
+    gate, runs, asked = _gate(Decision.ALLOW_ONCE)
+    _owner_run(runs, "chat-1")
+    runs.link_child("sub_1", "chat-1")
+    act = _action("run_shell", effects=["execute"])
+
+    async def review(session_id):
+        current_action_run_id.set(f"row of {session_id}")
+        await gate.review(act, {"command": "rm -rf build"}, session_id=session_id)
+
+    for session_id in ("chat-1", "sub_1"):
+        asyncio.run(review(session_id))
+    assert [request["run_id"] for request in asked] == ["row of chat-1", None]
 
 
 def test_allowing_a_file_change_for_the_session_covers_every_file_change(store):

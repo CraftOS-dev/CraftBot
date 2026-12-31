@@ -23,7 +23,11 @@ from agent_core.core.impl.mcp.oauth import (
     SignInSetupNeeded,
     parse_challenge,
 )
-from agent_core.core.impl.mcp.server import StreamableHTTPTransport, auth_for
+from agent_core.core.impl.mcp.server import (
+    MCPServerConnection,
+    StreamableHTTPTransport,
+    auth_for,
+)
 
 URL = "https://mcp.example.com/v1/mcp"
 
@@ -507,6 +511,25 @@ def test_a_configured_key_is_used_instead_of_a_sign_in(world):
     assert auth_for(_config()) is not None
     assert auth_for(_config(headers={"authorization": "Bearer key"})) is None
     assert auth_for(_config(headers={"X-Api-Key": "key"})) is not None
+
+
+def test_a_server_an_app_brought_uses_only_a_sign_in_made_in_settings(world):
+    """Such a server is not in Settings > MCP: asking the user to sign in to it
+    there would lead nowhere."""
+
+    def brought():
+        return MCPServerConnection(_config(), in_settings=False)
+
+    assert MCPServerConnection(_config()).auth is not None
+    assert brought().auth is None
+    server = world.connect()
+
+    async def scenario():
+        await server.connect()
+        await server.auth.sign_in()
+
+    run(scenario())
+    assert brought().auth.signed_in
 
 
 def test_the_client_reports_and_ends_a_sign_in(world, monkeypatch):

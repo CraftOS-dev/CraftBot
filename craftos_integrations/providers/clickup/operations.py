@@ -264,6 +264,7 @@ def _tasks() -> List[Operation]:
             description="Upload a local file to a task.",
             tags=(TASKS, MAIN),
             parallelizable=False,
+            local_paths=("file",),
             input_schema={
                 "task": _TASK,
                 "file": _p("string", "Path.", "C:/Users/me/Documents/brief.pdf", True),

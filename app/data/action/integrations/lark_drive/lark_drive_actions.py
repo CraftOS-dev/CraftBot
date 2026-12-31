@@ -153,7 +153,7 @@ async def upload_lark_drive_file(input_data: dict) -> dict:
 
 
 @action(
-    name="download_lark_drive_file",
+    name="download_lark_drive_file", path_params=["dest_path"],
     description="Download a regular file from Lark Drive to a local path. For Docs/Sheets use export_lark_drive_file.",
     action_sets=["lark_drive_files", "lark_drive"],
     input_schema={
@@ -1288,7 +1288,7 @@ async def get_lark_drive_export_task(input_data: dict) -> dict:
 
 
 @action(
-    name="download_lark_drive_export",
+    name="download_lark_drive_export", path_params=["dest_path"],
     description="Download the final blob produced by a finished export task.",
     action_sets=["lark_drive_import_export"],
     input_schema={
