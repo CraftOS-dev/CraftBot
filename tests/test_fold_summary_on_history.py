@@ -192,5 +192,6 @@ def test_an_overflow_fold_stays_standalone():
     overflow = src[src.index("except LLMContextOverflowError") :]
     overflow = overflow[: overflow.index("continue")]
     # Folded off the event loop (the summary call blocks), with no history.
+    overflow = " ".join(overflow.split())
     assert "self._fold, stream, system_prompt, static_prompt" in overflow
     assert "history=" not in overflow

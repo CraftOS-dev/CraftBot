@@ -262,9 +262,6 @@
       "saveFailed": "Failed to save",
       "modelDownloaded": "Model {{model}} downloaded — switching to local model",
       "modelDownloadFailed": "Model download failed",
-      "slowModeEnabled": "Slow mode enabled",
-      "slowModeDisabled": "Slow mode disabled",
-      "slowModeFailed": "Failed to update slow mode",
       "decisionReasoningEnabled": "Step reasoning enabled",
       "decisionReasoningDisabled": "Step reasoning disabled",
       "decisionReasoningFailed": "Failed to update step reasoning",
@@ -350,10 +347,6 @@
     "videoGen": {
       "title": "Video Generation",
       "subtitle": "Configure the provider used for video generation"
-    },
-    "slowMode": {
-      "label": "Slow Mode",
-      "desc": "Limits token usage to stay within API rate limits. Enable this if you experience rate limiting errors from your provider."
     },
     "decisionReasoning": {
       "label": "Step Reasoning",

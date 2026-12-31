@@ -39,6 +39,7 @@ __all__ = [
     "is_transient",
     "LLMErrorInfo",
     "LLMConsecutiveFailureError",
+    "LLMRateLimitedError",
     "classify_llm_error",
     "classify_llm_error_message",
     "provider_display_name",
@@ -213,6 +214,18 @@ class LLMConsecutiveFailureError(Exception):
         if last_error:
             message += f" Last error: {last_error}"
         super().__init__(message)
+
+
+class LLMRateLimitedError(LLMConsecutiveFailureError):
+    """The provider refused the call for coming too fast (RATE_LIMIT).
+
+    Not counted as a failure: the agent asks again after a pause
+    (rate_limit.py) and its run stops only when that never helps.
+    """
+
+    def __init__(self, last_error: Optional[Exception], last_error_info: LLMErrorInfo):
+        super().__init__(1, last_error, last_error_info)
+        self.args = (last_error_info.message,)
 
 
 # ─── Public entry points ──────────────────────────────────────────────

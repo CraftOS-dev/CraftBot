@@ -175,7 +175,7 @@ def test_mutation_replies_map_to_their_resource_with_ids():
             ["slack"],
         ),
         (
-            {"type": "slow_mode_set", "data": {"success": True}},
+            {"type": "decision_reasoning_set", "data": {"success": True}},
             Resource.MODEL_SETTINGS,
             [],
         ),

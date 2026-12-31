@@ -31,6 +31,7 @@ from agent_core.core.impl.llm.cache import (
 from agent_core.core.errors import ErrorCategory, FAIL_FAST_CATEGORIES
 from agent_core.core.impl.llm.errors import (
     LLMConsecutiveFailureError,
+    LLMRateLimitedError,
     LLMErrorInfo,
     classify_llm_error,
 )
@@ -42,6 +43,7 @@ from agent_core.core.hooks import (
     RecordLLMCallHook,
 )
 from agent_core.core.impl.llm import transports as _transports
+from agent_core.core.impl.llm.rate_limit import leave_rate_limits_to_caller
 from agent_core.core.impl.llm.streaming import LLMStreamAborted
 from agent_core.core.impl.llm.redaction import redact_messages
 from agent_core.core.impl.llm.types import LLMCallType
@@ -401,6 +403,7 @@ class LLMInterface:
         self._gemini_client = ctx["gemini_client"]
         self.remote_url = ctx["remote_url"]
         self._anthropic_client = ctx["anthropic_client"]
+        leave_rate_limits_to_caller(self.client or self._anthropic_client)
         self._bedrock_client = ctx.get("bedrock_client")
         self._initialized = ctx.get("initialized", False)
         # auth_mode is "subscription" when an OAuth bearer is in use, else
@@ -575,6 +578,7 @@ class LLMInterface:
             self._gemini_client = ctx["gemini_client"]
             self.remote_url = ctx["remote_url"]
             self._anthropic_client = ctx["anthropic_client"]
+            leave_rate_limits_to_caller(self.client or self._anthropic_client)
             self._bedrock_client = ctx.get("bedrock_client")
             self._initialized = ctx.get("initialized", False)
             self._auth_mode = ctx.get("auth_mode", "api_key")
@@ -805,7 +809,8 @@ class LLMInterface:
         Non-transient categories (bad key, out of credits, invalid model,
         blocked content, malformed request — see FAIL_FAST_CATEGORIES) abort
         immediately: retrying the same request with the same error can't
-        succeed. Transient categories (rate-limit, server, connection,
+        succeed. A rate limit is never counted (LLMRateLimitedError): the
+        agent waits it out. Other transient categories (server, connection,
         unclassified) keep the existing 5-attempt budget.
 
         Always raises `LLMConsecutiveFailureError` when the run should abort;
@@ -830,6 +835,8 @@ class LLMInterface:
             raise LLMConsecutiveFailureError(
                 1, last_error=raw_error, last_error_info=error_info, is_immediate=True
             )
+        if category is ErrorCategory.RATE_LIMIT:
+            raise LLMRateLimitedError(raw_error, error_info)
 
         self._consecutive_failures += 1
         logger.warning(

@@ -90,7 +90,6 @@ _PREFIX_LANES = (
     ("provider_", "model"),
     ("ollama_", "model"),
     ("openrouter_", "model"),
-    ("slow_mode_", "model"),
     ("decision_reasoning_", "model"),
     ("local_llm_", "local_llm"),
     ("onboarding_", "onboarding"),

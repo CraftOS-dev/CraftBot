@@ -117,8 +117,6 @@ def _get_default_settings() -> Dict[str, Any]:
             "context_window": 128000,
             "image_gen_model": None,
             "video_gen_model": None,
-            "slow_mode": False,
-            "slow_mode_tpm_limit": 30000,
             "decision_reasoning": {},
         },
         "api_keys": {
@@ -746,18 +744,6 @@ def get_framework_toolkits_dir() -> Optional[str]:
 def reload_settings() -> Dict[str, Any]:
     """Force reload settings from disk."""
     return get_settings(reload=True)
-
-
-def is_slow_mode_enabled() -> bool:
-    """Check if slow mode (rate limiting) is enabled."""
-    settings = get_settings()
-    return settings.get("model", {}).get("slow_mode", False)
-
-
-def get_slow_mode_tpm_limit() -> int:
-    """Get the tokens-per-minute limit for slow mode."""
-    settings = get_settings()
-    return settings.get("model", {}).get("slow_mode_tpm_limit", 30000)
 
 
 def decision_reasoning_enabled(

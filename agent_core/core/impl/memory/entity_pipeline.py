@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from agent_core.utils.logger import logger
 
+from agent_core.core.impl.llm.rate_limit import wait_out_rate_limit
 from agent_core.core.impl.memory.tuning import (
     ENTITY_JUDGE_BATCH_MAX_CHARS,
     ENTITY_JUDGE_BATCH_MAX_RECORDS,
@@ -163,7 +164,8 @@ async def _judge_batch(
     )
     prompt = user_prompt
     for attempt in range(ENTITY_JUDGE_MAX_REASKS + 1):
-        raw = await llm.generate_response_async(
+        raw = await wait_out_rate_limit(
+            llm.generate_response_async,
             system_prompt=ENTITY_JUDGE_SYSTEM_PROMPT,
             user_prompt=prompt,
             prompt_name="ENTITY_JUDGE",

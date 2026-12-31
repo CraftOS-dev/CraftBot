@@ -31,6 +31,7 @@ from agent_core.core.event_stream.event import (
     EventType,
 )
 from agent_core.core.protocols.llm import LLMInterfaceProtocol
+from agent_core.core.impl.llm.errors import LLMRateLimitedError
 from agent_core.core.impl.llm.redaction import redact_text
 from agent_core.core.prompts import EVENT_STREAM_SUMMARIZATION_PROMPT
 from agent_core.core.impl.event_stream._stop_words import ENGLISH_STOP_WORDS
@@ -1112,6 +1113,8 @@ class EventStream:
                 # of the chunk; its input comes from the provider's cache.
                 try:
                     new_summary = (summarizer(chunk[-1]) or "").strip()
+                except LLMRateLimitedError:
+                    raise
                 except Exception:
                     logger.exception(
                         "[EventStream] Summary on the session history failed; "
@@ -1164,6 +1167,9 @@ class EventStream:
                 f"[EventStream] Summarization complete. Tokens: {self._total_tokens}"
             )
 
+        except LLMRateLimitedError:
+            # Nothing was folded or dropped: the caller asks again later.
+            raise
         except Exception:
             if not prune:
                 raise

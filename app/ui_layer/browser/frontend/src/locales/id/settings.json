@@ -255,9 +255,6 @@
       "saveFailed": "Gagal menyimpan",
       "modelDownloaded": "Model {{model}} diunduh — beralih ke model lokal",
       "modelDownloadFailed": "Gagal mengunduh model",
-      "slowModeEnabled": "Mode lambat diaktifkan",
-      "slowModeDisabled": "Mode lambat dinonaktifkan",
-      "slowModeFailed": "Gagal memperbarui mode lambat",
       "decisionReasoningEnabled": "Alasan per langkah diaktifkan",
       "decisionReasoningDisabled": "Alasan per langkah dinonaktifkan",
       "decisionReasoningFailed": "Gagal memperbarui alasan per langkah",
@@ -343,10 +340,6 @@
     "videoGen": {
       "title": "Pembuatan Video",
       "subtitle": "Konfigurasikan penyedia yang digunakan untuk pembuatan video"
-    },
-    "slowMode": {
-      "label": "Mode Lambat",
-      "desc": "Membatasi penggunaan token agar tetap dalam batas kecepatan API. Aktifkan ini jika Anda mengalami kesalahan pembatasan kecepatan dari penyedia Anda."
     },
     "decisionReasoning": {
       "label": "Alasan per Langkah",

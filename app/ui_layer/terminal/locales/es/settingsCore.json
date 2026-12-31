@@ -314,13 +314,6 @@
       "picker": "Proveedor de generación de vídeos",
       "save": "Guardar ajustes de vídeo"
     },
-    "slow": {
-      "label": "Modo lento",
-      "desc": "espera entre solicitudes para no superar los límites de uso",
-      "enabled": "Modo lento activado",
-      "disabled": "Modo lento desactivado",
-      "failed": "No se pudo cambiar el modo lento"
-    },
     "reasoning": {
       "label": "Razonamiento por paso",
       "desc": "escribe una nota breve sobre por qué da cada paso; desactivado por defecto con Anthropic, cuyas salvaguardas pueden rechazarla",

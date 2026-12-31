@@ -35,6 +35,7 @@ from agent_core.core.prompts import (
 )
 from agent_core.core.prompts.action import asks_for_reasoning, without_reasoning
 from agent_core.core.impl.llm.interface import LLMContextOverflowError, LLMReply
+from agent_core.core.impl.llm.rate_limit import wait_out_rate_limit
 from agent_core.core.impl.llm.response_schema import (
     DECISION_SCHEMA,
     response_schema,
@@ -330,7 +331,8 @@ class ActionRouter:
                     else None
                 )
                 # The summary call blocks: off the event loop.
-                return await to_thread_with_usage(
+                return await wait_out_rate_limit(
+                    to_thread_with_usage,
                     self._fold,
                     stream,
                     system_prompt,
@@ -870,7 +872,8 @@ class ActionRouter:
                                 # The history in progress holds every event
                                 # being folded: the summary is written on it.
                                 # The summary call blocks: off the event loop.
-                                await to_thread_with_usage(
+                                await wait_out_rate_limit(
+                                    to_thread_with_usage,
                                     self._fold,
                                     stream,
                                     system_prompt,
@@ -900,7 +903,8 @@ class ActionRouter:
                                     streaming_to(reply_sink),
                                     response_schema(DECISION_SCHEMA),
                                 ):
-                                    raw_response = await self.llm_interface.generate_response_with_session_async(
+                                    raw_response = await wait_out_rate_limit(
+                                        self.llm_interface.generate_response_with_session_async,
                                         task_id=current_task_id,
                                         call_type=call_type,
                                         user_prompt=delta_events,
@@ -947,7 +951,8 @@ class ActionRouter:
                                 streaming_to(reply_sink),
                                 response_schema(DECISION_SCHEMA),
                             ):
-                                raw_response = await self.llm_interface.generate_response_with_session_async(
+                                raw_response = await wait_out_rate_limit(
+                                    self.llm_interface.generate_response_with_session_async,
                                     task_id=current_task_id,
                                     call_type=call_type,
                                     user_prompt=sent_prompt,
@@ -966,14 +971,13 @@ class ActionRouter:
                         # No session registered (simple task) - use prefix cache / regular response
                         sent_prompt = full_request(point)
                         with streaming_to(reply_sink), response_schema(DECISION_SCHEMA):
-                            raw_response = (
-                                await self.llm_interface.generate_response_async(
-                                    system_prompt,
-                                    sent_prompt,
-                                    prompt_name=prompt_name,
-                                    usage_key=f"{current_task_id}:{call_type}",
-                                    call_metadata={"request": "stateless"},
-                                )
+                            raw_response = await wait_out_rate_limit(
+                                self.llm_interface.generate_response_async,
+                                system_prompt,
+                                sent_prompt,
+                                prompt_name=prompt_name,
+                                usage_key=f"{current_task_id}:{call_type}",
+                                call_metadata={"request": "stateless"},
                             )
                         # The prompt carried the stream's first ``point``
                         # events; a later fold may collapse any of them now.
@@ -983,8 +987,11 @@ class ActionRouter:
                     # Not in task context - use regular response
                     sent_prompt = full_request(None)
                     with streaming_to(reply_sink), response_schema(DECISION_SCHEMA):
-                        raw_response = await self.llm_interface.generate_response_async(
-                            system_prompt, sent_prompt, prompt_name=prompt_name
+                        raw_response = await wait_out_rate_limit(
+                            self.llm_interface.generate_response_async,
+                            system_prompt,
+                            sent_prompt,
+                            prompt_name=prompt_name,
                         )
 
                 # Validate response before parsing
@@ -1075,8 +1082,12 @@ class ActionRouter:
                         f"the event stream and retrying once for {call_type}"
                     )
                     # The summary call blocks: off the event loop.
-                    await to_thread_with_usage(
-                        self._fold, stream, system_prompt, static_prompt
+                    await wait_out_rate_limit(
+                        to_thread_with_usage,
+                        self._fold,
+                        stream,
+                        system_prompt,
+                        static_prompt,
                     )
                     folded = True
                 elif not stream.collapse_undelivered_oversize():

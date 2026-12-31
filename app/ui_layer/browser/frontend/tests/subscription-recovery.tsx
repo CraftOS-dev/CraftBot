@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { getSocketClient } from '../src/store/socket/socketInstance'
 import { dispatchInbound } from '../src/store/socket/messageRegistry'
 import { setConnected } from '../src/store/slices/connectionSlice'
-import { setProviders, setSettings, setSlowModeEnabled, setSubscriptionStatus } from '../src/store/slices/modelSettingsSlice'
+import { setProviders, setSettings, setSubscriptionStatus } from '../src/store/slices/modelSettingsSlice'
 import { setStep } from '../src/store/slices/onboardingSlice'
 import { ToastProvider } from '../src/contexts/ToastContext'
 import { WebSocketProvider } from '../src/contexts/WebSocketContext'
@@ -36,7 +36,6 @@ store.dispatch(setSettings({
   llmModel: 'claude-sonnet-4-6', vlmModel: 'claude-sonnet-4-6', imageGenModel: '', videoGenModel: '',
   apiKeys: { anthropic: { has_key: true, masked_key: 'fake...key' } }, baseUrls: {},
 }))
-store.dispatch(setSlowModeEnabled(false))
 store.dispatch(setSubscriptionStatus({ provider: 'anthropic', status: {
   supported: true, configured: true, connected: false, error: 'Claude login needs recovery.',
 } }))

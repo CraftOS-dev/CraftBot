@@ -89,7 +89,6 @@ interface ModelSettingsState {
   currentVlmModel: string
   currentImageGenModel: string
   currentVideoGenModel: string
-  slowModeEnabled: boolean
   /** Settings > Model > Step reasoning, per provider id (each provider has
    *  its own setting; off by default for Anthropic). */
   decisionReasoning: Record<string, boolean>
@@ -101,7 +100,6 @@ interface ModelSettingsState {
   subscriptionPasteback: Record<string, PastebackState>
   hasLoadedProviders: boolean
   hasLoadedSettings: boolean
-  hasLoadedSlowMode: boolean
   hasLoadedDecisionReasoning: boolean
 }
 
@@ -116,7 +114,6 @@ const initialState: ModelSettingsState = {
   currentVlmModel: '',
   currentImageGenModel: '',
   currentVideoGenModel: '',
-  slowModeEnabled: false,
   decisionReasoning: {},
   ollamaModels: [],
   ollamaAvailable: null,
@@ -126,7 +123,6 @@ const initialState: ModelSettingsState = {
   subscriptionPasteback: {},
   hasLoadedProviders: false,
   hasLoadedSettings: false,
-  hasLoadedSlowMode: false,
   hasLoadedDecisionReasoning: false,
 }
 
@@ -194,10 +190,6 @@ const modelSettingsSlice = createSlice({
     setBaseUrls(state, action: PayloadAction<Record<string, string>>) {
       state.baseUrls = action.payload
     },
-    setSlowModeEnabled(state, action: PayloadAction<boolean>) {
-      state.slowModeEnabled = action.payload
-      state.hasLoadedSlowMode = true
-    },
     setDecisionReasoning(state, action: PayloadAction<Record<string, boolean>>) {
       state.decisionReasoning = action.payload
       state.hasLoadedDecisionReasoning = true
@@ -239,7 +231,6 @@ export const {
   setCurrentVideoGenModel,
   setApiKeys,
   setBaseUrls,
-  setSlowModeEnabled,
   setDecisionReasoning,
   setDecisionReasoningFor,
   setOllamaModels,
@@ -325,16 +316,6 @@ register('model_settings_update', (data, dispatch) => {
 register('model_api_key_remove', (data, dispatch) => {
   const d = data as { success: boolean; api_keys?: Record<string, ApiKeyStatus> }
   if (d.success && d.api_keys) dispatch(setApiKeys(d.api_keys))
-})
-
-register('slow_mode_get', (data, dispatch) => {
-  const d = data as { success: boolean; enabled: boolean }
-  if (d.success) dispatch(setSlowModeEnabled(d.enabled))
-})
-
-register('slow_mode_set', (data, dispatch) => {
-  const d = data as { success: boolean; enabled: boolean }
-  if (d.success) dispatch(setSlowModeEnabled(d.enabled))
 })
 
 register('decision_reasoning_get', (data, dispatch) => {

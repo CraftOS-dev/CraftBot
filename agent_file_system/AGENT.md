@@ -1733,8 +1733,6 @@ model:
   llm_model: string | null       (null = provider default; e.g. "claude-sonnet-5-5")
   vlm_model: string | null
   image_gen_model / video_gen_model: string | null
-  slow_mode: bool                (stored, but NOTHING throttles on it)
-  slow_mode_tpm_limit: int       (default 30000; likewise unused)
   fallback_providers: [string]   (default []; providers tried in order when the active one fails)
   context_window: int            (default 128000; the context window, in tokens, of a model the
                                   bundled model catalog does not list: local servers, custom
@@ -2990,8 +2988,6 @@ model:
   vlm_model:           string|null   null = use MODEL_REGISTRY default
   image_gen_model:     string|null   null = registry default
   video_gen_model:     string|null   null = registry default
-  slow_mode:           bool          stored, but NOTHING throttles on it
-  slow_mode_tpm_limit: int           likewise unused (default 30000)
 ```
 
 Full settings.json schema is in `## Configs`.
@@ -3090,9 +3086,9 @@ Before declaring the switch worked, verify. There's a built-in test using
 
 The cheapest verification is just sending a `send_message` and waiting for the reply to come back without `LLMConsecutiveFailureError`.
 
-### Slow mode (rate-limit handling)
+### Rate limits
 
-`slow_mode` / `slow_mode_tpm_limit` are stored and shown in Settings, but NOTHING throttles on them: setting them has no effect. If the user hits 429s (provider rate limit), the options are extra keys for the same provider (`extra_api_keys`) or other providers to fall back to (`model.fallback_providers`); see `## Configs`.
+When the provider rate-limits a request (429), the harness asks again by itself after growing pauses (2s up to a minute, about ten minutes in all) before the run stops with the error. If the user hits 429s often, the options are extra keys for the same provider (`extra_api_keys`) or other providers to fall back to (`model.fallback_providers`); see `## Configs`.
 
 ### Per-provider caching (KV cache strategy)
 
@@ -4741,7 +4737,6 @@ session                   work lane (main / chat / agent_app) with its own event
                           trigger queue, and workspace dir                                 ## Runtime
 set_requirement           action recording the deliverable contract for a run              ## Runs
 SKILL.md                  skill definition file with YAML frontmatter + body               ## Skills
-slow_mode                 settings.json flag throttling LLM requests                        ## Models
 SOUL.md                   personality file injected directly into system prompt            ## Self-Edit
 spawn_subagent            action delegating a self-contained job to a sub-agent            ## Sub-Agents
 stream_edit               preferred action for editing existing files                      ## Files

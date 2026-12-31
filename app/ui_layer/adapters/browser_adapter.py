@@ -274,7 +274,6 @@ def _make_static_or_spa(dist: Path, backend_port: Optional[int] = None):
     return _static_or_spa
 
 
-
 # Settings > Security and approval-card messages (security_settings.py).
 _SECURITY_MESSAGES = frozenset(
     {
@@ -1296,7 +1295,9 @@ class BrowserAdapter(InterfaceAdapter):
 
             publish_token(paths.STATE_ROOT, self._port, self._ws_auth.token)
         except Exception as exc:
-            logger.warning(f"[BROWSER ADAPTER] Could not write the session token file: {exc}")
+            logger.warning(
+                f"[BROWSER ADAPTER] Could not write the session token file: {exc}"
+            )
         self._controller.agent.session_manager.add_post_update_todos_hook(
             make_todo_broadcast_hook(self._broadcast)
         )
@@ -2291,12 +2292,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 base_url=data.get("baseUrl"),
             )
 
-        elif msg_type == "slow_mode_get":
-            await self._handle_slow_mode_get()
-
-        elif msg_type == "slow_mode_set":
-            await self._handle_slow_mode_set(data)
-
         elif msg_type == "decision_reasoning_get":
             await self._handle_decision_reasoning_get()
 
@@ -2389,7 +2384,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "skill_install":
             source = data.get("source", "")
-            await self._handle_skill_install(source, override_scan=data.get("override_scan") is True)
+            await self._handle_skill_install(
+                source, override_scan=data.get("override_scan") is True
+            )
 
         elif msg_type == "skill_create":
             name = data.get("name", "")
@@ -5463,33 +5460,39 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
-    async def _handle_security_message(self, msg_type: str, data: Dict[str, Any]) -> None:
+    async def _handle_security_message(
+        self, msg_type: str, data: Dict[str, Any]
+    ) -> None:
         """Settings > Security and the approval card."""
         from app.ui_layer.settings import security_settings as sec
 
         if msg_type == "security_get":
             reply_type, result = "security_state", sec.get_security_state()
         elif msg_type == "security_set_level":
-            reply_type, result = "security_state", sec.set_security_level(
-                str(data.get("level", ""))
+            reply_type, result = (
+                "security_state",
+                sec.set_security_level(str(data.get("level", ""))),
             )
         elif msg_type == "security_update":
-            reply_type, result = "security_state", sec.update_security_settings(
-                data.get("changes") or {}
+            reply_type, result = (
+                "security_state",
+                sec.update_security_settings(data.get("changes") or {}),
             )
         elif msg_type == "security_reset":
             reply_type, result = "security_state", sec.reset_security_settings()
         elif msg_type == "security_approval_response":
-            reply_type, result = "security_approval_answer", sec.answer_approval(
-                data.get("id", ""), str(data.get("decision", ""))
+            reply_type, result = (
+                "security_approval_answer",
+                sec.answer_approval(data.get("id", ""), str(data.get("decision", ""))),
             )
         elif msg_type == "security_approvals_list":
             reply_type, result = "security_approvals_pending", sec.pending_approvals()
         elif msg_type == "security_check_run":
             reply_type, result = "security_check", sec.run_security_check()
         elif msg_type == "security_check_fix":
-            reply_type, result = "security_check", sec.fix_security_check(
-                str(data.get("id", ""))
+            reply_type, result = (
+                "security_check",
+                sec.fix_security_check(str(data.get("id", ""))),
             )
         else:
             return
@@ -6656,40 +6659,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
 
     # ─────────────────────────────────────────────────────────────────────
-    # Slow Mode Handlers
+    # Step Reasoning Handlers
     # ─────────────────────────────────────────────────────────────────────
-
-    async def _handle_slow_mode_get(self) -> None:
-        """Get slow mode settings."""
-        try:
-            from app.ui_layer.settings.model_settings import get_slow_mode_settings
-
-            result = get_slow_mode_settings()
-            await self._broadcast({"type": "slow_mode_get", "data": result})
-        except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "slow_mode_get",
-                    "data": {"success": False, "error": str(e)},
-                }
-            )
-
-    async def _handle_slow_mode_set(self, data: Dict[str, Any]) -> None:
-        """Set slow mode on or off."""
-        try:
-            from app.ui_layer.settings.model_settings import set_slow_mode
-
-            enabled = data.get("enabled", False)
-            tpm_limit = data.get("tpmLimit")
-            result = set_slow_mode(enabled, tpm_limit)
-            await self._broadcast({"type": "slow_mode_set", "data": result})
-        except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "slow_mode_set",
-                    "data": {"success": False, "error": str(e)},
-                }
-            )
 
     async def _handle_decision_reasoning_get(self) -> None:
         """Get every provider's step reasoning setting."""
@@ -7502,7 +7473,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
-    async def _handle_skill_install(self, source: str, *, override_scan: bool = False) -> None:
+    async def _handle_skill_install(
+        self, source: str, *, override_scan: bool = False
+    ) -> None:
         """Install a skill from path or git URL. ``override_scan``: the user
         chose to install it although the security scan blocks it."""
         try:
@@ -7529,7 +7502,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                         "message": message,
                         "source": source,
                         # The scan refused it: the page offers "Install anyway".
-                        "blocked_by_scan": not success and message.startswith(BLOCKED_PREFIX),
+                        "blocked_by_scan": not success
+                        and message.startswith(BLOCKED_PREFIX),
                     },
                 }
             )

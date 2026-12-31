@@ -262,9 +262,6 @@
       "saveFailed": "Error al guardar",
       "modelDownloaded": "Modelo {{model}} descargado; cambiando al modelo local",
       "modelDownloadFailed": "Error al descargar el modelo",
-      "slowModeEnabled": "Modo lento activado",
-      "slowModeDisabled": "Modo lento desactivado",
-      "slowModeFailed": "Error al actualizar el modo lento",
       "decisionReasoningEnabled": "Razonamiento por paso activado",
       "decisionReasoningDisabled": "Razonamiento por paso desactivado",
       "decisionReasoningFailed": "Error al actualizar el razonamiento por paso",
@@ -350,10 +347,6 @@
     "videoGen": {
       "title": "Generación de vídeos",
       "subtitle": "Configura el proveedor usado para la generación de vídeos"
-    },
-    "slowMode": {
-      "label": "Modo lento",
-      "desc": "Limita el uso de tokens para mantenerse dentro de los límites de solicitudes de la API. Actívalo si experimentas errores por límite de solicitudes de tu proveedor."
     },
     "decisionReasoning": {
       "label": "Razonamiento por paso",
