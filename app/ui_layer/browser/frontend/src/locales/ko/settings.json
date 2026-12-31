@@ -976,7 +976,7 @@
       "settingsScope": "연결한 모든 {{name}} 계정에 적용됩니다.",
       "loadingSettings": "설정 불러오는 중…",
       "makeDefault": "기본으로 설정",
-      "relinkNotice": "이 계정은 로그아웃되었습니다. 다시 연결하려면 QR 코드를 다시 스캔하세요.",
+      "relinkNotice": "이 계정은 로그아웃되었습니다. 계속 사용하려면 다시 연결하세요.",
       "relink": "다시 연결",
       "nickname": "별칭",
       "nicknamePlaceholder": "예: 업무",

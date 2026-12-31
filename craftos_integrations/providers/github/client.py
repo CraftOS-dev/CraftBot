@@ -31,7 +31,8 @@ from ... import (
     register_client,
     save_credential,
 )
-from ...helpers import Result, arequest, clip
+from ...contracts import SignedOut
+from ...helpers import Result, arequest, clip, failure
 from ...logger import get_logger
 
 logger = get_logger(__name__)
@@ -157,7 +158,7 @@ class GitHubClient(BasePlatformClient):
 
         me = await self.get_authenticated_user()
         if "error" in me:
-            raise RuntimeError(f"Invalid GitHub token: {me.get('error')}")
+            raise failure(me)
 
         username = me.get("result", {}).get("login", "unknown")
         logger.info(f"[GITHUB] Authenticated as: {username}")
@@ -168,9 +169,10 @@ class GitHubClient(BasePlatformClient):
             save_credential(self.spec.cred_file, cred)
             self._cred = cred
 
-        self._last_modified = datetime.now(timezone.utc).strftime(
-            "%a, %d %b %Y %H:%M:%S GMT"
-        )
+        if not self._last_modified:
+            self._last_modified = datetime.now(timezone.utc).strftime(
+                "%a, %d %b %Y %H:%M:%S GMT"
+            )
         self._catchup_done = True
         self._listening = True
         self._poll_task = asyncio.create_task(self._poll_loop())
@@ -202,12 +204,15 @@ class GitHubClient(BasePlatformClient):
             except Exception as e:
                 logger.error(f"[GITHUB] Poll error: {e}")
                 await asyncio.sleep(RETRY_DELAY)
+                if isinstance(e, SignedOut):
+                    self._listening = False  # start() checks the login next
                 continue
             await asyncio.sleep(POLL_INTERVAL)
 
     def _check_notifications_sync(self) -> Optional[Dict[str, Any]]:
         """Sync notification poll - returns ``{notifications, last_modified}`` or
-        ``None`` if 304/401/other status. Wrapped in ``asyncio.to_thread`` from
+        ``None`` if 304/other status; raises on 401. Wrapped in
+        ``asyncio.to_thread`` from
         ``_check_notifications`` to avoid anyio's task-tracking issues on
         Python 3.14 conda-forge.
         """
@@ -227,8 +232,7 @@ class GitHubClient(BasePlatformClient):
         if resp.status_code == 304:
             return None
         if resp.status_code == 401:
-            logger.warning("[GITHUB] Authentication expired (401)")
-            return None
+            raise SignedOut("Authentication expired (401)")
         if resp.status_code != 200:
             logger.warning(f"[GITHUB] Notifications API error: {resp.status_code}")
             return None

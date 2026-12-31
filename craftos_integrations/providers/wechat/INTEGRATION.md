@@ -26,7 +26,7 @@ messages, no public URL. Protocol source: Tencent's MIT-licensed
   message.
 - **Session expiry.** Code -14 from `getupdates` means the bot token is
   stale. The listener marks the account expired and fails fast without
-  further calls; the ListenerManager then pauses it. Only a new QR scan
+  further calls; the user is then told to reconnect it. Only a new QR scan
   (a new token) clears it. Retrying does not help.
 - **Version header.** The backend identifies clients by the official
   plugin's version (`base_info.channel_version`, `iLink-App-ClientVersion`).

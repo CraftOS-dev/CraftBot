@@ -18,6 +18,7 @@ from ... import (
     register_client,
 )
 from ...config import ConfigStore
+from ...contracts import SignedOut
 from ...logger import get_logger
 
 logger = get_logger(__name__)
@@ -118,30 +119,41 @@ class TelegramUserClient(BasePlatformClient):
     def supports_listening(self) -> bool:
         return True
 
+    @property
+    def is_listening(self) -> bool:
+        # Telethon disconnects for good after a long outage or a revoked session.
+        live = self._live_client
+        return self._listening and (live is None or live.is_connected())
+
     async def start_listening(self, callback) -> None:
-        if self._listening:
+        if self.is_listening:
             return
+        await self.stop_listening()
         self._message_callback = callback
 
         try:
-            from telethon import TelegramClient, events
+            from telethon import TelegramClient, errors, events
         except ImportError:
             raise RuntimeError("telethon is not installed")
 
         session, api_id, api_hash = self._session_params()
         client = TelegramClient(session, api_id, api_hash)
-        await client.connect()
+        self._live_client = client  # stop_listening() closes it if this fails
+        try:
+            await client.connect()
+            authorized = await client.is_user_authorized()
+        except (errors.UnauthorizedError, errors.AuthKeyError, errors.AuthKeyNotFound):
+            authorized = False
         self._live_loop = asyncio.get_event_loop()
 
-        if not await client.is_user_authorized():
+        if not authorized:
             await client.disconnect()
-            raise RuntimeError(
+            raise SignedOut(
                 "Telegram user session expired or revoked. Please re-authenticate."
             )
 
         me = await client.get_me()
         self._my_user_id = me.id
-        self._live_client = client
 
         @client.on(events.NewMessage)
         async def _on_new_message(event):
@@ -186,7 +198,7 @@ class TelegramUserClient(BasePlatformClient):
         self._listening = True
 
     async def stop_listening(self) -> None:
-        if not self._listening:
+        if not self._listening and self._live_client is None:
             return
         self._listening = False
         for task in [

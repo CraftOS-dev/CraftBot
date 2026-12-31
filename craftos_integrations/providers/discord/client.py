@@ -22,7 +22,7 @@ from ... import (
     register_client,
     save_config,
 )
-from ...helpers import Result, request as http_request
+from ...helpers import Result, failure, request as http_request
 from ...logger import get_logger
 
 logger = get_logger(__name__)
@@ -188,9 +188,9 @@ class DiscordClient(BasePlatformClient):
         if not cred.bot_token:
             raise RuntimeError("No Discord bot token for Gateway connection")
 
-        bot_info = self.get_bot_user()
+        bot_info = await asyncio.to_thread(self.get_bot_user)
         if "error" in bot_info:
-            raise RuntimeError(f"Invalid Discord bot token: {bot_info.get('error')}")
+            raise failure(bot_info)
         self._bot_user_id = bot_info["result"]["id"]
 
         self._listening = True
@@ -236,6 +236,10 @@ class DiscordClient(BasePlatformClient):
                 ) as ws:
                     self._ws = ws
                     await self._handle_gateway(ws)
+                if (ws.close_code or 0) >= 4000:  # Discord refused, and why
+                    await asyncio.sleep(5)
+                if ws.close_code == 4004:  # the token is no longer accepted
+                    self._listening = False  # start() checks the login next
             except asyncio.CancelledError:
                 break
             except Exception as e:
@@ -429,9 +433,7 @@ class DiscordClient(BasePlatformClient):
         third_party_roles = list(cfg.third_party_role_names) + list(cfg.self_role_names)
         any_self = bool(cfg.self_usernames or cfg.self_user_ids)
         any_tp = bool(
-            cfg.third_party_usernames
-            or third_party_roles
-            or cfg.third_party_user_ids
+            cfg.third_party_usernames or third_party_roles or cfg.third_party_user_ids
         )
 
         # Owner authority comes from the account's user ID. Role names never

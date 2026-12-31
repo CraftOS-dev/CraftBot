@@ -174,7 +174,7 @@
     "stateReconnecting": "다시 연결하는 중",
     "stateProblem": "문제 있음",
     "stateConnecting": "연결 중",
-    "relinkHint": "이 계정은 로그아웃되었습니다. a를 누르고 같은 휴대폰으로 새 코드를 스캔하세요.",
+    "relinkHint": "이 계정은 로그아웃되었습니다. a를 눌러 다시 연결하세요.",
     "infoFailed": "계정을 불러올 수 없습니다",
     "waitingAddAccount": "브라우저에서 로그인하기를 기다리는 중...",
     "accountAdded": "계정을 추가했습니다",

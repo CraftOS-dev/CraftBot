@@ -174,7 +174,7 @@
     "stateReconnecting": "reconnecting",
     "stateProblem": "problem",
     "stateConnecting": "connecting",
-    "relinkHint": "This account was signed out. Press a and scan a new code with the same phone.",
+    "relinkHint": "This account was signed out. Press a to connect it again.",
     "infoFailed": "Could not load the accounts",
     "waitingAddAccount": "Waiting for you to sign in in your browser...",
     "accountAdded": "Account added",

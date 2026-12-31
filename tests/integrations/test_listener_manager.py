@@ -12,9 +12,8 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 
-from craftos_integrations.contracts import OAuthSpec
+from craftos_integrations.contracts import OAuthSpec, SignedOut
 from craftos_integrations.core.listeners import (
-    PAUSED_STATUS,
     FileCursorStore,
     ListenerManager,
 )
@@ -32,14 +31,14 @@ class FakeListener:
         cursor: Optional[Dict[str, Any]],
         *,
         events: Tuple[Dict[str, Any], ...] = (),
-        crash: bool = False,
+        error: Optional[List[Optional[Exception]]] = None,
         cursor_out: Optional[Dict[str, Any]] = None,
         poll_interval: Optional[float] = None,
     ) -> None:
         self.emit = emit
         self.cursor_in = cursor
         self.events = events
-        self.crash = crash
+        self.error = error
         self.cursor_out = cursor_out
         if poll_interval is not None:
             self.poll_interval = poll_interval
@@ -49,8 +48,8 @@ class FakeListener:
 
     async def start(self) -> None:
         self.start_count += 1
-        if self.crash:
-            raise RuntimeError("boom")
+        if self.error and self.error[0]:
+            raise self.error[0]
         for event in self.events:
             await self.emit(event)
         await self._stop.wait()
@@ -78,6 +77,7 @@ class FakeProvider:
         self.has_listener = has_listener
         self.crash_for = crash_for
         self.poll_interval = poll_interval
+        self.error: List[Optional[Exception]] = [RuntimeError("boom")]
         self.built: List[Dict[str, Any]] = []  # every make_listener call
 
     def identity_of(self, credential: Dict[str, Any]) -> Optional[str]:
@@ -110,7 +110,7 @@ class FakeProvider:
             emit,
             cursor,
             events=({"kind": "mail", "for": identity},),
-            crash=identity in self.crash_for,
+            error=self.error if identity in self.crash_for else None,
             cursor_out={"last_seen": f"msg-{identity}"},
             poll_interval=self.poll_interval,
         )
@@ -121,9 +121,13 @@ class FakeProvider:
 class FakeSink:
     def __init__(self) -> None:
         self.events: List[Tuple[str, str, Dict[str, Any]]] = []
+        self.signed_out: List[Tuple[str, str]] = []
 
     async def on_event(self, provider_id, identity, event) -> None:
         self.events.append((provider_id, identity, event))
+
+    async def on_signed_out(self, provider_id, identity) -> None:
+        self.signed_out.append((provider_id, identity))
 
 
 # ── helpers ──────────────────────────────────────────────────────────────
@@ -139,7 +143,7 @@ def build(tmp_path, provider, **manager_kwargs):
     )
     sink = FakeSink()
     cursors = FileCursorStore(root=tmp_path)
-    manager_kwargs.setdefault("max_failures", 3)
+    manager_kwargs.setdefault("max_refusals", 3)
     manager_kwargs.setdefault("backoff_base", 0.005)
     manager_kwargs.setdefault("stagger_default", 0.0)
     manager = ListenerManager(system, sink, cursors, **manager_kwargs)
@@ -272,7 +276,7 @@ def test_cursor_persisted_per_identity_and_handed_back(tmp_path):
         system,
         sink,
         cursors,
-        max_failures=3,
+        max_refusals=3,
         backoff_base=0.005,
         stagger_default=0.0,
     )
@@ -321,38 +325,118 @@ def test_cursor_store_survives_corrupt_file(tmp_path):
 # ── failure isolation ────────────────────────────────────────────────────
 
 
-def test_crash_loop_pauses_instance_and_isolates_others(tmp_path):
+def failing(tmp_path, error, **manager_kwargs):
+    """Two accounts; ``b@y.com`` fails with whatever ``error[0]`` holds."""
     provider = FakeProvider(crash_for=("b@y.com",))
-    system, sink, cursors, manager = build(tmp_path, provider, max_failures=3)
+    provider.error = error
+    system, sink, cursors, manager = build(tmp_path, provider, **manager_kwargs)
     system.store_credential("fakemail", "a@x.com", cred("a@x.com"))
     system.store_credential("fakemail", "b@y.com", cred("b@y.com"))
+    return provider, system, sink, manager
+
+
+def signed_out(system) -> List[str]:
+    return [a.identity for a in system.list_accounts("fakemail") if a.signed_out]
+
+
+def test_network_failure_is_retried_until_it_works(tmp_path):
+    error = [RuntimeError("no network")]
+    provider, system, sink, manager = failing(tmp_path, error, backoff_cap=0.01)
 
     async def main():
         await manager.reconcile()
         bad = manager._instances[("fakemail", "b@y.com")]
-        assert await eventually(lambda: bad.state == "paused")
-        assert bad.failures == 3
-        status = manager.status()
-        assert status["fakemail:b@y.com"]["state"] == "paused"
-        assert status["fakemail:b@y.com"]["detail"] == PAUSED_STATUS
-        # The healthy sibling keeps running and its events keep flowing.
-        assert status["fakemail:a@x.com"]["state"] in ("running", "idle")
-        assert ("fakemail", "a@x.com", {"kind": "mail", "for": "a@x.com"}) in [
-            (p, i, e) for p, i, e in sink.events
-        ]
+        assert await eventually(lambda: bad.failures > 20)
+        # The healthy sibling is untouched and nobody is told anything.
+        assert manager.status()["fakemail:a@x.com"]["failures"] == 0
+        assert (
+            "fakemail",
+            "a@x.com",
+            {"kind": "mail", "for": "a@x.com"},
+        ) in sink.events
+        assert sink.signed_out == [] and signed_out(system) == []
 
-        # A plain reconcile (no account/credential change) leaves it paused
-        # — no new listener is built for the paused identity.
-        built_before = len(provider.built)
-        await manager.reconcile()
-        assert manager._instances[("fakemail", "b@y.com")].state == "paused"
-        assert len(provider.built) == built_before
+        error[0] = None  # the network is back
+        assert await eventually(
+            lambda: (
+                ("fakemail", "b@y.com", {"kind": "mail", "for": "b@y.com"})
+                in sink.events
+            )
+        )
+        await manager.stop()
 
-        # Re-auth (credential change) is what revives it.
-        system.store_credential("fakemail", "b@y.com", cred("b@y.com", "new"))
+    asyncio.run(main())
+
+
+def test_refused_login_is_told_once_and_keeps_being_tried(tmp_path):
+    error = [SignedOut("401")]
+    provider, system, sink, manager = failing(tmp_path, error, signed_out_cap=0.01)
+
+    async def main():
         await manager.reconcile()
-        revived = manager._instances[("fakemail", "b@y.com")]
-        assert revived is not bad and revived.failures == 0
+        bad = manager._instances[("fakemail", "b@y.com")]
+        assert await eventually(lambda: bad.failures > 20)
+        assert sink.signed_out == [("fakemail", "b@y.com")]
+        assert signed_out(system) == ["b@y.com"]
+        await manager.stop()
+
+        # Still refused after a restart of the host: not told again.
+        again = ListenerManager(
+            system,
+            sink,
+            manager.cursors,
+            max_refusals=3,
+            backoff_base=0.005,
+            stagger_default=0.0,
+        )
+        await again.reconcile()
+        bad = again._instances[("fakemail", "b@y.com")]
+        assert await eventually(lambda: bad.failures > 4)
+        assert sink.signed_out == [("fakemail", "b@y.com")]
+
+        # The service accepts the login again by itself: no longer signed out.
+        provider.error[0] = None
+        bad.listener._stop.set()  # the fake then finishes its cycles
+        assert await eventually(lambda: signed_out(system) == [])
+        await again.stop()
+
+    asyncio.run(main())
+
+
+def test_a_login_refused_now_and_then_is_not_signed_out(tmp_path):
+    refused, offline = SignedOut("401"), RuntimeError("no network")
+    error = [refused]
+    provider, system, sink, manager = failing(tmp_path, error)
+
+    async def main():
+        bad = None
+        await manager.reconcile()
+        bad = manager._instances[("fakemail", "b@y.com")]
+        for count in range(1, 9):  # two refusals, one other failure, ...
+            assert await eventually(lambda: bad.failures >= count)
+            error[0] = offline if count % 3 == 2 else refused
+        assert sink.signed_out == [] and signed_out(system) == []
+        await manager.stop()
+
+    asyncio.run(main())
+
+
+def test_reconnecting_starts_a_signed_out_account_at_once(tmp_path):
+    error = [SignedOut("401")]
+    # Pauses far longer than the test: only the reconnect can start it.
+    provider, system, sink, manager = failing(
+        tmp_path, error, max_refusals=1, backoff_base=60.0
+    )
+
+    async def main():
+        await manager.reconcile()
+        assert await eventually(lambda: signed_out(system) == ["b@y.com"])
+        error[0] = None
+        # Signing in can hand back the very same credential.
+        system.store_credential("fakemail", "b@y.com", cred("b@y.com"))
+        assert signed_out(system) == []
+        await manager.reconcile()
+        assert await eventually(lambda: len(sink.events) == 2)
         await manager.stop()
 
     asyncio.run(main())

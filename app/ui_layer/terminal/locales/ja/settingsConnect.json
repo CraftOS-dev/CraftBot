@@ -174,7 +174,7 @@
     "stateReconnecting": "再接続中",
     "stateProblem": "問題あり",
     "stateConnecting": "接続中",
-    "relinkHint": "このアカウントはサインアウトされました。a を押して、同じスマートフォンで新しいコードをスキャンしてください。",
+    "relinkHint": "このアカウントはサインアウトされました。a を押して、もう一度接続してください。",
     "infoFailed": "アカウントを読み込めませんでした",
     "waitingAddAccount": "ブラウザでのサインインを待っています...",
     "accountAdded": "アカウントを追加しました",

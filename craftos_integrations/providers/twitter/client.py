@@ -26,7 +26,8 @@ from ... import (
     register_client,
     save_credential,
 )
-from ...helpers import Result, arequest
+from ...contracts import SignedOut
+from ...helpers import Result, arequest, failure
 from ...logger import get_logger
 
 logger = get_logger(__name__)
@@ -190,7 +191,7 @@ class TwitterClient(BasePlatformClient):
 
         me = await self.get_me()
         if "error" in me:
-            raise RuntimeError(f"Invalid Twitter credentials: {me.get('error')}")
+            raise failure(me)
 
         user_data = me.get("result", {})
         username = user_data.get("username", "unknown")
@@ -219,7 +220,8 @@ class TwitterClient(BasePlatformClient):
 
     async def _poll_loop(self) -> None:
         try:
-            await self._catchup()
+            if not self._since_id:
+                await self._catchup()
         except Exception as e:
             logger.warning(f"[TWITTER] Catchup error: {e}")
 
@@ -231,6 +233,8 @@ class TwitterClient(BasePlatformClient):
             except Exception as e:
                 logger.error(f"[TWITTER] Poll error: {e}")
                 await asyncio.sleep(RETRY_DELAY)
+                if isinstance(e, SignedOut):
+                    self._listening = False  # start() checks the login next
                 continue
             await asyncio.sleep(POLL_INTERVAL)
 
@@ -278,11 +282,7 @@ class TwitterClient(BasePlatformClient):
             expected=(200,),
         )
         if "error" in result:
-            if "429" in result["error"]:
-                await asyncio.sleep(60)
-            else:
-                logger.warning(f"[TWITTER] Mentions API {result['error']}")
-            return
+            raise failure(result)
 
         data = result["result"] or {}
         tweets = data.get("data", [])

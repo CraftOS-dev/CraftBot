@@ -33,6 +33,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ...base import PlatformMessage
 from ...credentials_store import load_config
+from ...helpers import failure
 from ...logger import get_logger
 from .._shared import EmitFn, platform_message_payload
 from .client import MondayConfig, activity_line
@@ -119,7 +120,7 @@ class MondayListener:
             _iso(self._since - OVERLAP_SECONDS), board_ids, bool(cfg.notifications)
         )
         if "error" in res:
-            raise RuntimeError(res["error"])
+            raise failure(res)
         await self._report(res.get("result") or {}, cfg)
         self._since = now
 
@@ -129,7 +130,7 @@ class MondayListener:
             return
         res = await self._client.resolve_boards(list(watch))
         if "error" in res:
-            raise RuntimeError(res["error"])
+            raise failure(res)
         self._boards = dict(res["result"].get("ids") or {})
         self._watch = watch
         missing = res["result"].get("missing") or []

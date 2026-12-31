@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from ...base import PlatformMessage
+from ...contracts import SignedOut
 from ...helpers import clip
 from ...logger import get_logger
 from .._shared import EmitFn, platform_message_payload
@@ -102,11 +103,11 @@ class MessengerListener:
         try:
             await asyncio.to_thread(session.ensure_started)
         except SessionProblem as e:
-            raise RuntimeError(str(e)) from None
+            raise (SignedOut if session.signed_out else RuntimeError)(str(e)) from None
         self._started = True
         batch = await asyncio.to_thread(session.next_events, WAIT_SECONDS)
         if session.signed_out:
-            raise RuntimeError(session.problem)
+            raise SignedOut(session.problem)
         if not batch:
             return
         settings = load_settings()

@@ -174,7 +174,7 @@
     "stateReconnecting": "正在重新连接",
     "stateProblem": "有问题",
     "stateConnecting": "连接中",
-    "relinkHint": "此账户已退出登录。按 a，并用同一部手机扫描新的二维码。",
+    "relinkHint": "此账户已退出登录。按 a 重新连接。",
     "infoFailed": "无法加载账户",
     "waitingAddAccount": "正在等待你在浏览器中登录...",
     "accountAdded": "账户已添加",

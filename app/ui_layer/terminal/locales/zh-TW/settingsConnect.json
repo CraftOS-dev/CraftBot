@@ -174,7 +174,7 @@
     "stateReconnecting": "正在重新連線",
     "stateProblem": "有問題",
     "stateConnecting": "連接中",
-    "relinkHint": "此帳號已登出。按 a，並用同一支手機掃描新的 QR 碼。",
+    "relinkHint": "此帳號已登出。按 a 重新連接。",
     "infoFailed": "無法載入帳號",
     "waitingAddAccount": "正在等待你在瀏覽器中登入...",
     "accountAdded": "帳號已新增",

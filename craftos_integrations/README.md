@@ -1129,6 +1129,8 @@ When an account is added or its `listen` flag changes, `IntegrationSystem` recon
 2. If `client.supports_listening` is True and `client.has_credentials()` is True, calls `client.start_listening(callback)`.
 3. The client polls / connects via WebSocket / spawns its bridge, normalizes incoming events to a `PlatformMessage`, and the manager forwards the normalized dict to `on_message`.
 
+A listener that fails is always tried again, with pauses growing to a minute. `start()` must raise `SignedOut` when the service refused the login (`raise failure(result)` picks the right exception for a failed call). After about two minutes of that, the account is marked signed out and `EventSink.on_signed_out(provider_id, identity)` is called once.
+
 Stop ordering is symmetric: `manager.stop_platform(...)` → `client.stop_listening()` → cancels the poll loop / closes the gateway.
 
 ---

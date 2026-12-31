@@ -42,7 +42,8 @@ from ... import (
     load_config,
     register_client,
 )
-from ...helpers import Result, arequest, clip, request as http_request
+from ...contracts import SignedOut
+from ...helpers import Result, arequest, clip, failure, request as http_request
 from ...logger import get_logger
 from .._google_common import (
     GoogleApiClientMixin,
@@ -581,7 +582,11 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
             expected=(200,),
         )
         if "error" in result:
-            raise RuntimeError(f"Gmail profile {result['error']}")
+            error = failure(result)
+            if isinstance(error, SignedOut):
+                # A renewed token is used by the next try.
+                await asyncio.to_thread(self.refresh_access_token)
+            raise error
         return result["result"]
 
     async def _poll_loop(self) -> None:
@@ -599,6 +604,8 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
                     except Exception:
                         pass
                 await asyncio.sleep(RETRY_DELAY)
+                if isinstance(e, SignedOut):
+                    self._listening = False  # start() checks the login next
                 continue
             await asyncio.sleep(POLL_INTERVAL)
 
@@ -619,8 +626,7 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
         if "error" in result:
             if "404" in result["error"]:
                 raise RuntimeError("historyId expired (404)")
-            logger.warning(f"[GMAIL] history.list {result['error']}")
-            return
+            raise failure(result)
 
         data = result["result"] or {}
         new_history_id = data.get("historyId")
@@ -700,7 +706,9 @@ class GmailClient(GoogleApiClientMixin, BasePlatformClient):
             sender_name = parts[0].strip().strip('"')
             sender_email = parts[1].rstrip(">").strip()
         # The host's sender list (Settings > Security > Channels).
-        if not ConfigStore.extras.get("email_sender_allowed", lambda _a: True)(sender_email):
+        if not ConfigStore.extras.get("email_sender_allowed", lambda _a: True)(
+            sender_email
+        ):
             return
 
         cred = self._load()

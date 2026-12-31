@@ -430,6 +430,26 @@ class CraftBotEventSink:
 
         await on_message(payload)
 
+    async def on_signed_out(self, provider_id: str, identity: str) -> None:
+        """Tell the user, in the main chat, which account to reconnect."""
+        from agent_core.core.session import MAIN_SESSION_ID
+        from app.i18n import tui
+        from app.internal_action_interface import InternalActionInterface
+
+        system = get_system()
+        account = next(
+            a for a in system.list_accounts(provider_id) if a.identity == identity
+        )
+        await InternalActionInterface.do_chat(
+            tui(
+                "integration_signed_out",
+                name=system.registry.get(provider_id).display_name,
+                account=account.display,
+            ),
+            platform="CraftBot Interface",
+            session_id=MAIN_SESSION_ID,
+        )
+
 
 def _log_listener_task_exit(task: asyncio.Task) -> None:
     if task.cancelled():
