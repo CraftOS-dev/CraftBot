@@ -34,6 +34,11 @@ asyncio.run(main())
 """
 
 
+@pytest.fixture(autouse=True)
+def configured_context_window():
+    """Override the suite's model fixture: this must need only the stdlib."""
+
+
 @pytest.fixture
 def run(tmp_path, monkeypatch):
     marker = tmp_path / ".agent-ready"
