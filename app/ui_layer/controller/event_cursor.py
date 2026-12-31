@@ -32,7 +32,7 @@ def event_dedup_key(stream_id: str, event: Any) -> tuple:
         stream_id,
         event.iso_ts,
         event.kind,
-        event.message,
+        hash(event.message),  # not the text: the seen-set keeps every key
         getattr(event, "action_id", None),
     )
 

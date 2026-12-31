@@ -852,6 +852,14 @@ class EventStream:
         )
         return min(cutoff, first_undelivered)
 
+    def foldable_tokens(self, keep_tokens: int) -> int:
+        """Tokens of the events a fold keeping ``keep_tokens`` would collapse:
+        those older than the kept recent tail. Near zero right after a fold,
+        whatever the model's window."""
+        with self._lock:
+            cutoff = self._fold_cutoff(keep_tokens)
+            return sum(get_cached_token_count(r) for r in self.tail_events[:cutoff])
+
     def _collapse_oversize(self, records: List[EventRecord]) -> int:
         """Externalize every oversized message among ``records``, in place.
 

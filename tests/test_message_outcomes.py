@@ -100,7 +100,7 @@ class CraftBot:
         agent.state_manager = StateManager(streams)
         agent.state_manager.bind_session_manager(agent.session_manager)
         agent.trigger_store = TriggerStore(str(folder / "triggers.db"))
-        agent.session_runtime = SessionRuntimeManager(agent.react, 3)
+        agent.session_runtime = SessionRuntimeManager(agent.react)
         agent.trigger_service = TriggerService(
             agent.trigger_store, agent.session_runtime
         )
@@ -271,11 +271,11 @@ def test_a_message_ends_with_its_run_or_its_stop(tmp_path):
     asyncio.run(scenario())
 
 
-def test_stop_while_the_chat_waits_for_its_turn(tmp_path):
-    """Three other chats work: the message left the queue, but no turn runs."""
+def test_other_busy_chats_do_not_hold_up_a_message(tmp_path):
+    """Three other chats work: the work of the app starts, and it can stop it."""
 
     async def scenario():
-        craftbot = CraftBot(tmp_path, forever, forever, forever)
+        craftbot = CraftBot(tmp_path, forever, forever, forever, forever)
         await craftbot.start()
         for number in range(3):
             other = f"other-chat-{number}"
@@ -284,7 +284,7 @@ def test_stop_while_the_chat_waits_for_its_turn(tmp_path):
         await until(lambda: len(craftbot.done) == 3)
         app = await craftbot.app()
         await app.send("m1")
-        await until(lambda: CHAT in craftbot.agent.session_runtime._turns)
+        await until(lambda: len(craftbot.done) == 4)
         await app.ask("session_stop", clientIds=["m1"])
         await until(lambda: app.ended == {"m1": "stopped"})
         await craftbot.stop()

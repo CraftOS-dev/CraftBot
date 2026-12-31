@@ -101,6 +101,15 @@ export function ConfirmBlock({ pending, width, hint }: { pending: { message: str
   )
 }
 
+/** A notice as the lines it takes, at most `max` of them. */
+export function noticeLines(notice: Notice | null, width: number, max: number): string[] {
+  if (!notice?.text) return []
+  const g = glyphs()
+  const mark = notice.tone === 'error' ? g.failed : notice.tone === 'success' ? g.done : g.bullet
+  const lines = wrapLines([`${mark} ${notice.text}`], width - 1)
+  return lines.length > max ? [...lines.slice(0, max - 1), truncate(lines.slice(max - 1).join(' '), width - 1)] : lines
+}
+
 export function NoticeLine({ notice, width }: { notice: Notice | null; width: number }) {
   if (!notice) return null
   const g = glyphs()

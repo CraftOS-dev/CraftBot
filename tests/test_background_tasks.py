@@ -641,6 +641,164 @@ def test_the_host_owns_a_tasks_process_while_it_runs(tmp_path, settings):
     asyncio.run(scenario())
 
 
+# ───────────────────────────── commands that outlast their turn ─────────────────────────────
+
+COMMAND = """
+def command(input_data):
+    import subprocess, sys
+    from agent_core.core.impl.action.background import current_task, run_process
+    process = subprocess.Popen(
+        [sys.executable, "-u", "-c", input_data["code"]],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        stdin=subprocess.DEVNULL,
+        text=True,
+        start_new_session=True,
+    )
+    outcome = run_process(current_task(), process, timeout=input_data.get("timeout"))
+    ended_well = outcome["return_code"] == 0
+    return {"status": "success" if ended_well else "error", **outcome}
+"""
+UNTIL_FILE = (
+    "import os, time\nprint('up')\n"
+    "while not os.path.exists({!r}): time.sleep(0.02)\nprint('done')"
+)
+
+
+@pytest.fixture
+def commands(harness, monkeypatch):
+    from agent_core.core.impl.action import manager as manager_module
+
+    monkeypatch.setattr(manager_module, "BACKGROUND_AFTER_S", 1.0)
+    return harness
+
+
+def test_a_command_that_ends_in_its_turn_is_an_ordinary_run(commands, tmp_path):
+    async def scenario():
+        out = await _run(
+            commands.manager, _action(COMMAND), code="print('x' * 9000)"
+        )
+        assert out["status"] == "success" and out["stdout"] == "x" * 9000
+        end = commands.events.of(EventType.ACTION_END)[-1]
+        assert end["message"].startswith("Action probe completed with output")
+        assert not commands.events.of(EventType.ACTION_BACKGROUND)
+        assert not commands.manager.background.tasks("s1") and not commands.notified
+        assert not (tmp_path / "s1").exists()
+
+    asyncio.run(scenario())
+
+
+def test_a_command_that_outlasts_its_turn_goes_on_in_the_background(commands, tmp_path):
+    async def scenario():
+        go = tmp_path / "go"
+        code = UNTIL_FILE.format(str(go))
+        out = await _run(commands.manager, _action(COMMAND), code=code)
+        assert out["status"] == "running_in_background" and out["wait_for_result"]
+        task = commands.manager.background.get("s1", out["task_id"])
+        # What it wrote in its turn is in the task's output.
+        text, _ = await asyncio.to_thread(task.read_new_output, 1000)
+        assert text == "up\n"
+        assert not commands.events.of(EventType.ACTION_END)
+        go.touch()
+        await _settle(task)
+        assert task.result["stdout"] == "up\ndone"
+        assert len(commands.events.of(EventType.ACTION_END)) == 1
+        await asyncio.sleep(0.05)
+        assert commands.notified == [(task.id, bg.ENDED)]
+
+    asyncio.run(scenario())
+
+
+def test_only_its_own_timeout_ends_a_command_in_the_background(
+    commands, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(bg, "IN_TURN_TIMEOUT_S", 1.5)
+
+    async def scenario():
+        code = UNTIL_FILE.format(str(tmp_path / "never"))
+        run = _action(COMMAND)
+        limited, free = await asyncio.gather(
+            _run(commands.manager, run, code=code, timeout=2),
+            _run(commands.manager, run, code=code),
+        )
+        tasks = commands.manager.background
+        limited = tasks.get("s1", limited["task_id"])
+        await _settle(limited)
+        assert limited.result["timed_out"] == 2
+        await asyncio.sleep(0.5)
+        free = tasks.get("s1", free["task_id"])
+        assert free.running
+        await tasks.stop(free, bg.StopReason.AGENT)
+
+    asyncio.run(scenario())
+
+
+def test_a_command_waits_in_its_turn_while_the_background_is_full(
+    commands, tmp_path, settings
+):
+    settings["max_per_session"] = 1
+
+    async def scenario():
+        go = tmp_path / "go"
+        run, tasks = _action(COMMAND), commands.manager.background
+        code = UNTIL_FILE.format(str(go))
+        first = await _run(commands.manager, run, code=code)
+        second = asyncio.ensure_future(_run(commands.manager, run, code=code))
+        await asyncio.sleep(1.5)
+        assert not second.done() and len(tasks.running("s1")) == 1
+        await tasks.stop(tasks.get("s1", first["task_id"]), bg.StopReason.AGENT)
+        # The place that came free is its own.
+        assert (await second)["status"] == "running_in_background"
+        go.touch()
+        await _settle(tasks.running("s1")[0])
+
+    asyncio.run(scenario())
+
+
+def test_a_stop_ends_a_command_in_its_turn(commands, tmp_path):
+    async def scenario():
+        pid = tmp_path / "pid"
+        code = (
+            f"import os, time\nopen({str(pid)!r}, 'w').write(str(os.getpid()))\n"
+            "time.sleep(60)"
+        )
+        run = asyncio.ensure_future(
+            _run(commands.manager, _action(COMMAND), code=code)
+        )
+        while not (pid.exists() and pid.read_text()):
+            await asyncio.sleep(0.02)
+        run.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run
+        import psutil
+
+        assert not psutil.pid_exists(int(pid.read_text()))
+        end = commands.events.of(EventType.ACTION_END)[-1]
+        assert end["action_status"] == ActionStatus.STOPPED.value
+        assert not commands.manager.inflight_ids("s1")
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX sessions")
+def test_what_a_command_leaves_running_does_not_hold_it(commands, tmp_path):
+    async def scenario():
+        go = tmp_path / "go"
+        code = (
+            "import subprocess, sys\nprint('started')\n"
+            f"subprocess.Popen([sys.executable, '-c', {UNTIL_FILE.format(str(go))!r}],"
+            " start_new_session=True)"
+        )
+        out = await _run(commands.manager, _action(COMMAND), code=code)
+        task = commands.manager.background.get("s1", out["task_id"])
+        await _settle(task, 8)
+        assert task.result["status"] == "success"
+        assert "started" in task.result["stdout"]
+        go.touch()
+
+    asyncio.run(scenario())
+
+
 # ───────────────────────────── registry and schema ─────────────────────────────
 
 

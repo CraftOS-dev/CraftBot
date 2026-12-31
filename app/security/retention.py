@@ -1,8 +1,8 @@
 """Data retention (Settings > Security > Secrets and data).
 
-With a retention period set (90 days at Enhanced, 30 at Strict), CraftBot
-deletes diagnostic records older than that: log files and the recorded LLM
-calls (prompts and responses kept for debugging). Chats, memory and the
+With a retention period set (14 days at every level), CraftBot deletes
+diagnostic records older than that: log files and the recorded LLM calls
+(prompts and responses kept for debugging). Chats, memory and the
 security audit log are never deleted by this: they are the user's data or
 the record auditors need.
 

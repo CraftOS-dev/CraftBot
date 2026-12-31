@@ -68,6 +68,10 @@ def collect_secrets(sources: Iterable[Path]) -> Tuple[str, ...]:
                 if isinstance(server, dict):
                     found.update(_strings(server.get("env")))
                     found.update(_strings(server.get("headers")))
+        elif path.name.startswith("mcp_"):
+            # The sign-in of one MCP server (app/mcp/sign_in.py). It also holds
+            # the server's address, which the log has to be able to name.
+            found.update(_strings([data.get(key) for key in MCP_SIGN_IN_SECRETS]))
         else:
             # A credential file holds nothing but credential material.
             found.update(_strings(data))
@@ -76,6 +80,7 @@ def collect_secrets(sources: Iterable[Path]) -> Tuple[str, ...]:
 
 
 SECRET_SECTIONS = ("api_keys", "aws_credentials")
+MCP_SIGN_IN_SECRETS = ("access_token", "refresh_token", "client_secret")
 
 
 def hide_secrets(settings: dict) -> dict:

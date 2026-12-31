@@ -22,6 +22,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set
 
+from app.security.files import restrict_to_owner
+
 try:
     from app.logger import logger
 except Exception:
@@ -132,6 +134,9 @@ class LLMCallStorage:
                     f"ON llm_calls({col})"
                 )
             conn.commit()
+        # Full prompts: readable by the owner only. SQLite gives its journal
+        # files the same permissions.
+        restrict_to_owner(Path(self._db_path))
 
     def insert(self, row: LLMCallRow) -> int:
         """Insert one call. Returns its row id (0 when its session was
@@ -244,11 +249,28 @@ class LLMCallStorage:
     def delete_older_than(self, cutoff: datetime) -> int:
         """Delete calls recorded before ``cutoff`` (Settings > Security
         retention). Returns how many were deleted."""
-        with sqlite3.connect(self._db_path) as conn:
-            cursor = conn.execute(
-                "DELETE FROM llm_calls WHERE timestamp < ?", (cutoff.isoformat(),)
-            )
-            return cursor.rowcount or 0
+        return self._delete_where("timestamp < ?", (cutoff.isoformat(),))
+
+    def delete_over_size(self, max_bytes: int) -> int:
+        """Delete the oldest calls until the stored ones fit ``max_bytes``.
+        Returns how many were deleted."""
+        deleted = 0
+        while True:
+            with sqlite3.connect(self._db_path, timeout=30) as conn:
+                page, pages, free = (
+                    conn.execute(f"PRAGMA {name}").fetchone()[0]
+                    for name in ("page_size", "page_count", "freelist_count")
+                )
+                if (pages - free) * page <= max_bytes:
+                    return deleted
+                count = conn.execute(
+                    "DELETE FROM llm_calls WHERE id IN "
+                    "(SELECT id FROM llm_calls ORDER BY id LIMIT ?)",
+                    (_DELETE_BATCH,),
+                ).rowcount
+            if not count:
+                return deleted
+            deleted += count
 
 
 # Global storage instance

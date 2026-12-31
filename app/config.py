@@ -75,6 +75,10 @@ def invalidate_settings_cache() -> None:
 #   model.context_window        the window of a model the catalog does not
 #                               list (local servers, custom endpoints)
 #   context.keep_recent_tokens  most recent events kept verbatim after a fold
+#   context.idle_fold_minutes   the main session is folded once it has made no
+#                               model call for this long (0: never)...
+#   context.idle_fold_percent   ...and the events a fold would collapse are at
+#                               least this share of the input budget (0: never)
 # A key that is absent takes the shipped value from _get_default_settings();
 # a key that is present but invalid is a ConfigurationError.
 
@@ -100,6 +104,8 @@ def _get_default_settings() -> Dict[str, Any]:
         "memory": {"enabled": True},
         "context": {
             "keep_recent_tokens": 20000,
+            "idle_fold_minutes": 60,
+            "idle_fold_percent": 40,
         },
         "model": {
             "llm_provider": "anthropic",
@@ -287,6 +293,34 @@ def get_keep_recent_tokens() -> int:
     """Most recent event-stream tokens kept verbatim after a fold
     (context.keep_recent_tokens); a fold keeps less when the budget is tight."""
     return _get_positive_int("context", "keep_recent_tokens")
+
+
+def _get_int_in(section: str, key: str, low: int, high: Optional[int]) -> int:
+    value = _setting(section, key)
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or value < low
+        or (high is not None and value > high)
+    ):
+        bounds = f"from {low} to {high}" if high is not None else f"of {low} or more"
+        raise ConfigurationError(
+            f"settings.json {section}.{key} must be an integer {bounds}."
+        )
+    return value
+
+
+def get_idle_fold_minutes() -> int:
+    """Minutes without a model call after which the main session is folded
+    (context.idle_fold_minutes); 0 turns the idle fold off."""
+    return _get_int_in("context", "idle_fold_minutes", 0, None)
+
+
+def get_idle_fold_percent() -> int:
+    """Share of the model's input budget, in percent, that the events a fold
+    would collapse must reach for the idle fold
+    (context.idle_fold_percent); 0 turns the idle fold off."""
+    return _get_int_in("context", "idle_fold_percent", 0, 100)
 
 
 def get_llm_provider() -> str:

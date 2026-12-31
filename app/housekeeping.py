@@ -8,6 +8,8 @@ thread keeps them in bounds: shortly after the start, then every few hours.
   when all logs together are larger than ``LOG_MAX_BYTES``.
 - LLM calls of a session that no longer exists go after the same period.
   (Deleting a chat removes its own at once: ``forget_chat``.)
+- The oldest LLM calls go when all together are larger than
+  ``LLM_CALLS_MAX_BYTES``.
 - File search indexes nobody searched for ``INDEX_MAX_IDLE_DAYS`` days go.
 - A database that is mostly empty space is rewritten without it, only while
   no session works.
@@ -37,6 +39,7 @@ from app.logger import (
 
 LOG_MAX_AGE_DAYS = 14
 LOG_MAX_BYTES = 200 * 1024 * 1024
+LLM_CALLS_MAX_BYTES = 1024 * 1024 * 1024
 INDEX_MAX_IDLE_DAYS = 14
 
 # A database is rewritten when this much of it is empty space.
@@ -143,6 +146,7 @@ def _step(name: str, work: Callable[[], int], unit: str) -> None:
 
 def run_once(is_idle: Callable[[], bool], usage_dir: Path) -> None:
     from app.security import retention
+    from app.usage.llm_call_storage import get_llm_call_storage
     from app.utils import file_index
 
     _step(
@@ -152,6 +156,11 @@ def run_once(is_idle: Callable[[], bool], usage_dir: Path) -> None:
     )
     _step("Security retention", retention.run, "records")
     _step("LLM calls of deleted sessions", prune_orphan_llm_calls, "records")
+    _step(
+        "Oldest LLM calls",
+        lambda: get_llm_call_storage().delete_over_size(LLM_CALLS_MAX_BYTES),
+        "records",
+    )
     _step(
         "Unused file indexes",
         lambda: file_index.remove_unused(INDEX_MAX_IDLE_DAYS),

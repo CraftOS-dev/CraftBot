@@ -762,6 +762,12 @@
     "needsConfig": "需要設定",
     "configure": "設定",
     "remove": "移除",
+    "signIn": "登入",
+    "cancelSignIn": "取消登入",
+    "signOut": "登出",
+    "signedIn": "已登入 {{name}}",
+    "signInFailed": "未能登入 {{name}}。請再試一次。",
+    "signInToDo": "登入 {{name}} 之前還需要完成一個步驟",
     "addServer": "新增伺服器",
     "addHint": "以 JSON 設定新增 MCP 伺服器",
     "toast": {

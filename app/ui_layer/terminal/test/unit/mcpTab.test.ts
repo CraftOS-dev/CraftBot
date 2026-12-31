@@ -4,6 +4,9 @@
  * an empty field must mean "keep the stored value", never "set it to ''".
  */
 import { describe, expect, it } from 'vitest'
+// Sets the client config, which connectKit reads when it loads.
+import './inbound'
+import { noticeLines } from '../../src/screens/settings/connectKit'
 import { envFormKeys, envKeysToSave, needsConfig } from '../../src/screens/settings/mcpEnv'
 import type { MCPServerConfig } from '../../../browser/frontend/src/store/slices/mcpSettingsSlice'
 
@@ -67,5 +70,22 @@ describe('envFormKeys', () => {
     // A profile bundle import blanks a literal header: no env key to fill.
     const s = server({ env: {}, blank_headers: ['Authorization'], needs_config: true })
     expect(envFormKeys(s)).toEqual({ keys: [], setKeys: [], blankHeaders: ['Authorization'] })
+  })
+})
+
+describe('noticeLines', () => {
+  const text = 'Create an OAuth app at the provider, then add MCP_OAUTH_CLIENT_ID to the environment variables.'
+
+  it('shows all of what the user has to do', () => {
+    const lines = noticeLines({ text, tone: 'error' }, 40, 5)
+    expect(lines.length).toBeGreaterThan(1)
+    expect(lines.every(line => line.length < 40)).toBe(true)
+    expect(lines.join(' ').replace(/\s+/g, ' ')).toContain('MCP_OAUTH_CLIENT_ID to the environment variables.')
+  })
+
+  it('stays within its lines, and takes none without a text', () => {
+    expect(noticeLines({ text, tone: 'error' }, 20, 2)).toHaveLength(2)
+    expect(noticeLines({ text: '', tone: 'error' }, 40, 5)).toEqual([])
+    expect(noticeLines(null, 40, 5)).toEqual([])
   })
 })

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
 import logging
 import threading
 
@@ -17,6 +17,14 @@ _request_pending = ContextVar("usage_request_pending", default=None)
 _pending: set = set()
 _lock = threading.Lock()
 _logger = logging.getLogger(__name__)
+
+# How many AI calls run at once, across every session and sub-agent: each runs
+# on a thread of this pool, and one more waits for a thread. Nothing else an
+# agent does (commands, web, files, approvals) takes one.
+MAX_AI_CALLS = 8
+_ai_calls = concurrent.futures.ThreadPoolExecutor(
+    max_workers=MAX_AI_CALLS, thread_name_prefix="ai-call"
+)
 
 
 def _track(future):
@@ -92,21 +100,29 @@ async def _join(futures):
         )
 
 
-async def to_thread_with_usage(function, /, *args, **kwargs):
-    """Like to_thread, but delivery completes before a successful call returns.
+async def _result(call):
+    return await asyncio.wrap_future(call)
 
-    Cancellation leaves the worker tracked: shutdown drains it before closing
-    the reporter. No request is resubmitted after an uncertain outcome.
+
+async def to_thread_with_usage(function, /, *args, **kwargs):
+    """Run an AI call on one of the AI call threads (MAX_AI_CALLS), like
+    to_thread, but delivery completes before a successful call returns.
+
+    Cancelled while it waits for a thread, the call is never made. Cancelled
+    later, the worker stays tracked: shutdown drains it before closing the
+    reporter. No request is resubmitted after an uncertain outcome.
     """
     request = []
     owner_token = _loop.set(asyncio.get_running_loop())
     pending_token = _request_pending.set(request)
     try:
-        worker = _track(
-            asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
-        )
+        call = _ai_calls.submit(copy_context().run, function, *args, **kwargs)
+        worker = _track(asyncio.create_task(_result(call)))
         try:
             return await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            call.cancel()
+            raise
         finally:
             if worker.done():
                 await _join(request)

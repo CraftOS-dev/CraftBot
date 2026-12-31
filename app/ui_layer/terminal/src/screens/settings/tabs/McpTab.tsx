@@ -32,6 +32,8 @@ import {
   formTyping,
   formValues,
   NoticeLine,
+  noticeLines,
+  toneColor,
   Row,
   str,
   useConnectKeys,
@@ -88,6 +90,8 @@ export function McpTab() {
   const [notice, showNotice] = useNotice()
   const reloading = useRef(false)
   const pendingSaves = useRef(0)
+  // The server whose sign-in waits for the user in the browser.
+  const [signingIn, setSigningIn] = useState<string | null>(null)
 
   const query = filter.text.trim().toLowerCase()
   const items = servers
@@ -95,7 +99,9 @@ export function McpTab() {
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name))
   const enabledCount = servers.filter(s => s.enabled).length
-  const listHeight = Math.max(3, height - 6)
+  // What to do before a sign-in can work takes more than one line.
+  const noticeText = noticeLines(notice, width, 5)
+  const listHeight = Math.max(3, height - 5 - Math.max(1, noticeText.length))
   const view = clampList(list, items.length, listHeight)
   const selected = items[view.index]
 
@@ -110,7 +116,7 @@ export function McpTab() {
     : []
   useTextFocus(active && (filtering || (env !== null && formTyping(env.form, envFields))))
 
-  useInbound(['mcp_list', 'mcp_enable', 'mcp_disable', 'mcp_remove', 'mcp_add_json', 'mcp_update_env'], (type, d) => {
+  useInbound(['mcp_list', 'mcp_enable', 'mcp_disable', 'mcp_sign_in', 'mcp_remove', 'mcp_add_json', 'mcp_update_env'], (type, d) => {
     const ok = d.success === true
     const error = str(d.error)
     if (type === 'mcp_list') {
@@ -119,6 +125,11 @@ export function McpTab() {
       showNotice(ok ? t('mcp.reloaded') : error || t('mcp.reloadFailed'), ok ? 'success' : 'error')
     } else if (type === 'mcp_enable' || type === 'mcp_disable') {
       if (!ok) showNotice(error || t(type === 'mcp_enable' ? 'mcp.enableFailed' : 'mcp.disableFailed'), 'error')
+    } else if (type === 'mcp_sign_in') {
+      if (d.name !== signingIn) return
+      setSigningIn(null)
+      if (ok) showNotice(t('mcp.signedIn', { name: signingIn }), 'success')
+      else showNotice(d.cancelled ? '' : str(d.to_do) || t('mcp.signInFailed', { name: signingIn }), 'error', null)
     } else if (type === 'mcp_remove') {
       showNotice(ok ? str(d.message) || t('mcp.removed') : error || t('mcp.removeFailed'), ok ? 'success' : 'error')
     } else if (type === 'mcp_add_json') {
@@ -258,6 +269,21 @@ export function McpTab() {
       dispatch(setEnabled({ name: selected.name, enabled }))
       return true
     }
+    if (input === 's' && signingIn) {
+      send('mcp_sign_in_cancel', { name: signingIn })
+      return true
+    }
+    if (input === 's' && selected.enabled && selected.sign_in === 'required') {
+      setSigningIn(selected.name)
+      showNotice(t('mcp.signingIn', { name: selected.name }), 'info', null)
+      send('mcp_sign_in', { name: selected.name })
+      return true
+    }
+    if (input === 's' && selected.sign_in === 'signed_in') {
+      send('mcp_sign_out', { name: selected.name })
+      showNotice(t('mcp.signedOut', { name: selected.name }), 'success')
+      return true
+    }
     if (input === 'e' || key.return) {
       openEnv(selected)
       return true
@@ -285,6 +311,13 @@ export function McpTab() {
         ]
       : [
           { keys: 'Space', label: t('hint.toggle') },
+          ...(signingIn
+            ? [{ keys: 's', label: t('hint.cancel') }]
+            : selected?.enabled && selected.sign_in === 'required'
+              ? [{ keys: 's', label: t('mcp.hintSignIn') }]
+              : selected?.sign_in === 'signed_in'
+                ? [{ keys: 's', label: t('mcp.hintSignOut') }]
+                : []),
           { keys: 'e', label: t('mcp.hintEnv') },
           { keys: 'a', label: t('mcp.hintAdd') },
           { keys: 'd', label: t('hint.remove') },
@@ -324,6 +357,7 @@ export function McpTab() {
       {items.slice(view.top, view.top + listHeight).map((server, i) => {
         const index = view.top + i
         const setup = needsConfig(server)
+        const signIn = server.enabled && server.sign_in === 'required'
         return (
           <Row
             key={server.name}
@@ -332,8 +366,8 @@ export function McpTab() {
             markColor={server.enabled ? ink.success : ink.muted}
             label={server.name}
             dim={!server.enabled}
-            aside={setup ? t('mcp.needsConfig') : server.enabled ? t('common.enabled') : t('common.disabled')}
-            asideColor={setup ? ink.warn : undefined}
+            aside={setup ? t('mcp.needsConfig') : signIn ? t('mcp.needsSignIn') : server.enabled ? t('common.enabled') : t('common.disabled')}
+            asideColor={setup || signIn ? ink.warn : undefined}
             width={width}
           />
         )
@@ -353,7 +387,9 @@ export function McpTab() {
           </Text>
         </Box>
       ) : null}
-      {confirm ? <ConfirmBlock pending={confirm} width={width} hint={t('common.confirmHint')} /> : <NoticeLine notice={notice} width={width} />}
+      {confirm ? <ConfirmBlock pending={confirm} width={width} hint={t('common.confirmHint')} /> : noticeText.map((line, i) => (
+        <Text key={i} color={notice ? toneColor(notice.tone) : undefined}>{line}</Text>
+      ))}
     </Box>
   )
 }
