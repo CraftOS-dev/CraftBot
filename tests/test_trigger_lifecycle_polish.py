@@ -97,7 +97,7 @@ class TestActivityLogGC:
     def test_stale_intent_downgraded_and_old_rows_removed(self, tmp_path):
         db = str(tmp_path / "sessions.db")
         log = ActivityLog(db_path=db)
-        guard = ActivityLogGuard(log)
+        guard = ActivityLogGuard(log, lambda session_id: 1)
 
         d_old_intent = guard.begin("send_gmail", {"to": "a@x.com"}, "t1")
         d_old_done = guard.begin("send_gmail", {"to": "b@x.com"}, "t1")

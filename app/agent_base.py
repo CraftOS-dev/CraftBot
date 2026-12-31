@@ -459,7 +459,9 @@ class AgentBase:
             self.event_stream_manager,
             self.context_engine,
             self.state_manager,
-            idempotency_guard=ActivityLogGuard(self.activity_log),
+            idempotency_guard=ActivityLogGuard(
+                self.activity_log, self.session_runtime.turn_id
+            ),
         )
         from app.security.gate import gate as security_gate
 
@@ -2255,6 +2257,12 @@ class AgentBase:
         """Post-turn bookkeeping: continuation or run end."""
         self.state_manager.bump_event_stream()
         self.session_manager.touch_session(session.id)
+
+        results = action_output.get("parallel_results") or [action_output]
+        if any(r.get("_idempotent_replay") for r in results):
+            # Redone after a crash, and its message was already sent: asking
+            # the agent for a reply would make it send that message again.
+            trigger.payload.pop("reply_owed", None)
 
         from app.agent_app.framework_commands import task_authority
 

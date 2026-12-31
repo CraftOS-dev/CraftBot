@@ -5,7 +5,9 @@ app.triggers.activity_log
 Activity ledger for irreversible actions.
 
 One row per attempted irreversible side effect, keyed by a deterministic
-idempotency key (session + action + content hash of the inputs):
+idempotency key (session + turn + action + content hash of the inputs). A
+turn redone after a crash or a failure keeps its id, so its repeats are
+recognized; the same message sent in another turn is a new one:
 
 - INTENT  — written BEFORE the side effect runs
 - DONE    — written after success, with the stored output + provider ref
@@ -43,7 +45,7 @@ import sqlite3
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from agent_core.core.impl.action.idempotency import GuardDecision
 
@@ -62,13 +64,6 @@ STATUS_FAILED = "FAILED"
 # dedup + audit, not bulk storage).
 MAX_STORED_OUTPUT_BYTES = 50_000
 
-# A DONE row only short-circuits an identical call for this long. The guard
-# exists to absorb crash-resume and duplicate-turn re-execution, which happen
-# within minutes; an identical call after the window is a deliberate repeat
-# ("send the same message again") and must go through. Dedup-forever is why
-# the guard was originally disabled (#404).
-DONE_DEDUP_WINDOW_SECONDS = 600.0
-
 # Output keys commonly carrying the provider's id for the side effect
 # (email message id, chat message ts, post id) — stored for audit.
 PROVIDER_REF_KEYS = ("message_id", "messageId", "id", "ts", "post_id", "email_id")
@@ -79,7 +74,10 @@ def _now_iso() -> str:
 
 
 def make_idem_key(
-    action_name: str, input_data: Dict[str, Any], session_id: Optional[str]
+    action_name: str,
+    input_data: Dict[str, Any],
+    session_id: Optional[str],
+    turn_id: Optional[int],
 ) -> str:
     """Deterministic identity of one irreversible side effect.
 
@@ -89,7 +87,7 @@ def make_idem_key(
     content = {k: v for k, v in (input_data or {}).items() if not k.startswith("_")}
     canonical = json.dumps(content, sort_keys=True, default=str)
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
-    return f"{session_id or 'conv'}:{action_name}:{digest}"
+    return f"{session_id or 'conv'}:{turn_id}:{action_name}:{digest}"
 
 
 class ActivityLog:
@@ -238,8 +236,13 @@ class ActivityLog:
 class ActivityLogGuard:
     """IdempotencyGuard implementation backed by the activity ledger."""
 
-    def __init__(self, log: ActivityLog):
+    def __init__(
+        self, log: ActivityLog, turn_id: Callable[[Optional[str]], Optional[int]]
+    ):
+        """``turn_id``: the id of the turn a session is taking now, None when
+        it is taking none (a sub-agent, which no restart brings back)."""
         self._log = log
+        self._turn_id = turn_id
         # idem_keys with an INTENT this process recorded and hasn't yet
         # complete()'d, so begin() can tell a live batch mate apart from a
         # crash-then-restart, which a fresh empty set never carries.
@@ -251,10 +254,15 @@ class ActivityLogGuard:
         input_data: Dict[str, Any],
         session_id: Optional[str],
     ) -> GuardDecision:
-        idem_key = make_idem_key(action_name, input_data, session_id)
+        turn_id = self._turn_id(session_id)
+        idem_key = make_idem_key(action_name, input_data, session_id, turn_id)
         row = self._log.get(idem_key)
 
-        if row is None or row["status"] == STATUS_FAILED:
+        if (
+            row is None
+            or row["status"] == STATUS_FAILED
+            or (row["status"] == STATUS_DONE and turn_id is None)
+        ):
             # Fresh attempt, or deliberate retake after a failed/uncertain
             # run — record intent BEFORE the side effect.
             self._log.record_intent(idem_key, action_name, session_id)
@@ -262,18 +270,8 @@ class ActivityLogGuard:
             return GuardDecision(proceed=True, idem_key=idem_key)
 
         if row["status"] == STATUS_DONE:
-            # Outside the dedup window, an identical call is a deliberate
-            # repeat, not a crash-resume duplicate — let it through.
-            try:
-                done_at = datetime.fromisoformat(row["updated_at"]).timestamp()
-            except (ValueError, TypeError):
-                done_at = 0.0
-            if time.time() - done_at > DONE_DEDUP_WINDOW_SECONDS:
-                self._log.record_intent(idem_key, action_name, session_id)
-                self._in_flight.add(idem_key)
-                return GuardDecision(proceed=True, idem_key=idem_key)
-            # This exact side effect just completed — return its stored
-            # output instead of doing it again.
+            # This turn is being redone and already did this — return its
+            # stored output instead of doing it again.
             try:
                 stored = json.loads(row["output_json"]) if row["output_json"] else {}
             except (ValueError, TypeError):
