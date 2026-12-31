@@ -103,6 +103,14 @@ def test_it_gives_up_after_the_limit(world):
     assert world.slept == [2.0, 4.0, 8.0, 16.0, 30.0, 2.0]
 
 
+def test_a_frozen_agent_is_started_again_and_the_report_says_so(world):
+    world.codes = [supervisor.EXIT_FROZEN, 0]
+    assert world.run() == 0
+    assert world.launches == 2
+    text = _reports()[0].read_text(encoding="utf-8")
+    assert "Cause: it did not respond for 5 minutes" in text
+
+
 def test_rare_crashes_never_reach_the_limit(world):
     world.codes = [1] * 12 + [0]
     real = world.launch

@@ -6,6 +6,11 @@ short pause that doubles with each failure, and not more than
 ``FAILURE_LIMIT`` failures in ``FAILURE_WINDOW_S``. Queued work survives a
 crash in the trigger store, so the new process continues it.
 
+An agent that is still there but frozen counts as a crash too: it shows every
+``ALIVE_EVERY_S`` that its event loop runs, and is killed after
+``FROZEN_AFTER_S`` without a sign. Not while it starts or exits: both can take
+long.
+
 Not a crash: an exit with code 0 (/exit, an update), Ctrl+C, and an agent
 that never finished its first start (its error is on the screen, and it would
 fail again). Nothing is restarted or reported either once the CraftBot that
@@ -23,11 +28,13 @@ from __future__ import annotations
 import os
 import platform
 import signal
+import subprocess
+import threading
 import time
 from collections import deque
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Tuple
 
 from app import instance, paths
 
@@ -39,6 +46,11 @@ _MAX_DELAY_S = 30.0
 #: Exit code after the last allowed failure. The systemd unit does not
 #: restart CraftBot for it (craftbot.py).
 EXIT_GAVE_UP = 86
+
+ALIVE_EVERY_S = 10
+FROZEN_AFTER_S = 5 * 60
+#: The exit code run_agent gets for an agent that was killed because it froze.
+EXIT_FROZEN = 87
 
 MAX_REPORTS = 5
 _LOG_TAIL_LINES = 80
@@ -81,6 +93,8 @@ def stopped_by_user(code: int) -> bool:
 
 
 def describe_exit(code: int) -> str:
+    if code == EXIT_FROZEN:
+        return f"it did not respond for {FROZEN_AFTER_S // 60} minutes"
     if os.name == "nt":
         name = _WINDOWS_CODES.get(code)
         text = f"0x{code:08X}" if code >= 2**31 else str(code)
@@ -160,6 +174,72 @@ def take_new_reports() -> List[Path]:
     if new:
         (REPORTS_DIR / _SHOWN_FILE).write_text(new[-1].name, encoding="utf-8")
     return new
+
+
+# ── Freezes ─────────────────────────────────────────────────────────────
+
+
+async def show_alive() -> None:
+    """Runs in the agent from its ready marker on: gives the marker a new time
+    for as long as the event loop runs. Cancelled when the agent exits, and
+    the time 0 then says it is not watched any more."""
+    import asyncio
+
+    try:
+        while True:
+            _set_alive(None)
+            await asyncio.sleep(ALIVE_EVERY_S)
+    finally:
+        _set_alive((0, 0))
+
+
+def _set_alive(times: Optional[Tuple[int, int]]) -> None:
+    try:
+        os.utime(paths.AGENT_READY_FILE, times)
+    except OSError:
+        pass
+
+
+def _alive_at() -> float:
+    try:
+        return paths.AGENT_READY_FILE.stat().st_mtime
+    except OSError:
+        return 0
+
+
+def wait_for_agent(process: subprocess.Popen) -> int:
+    """The exit code of a started agent; EXIT_FROZEN if it had to be killed."""
+    frozen = threading.Event()
+    threading.Thread(
+        target=_kill_when_frozen, args=(process, _alive_at(), frozen), daemon=True
+    ).start()
+    code = process.wait()
+    return EXIT_FROZEN if frozen.is_set() else code
+
+
+def _kill_when_frozen(
+    process: subprocess.Popen, before: float, frozen: threading.Event
+) -> None:
+    """``before`` is the time an earlier agent left on the marker: until it
+    changes, this one is still starting."""
+    last, silent = before, 0
+    while True:
+        # Rounds are counted, not clock time: a computer that slept for hours
+        # is one round late, not frozen.
+        time.sleep(ALIVE_EVERY_S)
+        if process.poll() is not None:
+            return
+        now = _alive_at()
+        silent = silent + 1 if now and now == last != before else 0
+        last = now
+        # Without the CraftBot that started it, nothing would start it again.
+        if (
+            silent * ALIVE_EVERY_S >= FROZEN_AFTER_S
+            and instance.live_pid(instance.read_pid_record()) is not None
+        ):
+            frozen.set()
+            process.kill()
+            return
 
 
 # ── Restart ─────────────────────────────────────────────────────────────

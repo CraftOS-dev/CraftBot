@@ -5385,6 +5385,7 @@ class AgentBase:
         sys.stdout.flush()
         sys.stderr.flush()
 
+        alive = asyncio.create_task(supervisor.show_alive())
         try:
             from app.browser import BrowserInterface
 
@@ -5397,6 +5398,7 @@ class AgentBase:
             keep_awake.start()
             await interface.start()
         finally:
+            alive.cancel()
             keep_awake.stop()
             # Stop the per-session loops first so no turn is mid-flight while
             # we persist (claimed rows re-deliver at next boot regardless).
