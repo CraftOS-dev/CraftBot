@@ -352,7 +352,7 @@ class WindowsShellTests(unittest.TestCase):
 
     def test_a_background_task_runs_past_the_commands_timeout(self):
         result, output = self.run_as_background_task(
-            lambda source: self.cmd(source, timeout=1),
+            lambda source: self.cmd(source, timeout=1, run_in_background=True),
             "ping -n 3 127.0.0.1 >nul && echo done",
         )
         self.assertEqual(result["status"], "success", result)

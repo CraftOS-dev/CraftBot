@@ -15,7 +15,8 @@ class BackgroundMode(str, Enum):
     """Whether a call of an action may go on as a background task.
 
     ``never``: every call finishes inside its turn (the default).
-    ``optional``: the model chooses per call (``run_in_background``).
+    ``optional``: the model chooses per call (``run_in_background``); a call
+    that does not ask goes on in the background once it outlasts its turn.
     """
 
     NEVER = "never"
@@ -43,8 +44,8 @@ BACKGROUND_INPUT_SCHEMA: Dict[str, Dict[str, Any]] = {
         "type": "boolean",
         "required": False,
         "description": (
-            "With run_in_background: whether this run waits for the task "
-            "(default true). When true and you end your turn while it is "
+            "Whether this run waits for the call while it is a background "
+            "task (default true). When true and you end your turn while it is "
             "still running, the run waits and continues when you are "
             "notified. Set false for a process that keeps running, such as "
             "a dev server or a watcher."

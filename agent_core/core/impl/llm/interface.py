@@ -1679,6 +1679,17 @@ class LLMInterface:
         """This session's last request as the provider reported it."""
         return self._last_requests.get(f"{task_id}:{call_type}")
 
+    def last_request_at(self, task_id: str) -> Optional[float]:
+        """Epoch seconds when this session's most recent request started, of
+        any call type; None when it has made none."""
+        prefix = f"{task_id}:"
+        starts = [
+            request.started_at
+            for key, request in self._last_requests.items()
+            if key.startswith(prefix)
+        ]
+        return max(starts) if starts else None
+
     def fits_context(
         self, task_id: str, call_type: str, system_prompt: Optional[str], pending: str
     ) -> bool:

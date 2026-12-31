@@ -135,7 +135,7 @@ class SecurityPolicy:
     # ── Secrets and data ──
     scrub_child_env: bool = False
     log_prompts: bool = True
-    retention_days: int = 0  # 0 keeps everything
+    retention_days: int = 14  # 0: no age limit
 
     # ── Channels ──
     # Only these senders' emails reach the agent (exact addresses). Empty:
@@ -193,7 +193,6 @@ _PRESETS: Dict[SecurityLevel, Dict[str, Any]] = {
         "protect_os_credentials": True,
         "guard_memory": True,
         "log_prompts": False,
-        "retention_days": 90,
     },
     SecurityLevel.STRICT: {
         "auto_mode": False,
@@ -214,7 +213,6 @@ _PRESETS: Dict[SecurityLevel, Dict[str, Any]] = {
         "protect_os_credentials": True,
         "guard_memory": True,
         "log_prompts": False,
-        "retention_days": 30,
     },
 }
 

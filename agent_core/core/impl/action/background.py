@@ -5,8 +5,9 @@ core.impl.action.background
 Background tasks: action calls that keep running after their turn.
 
 A call of an action that may run in the background (``BackgroundMode``)
-returns a handle with a task id at once, and the task runs on while the
-agent continues, until it ends or is stopped. Its output goes to a
+returns a handle with a task id, at once when the call asks for it, else
+when it is still running after BACKGROUND_AFTER_S, and the task runs on while
+the agent continues, until it ends or is stopped. Its output goes to a
 file the agent reads with ``task_output``; when it ends, its action_end goes
 to the session's event stream and the session is notified through the
 trigger queue (an idle session starts a run, a waiting run continues). The
@@ -38,7 +39,12 @@ the action function), from the event loop or a worker thread alike:
 from __future__ import annotations
 
 import asyncio
+import codecs
+import io
+import os
 import secrets
+import signal
+import subprocess
 import threading
 import time
 from collections import deque
@@ -47,13 +53,13 @@ from contextvars import ContextVar, Token
 from enum import Enum
 from pathlib import Path
 from typing import (
-    TYPE_CHECKING,
     Any,
     Awaitable,
     BinaryIO,
     Callable,
     Deque,
     Dict,
+    Iterator,
     List,
     Optional,
     Tuple,
@@ -61,9 +67,6 @@ from typing import (
 
 from agent_core.core.event_stream.event import ActionStatus, EventType
 from agent_core.utils.logger import logger
-
-if TYPE_CHECKING:
-    import subprocess
 
 
 # ───────────────────────────── Settings ─────────────────────────────
@@ -132,6 +135,18 @@ PROGRESS = "progress"
 NOTIFIED = "notified"
 ENDED = "ended"
 
+# How long a call that may run in the background stays in its turn before it
+# goes on as a background task.
+BACKGROUND_AFTER_S = 60.0
+
+# How long a command that is still in its turn may run when its call set no
+# timeout. Only one the limits keep there gets this far; in the background a
+# command runs until it ends.
+IN_TURN_TIMEOUT_S = 600.0
+
+# Threads for the calls still in their turn, on top of max_running.
+IN_TURN_THREADS = 16
+
 # How often the chat's view of a task's progress may change.
 _PROGRESS_INTERVAL_S = 0.5
 
@@ -179,6 +194,7 @@ class BackgroundTask:
         wait_for_result: bool,
         output_path: Optional[Path],
         carry: Dict[str, Any],
+        in_background: bool = True,
     ) -> None:
         self._registry = registry
         self.id = task_id
@@ -188,6 +204,9 @@ class BackgroundTask:
         self.wait_for_result = wait_for_result
         self.output_path = output_path
         self.carry = dict(carry)
+        # False while the call is still in its turn: until it goes on in the
+        # background (BackgroundTasks.started) it is no task to anyone else.
+        self.in_background = in_background
         self.started_at = time.time()
         self.ended_at: Optional[float] = None
         self.state: str = RUNNING
@@ -204,6 +223,7 @@ class BackgroundTask:
         self._inbox_ready: Optional[asyncio.Event] = None
         self._read_offset = 0
         self._output: Optional[BinaryIO] = None
+        self._held: List[str] = []  # output written while in its turn
         self._notes: List[str] = []
         self._last_note_at = 0.0
         self._note_handle: Optional[asyncio.TimerHandle] = None
@@ -246,8 +266,10 @@ class BackgroundTask:
         if not text or self.output_path is None:
             return
         with self._lock:
-            if self.running:
+            if self.running and self.in_background:
                 self._append_output(text)
+            elif self.running:
+                self._held.append(text)
 
     def progress(self, detail: Optional[str] = None) -> None:
         """Set the task's status line in the chat. UI only: the model never
@@ -256,7 +278,8 @@ class BackgroundTask:
             return
         if detail is not None:
             self.detail = detail.strip()[:300] or self.detail
-        self._registry._call_on_loop(self._registry._queue_progress, self)
+        if self.in_background:
+            self._registry._call_on_loop(self._registry._queue_progress, self)
 
     def notify(self, text: str) -> None:
         """Tell the agent something now: it is logged to the session's event
@@ -466,7 +489,8 @@ class BackgroundTasks:
         so long tasks never hold the threads foreground actions run on."""
         if self._pool is None:
             self._pool = ThreadPoolExecutor(
-                max_workers=max(1, int(setting("max_running"))),
+                # Every task at the limit, and the calls still in their turn.
+                max_workers=max(1, int(setting("max_running"))) + IN_TURN_THREADS,
                 thread_name_prefix="background-task",
             )
         return self._pool
@@ -502,8 +526,10 @@ class BackgroundTasks:
         wait_for_result: bool,
         output_dir: Optional[Path],
         carry: Dict[str, Any],
+        in_background: bool = True,
     ) -> BackgroundTask:
-        """Register a new task (on the event loop)."""
+        """A new task (on the event loop), registered unless it starts in its
+        turn (``in_background`` False; ``started`` registers it then)."""
         self._loop = asyncio.get_running_loop()
         self._prune()
         with self._lock:
@@ -519,13 +545,24 @@ class BackgroundTasks:
                 wait_for_result=wait_for_result,
                 output_path=(output_dir / f"{task_id}.log") if output_dir else None,
                 carry=carry,
+                in_background=in_background,
             )
-            self._tasks[task_id] = task
+            if in_background:
+                self._tasks[task_id] = task
         task._done = asyncio.Event()
         task._inbox_ready = asyncio.Event()
         return task
 
     def started(self, task: BackgroundTask) -> None:
+        """The task runs in the background from now on (on the event loop):
+        its session has it, with the output it wrote in its turn."""
+        with task._lock:
+            task.in_background = True
+            held, task._held = "".join(task._held), []
+            if held:
+                task._append_output(held)
+        with self._lock:
+            self._tasks[task.id] = task
         self._emit(STARTED, task)
 
     # ── Lookup ──
@@ -597,7 +634,8 @@ class BackgroundTasks:
                 handle.cancel()
         if task._done is not None:
             task._done.set()
-        self._emit(ENDED, task)
+        if task.in_background:
+            self._emit(ENDED, task)
         return True
 
     def notifies_on_end(self, task: BackgroundTask) -> bool:
@@ -791,10 +829,33 @@ class BackgroundTasks:
 # ───────────────────────────── Child processes ─────────────────────────────
 
 
+def _as_it_comes(stream: Any) -> Iterator[str]:
+    """What a process writes to a text pipe, a block at a time as it arrives:
+    line by line, a million lines would slow every session down."""
+    decoder = io.IncrementalNewlineDecoder(
+        codecs.getincrementaldecoder(stream.encoding)(stream.errors), translate=True
+    )
+    for data in iter(lambda: stream.buffer.read1(65536), b""):
+        yield decoder.decode(data)
+    yield decoder.decode(b"", final=True)
+
+
+def _ask_to_stop(process: "subprocess.Popen") -> None:
+    """Give a command past its time half a second to clean up (POSIX)."""
+    if os.name == "nt":
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+        process.wait(timeout=0.5)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def run_process(
     task: BackgroundTask,
     process: "subprocess.Popen",
     *,
+    timeout: Optional[float] = None,
     tail_chars: int = 4000,
 ) -> Dict[str, Any]:
     """Drive a child process as a background task's work (worker thread).
@@ -803,20 +864,26 @@ def run_process(
     newest line is the task's status line), and a stop kills its tree.
     ``process`` must have been started with text-mode pipes for stdout and
     stderr, and stdin from the null device (a prompt reads end-of-file). It
-    runs until it exits or the task is stopped. Returns
-    ``{return_code, stdout, stderr, stopped}``, the streams' last
-    ``tail_chars`` characters each.
+    runs until it exits, the task is stopped, or it has run for ``timeout``
+    seconds (None: no limit in the background, IN_TURN_TIMEOUT_S in its turn).
+    What it started and left running keeps running. Returns
+    ``{return_code, stdout, stderr, stopped, timed_out}`` (``timed_out``: the
+    limit it ran past, or None), the streams whole when it ended in its turn,
+    else their last ``tail_chars`` characters each.
     """
     task.register_process(process)
-    tails: Dict[str, str] = {"stdout": "", "stderr": ""}
+    kept: Dict[str, List[str]] = {"stdout": [], "stderr": []}
+    timed_out: Optional[float] = None
 
     def pump(stream: Any, key: str) -> None:
         try:
-            for line in iter(stream.readline, ""):
-                task.write_output(line)
-                tails[key] = (tails[key] + line)[-tail_chars:]
-                if line.strip():
-                    task.progress(line)
+            for text in _as_it_comes(stream):
+                task.write_output(text)
+                kept[key].append(text)
+                if task.in_background or not task.running:
+                    kept[key] = ["".join(kept[key])[-tail_chars:]]
+                if text.strip():
+                    task.progress(text.rstrip().rsplit("\n", 1)[-1])
         except (OSError, ValueError):
             pass
         finally:
@@ -833,26 +900,43 @@ def run_process(
     for thread in pumps:
         thread.start()
 
+    started = time.monotonic()
     try:
         while process.poll() is None:
-            if task.cancelled():
-                # The stop kills the tree (task.kill_key); wait for the exit.
+            elapsed = time.monotonic() - started
+            limit = timeout
+            if limit is None and not task.in_background:
+                limit = IN_TURN_TIMEOUT_S
+            if limit is not None and elapsed >= limit:
+                timed_out = limit
+                _ask_to_stop(process)
+            if timed_out is not None or task.cancelled():
+                # Killed here too: a stop made as it started missed it.
+                _stop_work(task.kill_key)
                 try:
                     process.wait(timeout=10)
                 except Exception:
                     pass
                 break
-            time.sleep(0.2)
+            # A quick command is seen to end at once; a long one costs nothing.
+            time.sleep(min(0.2, 0.001 + elapsed / 20))
     finally:
+        # The output ends with the command, unless something it left running
+        # holds the pipes.
+        until = time.monotonic() + 5
         for thread in pumps:
-            thread.join(timeout=5)
+            thread.join(timeout=max(0.0, until - time.monotonic()))
         task.unregister_process(process)
 
+    texts = {key: "".join(lines) for key, lines in kept.items()}
+    if task.in_background:
+        texts = {key: text[-tail_chars:] for key, text in texts.items()}
     return {
         "return_code": process.returncode,
-        "stdout": tails["stdout"].strip(),
-        "stderr": tails["stderr"].strip(),
+        "stdout": texts["stdout"].strip(),
+        "stderr": texts["stderr"].strip(),
         "stopped": task.cancelled(),
+        "timed_out": timed_out,
     }
 
 

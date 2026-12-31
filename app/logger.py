@@ -208,6 +208,7 @@ def ensure_session_log_sink(session_id: str):
             backtrace=True,
             diagnose=False,
             enqueue=True,
+            watch=True,  # housekeeping may delete the log of an idle session
             rotation="50 MB",
             retention="14 days",
         )

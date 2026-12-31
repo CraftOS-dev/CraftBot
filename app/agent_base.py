@@ -100,6 +100,7 @@ from agent_core import (
 )
 from agent_core.core.models.reasoning import ReasoningChoice
 from agent_core.core.session import Session, SessionType, MAIN_SESSION_ID
+from app.idle_fold import IdleFold
 from agent_core.core.state.session import StateSession
 from app.context_engine import ContextEngine
 from app.state.state_manager import StateManager
@@ -617,6 +618,18 @@ class AgentBase:
         # Sessions whose event stream a user-requested fold is summarizing
         # (fold_session); the chat input's context button shows it.
         self.folding_sessions: set[str] = set()
+        # Folds main while it is idle (app/idle_fold.py); started with the
+        # session runtime.
+        self._idle_fold = IdleFold(
+            is_active=lambda: (
+                self.session_runtime.is_session_active(MAIN_SESSION_ID)
+                or MAIN_SESSION_ID in self.folding_sessions
+            ),
+            last_request_at=lambda: self.llm.last_request_at(MAIN_SESSION_ID),
+            foldable_share=lambda: self.action_router.foldable_share(MAIN_SESSION_ID),
+            fold=lambda: self.fold_session(MAIN_SESSION_ID, on_history=False),
+        )
+        self._idle_fold_task: Optional[asyncio.Task] = None
         # Chat sessions with an auto-title request in flight: one at a time.
         self.titling_sessions: set[str] = set()
         self._extra_system_prompt: str = self._load_extra_system_prompt()
@@ -826,9 +839,12 @@ class AgentBase:
             self._persist_llm_session(session_id)
             return True
 
-    async def fold_session(self, session_id: str) -> Optional[int]:
+    async def fold_session(
+        self, session_id: str, *, on_history: bool = True
+    ) -> Optional[int]:
         """Summarize a session's event stream now (/fold, the chat input's
-        context menu): the fold a request that would not fit gets, early.
+        context menu, main gone idle): the fold a request that would not fit
+        gets, early. ``on_history``: see ActionRouter.fold_session.
 
         Waits for a decision in flight (ActionRouter.fold_session), and the
         session's next request starts afresh from the folded stream, so it is
@@ -841,7 +857,9 @@ class AgentBase:
         self.folding_sessions.add(session_id)
         await self._notify_session_updated(session_id)
         try:
-            freed = await self.action_router.fold_session(session_id)
+            freed = await self.action_router.fold_session(
+                session_id, on_history=on_history
+            )
             if freed:
                 self._persist_session_stream(session_id)
             return freed
@@ -5245,6 +5263,9 @@ class AgentBase:
             logger.warning(f"[RESTORE] Activity log GC failed: {e}")
 
         await self.session_runtime.start()
+        self._idle_fold_task = asyncio.create_task(
+            self._idle_fold.run(), name="idle-fold"
+        )
         if not self.framework_host.restoring:
             self.framework_host.restoring = asyncio.create_task(
                 self.framework_host.startup()
@@ -5385,6 +5406,8 @@ class AgentBase:
             # Stop the per-session loops first so no turn is mid-flight while
             # we persist (claimed rows re-deliver at next boot regardless).
             self.is_running = False
+            if self._idle_fold_task is not None:
+                self._idle_fold_task.cancel()
             try:
                 await self.framework_host.close()
             except Exception as e:
