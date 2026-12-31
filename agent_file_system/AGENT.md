@@ -87,7 +87,7 @@ AGENT_APP_*                   other workflow sources
 RESTART_NOTICE                app restarted; react() returns early
 ```
 
-Trigger producers: the scheduler ([app/config/scheduler_config.json](app/config/scheduler_config.json)), UI and external-comms listeners (user messages), and the framework itself — `_finalize_turn` queues a RUN_CONTINUATION whenever your turn does not end the run. Actions do not enqueue triggers. `wait` is a background task capped at 60 seconds: the call returns at once and you are notified when the time is up.
+Trigger producers: the scheduler ([app/config/scheduler_config.json](app/config/scheduler_config.json)), UI and external-comms listeners (user messages), and the framework itself — `_finalize_turn` queues a RUN_CONTINUATION whenever your turn does not end the run. Actions do not enqueue triggers. `wait` is a background task: the call returns at once and you are notified when the time is up.
 
 ### Trigger aggregation
 
@@ -138,7 +138,7 @@ If a workflow pre-check skips the turn but the aggregated batch also carried use
 
 ### Waiting for the user
 
-There is no wait-for-reply state. To ask the user something, make the question your final `send_message` — the run ends and the session sleeps until the next input wakes it as a NEW run in the same session (same event stream, so context carries over). Attach `questions` so the user can answer with one click (see `## Communication Rules`). The `wait` action is only for short background pauses (max 60s) between actions.
+There is no wait-for-reply state. To ask the user something, make the question your final `send_message` — the run ends and the session sleeps until the next input wakes it as a NEW run in the same session (same event stream, so context carries over). Attach `questions` so the user can answer with one click (see `## Communication Rules`). The `wait` action is only for pauses between actions.
 
 ### Force-stop
 
