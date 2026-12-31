@@ -1055,17 +1055,6 @@ class ActionRouter:
                 attempt_feedback = self._parse_error_feedback(
                     attempt + 1, raw_response, feedback_error
                 )
-            except LLMConsecutiveFailureError:
-                if reply_attempt is not None and reply_attempt.has_started:
-                    # The reply broke off after its actions started: they are
-                    # the decision (the next request meets the failure latch).
-                    logger.warning(
-                        "[REPLY STREAM] Provider failed after the reply's actions "
-                        "started; keeping the started actions"
-                    )
-                    return reply_attempt.salvage()
-                # Fatal: LLM is in a broken state - re-raise immediately, do not retry
-                raise
             except LLMContextOverflowError:
                 # The request could not fit (pre-flight, or the provider said so).
                 # Fold once and retry with a prompt rendered from the folded stream.
@@ -1101,6 +1090,17 @@ class ActionRouter:
                     reason="overflow",
                 )
                 continue
+            except LLMConsecutiveFailureError:
+                if reply_attempt is not None and reply_attempt.has_started:
+                    # The reply broke off after its actions started: they are
+                    # the decision (the next request meets the failure latch).
+                    logger.warning(
+                        "[REPLY STREAM] Provider failed after the reply's actions "
+                        "started; keeping the started actions"
+                    )
+                    return reply_attempt.salvage()
+                # Fatal: LLM is in a broken state - re-raise immediately, do not retry
+                raise
             except RuntimeError as e:
                 if reply_attempt is not None and reply_attempt.has_started:
                     # Asking again would run the started actions a second time.

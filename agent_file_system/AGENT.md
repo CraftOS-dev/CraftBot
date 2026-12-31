@@ -535,12 +535,12 @@ QUOTA         account / monthly usage cap            DO NOT retry: the run halts
 RATE_LIMIT    provider throttling                    Retryable after a delay.
 SERVER        provider 5xx, temporary                Retryable. Usually transient.
 CONNECTION    timeout / network                      Retryable once connectivity is back.
-CONTEXT_      request exceeds context window         Auto-handled: the harness folds (summarizes)
-OVERFLOW                                             the event stream once, then retries. Still too
-                                                     big means the request cannot fit the model's
-                                                     window (for a model the catalog does not list,
-                                                     model.context_window may be set too small);
-                                                     surface that, do not hand-retry.
+CONTEXT_      request exceeds context window,        Auto-handled: the harness folds (summarizes)
+OVERFLOW      by our count or the provider's         the event stream, in parts if needed, then
+                                                     retries. Still too big halts the run: the
+                                                     request cannot fit the model's window (for a
+                                                     model the catalog does not list,
+                                                     model.context_window may be set wrong).
 BAD_REQUEST / other                                  Investigate before retrying.
 UNKNOWN
 ```

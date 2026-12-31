@@ -31,7 +31,10 @@ from agent_core.core.event_stream.event import (
     EventType,
 )
 from agent_core.core.protocols.llm import LLMInterfaceProtocol
-from agent_core.core.impl.llm.errors import LLMRateLimitedError
+from agent_core.core.impl.llm.errors import (
+    LLMContextOverflowError,
+    LLMRateLimitedError,
+)
 from agent_core.core.impl.llm.redaction import redact_text
 from agent_core.core.prompts import EVENT_STREAM_SUMMARIZATION_PROMPT
 from agent_core.core.impl.event_stream._stop_words import ENGLISH_STOP_WORDS
@@ -958,6 +961,36 @@ class EventStream:
                 self.last_fold = FoldRecord(at=time.time(), freed_tokens=freed)
             return freed
 
+    def _summary_of(self, chunk: List[EventRecord], previous: Optional[str]) -> str:
+        """The standalone summary call: ``chunk`` on top of the ``previous``
+        summary. Events too many for one request are summarized half by half,
+        each half on top of the summary so far."""
+        prompt = EVENT_STREAM_SUMMARIZATION_PROMPT.format(
+            window=f"{chunk[0].ts.isoformat()} to {chunk[-1].ts.isoformat()}",
+            previous_summary=previous or "(none)",
+            compact_lines="\n".join(r.compact_line() for r in chunk),
+        )
+        try:
+            # json_mode=False: this prompt asks for a prose summary, and
+            # forcing a provider's JSON mode onto it degenerates (DeepSeek
+            # returns whitespace-only output that reads as empty).
+            reply = self.llm.generate_response(
+                user_prompt=prompt,
+                prompt_name="EVENT_STREAM_SUMMARIZATION",
+                json_mode=False,
+            )
+        except LLMContextOverflowError:
+            if len(chunk) < 2:
+                raise
+            half = len(chunk) // 2
+            logger.info(
+                f"[EventStream] {len(chunk)} events do not fit one summary call; "
+                f"summarizing them in two parts"
+            )
+            older = self._summary_of(chunk[:half], previous)
+            return older and self._summary_of(chunk[half:], older)
+        return (reply or "").strip()
+
     def _summarize(
         self,
         keep_tokens: int,
@@ -1078,19 +1111,6 @@ class EventStream:
             self._clear_sync_points("fold")
             return
 
-        first_ts = chunk[0].ts
-        last_ts = chunk[-1].ts
-        window = f"{first_ts.isoformat()} to {last_ts.isoformat()}"
-
-        compact_lines = "\n".join(r.compact_line() for r in chunk)
-        previous_summary = self.head_summary or "(none)"
-
-        prompt = EVENT_STREAM_SUMMARIZATION_PROMPT.format(
-            window=window,
-            previous_summary=previous_summary,
-            compact_lines=compact_lines,
-        )
-
         try:
             # Skip LLM call if the LLM is already in a consecutive failure state
             max_failures = getattr(self.llm, "_max_consecutive_failures", 5)
@@ -1121,19 +1141,7 @@ class EventStream:
                         "falling back to the standalone summary call"
                     )
             if not new_summary:
-                # json_mode=False: this prompt asks for a prose summary, and
-                # forcing a provider's JSON mode onto it degenerates (DeepSeek
-                # returns whitespace-only output that reads as empty).
-                llm_output = self.llm.generate_response(
-                    user_prompt=prompt,
-                    prompt_name="EVENT_STREAM_SUMMARIZATION",
-                    json_mode=False,
-                )
-                new_summary = (llm_output or "").strip()
-
-                logger.debug(
-                    f"[EVENT STREAM SUMMARIZATION] llm_output_len={len(llm_output or '')}"
-                )
+                new_summary = self._summary_of(chunk, self.head_summary)
 
             if not new_summary:
                 logger.warning(

@@ -4,6 +4,10 @@
 Every transport reads its provider's stop reason into the result's
 ``cut_off``, and the interface hands it on with the reply text (LLMReply),
 so the action router can warn the agent through its event stream.
+
+A reply of which nothing was written, because thinking took the whole limit,
+is asked for once more with less thinking. The same request used to be sent
+three times, each billed in full, and the error blamed the API key.
 """
 
 from __future__ import annotations
@@ -12,6 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests import test_context_budget as budget
+from agent_core.core.impl.llm.errors import LLMConsecutiveFailureError
 from agent_core.core.impl.llm.interface import LLMInterface, LLMReply
 from agent_core.core.impl.llm.transports import (
     anthropic_messages,
@@ -140,3 +146,74 @@ def test_the_interface_hands_the_flag_on_with_the_reply(cut_off):
     )
     assert isinstance(reply, LLMReply)
     assert reply == '{"a": 1}' and reply.cut_off is cut_off
+
+
+# ── thinking took the whole limit ────────────────────────────────────────────
+
+
+class _Thinker:
+    """A Claude that writes a reply only at a low thinking level, or never."""
+
+    def __init__(self, replies=True):
+        self.messages = self
+        self.replies = replies
+        self.efforts = []
+
+    def create(self, **kwargs):
+        effort = kwargs.get("output_config", {}).get("effort")
+        self.efforts.append(effort)
+        answered = self.replies and effort == "low"
+        block = SimpleNamespace(type="text", text='{"a": 1}')
+        return SimpleNamespace(
+            content=[block] if answered else [SimpleNamespace(type="thinking")],
+            stop_reason="end_turn" if answered else "max_tokens",
+            usage=SimpleNamespace(
+                input_tokens=5,
+                output_tokens=5,
+                cache_creation_input_tokens=0,
+                cache_read_input_tokens=0,
+            ),
+        )
+
+
+def _ask(iface, sessions):
+    if not sessions:
+        return iface.generate_response("SYSTEM", "u", log_response=False)
+    iface.create_session_cache("s1", "action_selection", "SYSTEM")
+    return iface.generate_response_with_session(
+        "s1", "action_selection", "u", log_response=False
+    )
+
+
+@pytest.mark.parametrize("sessions", [True, False])
+def test_it_is_asked_for_once_more_with_less_thinking(sessions):
+    claude = _Thinker()
+    iface = budget._make("anthropic", "claude-sonnet-5-5", claude)
+    assert _ask(iface, sessions) == '{"a": 1}'
+    assert claude.efforts == ["high", "low"]
+    if sessions:  # one exchange joined the history, not two
+        assert len(iface._session_histories["s1:action_selection"]) == 2
+    # Only this reply: the next one thinks as before.
+    _ask(iface, sessions)
+    assert claude.efforts[2] == "high"
+
+
+@pytest.mark.parametrize("sessions", [True, False])
+def test_when_that_does_not_help_the_run_stops_and_says_why(sessions):
+    claude = _Thinker(replies=False)
+    iface = budget._make("anthropic", "claude-sonnet-5-5", claude)
+    with pytest.raises(LLMConsecutiveFailureError) as stopped:
+        _ask(iface, sessions)
+    assert claude.efforts == ["high", "low"]
+    message = stopped.value.last_error_info.message
+    assert "used its whole output limit on thinking" in message
+    assert "API key" not in message
+    assert iface._consecutive_failures == 0
+
+
+def test_a_model_whose_thinking_we_do_not_control_is_asked_once():
+    claude = _Thinker(replies=False)
+    iface = budget._make("anthropic", "claude-unknown", claude)
+    with pytest.raises(LLMConsecutiveFailureError):
+        _ask(iface, sessions=False)
+    assert len(claude.efforts) == 1
