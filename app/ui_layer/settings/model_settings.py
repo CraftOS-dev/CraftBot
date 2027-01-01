@@ -796,7 +796,8 @@ def get_provider_models(
     with supports_model_discovery. OpenAI-standard providers and the local
     servers answer GET {base_url}/models with a bearer; Anthropic and Gemini
     answer at their profile's model_list_url with their own key header and
-    response shape. Ids that are not chat models are left out.
+    response shape. A profile's public list (model_list_is_public) is read
+    without a key. Ids that are not chat models are left out.
 
     Returns {success, models: [id,...], error?}, newest first. Never raises.
     """
@@ -814,10 +815,12 @@ def get_provider_models(
     if not url:
         settings = _load_settings()
         url = settings.get("endpoints", {}).get(profile.settings_endpoint_key)
+    public_list = False
     if url:
         list_url = f"{url.rstrip('/')}/models"
     elif profile.model_list_url:
         list_url = profile.model_list_url
+        public_list = profile.model_list_is_public
     elif profile.default_base_url:
         list_url = f"{profile.default_base_url.rstrip('/')}/models"
     else:
@@ -826,8 +829,8 @@ def get_provider_models(
     # Resolve a key: explicit, else the stored one, else a placeholder for
     # keyless local servers (which ignore auth). A provider that needs a key
     # and has none (or only a subscription sign-in) is not asked at all.
-    key = api_key
-    if not key:
+    key = None if public_list else api_key
+    if not key and not public_list:
         try:
             from app.config import get_api_key
 
@@ -836,11 +839,13 @@ def get_provider_models(
             key = None
     if not key and not profile.requires_api_key:
         key = "local"
-    if not key:
+    if not key and not public_list:
         return {"success": False, "models": [], "error": "No API key configured."}
 
     params: Dict[str, Any] = {}
-    if profile.wire == "anthropic_messages":
+    if public_list:
+        headers = {}
+    elif profile.wire == "anthropic_messages":
         headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
         params["limit"] = 1000
     elif profile.wire == "gemini_native":

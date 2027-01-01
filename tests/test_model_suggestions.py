@@ -246,3 +246,55 @@ def test_no_request_without_a_key(http, monkeypatch):
     result = model_settings.get_provider_models("anthropic")
     assert result["success"] is False and result["models"] == []
     assert http.calls == []
+
+
+def test_public_list_is_read_without_the_key(http, monkeypatch):
+    """TrustedRouter's list is public: it fills the dropdown before a key is
+    saved, and a saved or typed key is not sent for it."""
+    http.body = {
+        "data": [
+            {"id": "z-ai/glm-5.4", "created": 100},
+            {"id": "openai/gpt-6.1-sol", "created": 200},
+            {"name": "no id"},
+        ]
+    }
+    expected = {"success": True, "models": ["openai/gpt-6.1-sol", "z-ai/glm-5.4"]}
+    assert model_settings.get_provider_models("trustedrouter") == expected
+    typed = model_settings.get_provider_models("trustedrouter", api_key="sk-typed")
+    assert typed == expected
+    for call in http.calls:
+        assert call["url"].startswith("https://api.trustedrouter.com/v1/models?")
+        assert call["headers"] == {}
+
+    import app.config
+
+    monkeypatch.setattr(app.config, "get_api_key", lambda provider: "")
+    assert model_settings.get_provider_models("trustedrouter") == expected
+
+
+def test_public_list_rule_stops_at_a_changed_base_url(http):
+    http.body = {"data": [{"id": "z-ai/glm-5.4"}]}
+    model_settings.get_provider_models(
+        "trustedrouter", base_url="https://proxy.example/v1"
+    )
+    (call,) = http.calls
+    assert call["url"] == "https://proxy.example/v1/models"
+    assert call["headers"] == {"Authorization": "Bearer sk-test"}
+
+
+@pytest.mark.parametrize(
+    "provider, url",
+    [
+        ("trustedrouter", "https://api.trustedrouter.com/v1/key"),
+        ("deepseek", "https://api.deepseek.com/models"),
+    ],
+)
+def test_connection_test_reads_an_endpoint_that_checks_the_key(http, provider, url):
+    """A public model list answers any key, so it can't prove one."""
+    from agent_core.core.models import connection_tester
+
+    result = connection_tester.test_provider_connection(provider, api_key="sk-typed")
+    assert result["success"], result
+    (call,) = http.calls
+    assert call["url"] == url
+    assert call["headers"] == {"Authorization": "Bearer sk-typed"}

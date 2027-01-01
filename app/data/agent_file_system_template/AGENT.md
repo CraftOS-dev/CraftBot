@@ -1744,7 +1744,7 @@ api_keys:
   google: string                 (Gemini API key — note the key is "google", provider is "gemini")
   byteplus: string
   deepseek / minimax / moonshot / grok / glm / fugu / openrouter: string
-  groq / mistral / together / fireworks / cerebras / huggingface / nvidia / perplexity: string
+  groq / mistral / together / fireworks / cerebras / huggingface / nvidia / perplexity / trustedrouter: string
 
 extra_api_keys:                  ({ "<provider>": ["key2", ...] }; used while the primary key cools down)
 

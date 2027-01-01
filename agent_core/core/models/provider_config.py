@@ -89,6 +89,12 @@ class ProviderProfile:
     # to append /models to (OpenAI, Anthropic, Gemini). The request's auth
     # and response shape follow ``wire``.
     model_list_url: Optional[str] = None
+    # True when ``model_list_url`` is public: discovery reads it without a
+    # key, so the dropdown fills before one is saved and no key is sent.
+    model_list_is_public: bool = False
+    # Path the connection test reads to check a key when no model is given. A
+    # public model list answers any key, so it cannot be the check.
+    key_check_path: str = "/models"
     # Model ids the settings model fields suggest, per interface, best first.
     # Hand-picked from what this version knows (model_catalog.json, i.e.
     # models.dev, plus the defaults): current general models, no special
@@ -734,6 +740,59 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
             InterfaceType.EMBEDDING: None,
             InterfaceType.IMAGE_GEN: None,
             InterfaceType.VIDEO_GEN: None,
+        },
+    ),
+    "trustedrouter": ProviderProfile(
+        key="trustedrouter",
+        session_accumulation=True,
+        streams_usage=True,
+        api_key_env="TRUSTEDROUTER_API_KEY",
+        base_url_env="TRUSTEDROUTER_BASE_URL",
+        default_base_url="https://api.trustedrouter.com/v1",
+        display_name="TrustedRouter",
+        error_display_name="TrustedRouter",
+        settings_key="trustedrouter",
+        connection_test_model="deepseek/deepseek-v4-flash",
+        supports_model_discovery=True,
+        # The full list also holds embedding, image and speech models. The
+        # compact view keeps every model's id at under half the size.
+        model_list_url=(
+            "https://api.trustedrouter.com/v1/models"
+            "?output_modalities=text&view=compact"
+        ),
+        model_list_is_public=True,
+        key_check_path="/key",
+        supports_prompt_cache_key=True,
+        # TrustedRouter refuses a field the chosen model does not take, and
+        # many listed models take neither temperature nor json_object: the
+        # server's temperature and prompt-instructed JSON work on all of them.
+        fixed_temperature=OMIT_TEMPERATURE,
+        supports_json_object=False,
+        default_headers={"X-Title": "CraftBot"},
+        default_models={
+            InterfaceType.LLM: "deepseek/deepseek-v4-flash",
+            # DeepSeek V4 Flash takes text only.
+            InterfaceType.VLM: "google/gemini-3.8-flash",
+            InterfaceType.EMBEDDING: None,
+            InterfaceType.IMAGE_GEN: None,
+            InterfaceType.VIDEO_GEN: None,
+        },
+        suggested_models={
+            InterfaceType.LLM: (
+                "deepseek/deepseek-v4-flash",
+                "anthropic/claude-sonnet-5.5",
+                "openai/gpt-6.1-sol",
+                "google/gemini-3.8-flash",
+                "z-ai/glm-5.4",
+                "moonshotai/kimi-k3.1-pro",
+                "trustedrouter/auto",
+            ),
+            InterfaceType.VLM: (
+                "google/gemini-3.8-flash",
+                "anthropic/claude-sonnet-5.5",
+                "openai/gpt-6.1-sol",
+                "moonshotai/kimi-k3.1-pro",
+            ),
         },
     ),
     "bedrock": ProviderProfile(

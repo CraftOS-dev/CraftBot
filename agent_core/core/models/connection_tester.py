@@ -462,7 +462,7 @@ def _test_openai_compat(
             model=model,
             timeout=timeout,
         )
-    # No model → /models list (auth-only).
+    # No model → /models list, or the profile's key_check_path (auth-only).
     display = _DISPLAY.get(provider, provider)
     if not api_key:
         return {
@@ -471,10 +471,12 @@ def _test_openai_compat(
             "provider": provider,
             "error": "Missing API key",
         }
+    profile = get_registry().get(provider)
+    path = profile.key_check_path if profile is not None else "/models"
     try:
         with httpx.Client(timeout=timeout) as client:
             response = client.get(
-                f"{base_url.rstrip('/')}/models",
+                f"{base_url.rstrip('/')}{path}",
                 headers={"Authorization": f"Bearer {api_key}"},
             )
         if response.status_code == 200:

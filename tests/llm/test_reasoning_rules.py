@@ -666,6 +666,20 @@ def test_openrouter_openai_row(monkeypatch):
     assert payload["max_tokens"] == 32_000
 
 
+def test_trustedrouter_sends_only_fields_every_model_takes(monkeypatch):
+    _, payload = _one_call(monkeypatch, "trustedrouter", "openai/gpt-5.2")
+    assert payload["reasoning_effort"] == "high"
+    assert "reasoning" not in payload.get("extra_body", {})
+    assert payload["max_tokens"] == 32_000
+    # A model without a row sends no effort; temperature and json_object are
+    # left out for all of them.
+    _, unruled = _one_call(monkeypatch, "trustedrouter", "vendor/new-model")
+    assert "reasoning_effort" not in unruled
+    for sent in (payload, unruled):
+        assert "temperature" not in sent
+        assert "response_format" not in sent
+
+
 def test_anthropic_default_level(monkeypatch):
     _, payload = _one_call(monkeypatch, "anthropic", "claude-opus-5-5")
     assert payload["thinking"] == {"type": "adaptive"}

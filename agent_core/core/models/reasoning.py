@@ -653,6 +653,50 @@ _OPENROUTER_OPENAI_MAX_MANDATORY = replace(
     _OPENROUTER_OPENAI_MAX, off=None, temperature=TemperaturePolicy.OMIT_ALWAYS
 )
 
+# ── TrustedRouter (``reasoning_effort``) ──
+# Levels: live GET https://api.trustedrouter.com/v1/models ``reasoning``
+# (supported_efforts; "mandatory" models cannot be turned off, and models with
+# default_enabled false do not reason unless asked). The Claude 4.5 slugs list
+# no efforts, so they have no row. GPT models do not list temperature.
+
+_TRUSTEDROUTER_MODELS = "https://api.trustedrouter.com/v1/models"
+_TRUSTEDROUTER_CLAUDE_46 = replace(
+    _OPENROUTER_CLAUDE_46, wire=ReasoningWire.EFFORT, source=_TRUSTEDROUTER_MODELS
+)
+_TRUSTEDROUTER_CLAUDE_ALWAYS_THINKING = replace(
+    _OPENROUTER_CLAUDE_ALWAYS_THINKING,
+    wire=ReasoningWire.EFFORT,
+    source=_TRUSTEDROUTER_MODELS,
+)
+#: GPT-5.2 and GPT-5.4 do not reason unless asked.
+_TRUSTEDROUTER_OPENAI_XHIGH = replace(
+    _OPENROUTER_OPENAI_XHIGH,
+    wire=ReasoningWire.EFFORT,
+    provider_default=None,
+    source=_TRUSTEDROUTER_MODELS,
+    off=ReasoningOff.OMIT,
+    temperature=TemperaturePolicy.OMIT_ALWAYS,
+)
+_TRUSTEDROUTER_OPENAI_GPT51 = replace(
+    _TRUSTEDROUTER_OPENAI_XHIGH, levels=("low", "medium", "high")
+)
+_TRUSTEDROUTER_OPENAI_GPT55 = replace(
+    _TRUSTEDROUTER_OPENAI_XHIGH, provider_default="medium", off=ReasoningOff.EXPLICIT
+)
+_TRUSTEDROUTER_OPENAI_MAX = replace(
+    _TRUSTEDROUTER_OPENAI_GPT55, levels=("low", "medium", "high", "xhigh", "max")
+)
+_TRUSTEDROUTER_OPENAI_MAX_MANDATORY = replace(_TRUSTEDROUTER_OPENAI_MAX, off=None)
+_TRUSTEDROUTER_DEEPSEEK_V4 = ReasoningRule(
+    wire=ReasoningWire.EFFORT,
+    levels=("high", "xhigh"),
+    provider_default=None,
+    source=_TRUSTEDROUTER_MODELS,
+    output_tokens=_EFFORT_OUTPUT_TOKENS,
+    extended_output_tokens=_EFFORT_EXTENDED_OUTPUT_TOKENS,
+    off=ReasoningOff.OMIT,
+)
+
 # ── Google Gemini (generateContent ``thinkingConfig``) ──
 # https://ai.google.dev/gemini-api/docs/generate-content/thinking. 2.5 models
 # take a token budget only (thinkingLevel is a 400 on them); flash and
@@ -1033,6 +1077,35 @@ REASONING_RULES: Mapping[str, Mapping[str, ReasoningRule]] = {
             "openai/gpt-6-astra",
             "openai/gpt-6.1-sol",
         ),
+    ),
+    "trustedrouter": _surface(
+        _models(
+            _TRUSTEDROUTER_CLAUDE_46,
+            "anthropic/claude-sonnet-4.6",
+            "anthropic/claude-opus-4.6",
+        ),
+        _models(
+            _TRUSTEDROUTER_CLAUDE_ALWAYS_THINKING,
+            "anthropic/claude-sonnet-5.5",
+            "anthropic/claude-opus-5.5",
+        ),
+        _models(_TRUSTEDROUTER_OPENAI_GPT51, "openai/gpt-5.1"),
+        _models(_TRUSTEDROUTER_OPENAI_XHIGH, "openai/gpt-5.2", "openai/gpt-5.4"),
+        _models(_TRUSTEDROUTER_OPENAI_GPT55, "openai/gpt-5.5"),
+        _models(
+            _TRUSTEDROUTER_OPENAI_MAX,
+            "openai/gpt-5.6-sol",
+            "openai/gpt-5.6-terra",
+            "openai/gpt-5.6-luna",
+            "openai/gpt-6-sol",
+            "openai/gpt-6-luna",
+        ),
+        _models(
+            _TRUSTEDROUTER_OPENAI_MAX_MANDATORY,
+            "openai/gpt-6-astra",
+            "openai/gpt-6.1-sol",
+        ),
+        _models(_TRUSTEDROUTER_DEEPSEEK_V4, "deepseek/deepseek-v4-flash"),
     ),
     "gemini": _surface(
         _models(_GEMINI_25_PRO, "gemini-2.5-pro"),

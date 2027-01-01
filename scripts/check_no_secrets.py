@@ -28,6 +28,7 @@ SECRET_PATTERNS = {
     "openai": re.compile(r"sk-proj-[A-Za-z0-9_\-]{20,}"),
     "openai-legacy": re.compile(r"sk-[A-Za-z0-9]{40,}"),
     "openrouter": re.compile(r"sk-or-v1-[A-Za-z0-9]{20,}"),
+    "trustedrouter": re.compile(r"sk-tr-v1-[A-Za-z0-9_\-]{20,}"),
     "aws-access-key": re.compile(r"AKIA[0-9A-Z]{16}"),
     "xai": re.compile(r"xai-[A-Za-z0-9]{20,}"),
     "groq": re.compile(r"gsk_[A-Za-z0-9]{20,}"),
