@@ -13,6 +13,8 @@ with the CLI's --json-schema:
 * when no reply matched, what the model wrote is returned as text so the
   router's own correction runs; with nothing written, the call fails as
   before;
+* the request asks for that call, not for JSON text, so the first reply is
+  one the CLI accepts;
 * calls without a schema are sent and read exactly as before.
 """
 
@@ -165,13 +167,14 @@ RETRY_LINES = [
 def cli(monkeypatch):
     """Records each run's args; answers with ``cli.lines`` (and code)."""
     monkeypatch.setattr(claude_code, "has_credential", lambda: True)
-    state = SimpleNamespace(lines=[], code=0, args=[])
+    state = SimpleNamespace(lines=[], code=0, args=[], sent=[])
 
     def output():
         return "".join(json.dumps(line) + "\n" for line in state.lines)
 
     def run_cli(args, **kwargs):
         state.args.append(list(args))
+        state.sent.append(kwargs["input"])
         return SimpleNamespace(returncode=state.code, stdout=output())
 
     def open_cli(args, **kwargs):
@@ -273,6 +276,22 @@ def test_the_preamble_asks_for_the_system_prompts_format_not_a_chat_reply():
     preamble = _content([{"role": "user", "content": "hi"}])[0]["text"]
     assert "format the system prompt asks for" in preamble
     assert "not as a message to the user" in preamble
+
+
+def test_a_call_with_a_schema_asks_for_the_tool_the_cli_accepts(cli):
+    """Asked for text, the model writes text, which the CLI rejects: the same
+    reply is then written again in a second request."""
+    cli.lines = [_result(structured_output=SECOND, result="plain answer")]
+    _ask()
+    _ask(schema=None)
+    (asked, *conversation), (as_text, *same) = (
+        json.loads(sent)["message"]["content"] for sent in cli.sent
+    )
+    assert f"by calling the {STRUCTURED_OUTPUT} tool" in asked["text"]
+    assert "Never write that object as text" in asked["text"]
+    assert "exactly the format" not in asked["text"]
+    assert STRUCTURED_OUTPUT not in as_text["text"]
+    assert conversation == same
 
 
 # ─────────────────────────── retries ───────────────────────────
