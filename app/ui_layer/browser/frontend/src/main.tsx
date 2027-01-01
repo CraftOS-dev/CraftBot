@@ -11,11 +11,13 @@ import { ToastProvider } from './contexts/ToastContext'
 import { store } from './store'
 import { startPresence } from './store/socket/presence'
 import { startPerfMonitor } from './utils/perfMonitor'
+import { keepPhoneNotified } from './utils/phoneNotifications'
 import './i18n/config'
 import './styles/global.css'
 
 startPerfMonitor()
 startPresence()
+void keepPhoneNotified()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

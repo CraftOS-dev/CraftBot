@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import time
 from types import SimpleNamespace
 
@@ -624,6 +625,16 @@ def test_a_phone_at_an_earlier_address_asks_with_its_session(store):
     asyncio.run(with_phone_access(store, body))
 
 
+def test_the_page_that_asks_goes_back_to_where_the_app_was():
+    from app.phone import pages
+
+    text, _headers = pages.welcome_page("key")
+    assert "query.get('to')" in text and "location.replace(target)" in text
+    # Each name is declared once: two would stop the whole script.
+    for name in ("query", "target", "identity", "$", "home"):
+        assert len(re.findall(rf"(?:const|,) {re.escape(name)} = ", text)) == 1, name
+
+
 def test_the_phones_worker_carries_its_waiting_page():
     from app.phone import pages
 
@@ -1002,7 +1013,7 @@ def test_a_question_during_a_run_notifies(ready, clock, sent):
 def test_no_notification_for_what_the_user_saw(ready, clock, sent):
     async def run():
         ready.observe(answer())
-        ready.user_active()
+        ready.user_active("window")
         ready.observe(SEEN)
         await clock.settle()
 
@@ -1017,11 +1028,57 @@ def test_an_open_window_with_nobody_there_does_not_count(ready, clock, sent):
 
 
 def test_it_waits_while_the_user_is_busy_elsewhere_in_craftbot(ready, clock, sent):
-    ready.user_active()
+    ready.user_active("window")
     left_at = clock.now
     observed(ready, clock, answer())
     assert len(sent) == 1
     assert clock.now - left_at >= access_module._ACTIVE_S
+
+
+@pytest.mark.parametrize("left_first", [True, False])
+def test_it_does_not_wait_for_a_minimised_window(ready, clock, sent, left_first):
+    async def run():
+        ready.user_active("window")
+        clock.now += 1
+        if left_first:
+            ready.user_left("window", idle_s=0)
+            clock.now += 1
+        ready.observe(answer())
+        # The window marks the open chat as seen, minimised or not.
+        ready.observe(SEEN)
+        if not left_first:
+            clock.now += 1
+            ready.user_left("window", idle_s=5)
+        await clock.settle()
+
+    asked_at = clock.now
+    asyncio.run(run())
+    assert len(sent) == 1
+    assert clock.now - asked_at < 10
+
+
+def test_who_saw_the_answer_and_then_left_is_not_notified(ready, clock, sent):
+    async def run():
+        ready.user_active("window")
+        ready.observe(answer())
+        ready.observe(SEEN)
+        clock.now += 3
+        # The last input came after the answer, and was not reported yet.
+        ready.user_left("window", idle_s=1)
+        await clock.settle()
+
+    asyncio.run(run())
+    assert sent == []
+
+
+def test_it_waits_while_another_window_is_in_use(ready, clock, sent):
+    ready.user_active("window")
+    ready.user_active("phone")
+    ready.user_left("window", idle_s=0)
+    asked_at = clock.now
+    observed(ready, clock, answer())
+    assert len(sent) == 1
+    assert clock.now - asked_at >= access_module._ACTIVE_S
 
 
 def approval(**values):
@@ -1078,7 +1135,7 @@ def test_use_through_another_app_counts_as_use():
             pass
 
     async def used(*kinds):
-        uses, channels = [], []
+        uses, left, channels = [], [], []
 
         async def nothing(*args):
             pass
@@ -1094,10 +1151,14 @@ def test_use_through_another_app_counts_as_use():
                 handle=nothing,
                 detach=detach,
             ),
-            _phone=SimpleNamespace(user_active=lambda: uses.append(1)),
+            _phone=SimpleNamespace(
+                user_active=lambda ws: uses.append(ws), user_left=left.append
+            ),
             run_task=asyncio.ensure_future,
         )
-        await BrowserAdapter._serve_acp(adapter, Socket(*kinds))
+        socket = Socket(*kinds)
+        await BrowserAdapter._serve_acp(adapter, socket)
+        assert left == [socket] and set(uses) <= {socket}
         return len(uses)
 
     assert asyncio.run(used("session_open", "status", "session_list")) == 0

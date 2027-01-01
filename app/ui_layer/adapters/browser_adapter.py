@@ -291,6 +291,32 @@ def _make_static_or_spa(dist: Path, backend_port: Optional[int] = None):
     return _static_or_spa
 
 
+def _row_for_windows(row: Dict[str, Any]) -> Dict[str, Any]:
+    """An action's row without its input and output: no window shows them, and
+    with them the first message to a phone was many megabytes. The to-do list
+    of the terminal is read from its action's input."""
+    if row.get("itemType") != "action":
+        return row
+    is_todos = re.sub(r"[\s-]+", "_", row.get("name", "").lower()) == "update_todos"
+    left_out = ("output",) if is_todos else ("input", "output")
+    return {k: v for k, v in row.items() if k not in left_out}
+
+
+def _for_windows(message: Dict[str, Any]) -> Dict[str, Any]:
+    """A broadcast as the windows get it. Apps connected through ACP show more
+    of an action (acp_clients.py)."""
+    data = message.get("data")
+    if message.get("type") in ("action_add", "action_update"):
+        return {**message, "data": _row_for_windows(data)}
+    if message.get("type") == "agent_stream" and data.get("actions"):
+        actions = [
+            {k: v for k, v in action.items() if k != "input"}
+            for action in data["actions"]
+        ]
+        return {**message, "data": {**data, "actions": actions}}
+    return message
+
+
 # Named here: Windows can have another type registered for .js, and a browser
 # refuses scripts that come as one.
 _COMPRESSED_TYPES = {
@@ -866,6 +892,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
         """Broadcast an action_update for an item's current state."""
         data = {
             "id": item.id,
+            "itemType": item.item_type,
             "status": item.status,
             "sessionId": item.session_id,
             "completedAt": (
@@ -1814,12 +1841,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                             # reply only fails to arrive when the loop is blocked.
                             channel.send_json({"type": "pong"})
                         elif data.get("type") == "user_active":
-                            self._phone.user_active()
+                            self._phone.user_active(ws)
+                        elif data.get("type") == "user_left":
+                            self._phone.user_left(ws, float(data["idleMs"]) / 1000)
                         elif data.get("type") == "client_hello":
                             self._handle_client_hello(channel, data)
                         else:
                             if data.get("type") in _USER_INPUT:
-                                self._phone.user_active()
+                                self._phone.user_active(ws)
                             self._dispatch_in_lane(ws, data)
                     elif msg.type == WSMsgType.ERROR:
                         break
@@ -1857,6 +1886,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             if mini_browser is not None:
                 mini_browser.forget(ws)
             self._phone_clients.pop(ws, None)
+            self._phone.user_left(ws)
             closing = self._channels.pop(ws, None)
             if closing is not None:
                 if closing.client == "mascot":
@@ -1894,9 +1924,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     channel.send_json({"type": "pong"})
                 else:
                     if data.get("type") in _USER_INPUT:
-                        self._phone.user_active()
+                        self._phone.user_active(ws)
                     self.run_task(self._acp.handle(ws, data))
         finally:
+            self._phone.user_left(ws)
             await self._acp.detach(ws)
 
     def run_task(self, work: Any) -> asyncio.Task:
@@ -4444,7 +4475,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                         m.to_dict() for m in await self._chat.load_session(session.id)
                     ],
                     "actions": [
-                        BrowserActionPanelComponent._item_payload(item)
+                        _row_for_windows(
+                            BrowserActionPanelComponent._item_payload(item)
+                        )
                         for item in await self._action_panel.load_session(session.id)
                     ],
                 },
@@ -9104,7 +9137,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         self._acp.deliver(message)
         if not self._channels:
             return
-        text = json.dumps(message)
+        text = json.dumps(_for_windows(message))
         for channel in list(self._channels.values()):
             channel.send_text(text)
 
@@ -10245,7 +10278,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             "lastSeenMessageIds": last_seen_message_ids,
             # Recent activity items (per-session inline feed); each carries sessionId.
             "actions": [
-                BrowserActionPanelComponent._item_payload(a)
+                _row_for_windows(BrowserActionPanelComponent._item_payload(a))
                 for a in self._action_panel.get_recent_items()
             ],
             "status": self._status_bar.get_status(),

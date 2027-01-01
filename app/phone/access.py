@@ -8,7 +8,7 @@ CraftBot's own.
 A notification goes out for what waits for the user: an answer, a question,
 an error, a request for approval. It is held back while someone uses
 CraftBot, because they see it there, and sent when they stop without having
-seen it.
+seen it. Who minimises CraftBot has stopped.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ _RETRY_S = (5, 300)
 #: Someone uses CraftBot when their last input is not older than this.
 _ACTIVE_S = 60
 _FIRST_LOOK_S = 4
-_LOOK_S = 10
+_LOOK_S = 2
 _CHAT_TTL_S = 24 * 3600
 _PREVIEW_CHARS = 180
 
@@ -126,6 +126,8 @@ class PhoneAccess:
         self.status = OFF
 
         self._active_at = float("-inf")
+        #: What is in use (a window, a phone, an app) -> its last input.
+        self._in_use: Dict[Any, float] = {}
         self._seen_at: Dict[str, float] = {}
         self._open_approvals: Set[str] = set()
         # A message can come twice (a draft, then the final text).
@@ -353,12 +355,21 @@ class PhoneAccess:
         """Whether a request for approval reaches a phone."""
         return self.status == ON and bool(self.store.subscriptions())
 
-    def user_active(self) -> None:
-        """Someone just used CraftBot, on this computer or on a phone."""
-        self._active_at = time.monotonic()
+    def user_active(self, where: Any) -> None:
+        """Someone just used CraftBot in ``where``: the connection of a
+        window on this computer, of a phone or of another app."""
+        self._active_at = self._in_use[where] = time.monotonic()
+
+    def user_left(self, where: Any, idle_s: Optional[float] = None) -> None:
+        """Nobody sees this window any more: it is minimised, covered or
+        closed. Its last input was ``idle_s`` ago (None: as last reported)."""
+        self._in_use.pop(where, None)
+        if idle_s is not None:
+            self._active_at = max(self._active_at, time.monotonic() - idle_s)
 
     def _is_active(self) -> bool:
-        return time.monotonic() - self._active_at < _ACTIVE_S
+        since = time.monotonic() - _ACTIVE_S
+        return any(at > since for at in self._in_use.values())
 
     def observe(self, message: Dict[str, Any]) -> None:
         """See a message that goes to CraftBot's interfaces, and notify the

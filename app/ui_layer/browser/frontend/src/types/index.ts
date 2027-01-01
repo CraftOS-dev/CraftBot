@@ -300,6 +300,7 @@ export type WSMessageType =
   | 'session_cleared'
   | 'session_seen'
   | 'user_active'
+  | 'user_left'
   // Settings → Phone
   | 'phone_get'
   | 'phone_state'

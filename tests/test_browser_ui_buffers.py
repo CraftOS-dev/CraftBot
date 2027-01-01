@@ -5,12 +5,17 @@ database is never touched.
 """
 
 import asyncio
+import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
+from types import SimpleNamespace
+
 from app.ui_layer.adapters.browser_adapter import (
     BrowserActionPanelComponent,
+    BrowserAdapter,
     BrowserChatComponent,
+    _for_windows,
 )
 from app.ui_layer.adapters.session_buffer import (
     SESSION_BUFFER_LIMIT,
@@ -131,3 +136,64 @@ def test_activity_buffer_is_bounded_and_keeps_running_items():
     assert len(recent) == SESSION_BUFFER_LIMIT + 1
     assert recent[0] is running
     assert recent[-1].id == "done-599"
+
+
+def _item(item_id, name, item_type="action"):
+    return ActionItem(
+        id=item_id,
+        name=name,
+        status="running",
+        item_type=item_type,
+        session_id="a",
+        input_data='{"path": "x"}',
+        output_data="a long text",
+    )
+
+
+def test_windows_get_no_input_and_output_of_an_action():
+    """They show neither. With both, the first message to a phone was many
+    megabytes. Apps connected through ACP show them, and get them."""
+    to_windows, to_apps = [], []
+    adapter = BrowserAdapter.__new__(BrowserAdapter)
+    adapter._phone = SimpleNamespace(observe=lambda message: None)
+    adapter._acp = SimpleNamespace(deliver=to_apps.append)
+    channel = SimpleNamespace(
+        send_text=lambda text: to_windows.append(json.loads(text))
+    )
+    adapter._channels = {"ws": channel}
+    panel = BrowserActionPanelComponent.__new__(BrowserActionPanelComponent)
+    panel._adapter = adapter
+    panel._items, panel._pending_background = [], {}
+    panel._trim_at, panel._storage = SESSION_BUFFER_LIMIT, None
+
+    async def run():
+        for item in (
+            _item("1", "read_file"),
+            _item("2", "update todos"),
+            _item("3", "Reasoning", "reasoning"),
+        ):
+            await panel.add_item(item)
+        await panel.update_item_data("1", output="more", error="It failed.")
+        await panel.update_item_data("3", output="a thought")
+
+    asyncio.run(run())
+    rows = [message["data"] for message in to_windows]
+    assert [("input" in row, "output" in row) for row in rows] == [
+        (False, False),
+        (True, False),  # the terminal draws the to-do list from it
+        (True, True),
+        (False, False),
+        (False, True),
+    ]
+    assert rows[3]["error"] == "It failed." and rows[4]["output"] == "a thought"
+    assert to_apps[0]["data"]["input"] == '{"path": "x"}'
+    assert to_apps[3]["data"]["output"] == "more"
+
+
+def test_windows_get_no_input_of_an_action_being_written():
+    action = {"id": "1", "name": "write_file", "description": "Write", "input": "{}"}
+    data = {"sessionId": "a", "reasoning": None, "actions": [action]}
+    message = {"type": "agent_stream", "data": data}
+    [shown] = _for_windows(message)["data"]["actions"]
+    assert shown == {"id": "1", "name": "write_file", "description": "Write"}
+    assert "input" in action

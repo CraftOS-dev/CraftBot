@@ -150,7 +150,7 @@ _ENTER_SCRIPT = """
   if (!joined) return location.replace('/phone/pair')
   // The first start from an iPhone's home screen: only there can it be asked
   // for notifications.
-  goOn(query.get('home') && !joined.notifications ? '/phone/welcome?auto=1' : target)
+  goOn(query.get('home') && !joined.notifications ? '/phone/welcome' : target)
 })()
 """
 
@@ -199,11 +199,11 @@ def enter_page() -> Tuple[str, Dict[str, str]]:
 
 
 _WELCOME_SCRIPT = """
-const $ = id => document.getElementById(id), query = new URLSearchParams(location.search)
+const $ = id => document.getElementById(id)
 const home = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
-const open = () => location.replace('/')
+const open = () => location.replace(target)
 const show = name => { for (const s of document.querySelectorAll('section')) s.hidden = s.id !== name }
 const bytes = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
 const post = (path, value) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) })
@@ -237,10 +237,12 @@ async function turnOn() {
 $('on').onclick = turnOn
 $('test').onclick = () => post('/phone/test', {})
 $('install').onclick = async () => { $('install').hidden = true; await install.prompt() }
-for (const button of document.querySelectorAll('.open')) button.onclick = () => { localStorage.setItem('craftbot.phone.asked', '1'); open() }
+for (const button of document.querySelectorAll('.open')) button.onclick = open
+// "Not now" holds while the permission is what it is now: the app on the home
+// screen asks by itself (phoneNotifications.ts).
+$('later').onclick = () => { if (home) localStorage.setItem('craftbot.phone.declined', Notification.permission); open() }
 
-if (query.get('auto') && localStorage.getItem('craftbot.phone.asked')) open()
-else if (apple && !home) show('apple')
+if (apple && !home) show('apple')
 else if (!supported) show('unsupported')
 else if (Notification.permission === 'denied') show('blocked')
 else if (Notification.permission === 'granted') subscribe().then(() => show('done'), () => show('ask'))
@@ -254,7 +256,7 @@ def welcome_page(sender_key: str) -> Tuple[str, Dict[str, str]]:
     body = (
         f'<section id="ask" hidden><h1>{_t("phone_notify_title")}</h1><p>{_t("phone_notify_text")}</p>'
         f'<button class="main" id="on">{_t("phone_notify_on")}</button>'
-        f'<button class="open">{_t("phone_notify_later")}</button><p role="alert" id="problem"></p></section>'
+        f'<button id="later">{_t("phone_notify_later")}</button><p role="alert" id="problem"></p></section>'
         f'<section id="apple" hidden><h1>{_t("phone_apple_title")}</h1><p>{_t("phone_apple_text")}</p>'
         f'<ol>{steps}</ol><button class="open">{_t("phone_apple_skip")}</button></section>'
         f'<section id="blocked" hidden><h1>{_t("phone_blocked_title")}</h1><p>{_t("phone_blocked_text")}</p>{open_button}</section>'
@@ -264,9 +266,8 @@ def welcome_page(sender_key: str) -> Tuple[str, Dict[str, str]]:
         f'<button id="test">{_t("phone_test")}</button></section>'
     )
     data = {"key": sender_key, "failed": tui("phone_notify_failed")}
-    return _page(
-        tui("phone_connected_title"), body, _WELCOME_SCRIPT, data, manifest=True
-    )
+    script = _identity() + _GO_ON + _WELCOME_SCRIPT
+    return _page(tui("phone_connected_title"), body, script, data, manifest=True)
 
 
 def removed_page() -> Tuple[str, Dict[str, str]]:
