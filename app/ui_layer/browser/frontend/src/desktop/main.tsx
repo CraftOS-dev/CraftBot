@@ -7,6 +7,7 @@ import { WebSocketProvider } from '../contexts/WebSocketContext'
 import { MascotAgentProvider, MascotColorsOnPage } from '../features/mascot'
 import { store } from '../store'
 import { sayHello } from '../store/socket/desktopApp'
+import { startPresence } from '../store/socket/presence'
 import '../i18n/config'
 import '../styles/global.css'
 import './page.css'
@@ -24,6 +25,7 @@ dark.addEventListener('change', applyTheme)
 
 host.loaded()
 sayHello('mascot')
+startPresence()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

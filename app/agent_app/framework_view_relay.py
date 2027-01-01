@@ -45,7 +45,7 @@ BESIDE_HEADER = "X-CraftBot-Beside"
 REPORTER = """(() => {
   if (window.__craftbotView) return;
   window.__craftbotView = true;
-  const prefix = __PREFIX__;
+  const prefix = __PREFIX__, flags = __FLAGS__;
   const jar = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
   Object.defineProperty(document, 'cookie', {
     configurable: true,
@@ -53,9 +53,10 @@ REPORTER = """(() => {
       .filter(pair => pair.startsWith(prefix)).map(pair => pair.slice(prefix.length)).join('; '),
     set: value => {
       const [pair, ...attributes] = String(value).split(';').map(part => part.trim());
-      jar.set.call(document, [prefix + pair, ...attributes
-        .filter(part => !/^(domain|secure|partitioned)\\b/i.test(part))
-        .map(part => /^samesite\\s*=\\s*none$/i.test(part) ? 'SameSite=Lax' : part)].join('; '));
+      const kept = attributes.filter(part => !/^(domain|secure|partitioned)\\b/i.test(part));
+      jar.set.call(document, [prefix + pair, ...(flags
+        ? [...kept.filter(part => !/^samesite\\b/i.test(part)), flags]
+        : kept.map(part => /^samesite\\s*=\\s*none$/i.test(part) ? 'SameSite=Lax' : part))].join('; '));
     },
   });
   if (window.parent === window) return;
@@ -172,6 +173,11 @@ def _opens_page(request) -> bool:
 class ViewRelay(LanRelay):
     """One app, shown in CraftBot's frame at http://<loopback>:<port>."""
 
+    #: Who may frame its pages; None says nothing about it.
+    frame_ancestors: str | None = FRAME_ANCESTORS
+    #: What every cookie needs at this address, in place of what the app said.
+    cookie_flags = ""
+
     def __init__(self, address, ports, key, origins):
         # The address the app knows itself by, and is reached at.
         super().__init__("127.0.0.1", ports, address)
@@ -179,6 +185,14 @@ class ViewRelay(LanRelay):
         self.origins = origins
         # What this app's cookies are named after in the browser.
         self.prefix = f"cb_{hashlib.sha256(key.encode()).hexdigest()[:12]}_"
+
+    def _address(self, request) -> str | None:
+        """This relay's own address, as the caller used it; None for another
+        name that leads here."""
+        host = request.host.lower()
+        if host in {f"127.0.0.1:{self.bound}", f"localhost:{self.bound}"}:
+            return f"http://{host}"
+        return None
 
     def _refusal(self, request):
         """Only this relay's own page may call it, as the app would insist.
@@ -193,7 +207,7 @@ class ViewRelay(LanRelay):
         site = request.headers.get("Sec-Fetch-Site", "").lower()
         # A page that sends no referrer posts its forms with the origin
         # "null"; the browser still says that they come from the page itself.
-        own = f"http://{request.host.lower()}"
+        own = self._address(request)
         if (
             origin is not None
             and origin.lower() != own
@@ -215,10 +229,7 @@ class ViewRelay(LanRelay):
     async def _handle(self, request):
         from aiohttp import web
 
-        if request.host.lower() not in {
-            f"127.0.0.1:{self.bound}",
-            f"localhost:{self.bound}",
-        }:
+        if self._address(request) is None:
             return web.Response(
                 status=403, text="This address shows an app in CraftBot."
             )
@@ -226,9 +237,9 @@ class ViewRelay(LanRelay):
         # whether this browser can reach the relay at all.
         if request.path == REPORTER_PATH:
             return web.Response(
-                text=REPORTER.replace("__PREFIX__", json.dumps(self.prefix)).replace(
-                    "__BESIDE__", json.dumps(BESIDE_HEADER)
-                ),
+                text=REPORTER.replace("__PREFIX__", json.dumps(self.prefix))
+                .replace("__FLAGS__", json.dumps(self.cookie_flags))
+                .replace("__BESIDE__", json.dumps(BESIDE_HEADER)),
                 content_type="text/javascript",
                 headers={"Cache-Control": "no-cache"},
             )
@@ -262,9 +273,14 @@ class ViewRelay(LanRelay):
             attribute = attribute.strip().lower()
             if attribute in {"", "domain", "partitioned", "secure"}:
                 continue
-            if attribute == "samesite" and setting.strip().lower() == "none":
-                part = "SameSite=Lax"
+            if attribute == "samesite":
+                if self.cookie_flags:
+                    continue
+                if setting.strip().lower() == "none":
+                    part = "SameSite=Lax"
             kept.append(part)
+        if self.cookie_flags:
+            kept.append(self.cookie_flags)
         return "; ".join(kept)
 
     def _response_headers(self, request, headers):
@@ -273,7 +289,9 @@ class ViewRelay(LanRelay):
             if low == "x-frame-options":
                 continue
             if low in {"location", "content-location"}:
-                value = _relocated(value, self.upstream, f"http://{request.host}")
+                value = _relocated(
+                    value, self.upstream, self._address(request) or self.upstream
+                )
             elif low == "set-cookie":
                 value = self._cookie(value)
             elif low == "content-security-policy":
@@ -285,7 +303,7 @@ class ViewRelay(LanRelay):
                                 for directive in policy
                                 if directive.split()[0].lower() != "frame-ancestors"
                             ),
-                            FRAME_ANCESTORS,
+                            *([self.frame_ancestors] if self.frame_ancestors else []),
                         ]
                     )
                     for policy in csp_policies(value)

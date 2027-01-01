@@ -12,6 +12,7 @@
       "integrations": "연동",
       "credentials": "자격 증명",
       "security": "보안",
+      "phone": "휴대폰",
       "agentApps": "Agent App",
       "statistics": "데이터 및 통계"
     }

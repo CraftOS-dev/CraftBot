@@ -255,6 +255,7 @@
     }
   },
   "registry": {
+    "view": { "onPhone": "此應用程式在您的電腦上執行。", "openHere": "在這支手機上開啟", "openingHere": "正在開啟應用程式，可能需要一分鐘。", "hereFailed": "應用程式無法在這支手機上開啟。請再試一次。", "ownWindow": "這支手機會在獨立視窗中顯示此應用程式。", "openWindow": "開啟應用程式" },
     "lifecycle": {
       "start": "啟動",
       "stop": "停止",

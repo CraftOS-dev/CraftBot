@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import functools
+import gzip
 import json
 import os
 import re
@@ -26,7 +27,7 @@ from agent_core.core.impl.memory.tuning import (
     SCHEDULE_MINUTE_DEFAULT,
 )
 from agent_core.core.models.reasoning import ReasoningChoice
-from agent_core.core.session import SessionType
+from agent_core.core.session import MAIN_SESSION_ID, SessionType
 from agent_core.utils.logger import logger
 from app import edition
 from app.config import AGENT_FILE_SYSTEM_PATH, AGENT_WORKSPACE_ROOT, APP_DATA_PATH
@@ -144,6 +145,8 @@ from app.ui_layer.diagnostics import LoopStallMonitor
 from app.ui_layer.adapters.acp_clients import CLIENT as ACP_CLIENT, AcpClients
 from app.ui_layer.adapters.ws_channel import CLIENT_PROTOCOL, ClientChannel
 from app.ui_layer.adapters.ws_lanes import message_lane
+from app.phone.access import PhoneAccess, PhoneError
+from app.phone.relay import DEVICE_HEADER
 from app.ui_layer.adapters.ws_auth import WS_PROTOCOL, WsAuth
 from app.ui_layer.adapters.session_buffer import (
     SESSION_BUFFER_LIMIT,
@@ -190,6 +193,10 @@ def _with_request_id(message: Dict[str, Any]) -> Dict[str, Any]:
     return {**message, "data": {**data, "requestId": request_id}}
 
 
+#: The built browser interface.
+FRONTEND_DIST = Path(__file__).parent.parent / "browser" / "frontend" / "dist"
+
+
 # The page's names for the mascot-on-the-desktop settings that differ.
 _DESKTOP_MASCOT_KEYS = {"hideInFullScreen": "hide_in_full_screen"}
 
@@ -218,8 +225,9 @@ def _show_craftbot(path: Optional[str]) -> None:
         webbrowser.open(ui["url"].rstrip("/") + path)
 
 
-def _index_response(index_path: Path, backend_port: Optional[int]):
-    """A page, told which backend port this run uses (app/instance.py)."""
+def _index_response(index_path: Path, backend_port: Optional[int], phone: str = ""):
+    """A page, told which backend port this run uses (app/instance.py), or set
+    up for a phone (``phone``: its id)."""
     from aiohttp import web
 
     if backend_port is None:
@@ -230,8 +238,12 @@ def _index_response(index_path: Path, backend_port: Optional[int]):
         html = index_path.read_bytes()
     except OSError:
         raise web.HTTPNotFound()
+    if phone:
+        from app.phone.pages import head_tags
+
+        html = html.replace(b"</head>", head_tags().encode() + b"</head>", 1)
     return web.Response(
-        body=inject_runtime_config(html, backend_port),
+        body=inject_runtime_config(html, backend_port, phone),
         content_type="text/html",
         charset="utf-8",
         headers={"Cache-Control": "no-cache"},
@@ -253,9 +265,10 @@ def _make_static_or_spa(dist: Path, backend_port: Optional[int] = None):
     pages = (index_path, dist_root / "desktop.html")
 
     async def _static_or_spa(request: web.Request) -> web.StreamResponse:
-        req_path = request.match_info.get("path", "")
+        phone = request.headers.get(DEVICE_HEADER, "")
+        req_path = request.match_info.get("path", request.path[1:])
         if not req_path:
-            return _index_response(index_path, backend_port)
+            return _index_response(index_path, backend_port, phone)
         # Refuse drive/root/UNC paths before touching the filesystem: joining
         # an absolute path replaces dist/ outright, and resolving //host/share
         # makes Windows authenticate to that host.
@@ -268,12 +281,94 @@ def _make_static_or_spa(dist: Path, backend_port: Optional[int] = None):
         if not file_path.is_relative_to(dist_root):
             raise web.HTTPNotFound()
         if file_path in pages and file_path.is_file():
-            return _index_response(file_path, backend_port)
+            return _index_response(file_path, backend_port, phone)
         if file_path.is_file():
+            if phone:
+                return await _file_for_phone(request, file_path)
             return web.FileResponse(file_path)
-        return _index_response(index_path, backend_port)
+        return _index_response(index_path, backend_port, phone)
 
     return _static_or_spa
+
+
+def _row_for_windows(row: Dict[str, Any]) -> Dict[str, Any]:
+    """An action's row without its input and output: no window shows them, and
+    with them the first message to a phone was many megabytes. The to-do list
+    of the terminal is read from its action's input."""
+    if row.get("itemType") != "action":
+        return row
+    is_todos = re.sub(r"[\s-]+", "_", row.get("name", "").lower()) == "update_todos"
+    left_out = ("output",) if is_todos else ("input", "output")
+    return {k: v for k, v in row.items() if k not in left_out}
+
+
+def _for_windows(message: Dict[str, Any]) -> Dict[str, Any]:
+    """A broadcast as the windows get it. Apps connected through ACP show more
+    of an action (acp_clients.py)."""
+    data = message.get("data")
+    if message.get("type") in ("action_add", "action_update"):
+        return {**message, "data": _row_for_windows(data)}
+    if message.get("type") == "agent_stream" and data.get("actions"):
+        actions = [
+            {k: v for k, v in action.items() if k != "input"}
+            for action in data["actions"]
+        ]
+        return {**message, "data": {**data, "actions": actions}}
+    return message
+
+
+# Named here: Windows can have another type registered for .js, and a browser
+# refuses scripts that come as one.
+_COMPRESSED_TYPES = {
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".svg": "image/svg+xml",
+    ".json": "application/json",
+}
+
+
+@functools.lru_cache(maxsize=32)
+def _gzipped(path: Path, _modified: int) -> bytes:
+    return gzip.compress(path.read_bytes(), 6)
+
+
+async def _file_for_phone(request: "web.Request", path: Path):
+    """A file of the interface on its way to a phone: compressed, because it
+    leaves this computer over the user's uplink, and kept there when its name
+    changes with its content."""
+    from aiohttp import web
+
+    headers = {"Vary": "Accept-Encoding"}
+    if path.parent.name == "assets":
+        headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    content_type = _COMPRESSED_TYPES.get(path.suffix)
+    if content_type is None or (
+        "gzip" not in request.headers.get("Accept-Encoding", "")
+    ):
+        return web.FileResponse(path, headers=headers)
+    body = await asyncio.to_thread(_gzipped, path, path.stat().st_mtime_ns)
+    return web.Response(
+        body=body,
+        content_type=content_type,
+        headers={**headers, "Content-Encoding": "gzip"},
+    )
+
+
+# What a page from a file may do: run, but as a page of no site, so without
+# CraftBot's session, storage or address.
+_FILE_POLICY = (
+    "sandbox allow-scripts allow-forms allow-modals allow-downloads "
+    "allow-popups allow-popups-to-escape-sandbox"
+)
+
+
+async def _without_rights(request: "web.Request", response) -> None:
+    """Nothing under /api is a page of CraftBot's own, but a file it gives out
+    can be one that somebody else wrote: a web page or a drawing in the
+    workspace. Opened by its address, it must not run as CraftBot. A browser's
+    PDF viewer keeps to itself, and does not open in a sandbox."""
+    if request.path.startswith("/api/") and response.content_type != "application/pdf":
+        response.headers.setdefault("Content-Security-Policy", _FILE_POLICY)
 
 
 # Settings > Security and approval-card messages (security_settings.py).
@@ -287,6 +382,19 @@ _SECURITY_MESSAGES = frozenset(
         "security_approvals_list",
         "security_check_run",
         "security_check_fix",
+    }
+)
+
+
+# Messages that only a person at an interface sends.
+_USER_INPUT = frozenset(
+    {
+        "message",
+        "command",
+        "option_click",
+        "question_response",
+        "security_approval_response",
+        "session_stop",
     }
 )
 
@@ -784,6 +892,7 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
         """Broadcast an action_update for an item's current state."""
         data = {
             "id": item.id,
+            "itemType": item.item_type,
             "status": item.status,
             "sessionId": item.session_id,
             "completedAt": (
@@ -1103,6 +1212,13 @@ class BrowserAdapter(InterfaceAdapter):
         except Exception as e:
             self._mini_browser_ws = None
             logger.warning(f"[BROWSER ADAPTER] Mini Browser unavailable: {e}")
+        # The user's phones (app/phone), and which of them each connection is.
+        self._phone = PhoneAccess(
+            self._port,
+            changed=self._broadcast_phone_state,
+            chat_title=self._chat_title,
+        )
+        self._phone_clients: Dict[Any, str] = {}
         self._runner: Optional["web.AppRunner"] = None
         self._started_at: float = 0.0
         self._ws_prepare_failures: int = 0
@@ -1290,12 +1406,17 @@ class BrowserAdapter(InterfaceAdapter):
         from app.security.approvals import broker as approval_broker
 
         # Approval cards (Settings > Security, Auto mode off) show in every
-        # connected window and terminal; with none connected, actions that
-        # need approval are refused instead of left waiting.
+        # connected window and terminal, and notify the user's phones; with
+        # none of them, actions that need approval are refused instead of
+        # left waiting.
         # An app connected through ACP counts for the chats it shows.
         approval_broker.attach_ui(
             self._broadcast,
-            lambda session_id: bool(self._channels) or self._acp.shows(session_id),
+            lambda session_id: (
+                bool(self._channels)
+                or self._acp.shows(session_id)
+                or self._phone.can_ask()
+            ),
         )
         # Local programs of the same user (the terminal client) read the
         # session token from an owner-only file; /api/session-token answers
@@ -1364,7 +1485,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
             self._chat._messages.insert(0, welcome_message)
 
-        self._app = web.Application(middlewares=[self._api_guard()])
+        self._app = web.Application(middlewares=[self._api_guard(), self._phone_ui()])
+        self._app.on_response_prepare.append(_without_rights)
 
         # API and WebSocket routes (must be registered first)
         self._app.router.add_get("/ws", self._websocket_handler)
@@ -1425,7 +1547,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         from app import edition
 
         serve_web_ui = not edition.is_terminal()
-        frontend_dist = Path(__file__).parent.parent / "browser" / "frontend" / "dist"
+        frontend_dist = FRONTEND_DIST
         if serve_web_ui and frontend_dist.exists():
             # Serve static assets from /assets/
             assets_path = frontend_dist / "assets"
@@ -1465,6 +1587,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         await site.start()
         self._started_at = time.monotonic()
         self._loop_monitor.start()
+        self._phone.start()
         if not edition.is_terminal():  # which serves no page for it
             self._desktop_mascot.start()
         get_resource_notifier().bind(asyncio.get_running_loop(), self._broadcast)
@@ -1528,6 +1651,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
     async def _on_stop(self) -> None:
         """Stop the browser interface."""
+        await self._phone.shutdown()
         await self._desktop_mascot.close()
         if getattr(self, "_framework_host", None):
             if self._framework_host is getattr(
@@ -1662,6 +1786,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         self._ws_clients.add(ws)
         channel = ClientChannel(ws)
         self._channels[ws] = channel
+        phone = request.headers.get(DEVICE_HEADER)
+        if phone:
+            self._phone_clients[ws] = phone
 
         # Trigger soft onboarding on first client connection so the UI
         # is ready to receive the onboarding messages.
@@ -1713,9 +1840,15 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                             # Liveness probe, answered by the reader itself: the
                             # reply only fails to arrive when the loop is blocked.
                             channel.send_json({"type": "pong"})
+                        elif data.get("type") == "user_active":
+                            self._phone.user_active(ws)
+                        elif data.get("type") == "user_left":
+                            self._phone.user_left(ws, float(data["idleMs"]) / 1000)
                         elif data.get("type") == "client_hello":
                             self._handle_client_hello(channel, data)
                         else:
+                            if data.get("type") in _USER_INPUT:
+                                self._phone.user_active(ws)
                             self._dispatch_in_lane(ws, data)
                     elif msg.type == WSMsgType.ERROR:
                         break
@@ -1752,6 +1885,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             mini_browser = getattr(self, "_mini_browser_ws", None)
             if mini_browser is not None:
                 mini_browser.forget(ws)
+            self._phone_clients.pop(ws, None)
+            self._phone.user_left(ws)
             closing = self._channels.pop(ws, None)
             if closing is not None:
                 if closing.client == "mascot":
@@ -1788,8 +1923,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 if data.get("type") == "ping":
                     channel.send_json({"type": "pong"})
                 else:
+                    if data.get("type") in _USER_INPUT:
+                        self._phone.user_active(ws)
                     self.run_task(self._acp.handle(ws, data))
         finally:
+            self._phone.user_left(ws)
             await self._acp.detach(ws)
 
     def run_task(self, work: Any) -> asyncio.Task:
@@ -2196,6 +2334,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type in _SECURITY_MESSAGES:
             await self._handle_security_message(msg_type, data)
+
+        elif isinstance(msg_type, str) and msg_type.startswith("phone_"):
+            await self._handle_phone_message(msg_type, data, ws)
 
         elif msg_type == "question_response":
             await self._handle_question_response(
@@ -3418,7 +3559,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
     async def _handle_framework_request(self, data: Dict[str, Any], ws) -> None:
         try:
-            result = await self._framework_host.request(data)
+            if data.get("operation") == "phone_view":
+                result = await self._phone_app_view(data, ws)
+            else:
+                result = await self._framework_host.request(data)
             response = {"status": "success", "result": result}
         except Exception as exc:
             response = {"status": "error", "message": str(exc)}
@@ -3429,6 +3573,25 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 "data": {"requestId": data.get("requestId"), **response},
             },
         )
+
+    async def _phone_app_view(self, data: Dict[str, Any], ws) -> Dict[str, Any]:
+        """Where the phone that asks opens an app (app/phone/apps.py)."""
+        phone = self._phone_clients.get(ws)
+        if phone is None:
+            raise ValueError("Only a connected phone opens an app this way.")
+        path, app_id = str(data.get("path") or ""), str(data.get("appId") or "")
+        try:
+            url = await self._phone.apps.address(
+                self._framework_host,
+                path,
+                app_id,
+                phone,
+                open_it=data.get("open") is True,
+            )
+        except Exception as exc:
+            logger.warning(f"[PHONE] {app_id} did not open on a phone: {exc!r}")
+            raise
+        return {"url": url}
 
     async def _handle_framework_app_lifecycle(self, data: Dict[str, Any], ws) -> None:
         from app.agent_app.framework import change_app_state
@@ -3552,6 +3715,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     views = await host.views.sync(result["data"]["apps"])
                 except Exception as error:
                     logger.warning(f"[AGENT_APP:VIEW] Relays unavailable: {error}")
+            phone = getattr(self, "_phone", None)
+            if phone is not None:
+                await phone.apps.sync(result["data"]["apps"])
             if version < self._framework_app_list_version:
                 return
             apps = [
@@ -4309,7 +4475,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                         m.to_dict() for m in await self._chat.load_session(session.id)
                     ],
                     "actions": [
-                        BrowserActionPanelComponent._item_payload(item)
+                        _row_for_windows(
+                            BrowserActionPanelComponent._item_payload(item)
+                        )
                         for item in await self._action_panel.load_session(session.id)
                     ],
                 },
@@ -5676,6 +5844,73 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 "error": result.get("error"),
             }
         await self._broadcast({"type": reply_type, "data": result})
+
+    # ── Phone access (Settings > Phone) ──
+
+    def _chat_title(self, session_id: str) -> str:
+        """What a notification calls a chat."""
+        from app.onboarding import onboarding_manager
+
+        session = self._controller.agent.session_manager.get(session_id)
+        if session is None or session_id == MAIN_SESSION_ID:
+            return onboarding_manager.state.agent_name or "CraftBot"
+        return session.title
+
+    def _broadcast_phone_state(self) -> None:
+        asyncio.get_running_loop().create_task(
+            self._broadcast({"type": "phone_state", "data": self._phone.state()})
+        )
+
+    def _phone_ui(self):
+        """Middleware: what a phone opens is the browser interface, also in
+        the terminal edition."""
+        from aiohttp import web
+
+        serve = _make_static_or_spa(FRONTEND_DIST, self._port)
+
+        @web.middleware
+        async def phone_ui(request, handler):
+            if (
+                DEVICE_HEADER not in request.headers
+                or request.path == "/ws"
+                or request.path.startswith("/api/")
+            ):
+                return await handler(request)
+            return await serve(request)
+
+        return phone_ui
+
+    async def _handle_phone_message(
+        self, msg_type: str, data: Dict[str, Any], ws: Any
+    ) -> None:
+        """Settings > Phone. Letting phones in or out is for this computer; a
+        phone can only disconnect itself."""
+        caller = self._phone_clients.get(ws)
+        reply: Dict[str, Any] = {"success": True}
+        try:
+            if msg_type == "phone_get":
+                await self._send_to(
+                    ws, {"type": "phone_state", "data": self._phone.state()}
+                )
+                return
+            if caller and not (msg_type == "phone_remove" and data.get("id") == caller):
+                raise PhoneError(tui("phone_computer_only"))
+            if msg_type == "phone_set_enabled":
+                if data.get("enabled") and not (FRONTEND_DIST / "index.html").is_file():
+                    raise PhoneError(tui("phone_no_interface"))
+                await self._phone.set_enabled(bool(data.get("enabled")))
+            elif msg_type == "phone_set_address":
+                await self._phone.set_address(str(data.get("address") or ""))
+            elif msg_type == "phone_pair":
+                reply.update(self._phone.new_code())
+            elif msg_type == "phone_remove":
+                self._phone.remove(str(data.get("id") or ""))
+            else:
+                return
+        except PhoneError as e:
+            reply = {"success": False, "error": str(e)}
+        # A code goes to the window that asked for it, and to no other.
+        await self._send_to(ws, {"type": msg_type, "data": reply})
 
     async def _handle_proactive_mode_get(self) -> None:
         """Get the current proactive mode status."""
@@ -8898,10 +9133,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         # that resource to refetch (resource_changes.py).
         for resource, ids in resource_changes_for_message(message):
             notify_resource_changed(resource, ids)
+        self._phone.observe(message)
         self._acp.deliver(message)
         if not self._channels:
             return
-        text = json.dumps(message)
+        text = json.dumps(_for_windows(message))
         for channel in list(self._channels.values()):
             channel.send_text(text)
 
@@ -10042,7 +10278,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             "lastSeenMessageIds": last_seen_message_ids,
             # Recent activity items (per-session inline feed); each carries sessionId.
             "actions": [
-                BrowserActionPanelComponent._item_payload(a)
+                _row_for_windows(BrowserActionPanelComponent._item_payload(a))
                 for a in self._action_panel.get_recent_items()
             ],
             "status": self._status_bar.get_status(),
@@ -10058,8 +10294,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             raise web.HTTPNotFound()
 
         # Serve the built index.html
-        frontend_dist = Path(__file__).parent.parent / "browser" / "frontend" / "dist"
-        index_path = frontend_dist / "index.html"
+        index_path = FRONTEND_DIST / "index.html"
 
         if index_path.exists():
             return _index_response(index_path, self._port)

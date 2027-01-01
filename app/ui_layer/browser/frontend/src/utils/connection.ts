@@ -5,10 +5,19 @@ declare global {
      * server, or the backend itself) with the backend port this run actually
      * uses and the mascot's colors (null: the original ones). Absent under the
      * Vite dev server.
+     * On a phone it holds the phone's id instead of the port (app/phone/relay.py).
      */
-    __CRAFTBOT__?: { backendPort?: number | string; mascotColors?: unknown }
+    __CRAFTBOT__?: { backendPort?: number | string; phone?: string; mascotColors?: unknown }
   }
 }
+
+/**
+ * The id of the phone this page is open on; undefined on the computer. A phone
+ * reaches everything at the page's own address, and nothing else on the
+ * computer (no Agent App on a port of its own).
+ */
+export const phoneId: string | undefined =
+  typeof window === 'undefined' ? undefined : window.__CRAFTBOT__?.phone
 
 /**
  * The backend port to connect to.
@@ -19,9 +28,25 @@ declare global {
  * remains for the Vite dev server, which run.py starts with the right port.
  */
 function backendPort(): string | undefined {
+  if (phoneId) return undefined
   const injected = window.__CRAFTBOT__?.backendPort
   if (injected) return String(injected)
   return import.meta.env.VITE_BACKEND_PORT
+}
+
+/**
+ * On a phone, where the WebSocket goes once the computer's automatic address
+ * changed; null while that is still the page's own. The page stays at the
+ * address it started with, and what it asks for is passed on (app/phone/sw.js),
+ * but a WebSocket goes there directly, with a ticket that works once.
+ */
+async function phoneSocketUrl(): Promise<string | null> {
+  const reply = await fetch('/phone/socket', { method: 'POST' })
+  // Not signed in any more, and it could not sign in again: the page that
+  // comes instead says what to do.
+  if (reply.status === 401) window.location.reload()
+  if (!reply.ok) throw new Error(`phone socket request failed: ${reply.status}`)
+  return ((await reply.json()) as { url: string | null }).url
 }
 
 /**
@@ -34,7 +59,9 @@ function backendPort(): string | undefined {
  * different port than the backend, so it connects to the backend port
  * directly.
  */
-export function getWsUrl(): string {
+export async function getWsUrl(): Promise<string> {
+  const elsewhere = phoneId && await phoneSocketUrl()
+  if (elsewhere) return elsewhere
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   const port = backendPort()
   if (port && port !== window.location.port) {

@@ -38,6 +38,7 @@ class Resource(str, Enum):
     GENERAL_SETTINGS = "general_settings"
     MODEL_SETTINGS = "model_settings"
     SECURITY = "security"  # security settings and the security check
+    PHONE = "phone"  # phone access; a change comes with its data (phone_state)
     MINI_BROWSER_VAULT = "mini_browser_vault"  # saved logins (never passwords)
 
 

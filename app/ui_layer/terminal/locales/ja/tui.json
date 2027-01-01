@@ -12,6 +12,7 @@
       "integrations": "連携",
       "credentials": "認証情報",
       "security": "セキュリティ",
+      "phone": "スマートフォン",
       "agentApps": "Agent App",
       "statistics": "データと統計"
     }

@@ -1,12 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Globe, Layers3 } from 'lucide-react'
 import type { ChatMessage, GenerativeUIArtifact } from '../../types'
 import { usePersistedState } from '../../hooks'
-import { useAppDispatch } from '../../store/hooks'
+import { useAppDispatch, useAppSelector } from '../../store/hooks'
+import { selectSessionById } from '../../store/selectors/sessions'
 import { resetUiState } from '../../store/slices/uiSlice'
 import { UI_STATE } from '../../store/uiState'
+import { MobileBar, MobileBarContext } from '../layout/MobileBar'
 import { ChromeTabs } from '../ui/ChromeTabs'
 import { GenerativeUI, type OutputVersion } from '../GenerativeUI/GenerativeUI'
 import { APP_MIN_WIDTH, BESIDE_MAX_SHARE, BESIDE_MIN_SHARE, BESIDE_MIN_WIDTH, maxBesideWidth, useNarrowScreen } from '../../features/agentApps/appSplit'
@@ -81,6 +83,14 @@ const NO_TRANSITION_MS = 100
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 
+/** The chat's part of a narrow screen's top bar: its name, then the panel's
+ *  buttons. */
+function ChatBar({ sessionId, children }: { sessionId: string; children: ReactNode }) {
+  const { t } = useTranslation('nav')
+  const session = useAppSelector(state => selectSessionById(state, sessionId))
+  return <MobileBar title={sessionId === 'main' ? t('items.main') : session?.title ?? t('items.newChat')}>{children}</MobileBar>
+}
+
 /**
  * The chat with its panel. The panel shows one thing at a time: the chat's
  * Generative UI outputs, (with `browser`) the chat's own browser, or (with
@@ -90,7 +100,8 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
  * the chat having one). A new output opens the
  * panel on it; the chat's browser takes it over when the agent starts
  * browsing (set by the browser's owner through the same per-session panel
- * mode). The pane stays mounted and opening and closing animate its width
+ * mode). On a narrow screen the buttons are in the top bar, after the chat's
+ * name. The pane stays mounted and opening and closing animate its width
  * (stacked: height) with a CSS transition, as the Agent App page's panel
  * does. The seam between panel and chat works like an Agent App's: drag it
  * to resize, drag it to the panel's edge or click it to close the panel.
@@ -118,6 +129,7 @@ export function ChatWorkspace({ sessionId, messages, browser, apps, layout = 'si
   const [besideWidth, setBesideWidth] = usePersistedState(UI_STATE.agentApp.chatPanelWidth)
   const [besideShare, setBesideShare] = usePersistedState(UI_STATE.agentApp.chatPanelMobileRatio)
   const narrowScreen = useNarrowScreen()
+  const inBar = useContext(MobileBarContext) !== null
   // While the seam is held: the size it shows, uncommitted (the chat's width
   // side by side, the panel's share stacked).
   const [resizing, setResizing] = useState(false)
@@ -454,6 +466,16 @@ export function ChatWorkspace({ sessionId, messages, browser, apps, layout = 'si
         current: artifact.revision === selected.revision,
       }))
     : []
+  const switcher = (outputs.length > 0 || browser || apps) && <div className={`${styles.switcher} ${inBar ? styles.switcherInBar : ''}`}>
+    {outputs.length > 0 && <button type="button" ref={outputsButton} onClick={() => (showOutput && !exiting ? close() : selected && open(selected))} aria-label={t('generativeUI.showOutputs')} title={t('generativeUI.showOutputs')} aria-expanded={showOutput && !exiting}>
+      <Layers3 size={16} />
+    </button>}
+    {browser && <button type="button" ref={browserButton} onClick={() => (showBrowser && !exiting ? close() : openBrowser())} aria-label={t('browserPanel.show')} title={t(browser.browsing ? 'browserPanel.browsing' : browser.running ? 'browserPanel.running' : 'browserPanel.show')} aria-expanded={showBrowser && !exiting}>
+      <Globe size={16} />
+      {browser.running && <span className={`${styles.browserDot} ${browser.browsing ? styles.browserDotBusy : ''}`} aria-hidden="true" />}
+    </button>}
+    {apps && <AppPickerButton apps={apps} shown={showApps && !exiting} buttonRef={appsButton} onPick={openApp} onClose={closeApp} />}
+  </div>
   return <OutputContext.Provider value={open}><PanelAppContext.Provider value={apps ? { open: openApp, canOpen: apps.canOpenProject } : null}>
     <div ref={workspace} style={sizes} className={`${styles.workspace} ${stacked ? styles.stacked : ''} ${resizing ? styles.resizing : ''}`}>
       <section ref={pane} className={`${styles.pane} ${motion.moving ? styles.paneMoving : ''}`} style={paneSize}
@@ -490,16 +512,9 @@ export function ChatWorkspace({ sessionId, messages, browser, apps, layout = 'si
         <span className={styles.grip} aria-hidden="true" />
       </div>}
       <div className={styles.conversation}>
-        {(outputs.length > 0 || browser || apps) && <div className={styles.switcher}>
-          {outputs.length > 0 && <button type="button" ref={outputsButton} onClick={() => (showOutput && !exiting ? close() : selected && open(selected))} aria-label={t('generativeUI.showOutputs')} title={t('generativeUI.showOutputs')} aria-expanded={showOutput && !exiting}>
-            <Layers3 size={16} />
-          </button>}
-          {browser && <button type="button" ref={browserButton} onClick={() => (showBrowser && !exiting ? close() : openBrowser())} aria-label={t('browserPanel.show')} title={t(browser.browsing ? 'browserPanel.browsing' : browser.running ? 'browserPanel.running' : 'browserPanel.show')} aria-expanded={showBrowser && !exiting}>
-            <Globe size={16} />
-            {browser.running && <span className={`${styles.browserDot} ${browser.browsing ? styles.browserDotBusy : ''}`} aria-hidden="true" />}
-          </button>}
-          {apps && <AppPickerButton apps={apps} shown={showApps && !exiting} buttonRef={appsButton} onPick={openApp} onClose={closeApp} />}
-        </div>}
+        {inBar
+          ? <ChatBar sessionId={sessionId}>{switcher}</ChatBar>
+          : switcher}
         <div className={styles.chat}>{children}</div>
       </div>
     </div>

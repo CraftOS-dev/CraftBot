@@ -18,6 +18,7 @@ export type ResourceName =
   | 'model_settings'
   | 'mini_browser_vault'
   | 'security'
+  | 'phone'
   | 'static'
 
 type Send = (payload: object) => void

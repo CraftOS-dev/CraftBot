@@ -32,6 +32,12 @@
     "fitView": "Paskan tampilan",
     "refreshGraph": "Segarkan grafik"
   },
+  "view": {
+    "list": "Memori",
+    "graph": "Grafik",
+    "files": "File",
+    "label": "Tampilan memori"
+  },
   "empty": {
     "title": "Belum ada memori",
     "body": "Saat Anda mengobrol, CraftBot menyaring hal-hal penting ke dalam memori dan menampilkannya di sini sebagai grafik yang hidup."

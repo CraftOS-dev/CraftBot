@@ -32,6 +32,12 @@
     "fitView": "适应视图",
     "refreshGraph": "刷新图谱"
   },
+  "view": {
+    "list": "记忆",
+    "graph": "图谱",
+    "files": "文件",
+    "label": "记忆视图"
+  },
   "empty": {
     "title": "尚无记忆",
     "body": "在你对话的过程中，CraftBot 会将重要内容提炼为记忆，并在此以动态图谱的形式呈现。"

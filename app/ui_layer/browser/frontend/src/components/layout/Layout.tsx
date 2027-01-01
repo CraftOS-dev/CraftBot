@@ -1,19 +1,17 @@
 import { ReactNode, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Menu, X } from 'lucide-react'
+import { Menu } from 'lucide-react'
 import { NavBar } from './NavBar'
+import { MobileBarContext } from './MobileBar'
 import { BusyBanner } from './BusyBanner'
 import { useTourEnvAction } from '../../tour'
 import { usePersistedState } from '../../hooks'
 import { UI_STATE } from '../../store/uiState'
 import { RESOURCES, useResource } from '../../store/resources'
+import { useNarrowScreen } from '../../features/agentApps/appSplit'
 import { ApprovalNotices } from '../Chat/ApprovalCard'
 import styles from './Layout.module.css'
-
-// Matches the mobile breakpoint in Layout.module.css, where the sidebar
-// becomes an off-canvas drawer.
-const MOBILE_QUERY = '(max-width: 768px)'
 
 interface LayoutProps {
   children: ReactNode
@@ -22,12 +20,17 @@ interface LayoutProps {
 export function Layout({ children }: LayoutProps) {
   const { t } = useTranslation(['nav', 'common'])
   const location = useLocation()
+  // A narrow screen: the sidebar is a drawer, and one bar at the top holds the
+  // button that opens it and what the page puts beside it (MobileBar).
+  const narrow = useNarrowScreen()
+  const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsedPreference, setCollapsedPreference] = usePersistedState(UI_STATE.sidebar.collapsed)
   // Set when the guided tour reveals the sidebar. It overrides the saved
   // preference on screen without overwriting it, until the user toggles.
   const [revealedByTour, setRevealedByTour] = useState(false)
-  const collapsed = collapsedPreference && !revealedByTour
+  // The drawer is always shown in full.
+  const collapsed = collapsedPreference && !revealedByTour && !narrow
 
   // Pending security approvals, app-wide: their cards show in whichever chat
   // is open, and come back after a reconnect.
@@ -57,24 +60,27 @@ export function Layout({ children }: LayoutProps) {
   // Let the guided tour reveal the sidebar before highlighting a nav item.
   useTourEnvAction('ensureSidebarVisible', () => {
     setRevealedByTour(true)
-    if (window.matchMedia(MOBILE_QUERY).matches) {
-      setMobileOpen(true)
-    }
+    if (narrow) setMobileOpen(true)
   })
 
   return (
     <div className={styles.layout}>
       <BusyBanner />
       <ApprovalNotices />
-      <button
-        type="button"
-        className={styles.menuButton}
-        onClick={() => setMobileOpen(v => !v)}
-        aria-label={mobileOpen ? t('nav:layout.closeMenu') : t('nav:layout.openMenu')}
-        aria-expanded={mobileOpen}
-      >
-        {mobileOpen ? <X size={16} /> : <Menu size={16} />}
-      </button>
+      {narrow && (
+        <header className={styles.mobileBar}>
+          <button
+            type="button"
+            className={styles.menuButton}
+            onClick={() => setMobileOpen(true)}
+            aria-label={t('nav:layout.openMenu')}
+            aria-expanded={mobileOpen}
+          >
+            <Menu size={18} />
+          </button>
+          <div ref={setBarSlot} className={styles.mobileBarSlot} />
+        </header>
+      )}
       <div
         className={`${styles.backdrop} ${mobileOpen ? styles.backdropVisible : ''}`}
         onClick={() => setMobileOpen(false)}
@@ -83,10 +89,16 @@ export function Layout({ children }: LayoutProps) {
       <aside
         className={`${styles.sidebar} ${mobileOpen ? styles.sidebarOpen : ''} ${collapsed ? styles.sidebarCollapsed : ''}`}
       >
-        <NavBar collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
+        <NavBar
+          collapsed={collapsed}
+          onToggleCollapsed={toggleCollapsed}
+          onClose={narrow ? () => setMobileOpen(false) : undefined}
+        />
       </aside>
-      <main className={`${styles.content} ${styles.contentWithSidebar}`}>
-        {children}
+      <main className={styles.content}>
+        <MobileBarContext.Provider value={narrow ? barSlot : null}>
+          {children}
+        </MobileBarContext.Provider>
       </main>
     </div>
   )

@@ -34,6 +34,8 @@ import { useToast } from '../../contexts/ToastContext'
 import { useConfirmModal, usePersistedSet, usePersistedState, useScrollRestoration } from '../../hooks'
 import { formatNumber, formatDateTime, formatDate as formatLocaleDate } from '../../i18n/format'
 import { UI_STATE } from '../../store/uiState'
+import { MobileBar } from '../../components/layout/MobileBar'
+import { useNarrowScreen } from '../../features/agentApps/appSplit'
 import type { FileItem } from '../../types'
 import styles from './WorkspacePage.module.css'
 
@@ -103,6 +105,7 @@ function getFileBadgeVariant(item: FileItem): 'default' | 'primary' | 'success' 
 // ─────────────────────────────────────────────────────────────────────
 
 export function WorkspacePage() {
+  const narrow = useNarrowScreen()
   const {
     currentDirectory,
     files,
@@ -986,85 +989,89 @@ export function WorkspacePage() {
   // Main Render
   // ─────────────────────────────────────────────────────────────────────
 
+  const toolbar = (
+    <>
+      <div className={styles.toolbarLeft}>
+        {currentDirectory && (
+          <IconButton
+            icon={<ChevronDown size={16} style={{ transform: 'rotate(90deg)' }} />}
+            tooltip={t('workspace:files.goUp')}
+            onClick={handleNavigateUp}
+          />
+        )}
+        {renderBreadcrumb()}
+      </div>
+      <div className={styles.toolbarRight}>
+        <IconButton
+          icon={loading ? <Loader2 size={16} className={styles.spinner} /> : <RefreshCw size={16} />}
+          tooltip={t('common:actions.refresh')}
+          onClick={() => refresh()}
+        />
+        <IconButton
+          icon={<FolderPlus size={16} />}
+          tooltip={t('workspace:actions.newFolder')}
+          onClick={() => setShowCreateDialog('directory')}
+          className={styles.mobileOnly}
+        />
+        <Button
+          icon={<FolderPlus size={14} />}
+          variant="secondary"
+          size="md"
+          onClick={() => setShowCreateDialog('directory')}
+          className={styles.desktopOnly}
+        >
+          {t('workspace:actions.newFolder')}
+        </Button>
+        <IconButton
+          icon={<FilePlus size={16} />}
+          tooltip={t('workspace:actions.newFile')}
+          onClick={() => setShowCreateDialog('file')}
+          className={styles.mobileOnly}
+        />
+        <Button
+          icon={<FilePlus size={14} />}
+          variant="secondary"
+          size="md"
+          onClick={() => setShowCreateDialog('file')}
+          className={styles.desktopOnly}
+        >
+          {t('workspace:actions.newFile')}
+        </Button>
+        <IconButton
+          icon={<Upload size={16} />}
+          tooltip={t('common:actions.upload')}
+          onClick={() => fileInputRef.current?.click()}
+          className={styles.mobileOnly}
+        />
+        <Button
+          icon={<Upload size={14} />}
+          variant="secondary"
+          size="md"
+          onClick={() => fileInputRef.current?.click()}
+          className={styles.desktopOnly}
+        >
+          {t('common:actions.upload')}
+        </Button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            if (e.target.files) {
+              handleUpload(e.target.files)
+              e.target.value = ''
+            }
+          }}
+        />
+      </div>
+    </>
+  )
+
   return (
     <div className={styles.workspacePage}>
-      {/* Toolbar */}
-      <div className={styles.toolbar}>
-        <div className={styles.toolbarLeft}>
-          {currentDirectory && (
-            <IconButton
-              icon={<ChevronDown size={16} style={{ transform: 'rotate(90deg)' }} />}
-              tooltip={t('workspace:files.goUp')}
-              onClick={handleNavigateUp}
-            />
-          )}
-          {renderBreadcrumb()}
-        </div>
-        <div className={styles.toolbarRight}>
-          <IconButton
-            icon={loading ? <Loader2 size={16} className={styles.spinner} /> : <RefreshCw size={16} />}
-            tooltip={t('common:actions.refresh')}
-            onClick={() => refresh()}
-          />
-          <IconButton
-            icon={<FolderPlus size={16} />}
-            tooltip={t('workspace:actions.newFolder')}
-            onClick={() => setShowCreateDialog('directory')}
-            className={styles.mobileOnly}
-          />
-          <Button
-            icon={<FolderPlus size={14} />}
-            variant="secondary"
-            size="md"
-            onClick={() => setShowCreateDialog('directory')}
-            className={styles.desktopOnly}
-          >
-            {t('workspace:actions.newFolder')}
-          </Button>
-          <IconButton
-            icon={<FilePlus size={16} />}
-            tooltip={t('workspace:actions.newFile')}
-            onClick={() => setShowCreateDialog('file')}
-            className={styles.mobileOnly}
-          />
-          <Button
-            icon={<FilePlus size={14} />}
-            variant="secondary"
-            size="md"
-            onClick={() => setShowCreateDialog('file')}
-            className={styles.desktopOnly}
-          >
-            {t('workspace:actions.newFile')}
-          </Button>
-          <IconButton
-            icon={<Upload size={16} />}
-            tooltip={t('common:actions.upload')}
-            onClick={() => fileInputRef.current?.click()}
-            className={styles.mobileOnly}
-          />
-          <Button
-            icon={<Upload size={14} />}
-            variant="secondary"
-            size="md"
-            onClick={() => fileInputRef.current?.click()}
-            className={styles.desktopOnly}
-          >
-            {t('common:actions.upload')}
-          </Button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            style={{ display: 'none' }}
-            onChange={(e) => {
-              if (e.target.files) {
-                handleUpload(e.target.files)
-                e.target.value = ''
-              }
-            }}
-          />
-        </div>
-      </div>
+      {/* Toolbar: in the top bar on a narrow screen */}
+      {narrow ? <MobileBar>{toolbar}</MobileBar> : <div className={styles.toolbar}>{toolbar}</div>}
 
       {/* Upload Progress */}
       {Object.keys(uploadProgress).length > 0 && (

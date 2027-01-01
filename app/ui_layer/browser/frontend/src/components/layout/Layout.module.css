@@ -29,27 +29,53 @@
   min-width: 0;
 }
 
-/* Hamburger toggle — hidden on desktop, shown on mobile */
+/* The top bar of a narrow screen: the menu button, then what the page puts
+ * there (MobileBar.tsx). Rendered on narrow screens only. */
+.mobileBar {
+  position: relative;
+  /* Menus opened from it go over the page, under the drawer. */
+  z-index: var(--z-dropdown);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  height: calc(44px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) var(--space-2) 0;
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.mobileBarSlot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.mobileTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-base);
+  font-weight: var(--font-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .menuButton {
-  display: none;
-  position: fixed;
-  top: var(--space-2);
-  left: var(--space-2);
-  z-index: calc(var(--z-sticky) + 2);
-  width: 30px;
-  height: 30px;
+  display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--sidebar-bg);
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
   color: var(--text-primary);
-  border: none;
   border-radius: var(--radius-md);
-  cursor: pointer;
-  box-shadow: var(--shadow-sm);
 }
 
 .menuButton:hover {
-  background: var(--bg-elevated);
+  background: var(--bg-tertiary);
 }
 
 /* Backdrop behind the drawer on mobile */
@@ -78,8 +104,12 @@
 
 /* Mobile: ≤768px */
 @media (max-width: 768px) {
-  .menuButton {
-    display: flex;
+  .layout {
+    flex-direction: column;
+  }
+
+  .content {
+    min-height: 0;
   }
 
   .sidebar {
@@ -90,10 +120,9 @@
     z-index: calc(var(--z-sticky) + 1);
     transform: translateX(-100%);
     box-shadow: var(--shadow-lg);
-    max-width: 85vw;
-    /* Leave room at the top so the floating menu button (X when open)
-     * doesn't cover the first nav item. */
-    padding-top: calc(var(--space-2) + 30px + var(--space-1));
+    width: min(340px, 86vw);
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .sidebarOpen {
@@ -107,18 +136,5 @@
   .backdropVisible {
     opacity: 1;
     pointer-events: auto;
-  }
-
-  /* On mobile, content area gets a little top padding so it isn't under
-   * the hamburger button. Only when the sidebar is rendered. */
-  .contentWithSidebar {
-    padding-top: calc(var(--space-2) + 30px + var(--space-2));
-  }
-
-  /* In mobile drawer mode the collapse-to-icons behavior makes no sense —
-   * the drawer is hidden by default and slides in full-width. Reset any
-   * collapsed width so the drawer still renders normally. */
-  .sidebar.sidebarCollapsed {
-    width: 280px;
   }
 }

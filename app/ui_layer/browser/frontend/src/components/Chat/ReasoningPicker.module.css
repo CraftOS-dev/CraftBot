@@ -119,3 +119,41 @@
   font-size: 11px;
   line-height: 1.4;
 }
+
+/* A row of the "+" menu (a narrow screen): the choices open below the row. */
+.row .button {
+  gap: var(--space-2);
+  width: 100%;
+  height: auto;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.row .button > svg:last-child {
+  margin-left: auto;
+}
+
+.rowValue {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-tertiary);
+}
+
+.row .rowValue + svg:last-child {
+  margin-left: 0;
+}
+
+.row .menu {
+  position: static;
+  min-width: 0;
+  padding: 0 0 4px 13px;
+  border: none;
+  box-shadow: none;
+}
+
+.row .header {
+  display: none;
+}

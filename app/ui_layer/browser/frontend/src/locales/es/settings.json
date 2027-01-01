@@ -240,6 +240,7 @@
     "integrations": "Integraciones",
     "agent_app": "Agent App",
     "security": "Seguridad",
+    "phone": "Teléfono",
     "statistics": "Datos y estadísticas"
   },
   "model": {
@@ -1345,6 +1346,48 @@
         "warn": "Advertencia",
         "fail": "Problema"
       }
+    }
+  },
+  "phone": {
+    "title": "Teléfono",
+    "access": {
+      "label": "Acceso desde el teléfono",
+      "tip": "Abre CraftBot en tu teléfono desde cualquier red. La conexión está cifrada y solo pueden usarla los teléfonos que conectes aquí. El ordenador debe estar encendido.",
+      "starting": "El acceso desde el teléfono se está iniciando",
+      "failed": "El acceso desde el teléfono no puede iniciarse ahora. CraftBot lo sigue intentando."
+    },
+    "connect": {
+      "title": "Conectar un teléfono",
+      "scan": "Escanea este código con la cámara del teléfono.",
+      "manual": "O abre {{url}} en el teléfono e introduce este código:",
+      "expires": "El código sirve para un solo teléfono durante 10 minutos.",
+      "connected": "{{name}} está conectado."
+    },
+    "devices": {
+      "title": "Teléfonos",
+      "empty": "No hay ningún teléfono conectado.",
+      "lastUsed": "Último uso: {{time}}",
+      "removeTitle": "¿Quitar {{name}}?",
+      "removeMessage": "Este teléfono ya no podrá abrir CraftBot. Para volver a usarlo, conéctalo con un código nuevo."
+    },
+    "advanced": "Avanzado",
+    "address": {
+      "label": "Dirección propia",
+      "tip": "La dirección automática cambia cuando CraftBot se reinicia. Tu propia dirección no cambia. Debe empezar por https:// y llevar a {{target}} en este ordenador, por ejemplo con Tailscale Serve o un túnel de Cloudflare para tu dominio."
+    },
+    "notifications": {
+      "label": "Notificaciones",
+      "tip": "CraftBot te avisa cuando tiene una respuesta, una pregunta o una solicitud de aprobación.",
+      "on": "Notificaciones activadas",
+      "off": "Notificaciones desactivadas",
+      "turnOn": "Activar",
+      "test": "Enviar una prueba",
+      "testFailed": "No se ha enviado la prueba."
+    },
+    "disconnect": {
+      "label": "Conexión con el ordenador",
+      "title": "¿Desconectar este teléfono?",
+      "button": "Desconectar"
     }
   }
 }

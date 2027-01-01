@@ -32,6 +32,12 @@
     "fitView": "Ajustar la vista",
     "refreshGraph": "Actualizar el grafo"
   },
+  "view": {
+    "list": "Recuerdos",
+    "graph": "Grafo",
+    "files": "Archivos",
+    "label": "Vistas de la memoria"
+  },
   "empty": {
     "title": "Aún no hay recuerdos",
     "body": "A medida que chateas, CraftBot destila lo que importa en la memoria y aparece aquí como un grafo vivo."

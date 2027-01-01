@@ -32,6 +32,12 @@
     "fitView": "調整檢視範圍",
     "refreshGraph": "重新整理圖譜"
   },
+  "view": {
+    "list": "記憶",
+    "graph": "圖譜",
+    "files": "檔案",
+    "label": "記憶檢視"
+  },
   "empty": {
     "title": "尚無記憶",
     "body": "在你對話的過程中，CraftBot 會將重要的內容萃取成記憶，並以動態圖譜的形式顯示在這裡。"

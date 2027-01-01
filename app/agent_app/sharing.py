@@ -123,6 +123,7 @@ class LanRelay:
         )
         app = web.Application(client_max_size=1024**3)
         app.router.add_route("*", "/{tail:.*}", self._answer)
+        app.on_response_prepare.append(self._prepare)
         self._runner = web.AppRunner(
             app,
             access_log=None,
@@ -164,6 +165,9 @@ class LanRelay:
         except Exception:
             pass
         loop.call_soon_threadsafe(loop.stop)
+
+    async def _prepare(self, request, response) -> None:
+        """Called before the headers of any answer go out."""
 
     def _upstream_cookie(self, name: str) -> Optional[str]:
         """The app's name for a cookie the browser sent; None keeps it back."""
@@ -332,11 +336,15 @@ class TunnelChannel:
         "linux": "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64",
     }
     _BIN_DIR = Path(__file__).parent.parent / "bin"
+    # The tunnel processes of every instance: none of them is a leftover.
+    _held: set = set()
 
     def __init__(self, terminate: Callable[[subprocess.Popen], None]):
         self._terminate = terminate
         # project id -> (cloudflared process, its open log file)
         self._running: Dict[str, Tuple[subprocess.Popen, Any]] = {}
+        # project id -> where its cloudflared reports on itself
+        self._metrics: Dict[str, str] = {}
 
     # ── transport ──
 
@@ -378,6 +386,7 @@ class TunnelChannel:
             if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW")
             else 0,
         )
+        self._held.add(proc.pid)
         # Record the exact identity (pid + start time) so a later run can reap
         # THIS process and nothing else — see _kill_orphans.
         get_ledger().register(
@@ -387,6 +396,7 @@ class TunnelChannel:
             label=origin_url,
         )
         self._running[project.id] = (proc, log_handle)
+        self._metrics[project.id] = metrics
         try:
             url = await self._await_ready(proc, metrics, log_path)
             if not url:
@@ -398,9 +408,79 @@ class TunnelChannel:
 
     async def _disconnect(self, project: Any) -> None:
         proc, log_handle = self._running.pop(project.id, (None, None))
+        self._metrics.pop(project.id, None)
         if proc is not None:
             self._terminate(proc)
+            self._held.discard(proc.pid)
         self._close_log(log_handle)
+
+    def runs(self, project: Any) -> bool:
+        """Whether the project's cloudflared process is still there."""
+        proc, _log = self._running.get(project.id, (None, None))
+        return proc is not None and proc.poll() is None
+
+    async def connected(self, project: Any) -> bool:
+        """Whether the project's tunnel has a connection to Cloudflare now."""
+        import aiohttp
+
+        metrics = self._metrics.get(project.id)
+        if not metrics or not self.runs(project):
+            return False
+        try:
+            async with aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=5)
+            ) as session:
+                async with session.get(f"http://{metrics}/ready") as resp:
+                    return resp.status == 200
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            return False
+
+    async def answers(self, url: str, timeout: int = 60) -> bool:
+        """Wait until a new tunnel's address answers from outside: Cloudflare
+        needs a moment, after the tunnel is up, to lead the address to it."""
+        import aiohttp
+
+        deadline = time.monotonic() + timeout
+        await self._published(str(urlsplit(url).hostname), deadline)
+        async with aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=5)
+        ) as session:
+            while time.monotonic() < deadline:
+                try:
+                    async with session.get(url, allow_redirects=False) as resp:
+                        if resp.status < 500:
+                            return True
+                except (aiohttp.ClientError, asyncio.TimeoutError):
+                    pass
+                await asyncio.sleep(1)
+        return False
+
+    @staticmethod
+    async def _published(host: str, deadline: float) -> None:
+        """Wait until a new host name exists, asking its own name server.
+
+        Whoever looks a name up too early the normal way makes the network
+        remember for a minute that there is no such name, for every device
+        in it."""
+        import dns.asyncquery
+        import dns.asyncresolver
+        import dns.exception
+        import dns.message
+
+        zone = ".".join(host.split(".")[-2:])
+        try:
+            servers = await dns.asyncresolver.resolve(zone, "NS")
+            address = await dns.asyncresolver.resolve(str(servers[0].target), "A")
+            while time.monotonic() < deadline:
+                reply = await dns.asyncquery.udp(
+                    dns.message.make_query(host, "A"), str(address[0]), timeout=5
+                )
+                if reply.answer:
+                    return
+                await asyncio.sleep(0.5)
+        except (dns.exception.DNSException, OSError):
+            # This network lets nobody ask a name server directly.
+            await asyncio.sleep(10)
 
     async def _kill_orphans(self) -> None:
         """Reap cloudflared processes a previous CraftBot run left behind.
@@ -410,11 +490,10 @@ class TunnelChannel:
         which took down EVERY cloudflared on the machine — including a tunnel
         the user runs for their own production work, which is not ours to
         kill. Tunnels this run currently holds are skipped."""
-        held = {p.pid for p, _ in self._running.values()}
         ledger = get_ledger()
         reaped = 0
         for entry in ledger.entries(ROLE_TUNNEL):
-            if entry.pid not in held and ledger.kill_entry(entry):
+            if entry.pid not in self._held and ledger.kill_entry(entry):
                 reaped += 1
         if reaped:
             logger.info(f"[AGENT_APP:SHARE] Reaped {reaped} leftover tunnel(s)")

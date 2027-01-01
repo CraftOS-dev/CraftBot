@@ -71,12 +71,6 @@
   background: var(--bg-tertiary);
 }
 
-@media (max-width: 768px) {
-  .collapseRow {
-    display: none;
-  }
-}
-
 /* ---- Collapsed mode: hide labels, center icons ---- */
 .collapsed.navBar {
   /* Keep a small gutter so button hover/active backgrounds don't run
@@ -867,4 +861,24 @@
 @keyframes titleCaretBlink {
   0%, 100% { opacity: 1; }
   50%      { opacity: 0; }
+}
+
+/* The drawer of a narrow screen. A finger has no hover, so each row's "…"
+   button always shows, and the row leaves its place free. */
+@media (max-width: 768px) {
+  .collapseButton,
+  .navBar .sessionMenuButton,
+  .navBar .groupAddButton {
+    width: 32px;
+    height: 32px;
+  }
+
+  .navBar .sessionMenuButton {
+    opacity: 1;
+  }
+
+  .navBar .sessionRow .sessionRowButton,
+  .navBar .agentAppRow .agentAppTab {
+    padding-right: 38px;
+  }
 }

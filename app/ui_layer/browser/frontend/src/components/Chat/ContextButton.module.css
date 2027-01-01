@@ -206,3 +206,40 @@
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
 }
+
+/* A row of the "+" menu (a narrow screen): the readout opens below the row. */
+.asRow .button {
+  justify-content: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  height: auto;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--text-sm);
+}
+
+.asRow .ring {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.asRowValue {
+  margin-left: auto;
+  color: var(--text-tertiary);
+}
+
+.asRow .menu {
+  position: static;
+  min-width: 0;
+  padding: 0 0 4px 13px;
+  border: none;
+  box-shadow: none;
+}
+
+.asRow .header {
+  display: none;
+}

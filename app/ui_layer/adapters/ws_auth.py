@@ -20,8 +20,9 @@ need no preflight.
 
 Legitimate UI origins: the frontend port (Vite dev server, or run.py's static
 server) and the backend port (aiohttp serving the built UI itself), each as
-localhost / 127.0.0.1 / [::1]. Tunnels and LAN URLs only ever expose Agent App
-ports, never this UI, so they are not allowed here.
+localhost / 127.0.0.1 / [::1]. No tunnel or LAN URL is allowed here: shared
+Agent Apps have ports of their own, and the user's phones come in through
+app/phone/relay.py, which checks each phone's key and asks from this computer.
 """
 
 from __future__ import annotations

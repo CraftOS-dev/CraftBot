@@ -186,6 +186,16 @@
 }
 
 @media (max-width: 480px) {
+  /* The whole title; the time left goes under it. */
+  .header {
+    flex-wrap: wrap;
+  }
+
+  .title {
+    flex-basis: calc(100% - 32px);
+    white-space: normal;
+  }
+
   .deny {
     margin-left: 0;
   }

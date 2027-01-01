@@ -195,18 +195,23 @@ def _mascot_colors() -> Optional[Dict[str, str]]:
     return colors if valid else None
 
 
-def inject_runtime_config(html: bytes, backend_port: int) -> bytes:
+def inject_runtime_config(html: bytes, backend_port: int, phone: str = "") -> bytes:
     """index.html with what the page must know before it asks the backend.
 
     The production bundle is compiled once, with VITE_BACKEND_PORT baked in
     (7926 in a release). Whoever serves index.html knows the real port, so
     it tells the page here; src/utils/connection.ts prefers this value.
 
+    A page for a phone (``phone``: its id, app/phone/relay.py) learns that
+    instead: everything is at the page's own address there.
+
     The mascot's colors come along, so the mascot on the loading screen
     already has them.
     """
-    config = {"backendPort": int(backend_port), "mascotColors": _mascot_colors()}
-    script = f"<script>window.__CRAFTBOT__={json.dumps(config)}</script>".encode()
+    where = {"phone": phone} if phone else {"backendPort": int(backend_port)}
+    config = json.dumps({**where, "mascotColors": _mascot_colors()})
+    config = config.replace("<", "\\u003c")
+    script = f"<script>window.__CRAFTBOT__={config}</script>".encode()
     lowered = html.lower()
     at = lowered.find(b"<head>")
     if at != -1:

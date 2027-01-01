@@ -1,0 +1,64 @@
+.pairing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+
+.pairing p {
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* White in both themes: a camera needs the contrast. The size holds while a
+   new code is on its way. */
+.qr {
+  width: 232px;
+  height: 232px;
+  padding: 16px;
+  border-radius: calc(var(--radius-lg) * var(--corner-scale));
+  background: #fff;
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--text-primary);
+}
+
+.meta {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* A narrow screen: the phone's name keeps its place, the time is cut. */
+@media (max-width: 768px) {
+  span.meta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.problem {
+  color: var(--color-error);
+}
+
+.spinning {
+  animation: spin 1s linear infinite;
+  color: var(--text-secondary);
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

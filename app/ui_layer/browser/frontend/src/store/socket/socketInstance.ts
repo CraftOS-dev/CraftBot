@@ -9,7 +9,7 @@ let instance: SocketClient | null = null
 
 export function getSocketClient(): SocketClient {
   if (!instance) {
-    instance = new SocketClient({ url: getWsUrl(), getProtocols: getWsProtocols })
+    instance = new SocketClient({ url: getWsUrl, getProtocols: getWsProtocols })
   }
   return instance
 }

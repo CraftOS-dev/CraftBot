@@ -20,6 +20,7 @@ import { selectNeedsHardOnboarding } from './store/selectors/onboarding'
 import { TourProvider } from './tour'
 import { MascotAgentProvider } from './features/mascot'
 import { LoadingMascot } from '@mascot'
+import { phoneId } from './utils/connection'
 
 // Forces AgentAppPage to remount per-project so useState initializers
 // (theme, custom colors) always start fresh - not carried over from a previous project.
@@ -155,9 +156,10 @@ function App() {
 
   // TourProvider wraps the ready app (past hard onboarding), so the first-run
   // walkthrough can never collide with the onboarding wizard. It sits inside
-  // the router, so the tour can navigate between pages.
+  // the router, so the tour can navigate between pages. A phone gets no tour:
+  // it shows the computer's layout to someone who knows CraftBot already.
   return (
-    <TourProvider autoStartEnabled>
+    <TourProvider autoStartEnabled={!phoneId}>
     {/* Root-level: a build can wait on the person from any page (one
         started from another chat, or left running), so its notice has to be
         mounted somewhere that never unmounts. Renders nothing. */}

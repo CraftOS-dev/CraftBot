@@ -14,6 +14,7 @@ import {
   ChevronRight,
   Plus,
   MoreHorizontal,
+  X,
   Info,
   Pencil,
   SquarePen,
@@ -96,6 +97,8 @@ function AnimatedSessionTitle({ title }: { title: string }) {
 interface NavBarProps {
   collapsed?: boolean
   onToggleCollapsed?: () => void
+  /** The sidebar is a drawer (a narrow screen): closes it. */
+  onClose?: () => void
 }
 
 // Per-row "…" context menu state: which session's menu is open, and where.
@@ -112,7 +115,7 @@ const GROUP_PREVIEW_COUNT = 5
 // reachable. Rows mount in pages of this size as the sidebar scrolls.
 const CHAT_PAGE_SIZE = 30
 
-export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
+export function NavBar({ collapsed = false, onToggleCollapsed, onClose }: NavBarProps) {
   const { t } = useTranslation(['nav', 'common', 'agentapp'])
   const location = useLocation()
   const navigate = useNavigate()
@@ -716,7 +719,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
   return (
     <>
       <nav className={`${styles.navBar} ${collapsed ? styles.collapsed : ''}`}>
-        {/* Top: the user's CraftBot (left) + collapse toggle (right). Hidden on mobile drawer. */}
+        {/* Top: the user's CraftBot (left) + collapse toggle, or the drawer's close button (right). */}
         {onToggleCollapsed && (
           <div className={styles.collapseRow}>
             {!collapsed && (
@@ -731,16 +734,22 @@ export function NavBar({ collapsed = false, onToggleCollapsed }: NavBarProps) {
                 <span className={styles.agentName}>{agentName}</span>
               </a>
             )}
-            <button
-              type="button"
-              className={styles.collapseButton}
-              onClick={onToggleCollapsed}
-              aria-label={collapsed ? t('nav:sidebar.expand') : t('nav:sidebar.collapse')}
-              aria-pressed={collapsed}
-              title={collapsed ? t('nav:sidebar.expand') : t('nav:sidebar.collapse')}
-            >
-              {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-            </button>
+            {onClose ? (
+              <button type="button" className={styles.collapseButton} onClick={onClose} aria-label={t('nav:layout.closeMenu')}>
+                <X size={18} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={styles.collapseButton}
+                onClick={onToggleCollapsed}
+                aria-label={collapsed ? t('nav:sidebar.expand') : t('nav:sidebar.collapse')}
+                aria-pressed={collapsed}
+                title={collapsed ? t('nav:sidebar.expand') : t('nav:sidebar.collapse')}
+              >
+                {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+              </button>
+            )}
           </div>
         )}
 

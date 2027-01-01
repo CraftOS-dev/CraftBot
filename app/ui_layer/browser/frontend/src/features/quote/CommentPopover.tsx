@@ -5,6 +5,7 @@ import { ArrowUp } from 'lucide-react'
 import { measure, type QuotableSelection } from './quotableSelection'
 import { placeBeside, type Placement } from './placement'
 import { highlightQuote } from './quoteHighlight'
+import { returnStartsLine } from '../../utils/returnKey'
 import styles from './CommentPopover.module.css'
 
 interface CommentPopoverProps {
@@ -74,7 +75,7 @@ export function CommentPopover({ quote, area, onAdd, onCancel }: CommentPopoverP
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (event.key === 'Enter' && !event.shiftKey && !returnStartsLine()) {
       event.preventDefault()
       add()
     } else if (event.key === 'Escape') {

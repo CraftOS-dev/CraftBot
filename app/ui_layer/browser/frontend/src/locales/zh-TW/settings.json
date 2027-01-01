@@ -233,6 +233,7 @@
     "integrations": "整合",
     "agent_app": "Agent App",
     "security": "安全性",
+    "phone": "手機",
     "statistics": "資料與統計"
   },
   "model": {
@@ -1338,6 +1339,48 @@
         "warn": "警告",
         "fail": "問題"
       }
+    }
+  },
+  "phone": {
+    "title": "手機",
+    "access": {
+      "label": "手機存取",
+      "tip": "在任何網路下都可以用手機開啟 CraftBot。連線經過加密，只有在此處連接的手機才能使用。電腦必須處於開機狀態。",
+      "starting": "正在啟動手機存取",
+      "failed": "手機存取暫時無法啟動。CraftBot 會繼續嘗試。"
+    },
+    "connect": {
+      "title": "連接手機",
+      "scan": "請用手機相機掃描此 QR 碼。",
+      "manual": "或在手機上開啟 {{url}}，然後輸入此代碼：",
+      "expires": "代碼只能連接一支手機，10 分鐘內有效。",
+      "connected": "{{name}} 已連接。"
+    },
+    "devices": {
+      "title": "手機",
+      "empty": "沒有已連接的手機。",
+      "lastUsed": "上次使用：{{time}}",
+      "removeTitle": "要移除 {{name}} 嗎？",
+      "removeMessage": "此手機將無法再開啟 CraftBot。若要再次使用，請用新代碼連接。"
+    },
+    "advanced": "進階",
+    "address": {
+      "label": "自有網址",
+      "tip": "自動網址會在 CraftBot 重新啟動後改變，自有網址則保持不變。它必須以 https:// 開頭，並指向此電腦的 {{target}}，例如透過 Tailscale Serve 或您網域的 Cloudflare 通道。"
+    },
+    "notifications": {
+      "label": "通知",
+      "tip": "當 CraftBot 有回答、問題或核准請求時，會通知您。",
+      "on": "通知已開啟",
+      "off": "通知已關閉",
+      "turnOn": "開啟",
+      "test": "傳送測試",
+      "testFailed": "測試通知未能傳送。"
+    },
+    "disconnect": {
+      "label": "與電腦的連線",
+      "title": "要中斷這支手機的連線嗎？",
+      "button": "中斷連線"
     }
   }
 }

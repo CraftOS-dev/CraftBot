@@ -57,6 +57,10 @@ const REST_SPEED = 0.06
 const ENTRANCE_MS = 550
 const BREATHE_RAMP_MS = 1500
 const FOLLOW_LERP = 0.08
+// A finger that moves less than this taps, and a tap reaches this far around
+// a node (screen px).
+const TAP_SLOP_PX = 8
+const TAP_REACH_PX = 20
 
 // ── Radial fan-out for file chunks ──────────────────────────────────────
 // A file's chunks fan out around it in ALL directions as a radial tree
@@ -126,6 +130,10 @@ interface MemoryGraphCanvasProps {
   graph: MemoryGraph | null
   selectedId: string | null
   onSelect: (node: MemoryGraphNode | null) => void
+  /** A small screen, where the details of a node take part of the canvas:
+   *  its size changes keep the picture framed, or, once the person has moved
+   *  it, the selected node in sight. */
+  followSize?: boolean
   /** Increment to trigger a zoom-to-fit. */
   fitNonce?: number
   /** Increment to force a re-layout (reheat + camera follow), even when
@@ -205,7 +213,7 @@ function graphSignature(graph: MemoryGraph | null): string {
  * sleeps (no frames) until input, resize, theme, prop or data changes wake it.
  * A selected node's radar ping keeps it running while the selection lasts.
  */
-export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, refreshNonce = 0, showEntityLinks = true, showFileLinks = true }: MemoryGraphCanvasProps) {
+export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, refreshNonce = 0, showEntityLinks = true, showFileLinks = true, followSize = false }: MemoryGraphCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const nodesRef = useRef<Map<string, SimNode>>(new Map())
   const treesRef = useRef<RadialTree[]>([])
@@ -237,6 +245,11 @@ export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, r
   showFileLinksRef.current = showFileLinks
 
   selectedRef.current = selectedId
+  const followSizeRef = useRef(followSize)
+  followSizeRef.current = followSize
+  // The person moved the picture (since the last fit).
+  const movedRef = useRef(false)
+  const showSelectedRef = useRef<() => void>(() => {})
 
   if (fitNonce !== lastFitNonce.current) {
     lastFitNonce.current = fitNonce
@@ -561,8 +574,22 @@ export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, r
         canvas.height = clientHeight * dpr
       }
     }
+    // Brings the selected node back in sight (followSize).
+    const showSelected = () => {
+      const node = selectedRef.current ? nodesRef.current.get(selectedRef.current) : undefined
+      if (!followSizeRef.current || !movedRef.current || !node) return
+      const t = transformRef.current, margin = 48
+      const x = node.x * t.k + t.x, y = node.y * t.k + t.y
+      const dx = Math.min(Math.max(x, margin), canvas.clientWidth - margin) - x
+      const dy = Math.min(Math.max(y, margin), canvas.clientHeight - margin) - y
+      t.x += dx
+      t.y += dy
+    }
+    showSelectedRef.current = showSelected
     const ro = new ResizeObserver(() => {
       resize()
+      if (followSizeRef.current && !movedRef.current) fitRequestRef.current = true
+      showSelected()
       requestFrame()
     })
     ro.observe(canvas)
@@ -586,7 +613,7 @@ export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, r
       }
       const width = canvas.clientWidth
       const height = canvas.clientHeight
-      const pad = 56
+      const pad = followSizeRef.current ? 28 : 56
       const spanX = Math.max(60, maxX - minX)
       const spanY = Math.max(60, maxY - minY)
       const k = Math.min(1.5, Math.max(0.3,
@@ -818,7 +845,9 @@ export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, r
       // camera glides after the fit frame until the user takes over.
       if (fitRequestRef.current) {
         fitRequestRef.current = false
-        followRef.current = false
+        // With followSize, a camera that is still following goes on to.
+        if (!settling || !followSizeRef.current) followRef.current = false
+        movedRef.current = false
         const fit = fitTransform()
         if (fit) transformRef.current = fit
       } else if (followRef.current) {
@@ -1135,6 +1164,7 @@ export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, r
   useEffect(() => {
     requestFrameRef.current()
   }, [selectedId, showEntityLinks, showFileLinks, fitNonce, refreshNonce])
+  useEffect(() => { showSelectedRef.current() }, [selectedId])
 
   // ── Interaction ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -1150,14 +1180,15 @@ export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, r
       }
     }
 
-    const hitTest = (wx: number, wy: number): SimNode | null => {
+    // `reach`: how far around a node still counts as on it, in world units.
+    const hitTest = (wx: number, wy: number, reach = 0): SimNode | null => {
       let best: SimNode | null = null
       let bestD = Infinity
       for (const n of nodesRef.current.values()) {
         const dx = n.x - wx
         const dy = n.y - wy
         const d = Math.sqrt(dx * dx + dy * dy)
-        const hitR = Math.max(n.radius + 4, 8)
+        const hitR = Math.max(n.radius + 4, 8, reach)
         if (d < hitR && d < bestD) { best = n; bestD = d }
       }
       return best
@@ -1169,9 +1200,61 @@ export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, r
       requestFrameRef.current()
     }
 
+    const zoomAt = (px: number, py: number, factor: number) => {
+      const t = transformRef.current
+      const k = Math.min(4, Math.max(0.2, t.k * factor))
+      t.x = px - ((px - t.x) / t.k) * k
+      t.y = py - ((py - t.y) / t.k) * k
+      t.k = k
+    }
+
+    // Fingers: one moves the picture, two zoom it, a tap picks the nearest
+    // node. A node is not dragged: on a small screen a finger always lands on
+    // some node.
+    const fingers = new Map<number, { x: number; y: number }>()
+    let fingerStart: { x: number; y: number } | null = null
+    const fingerDown = (e: PointerEvent) => {
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      fingerStart = fingers.size === 1 ? { x: e.clientX, y: e.clientY } : null
+    }
+    const fingerMove = (e: PointerEvent) => {
+      const last = fingers.get(e.pointerId)
+      if (!last) return
+      if (fingerStart && Math.hypot(e.clientX - fingerStart.x, e.clientY - fingerStart.y) < TAP_SLOP_PX) return
+      fingerStart = null
+      followRef.current = false // user takes the camera
+      movedRef.current = true
+      const t = transformRef.current
+      const other = Array.from(fingers.entries()).find(([id]) => id !== e.pointerId)?.[1]
+      if (other) {
+        const rect = canvas.getBoundingClientRect()
+        const before = Math.hypot(last.x - other.x, last.y - other.y)
+        const after = Math.hypot(e.clientX - other.x, e.clientY - other.y)
+        t.x += (e.clientX - last.x) / 2
+        t.y += (e.clientY - last.y) / 2
+        if (before > 0) zoomAt((e.clientX + other.x) / 2 - rect.left, (e.clientY + other.y) / 2 - rect.top, after / before)
+      } else {
+        t.x += e.clientX - last.x
+        t.y += e.clientY - last.y
+      }
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      requestFrameRef.current()
+    }
+    const fingerUp = (e: PointerEvent) => {
+      if (fingerStart && e.type === 'pointerup') {
+        const w = toWorld(e.clientX, e.clientY)
+        onSelectRef.current(hitTest(w.x, w.y, TAP_REACH_PX / transformRef.current.k)?.data ?? null)
+      }
+      fingerStart = null
+      fingers.delete(e.pointerId)
+      requestFrameRef.current()
+    }
+
     const onPointerDown = (e: PointerEvent) => {
       canvas.setPointerCapture(e.pointerId)
+      if (e.pointerType === 'touch') { fingerDown(e); return }
       followRef.current = false // user takes the camera
+      movedRef.current = true
       const w = toWorld(e.clientX, e.clientY)
       const node = hitTest(w.x, w.y)
       dragRef.current = {
@@ -1184,6 +1267,7 @@ export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, r
     }
 
     const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') { fingerMove(e); return }
       const drag = dragRef.current
       const w = toWorld(e.clientX, e.clientY)
 
@@ -1213,6 +1297,7 @@ export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, r
     }
 
     const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') { fingerUp(e); return }
       const drag = dragRef.current
       if (!drag.moved) {
         const w = toWorld(e.clientX, e.clientY)
@@ -1226,16 +1311,10 @@ export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, r
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       followRef.current = false // user takes the camera
+      movedRef.current = true
       const rect = canvas.getBoundingClientRect()
-      const t = transformRef.current
-      const factor = Math.exp(-e.deltaY * 0.0012)
-      const k = Math.min(4, Math.max(0.2, t.k * factor))
-      const px = e.clientX - rect.left
-      const py = e.clientY - rect.top
       // Zoom towards the cursor.
-      t.x = px - ((px - t.x) / t.k) * k
-      t.y = py - ((py - t.y) / t.k) * k
-      t.k = k
+      zoomAt(e.clientX - rect.left, e.clientY - rect.top, Math.exp(-e.deltaY * 0.0012))
       requestFrameRef.current()
     }
 
@@ -1247,12 +1326,14 @@ export function MemoryGraphCanvas({ graph, selectedId, onSelect, fitNonce = 0, r
     canvas.addEventListener('pointerdown', onPointerDown)
     canvas.addEventListener('pointermove', onPointerMove)
     canvas.addEventListener('pointerup', onPointerUp)
+    canvas.addEventListener('pointercancel', fingerUp)
     canvas.addEventListener('wheel', onWheel, { passive: false })
     canvas.addEventListener('pointerleave', onLeave)
     return () => {
       canvas.removeEventListener('pointerdown', onPointerDown)
       canvas.removeEventListener('pointermove', onPointerMove)
       canvas.removeEventListener('pointerup', onPointerUp)
+      canvas.removeEventListener('pointercancel', fingerUp)
       canvas.removeEventListener('wheel', onWheel)
       canvas.removeEventListener('pointerleave', onLeave)
     }

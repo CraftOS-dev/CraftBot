@@ -43,6 +43,8 @@ import type {
   MemoryItem,
   MemoryGraphNode,
 } from '../../store/slices/memorySettingsSlice'
+import { MobileBar } from '../../components/layout/MobileBar'
+import { useNarrowScreen } from '../../features/agentApps/appSplit'
 import { MemoryGraphCanvas } from './MemoryGraphCanvas'
 import styles from './MemoryPage.module.css'
 
@@ -184,6 +186,8 @@ export function MemoryPage() {
     [setSelectedId],
   )
   const [search, setSearch] = usePersistedState(UI_STATE.memory.search)
+  const narrow = useNarrowScreen()
+  const [mobileView, setMobileView] = usePersistedState(UI_STATE.memory.mobileView)
   const [showItemForm, setShowItemForm] = useState(false)
   const [editingItem, setEditingItem] = useState<MemoryItem | null>(null)
   const [fitNonce, setFitNonce] = useState(0)
@@ -583,6 +587,315 @@ export function MemoryPage() {
     setSelected(node || null)
   }
 
+  // The page's parts. A wide screen shows them side by side, a narrow one a
+  // view at a time.
+  const graphCanvas = (
+    <>
+      <MemoryGraphCanvas
+        graph={visibleGraph}
+        selectedId={selected?.id ?? null}
+        onSelect={setSelected}
+        fitNonce={fitNonce}
+        refreshNonce={refreshNonce}
+        showEntityLinks={showEntityLinks}
+        showFileLinks={showFileLinks && !narrow}
+        followSize={narrow}
+      />
+
+      {graph && graph.nodes.length === 0 && (
+        <div className={styles.emptyOverlay}>
+          <Waypoints size={32} />
+          <p>{t('memory:empty.title')}</p>
+          <span>
+            {t('memory:empty.body')}
+          </span>
+        </div>
+      )}
+    </>
+  )
+
+  const detail = selected && (
+    <div className={styles.detail}>
+      {/* Header: what am I looking at + dismiss */}
+      <div className={styles.detailTop}>
+        <span className={`${styles.kindDot} ${styles[`kind_${selected.kind}`]}`} />
+        <span className={styles.kindLabel}>
+          {selected.kind === 'item'
+            ? (selected.source === 'file' ? t('memory:kind.fileMemory') : t('memory:kind.memory'))
+            : selected.kind === 'entity' ? t('memory:kind.entity') : t('memory:kind.file')}
+        </span>
+        {selected.superseded && <span className={`${styles.tag} ${styles.tagWarning}`}>{t('memory:tag.superseded')}</span>}
+        <button
+          className={`${styles.iconButton} ${styles.detailClose}`}
+          onClick={() => setSelected(null)}
+          aria-label={t('memory:detail.closeAria')}
+          title={t('common:actions.close')}
+        >
+          <X size={14} />
+        </button>
+      </div>
+
+      {/* Content: names read as titles, memories read as prose */}
+      <div className={selected.kind === 'item' ? styles.detailBody : styles.detailName}>
+        {selected.label}
+      </div>
+
+      {/* Metadata: one aligned row per fact about this node */}
+      <div className={styles.metaList}>
+        {selected.kind === 'item' && selected.source !== 'file' && (
+          <>
+            <div className={styles.metaRow}>
+              <Tag size={12} />
+              <span>{categoryLabel(selected.category || 'fact')}</span>
+            </div>
+            {selected.timestamp && (
+              <div className={styles.metaRow}>
+                <Clock size={12} />
+                <span>{formatDateTime(new Date(selected.timestamp))}</span>
+              </div>
+            )}
+            {(selectedItem?.entities?.length ?? 0) > 0 && (
+              <div className={styles.metaRow}>
+                <Link2 size={12} />
+                <span>{formatList(selectedItem?.entities ?? [])}</span>
+              </div>
+            )}
+          </>
+        )}
+        {selected.kind === 'item' && selected.source === 'file' && (
+          <>
+            <div className={styles.metaRow}>
+              <FileText size={12} />
+              <span>{selected.file}</span>
+            </div>
+            {selected.section && (
+              <div className={styles.metaRow}>
+                <Hash size={12} />
+                <span title={selected.section}>{selected.section}</span>
+              </div>
+            )}
+          </>
+        )}
+        {selected.kind === 'entity' && (
+          <div className={styles.metaRow}>
+            <Link2 size={12} />
+            <span>{t('memory:meta.mentions', { count: selected.size ?? neighboursOfSelected.length, formatted: formatNumber(selected.size ?? neighboursOfSelected.length) })}</span>
+          </div>
+        )}
+        {selected.kind === 'file' && (
+          <div className={styles.metaRow}>
+            <Layers size={12} />
+            <span>{t('memory:meta.sections', { count: selected.size ?? neighboursOfSelected.length, formatted: formatNumber(selected.size ?? neighboursOfSelected.length) })}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Related nodes */}
+      {neighboursOfSelected.length > 0 && (
+        <div className={styles.detailSection}>
+          <div className={styles.sectionLabel}>
+            {t('memory:detail.connected', { value: formatNumber(neighboursOfSelected.length) })}
+          </div>
+          <div className={styles.chipsScroll}>
+            {neighboursOfSelected.map(n => (
+              <button
+                key={n.id}
+                className={styles.neighbourChip}
+                onClick={() => setSelected(n)}
+                title={n.label}
+              >
+                <span className={`${styles.chipDot} ${styles[`kind_${n.kind}`]}`} />
+                {n.label.length > 34 ? `${n.label.slice(0, 34)}…` : n.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Actions: explicit, labelled, always at the pane's foot */}
+      {selectedItem && (
+        <div className={styles.detailFooter}>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Pencil size={13} />}
+            onClick={() => { setEditingItem(selectedItem); setShowItemForm(true) }}
+          >
+            {t('common:actions.edit')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Trash2 size={13} />}
+            onClick={() => handleDeleteItem(selectedItem)}
+          >
+            {t('common:actions.delete')}
+          </Button>
+        </div>
+      )}
+      {selected.kind === 'entity' && (
+        <div className={styles.detailFooter}>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Trash2 size={13} />}
+            onClick={() => handleDeleteEntity(selected)}
+          >
+            {t('common:actions.delete')}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+
+  const searchBox = (
+    <div className={styles.searchBox}>
+      <Search size={13} />
+      <input
+        value={search}
+        onChange={e => setSearch(e.target.value)}
+        placeholder={t('memory:toolbar.searchPlaceholder')}
+      />
+    </div>
+  )
+
+  const renderItemList = () => (
+    <div className={styles.itemList}>
+      {filteredItems.length === 0 && fileMemoryGroups.length === 0 && (
+        <div className={styles.emptyList}>{t('memory:list.noMatches')}</div>
+      )}
+      {filteredItems.map(item => (
+        <div
+          key={item.id}
+          className={`${styles.itemRow} ${item.superseded ? styles.itemSuperseded : ''} ${selected?.id === `i:${item.id}` ? styles.itemSelected : ''}`}
+          onClick={() => selectItemInGraph(item)}
+        >
+          <div className={styles.itemTop}>
+            <span className={`${styles.chipDot} ${styles.kind_item}`} />
+            <span className={styles.itemKind}>{categoryLabel(item.category)}</span>
+            {item.superseded && (
+              <span className={styles.supersededTag}>
+                <Archive size={11} /> {t('memory:tag.superseded')}
+              </span>
+            )}
+            <span className={styles.itemTime}>{formatDate(new Date(item.timestamp))}</span>
+          </div>
+          <div className={styles.itemContent}>
+            {item.displayContent || item.content}
+          </div>
+        </div>
+      ))}
+      {/* Memories read from files come up in a search only. */}
+      {search.trim() !== '' && fileMemoryGroups.map(([filePath, nodes]) => (
+        <React.Fragment key={filePath}>
+          <div className={`${styles.sectionLabel} ${styles.sectionLabelClip}`}>
+            <FileText size={11} /> {filePath} · {formatNumber(nodes.length)}
+          </div>
+          {nodes.map(node => (
+            <div
+              key={node.id}
+              className={styles.itemRow}
+              onClick={() => setSelected(node)}
+            >
+              <div className={styles.itemTop}>
+                <span className={`${styles.chipDot} ${styles.kind_file}`} />
+                <span className={styles.itemKind} title={node.section}>
+                  {node.section
+                    ? (node.section.length > 40 ? `${node.section.slice(0, 40)}…` : node.section)
+                    : t('memory:list.sectionFallback')}
+                </span>
+              </div>
+              <div className={styles.itemContent}>{node.label}</div>
+            </div>
+          ))}
+        </React.Fragment>
+      ))}
+    </div>
+  )
+
+  const tree = (
+    <div ref={treeRef} className={styles.tree}>
+      {renderFolder(fileTree, 0)}
+    </div>
+  )
+
+  const dialogs = (
+    <>
+      {showItemForm && (
+        <ItemFormModal
+          item={editingItem}
+          onClose={() => { setShowItemForm(false); setEditingItem(null) }}
+          onSave={handleSaveItem}
+        />
+      )}
+      <ConfirmModal {...confirmModalProps} />
+    </>
+  )
+
+  if (narrow) {
+    const kinds = [
+      { kind: 'item', on: showMemories, set: setShowMemories, label: t('memory:stats.memories', { count: displayCounts.memories, formatted: formatNumber(displayCounts.memories) }) },
+      { kind: 'entity', on: showEntities, set: setShowEntities, label: t('memory:stats.entities', { count: displayCounts.entities, formatted: formatNumber(displayCounts.entities) }) },
+      { kind: 'file', on: showFiles, set: setShowFiles, label: t('memory:stats.files', { count: displayCounts.files, formatted: formatNumber(displayCounts.files) }) },
+    ]
+    return (
+      <div className={styles.mobilePage}>
+        <MobileBar>
+          <div className={styles.viewTabs} role="tablist" aria-label={t('memory:view.label')}>
+            {(['list', 'graph', 'files'] as const).map(view => (
+              <button key={view} type="button" role="tab" aria-selected={mobileView === view}
+                className={styles.viewTab} onClick={() => setMobileView(view)}>
+                {t(`memory:view.${view}`)}
+              </button>
+            ))}
+          </div>
+          <button type="button" className={styles.barButton} aria-label={t('memory:item.addTitle')} title={t('memory:item.addTitle')}
+            onClick={() => { setEditingItem(null); setShowItemForm(true) }}>
+            <Plus size={18} />
+          </button>
+        </MobileBar>
+        {!enabled && <p className={styles.mobileNotice}>{t('memory:page.disabled')}</p>}
+
+        {mobileView === 'list' && <>
+          <div className={styles.mobileSearch}>{searchBox}</div>
+          <div className={styles.mobileScroll}>
+            {items.length === 0 && !search.trim()
+              ? <div className={styles.paneEmpty}><Waypoints size={22} /><span>{t('memory:empty.title')}</span></div>
+              : renderItemList()}
+          </div>
+        </>}
+        {mobileView === 'graph' && (
+          <div className={styles.mobileGraph}>
+            <div className={styles.mobileKinds}>
+              {kinds.map(({ kind, on, set, label }) => (
+                <button key={kind} type="button" aria-pressed={on} onClick={() => set(value => !value)}
+                  className={`${styles.statChip} ${styles.statChipToggle} ${styles.neighbourChip} ${on ? '' : styles.statChipOff}`}>
+                  <span className={`${styles.chipDot} ${styles[`kind_${kind}`]}`} />
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className={styles.graphArea}>
+              {graphCanvas}
+              <button type="button" className={styles.mobileFit} aria-label={t('memory:toggle.fitView')} onClick={() => setFitNonce(n => n + 1)}>
+                <Maximize2 size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+        {mobileView === 'files' && (
+          <div className={styles.mobileFiles}>
+            <p className={styles.hint}>{t('memory:files.hint')}</p>
+            {tree}
+          </div>
+        )}
+
+        {detail && mobileView !== 'files' && <section className={styles.mobileDetail}>{detail}</section>}
+        {dialogs}
+      </div>
+    )
+  }
+
   return (
     <div
       ref={pageRef}
@@ -674,25 +987,7 @@ export function MemoryPage() {
           </div>
         </div>
 
-        <MemoryGraphCanvas
-          graph={visibleGraph}
-          selectedId={selected?.id ?? null}
-          onSelect={setSelected}
-          fitNonce={fitNonce}
-          refreshNonce={refreshNonce}
-          showEntityLinks={showEntityLinks}
-          showFileLinks={showFileLinks}
-        />
-
-        {graph && graph.nodes.length === 0 && (
-          <div className={styles.emptyOverlay}>
-            <Waypoints size={32} />
-            <p>{t('memory:empty.title')}</p>
-            <span>
-              {t('memory:empty.body')}
-            </span>
-          </div>
-        )}
+        {graphCanvas}
       </div>
 
       {/* ── Resize handle ── */}
@@ -711,149 +1006,12 @@ export function MemoryPage() {
       >
         <div className={styles.topPane}>
           {selected ? (
-            <div className={styles.detail}>
-              {/* Header: what am I looking at + dismiss */}
-              <div className={styles.detailTop}>
-                <span className={`${styles.kindDot} ${styles[`kind_${selected.kind}`]}`} />
-                <span className={styles.kindLabel}>
-                  {selected.kind === 'item'
-                    ? (selected.source === 'file' ? t('memory:kind.fileMemory') : t('memory:kind.memory'))
-                    : selected.kind === 'entity' ? t('memory:kind.entity') : t('memory:kind.file')}
-                </span>
-                {selected.superseded && <span className={`${styles.tag} ${styles.tagWarning}`}>{t('memory:tag.superseded')}</span>}
-                <button
-                  className={`${styles.iconButton} ${styles.detailClose}`}
-                  onClick={() => setSelected(null)}
-                  aria-label={t('memory:detail.closeAria')}
-                  title={t('common:actions.close')}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-
-              {/* Content: names read as titles, memories read as prose */}
-              <div className={selected.kind === 'item' ? styles.detailBody : styles.detailName}>
-                {selected.label}
-              </div>
-
-              {/* Metadata: one aligned row per fact about this node */}
-              <div className={styles.metaList}>
-                {selected.kind === 'item' && selected.source !== 'file' && (
-                  <>
-                    <div className={styles.metaRow}>
-                      <Tag size={12} />
-                      <span>{categoryLabel(selected.category || 'fact')}</span>
-                    </div>
-                    {selected.timestamp && (
-                      <div className={styles.metaRow}>
-                        <Clock size={12} />
-                        <span>{formatDateTime(new Date(selected.timestamp))}</span>
-                      </div>
-                    )}
-                    {(selectedItem?.entities?.length ?? 0) > 0 && (
-                      <div className={styles.metaRow}>
-                        <Link2 size={12} />
-                        <span>{formatList(selectedItem?.entities ?? [])}</span>
-                      </div>
-                    )}
-                  </>
-                )}
-                {selected.kind === 'item' && selected.source === 'file' && (
-                  <>
-                    <div className={styles.metaRow}>
-                      <FileText size={12} />
-                      <span>{selected.file}</span>
-                    </div>
-                    {selected.section && (
-                      <div className={styles.metaRow}>
-                        <Hash size={12} />
-                        <span title={selected.section}>{selected.section}</span>
-                      </div>
-                    )}
-                  </>
-                )}
-                {selected.kind === 'entity' && (
-                  <div className={styles.metaRow}>
-                    <Link2 size={12} />
-                    <span>{t('memory:meta.mentions', { count: selected.size ?? neighboursOfSelected.length, formatted: formatNumber(selected.size ?? neighboursOfSelected.length) })}</span>
-                  </div>
-                )}
-                {selected.kind === 'file' && (
-                  <div className={styles.metaRow}>
-                    <Layers size={12} />
-                    <span>{t('memory:meta.sections', { count: selected.size ?? neighboursOfSelected.length, formatted: formatNumber(selected.size ?? neighboursOfSelected.length) })}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Related nodes */}
-              {neighboursOfSelected.length > 0 && (
-                <div className={styles.detailSection}>
-                  <div className={styles.sectionLabel}>
-                    {t('memory:detail.connected', { value: formatNumber(neighboursOfSelected.length) })}
-                  </div>
-                  <div className={styles.chipsScroll}>
-                    {neighboursOfSelected.map(n => (
-                      <button
-                        key={n.id}
-                        className={styles.neighbourChip}
-                        onClick={() => setSelected(n)}
-                        title={n.label}
-                      >
-                        <span className={`${styles.chipDot} ${styles[`kind_${n.kind}`]}`} />
-                        {n.label.length > 34 ? `${n.label.slice(0, 34)}…` : n.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Actions: explicit, labelled, always at the pane's foot */}
-              {selectedItem && (
-                <div className={styles.detailFooter}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon={<Pencil size={13} />}
-                    onClick={() => { setEditingItem(selectedItem); setShowItemForm(true) }}
-                  >
-                    {t('common:actions.edit')}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<Trash2 size={13} />}
-                    onClick={() => handleDeleteItem(selectedItem)}
-                  >
-                    {t('common:actions.delete')}
-                  </Button>
-                </div>
-              )}
-              {selected.kind === 'entity' && (
-                <div className={styles.detailFooter}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<Trash2 size={13} />}
-                    onClick={() => handleDeleteEntity(selected)}
-                  >
-                    {t('common:actions.delete')}
-                  </Button>
-                </div>
-              )}
-            </div>
+            detail
           ) : (
             <>
               {/* No selection: search / add memories */}
               <div className={styles.toolbar}>
-                <div className={styles.searchBox}>
-                  <Search size={13} />
-                  <input
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                    placeholder={t('memory:toolbar.searchPlaceholder')}
-                  />
-                </div>
+                {searchBox}
                 <Button
                   variant="secondary"
                   size="sm"
@@ -867,56 +1025,7 @@ export function MemoryPage() {
               {search.trim() ? (
                 // Results appear only while searching — the pane is not an
                 // inventory list.
-                <div className={styles.itemList}>
-                  {filteredItems.length === 0 && fileMemoryGroups.length === 0 && (
-                    <div className={styles.emptyList}>{t('memory:list.noMatches')}</div>
-                  )}
-                  {filteredItems.map(item => (
-                    <div
-                      key={item.id}
-                      className={`${styles.itemRow} ${item.superseded ? styles.itemSuperseded : ''}`}
-                      onClick={() => selectItemInGraph(item)}
-                    >
-                      <div className={styles.itemTop}>
-                        <span className={`${styles.chipDot} ${styles.kind_item}`} />
-                        <span className={styles.itemKind}>{categoryLabel(item.category)}</span>
-                        {item.superseded && (
-                          <span className={styles.supersededTag}>
-                            <Archive size={11} /> {t('memory:tag.superseded')}
-                          </span>
-                        )}
-                        <span className={styles.itemTime}>{formatDate(new Date(item.timestamp))}</span>
-                      </div>
-                      <div className={styles.itemContent}>
-                        {item.displayContent || item.content}
-                      </div>
-                    </div>
-                  ))}
-                  {fileMemoryGroups.map(([filePath, nodes]) => (
-                    <React.Fragment key={filePath}>
-                      <div className={`${styles.sectionLabel} ${styles.sectionLabelClip}`}>
-                        <FileText size={11} /> {filePath} · {formatNumber(nodes.length)}
-                      </div>
-                      {nodes.map(node => (
-                        <div
-                          key={node.id}
-                          className={styles.itemRow}
-                          onClick={() => setSelected(node)}
-                        >
-                          <div className={styles.itemTop}>
-                            <span className={`${styles.chipDot} ${styles.kind_file}`} />
-                            <span className={styles.itemKind} title={node.section}>
-                              {node.section
-                                ? (node.section.length > 40 ? `${node.section.slice(0, 40)}…` : node.section)
-                                : t('memory:list.sectionFallback')}
-                            </span>
-                          </div>
-                          <div className={styles.itemContent}>{node.label}</div>
-                        </div>
-                      ))}
-                    </React.Fragment>
-                  ))}
-                </div>
+                renderItemList()
               ) : (
                 <div className={styles.paneEmpty}>
                   <Waypoints size={22} />
@@ -944,9 +1053,7 @@ export function MemoryPage() {
               </span>
             </span>
           </div>
-          <div ref={treeRef} className={styles.tree}>
-            {renderFolder(fileTree, 0)}
-          </div>
+          {tree}
           <span className={styles.hint}>
             {t('memory:files.hint')}
           </span>
@@ -955,14 +1062,7 @@ export function MemoryPage() {
 
       {isResizing && <div className={styles.resizeOverlay} aria-hidden="true" />}
 
-      {showItemForm && (
-        <ItemFormModal
-          item={editingItem}
-          onClose={() => { setShowItemForm(false); setEditingItem(null) }}
-          onSave={handleSaveItem}
-        />
-      )}
-      <ConfirmModal {...confirmModalProps} />
+      {dialogs}
     </div>
   )
 }

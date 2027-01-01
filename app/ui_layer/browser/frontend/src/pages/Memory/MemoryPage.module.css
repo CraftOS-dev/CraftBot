@@ -760,3 +760,169 @@
   color: var(--text-primary);
   background: var(--bg-tertiary);
 }
+
+/* ── Narrow screen: one view at a time, chosen in the top bar; what is
+   picked shows in full below it (MemoryPage's narrow layout) ── */
+
+.mobilePage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.viewTabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.viewTab {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewTab[aria-selected='true'] {
+  color: var(--text-primary);
+  background: var(--bg-selected);
+}
+
+.barButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+}
+
+.barButton:hover {
+  background: var(--bg-tertiary);
+}
+
+.mobileNotice {
+  flex-shrink: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
+}
+
+.mobileSearch {
+  display: flex;
+  flex-shrink: 0;
+  padding: var(--space-3) var(--space-3) var(--space-2);
+}
+
+.mobileScroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
+}
+
+.mobileScroll .itemRow {
+  padding: 10px 6px;
+  /* A long list draws only what is on screen. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
+.mobileScroll .itemContent {
+  -webkit-line-clamp: 3;
+}
+
+.itemSelected {
+  background: var(--bg-selected);
+}
+
+.mobileGraph {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.mobileGraph .graphArea {
+  min-height: 0;
+}
+
+.mobileKinds {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mobileKinds::-webkit-scrollbar {
+  display: none;
+}
+
+.mobileKinds .statChip {
+  flex-shrink: 0;
+  padding: 5px 9px;
+}
+
+.mobileFit {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-primary);
+  border-radius: 50%;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+}
+
+.mobileFiles {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-3);
+}
+
+.mobileFiles .treeRow {
+  min-height: 38px;
+}
+
+.mobileFiles .iconButton,
+.mobileDetail .detailClose {
+  width: 32px;
+  height: 32px;
+}
+
+.mobileDetail {
+  flex-shrink: 0;
+  max-height: 50%;
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-secondary);
+  background: var(--bg-secondary);
+}
+
+.mobileDetail .detail {
+  min-height: 0;
+  padding-bottom: 0;
+}

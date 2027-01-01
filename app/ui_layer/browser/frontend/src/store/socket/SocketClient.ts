@@ -42,7 +42,7 @@ const OUTBOX_SWEEP_MS = 5000
 const LIVENESS_TICK_MS = 1000
 
 export class SocketClient {
-  private readonly url: string
+  private readonly url: SocketClientOptions['url']
   private readonly initialBackoffMs: number
   private readonly maxBackoffMs: number
   private readonly outboxTtlMs: number
@@ -110,12 +110,12 @@ export class SocketClient {
       this.ws = null
     }
 
-    if (!this.getProtocols) {
-      this.open([])
+    if (!this.getProtocols && typeof this.url === 'string') {
+      this.open(this.url, [])
       return
     }
-    this.getProtocols().then(
-      protocols => this.open(protocols),
+    Promise.all([typeof this.url === 'string' ? this.url : this.url(), this.getProtocols?.() ?? []]).then(
+      ([url, protocols]) => this.open(url, protocols),
       err => {
         // Backend down or restarting: retry with the usual backoff.
         console.warn('[SocketClient] could not get session token:', err)
@@ -125,9 +125,9 @@ export class SocketClient {
     )
   }
 
-  private open(protocols: string[]): void {
+  private open(address: string, protocols: string[]): void {
     const attemptId = newClientId()
-    const url = `${this.url}${this.url.includes('?') ? '&' : '?'}attempt=${attemptId}`
+    const url = `${address}${address.includes('?') ? '&' : '?'}attempt=${attemptId}`
 
     let ws: WebSocket
     try {

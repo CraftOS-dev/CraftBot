@@ -255,6 +255,7 @@
     }
   },
   "registry": {
+    "view": { "onPhone": "Esta app se ejecuta en tu ordenador.", "openHere": "Abrir en este teléfono", "openingHere": "Abriendo la app. Puede tardar un minuto.", "hereFailed": "La app no se abrió en este teléfono. Inténtalo de nuevo.", "ownWindow": "Este teléfono muestra la app en su propia ventana.", "openWindow": "Abrir la app" },
     "lifecycle": {
       "start": "Iniciar",
       "stop": "Detener",

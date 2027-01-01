@@ -240,6 +240,7 @@
     "integrations": "Integrations",
     "agent_app": "Agent App",
     "security": "Security",
+    "phone": "Phone",
     "statistics": "Data & Statistics"
   },
   "model": {
@@ -1384,6 +1385,48 @@
         "warn": "Warning",
         "fail": "Problem"
       }
+    }
+  },
+  "phone": {
+    "title": "Phone",
+    "access": {
+      "label": "Phone access",
+      "tip": "Opens CraftBot on your phone, on any network. The connection is encrypted, and only phones that you connect here can use it. The computer must be on.",
+      "starting": "Phone access is starting",
+      "failed": "Phone access cannot start now. CraftBot keeps trying."
+    },
+    "connect": {
+      "title": "Connect a phone",
+      "scan": "Scan this code with the camera of your phone.",
+      "manual": "Or open {{url}} on the phone and enter this code:",
+      "expires": "The code works for one phone and for 10 minutes.",
+      "connected": "{{name}} is connected."
+    },
+    "devices": {
+      "title": "Phones",
+      "empty": "No phone is connected.",
+      "lastUsed": "Last used {{time}}",
+      "removeTitle": "Remove {{name}}?",
+      "removeMessage": "This phone can no longer open CraftBot. To use it again, connect it with a new code."
+    },
+    "advanced": "Advanced",
+    "address": {
+      "label": "Own address",
+      "tip": "The automatic address changes when CraftBot restarts. Your own address stays the same. It must start with https:// and lead to {{target}} on this computer, for example with Tailscale Serve or a Cloudflare tunnel for your domain."
+    },
+    "notifications": {
+      "label": "Notifications",
+      "tip": "CraftBot notifies you when it has an answer, a question or a request for approval.",
+      "on": "Notifications are on",
+      "off": "Notifications are off",
+      "turnOn": "Turn on",
+      "test": "Send a test",
+      "testFailed": "The test was not sent."
+    },
+    "disconnect": {
+      "label": "Connection to the computer",
+      "title": "Disconnect this phone?",
+      "button": "Disconnect"
     }
   }
 }
