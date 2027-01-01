@@ -255,9 +255,6 @@
       "saveFailed": "Gagal menyimpan",
       "modelDownloaded": "Model {{model}} diunduh — beralih ke model lokal",
       "modelDownloadFailed": "Gagal mengunduh model",
-      "slowModeEnabled": "Mode lambat diaktifkan",
-      "slowModeDisabled": "Mode lambat dinonaktifkan",
-      "slowModeFailed": "Gagal memperbarui mode lambat",
       "decisionReasoningEnabled": "Alasan per langkah diaktifkan",
       "decisionReasoningDisabled": "Alasan per langkah dinonaktifkan",
       "decisionReasoningFailed": "Gagal memperbarui alasan per langkah",
@@ -343,10 +340,6 @@
     "videoGen": {
       "title": "Pembuatan Video",
       "subtitle": "Konfigurasikan penyedia yang digunakan untuk pembuatan video"
-    },
-    "slowMode": {
-      "label": "Mode Lambat",
-      "desc": "Membatasi penggunaan token agar tetap dalam batas kecepatan API. Aktifkan ini jika Anda mengalami kesalahan pembatasan kecepatan dari penyedia Anda."
     },
     "decisionReasoning": {
       "label": "Alasan per Langkah",
@@ -982,8 +975,8 @@
       "settingsScope": "Berlaku untuk setiap akun {{name}} yang telah Anda sambungkan.",
       "loadingSettings": "Memuat pengaturan…",
       "makeDefault": "Jadikan default",
-      "relinkNotice": "Akun ini telah keluar. Pindai kode QR lagi untuk menyambungkannya kembali.",
-      "relink": "Tautkan ulang",
+      "relinkNotice": "Akun ini telah keluar. Sambungkan kembali untuk terus menggunakannya.",
+      "relink": "Sambungkan kembali",
       "nickname": "Nama panggilan",
       "nicknamePlaceholder": "mis. kerja",
       "nicknameHint": "Nama singkat untuk digunakan sebagai ganti alamat lengkap.",

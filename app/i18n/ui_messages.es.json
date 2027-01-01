@@ -57,6 +57,7 @@
   "update_rolled_back": "La actualización no se completó. CraftBot volvió a la versión v{version}.",
   "update_failed": "La actualización no se inició. Inténtalo de nuevo más tarde.",
   "crash_restarted": "CraftBot se detuvo de forma inesperada y se ha vuelto a iniciar. El trabajo pendiente continúa.",
+  "integration_signed_out": "Se cerró la sesión de {name} ({account}), así que ya no recibo nada de esa cuenta. Vuelve a conectarla en Ajustes > Integraciones.",
 
   "onboarding_intro_title": "Encantado de conocerte, ¡soy CraftBot!",
   "onboarding_intro_desc": "Encantado de conocerte, ¡soy CraftBot! Estoy aquí para ayudarte con el trabajo o la vida. Ahora, antes de empezar, hay algunos ajustes básicos que debemos configurar.",

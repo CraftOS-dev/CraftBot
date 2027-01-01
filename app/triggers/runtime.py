@@ -293,6 +293,12 @@ class SessionRuntimeManager:
         except Exception:
             return False
 
+    def turn_id(self, session_id: Optional[str]) -> Optional[int]:
+        """The id of the turn the session is taking now (its trigger's row:
+        a turn redone after a crash or a failure keeps it), or None."""
+        trig = self._turn_triggers.get(session_id)
+        return trig.id if trig is not None else None
+
     def is_idle(self) -> bool:
         """No session is executing a turn. Safe to ask from any thread."""
         return not self._turns

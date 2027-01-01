@@ -262,9 +262,6 @@
       "saveFailed": "Failed to save",
       "modelDownloaded": "Model {{model}} downloaded — switching to local model",
       "modelDownloadFailed": "Model download failed",
-      "slowModeEnabled": "Slow mode enabled",
-      "slowModeDisabled": "Slow mode disabled",
-      "slowModeFailed": "Failed to update slow mode",
       "decisionReasoningEnabled": "Step reasoning enabled",
       "decisionReasoningDisabled": "Step reasoning disabled",
       "decisionReasoningFailed": "Failed to update step reasoning",
@@ -350,10 +347,6 @@
     "videoGen": {
       "title": "Video Generation",
       "subtitle": "Configure the provider used for video generation"
-    },
-    "slowMode": {
-      "label": "Slow Mode",
-      "desc": "Limits token usage to stay within API rate limits. Enable this if you experience rate limiting errors from your provider."
     },
     "decisionReasoning": {
       "label": "Step Reasoning",
@@ -1048,8 +1041,8 @@
       "settingsScope": "Applies to every {{name}} account you've connected.",
       "loadingSettings": "Loading settings…",
       "makeDefault": "Make default",
-      "relinkNotice": "This account was signed out. Scan the QR code again to reconnect it.",
-      "relink": "Re-link",
+      "relinkNotice": "This account was signed out. Connect it again to keep using it.",
+      "relink": "Reconnect",
       "nickname": "Nickname",
       "nicknamePlaceholder": "e.g. work",
       "nicknameHint": "A short name to use instead of the full address.",

@@ -327,17 +327,11 @@ def generate_with_session(
     task_id: str,
     call_type: str,
     user_prompt: str,
-    *,
-    retry_on_overflow: bool = True,
 ) -> Dict[str, Any]:
     """Use Responses API with session caching for task/GUI calls.
 
     The context grows with each call as we chain responses via previous_response_id.
     Each call type has its own session to avoid polluting different prompt structures.
-
-    If context overflow is detected, the session is automatically reset and retried
-    with a fresh session containing only the system prompt and current user prompt.
-    Side requests disable this retry: their answer must use the existing history.
     """
     token_count_input = token_count_output = 0
     total_tokens = 0
@@ -415,69 +409,8 @@ def generate_with_session(
         status = "success"
 
     except BytePlusContextOverflowError:
-        if not retry_on_overflow:
-            raise
-        # Context exceeded maximum length - reset session and retry with fresh context
-        logger.warning(
-            f"[BYTEPLUS] Context overflow for {session_key}, resetting session and retrying..."
-        )
-
-        # End the overflowed session
-        iface._byteplus_cache_manager.end_session(task_id, call_type)
-
-        # Get the stored system prompt for this session
-        system_prompt = iface._session_system_prompts.get(session_key)
-        if not system_prompt:
-            exc_obj = ValueError(
-                f"Cannot reset session {session_key}: no system prompt stored"
-            )
-            logger.error(str(exc_obj))
-        else:
-            try:
-                # Create a fresh session with system prompt and current user prompt
-                logger.info(
-                    f"[BYTEPLUS] Creating fresh session for {session_key} after overflow"
-                )
-                result = iface._byteplus_cache_manager.create_session_cache(
-                    task_id=task_id,
-                    call_type=call_type,
-                    system_prompt=system_prompt,
-                    user_prompt=user_prompt,
-                    temperature=iface.temperature,
-                    max_tokens=iface.max_tokens,
-                )
-
-                logger.info(f"BYTEPLUS SESSION RESPONSE (after reset): {result}")
-
-                # Parse response
-                content = iface._parse_responses_api_content(result)
-                cut_off = _byteplus_cut_off(result)
-
-                # Token usage
-                usage = result.get("usage") or {}
-                token_count_input = int(usage.get("input_tokens", 0))
-                token_count_output = int(usage.get("output_tokens", 0))
-                total_tokens = int(usage.get("total_tokens", 0)) or (
-                    token_count_input + token_count_output
-                )
-
-                # Record as cache miss (fresh session)
-                metrics = get_cache_metrics()
-                metrics.record_miss(
-                    "byteplus", "session_reset", total_tokens=token_count_input
-                )
-
-                status = "success"
-                logger.info(
-                    f"[BYTEPLUS] Successfully recovered from context overflow for {session_key}"
-                )
-
-            except Exception as retry_exc:
-                exc_obj = retry_exc
-                logger.error(
-                    f"Error retrying BytePlus Session API for {session_key} after reset: {retry_exc}"
-                )
-
+        # The caller shortens the history and asks again.
+        raise
     except Exception as exc:
         exc_obj = exc
         logger.error(f"Error calling BytePlus Session API for {session_key}: {exc}")

@@ -20,7 +20,8 @@ from ... import (
     register_client,
     save_credential,
 )
-from ...helpers import Result, arequest, clip, request as http_request
+from ...contracts import SignedOut
+from ...helpers import Result, arequest, clip, failure, request as http_request
 from ...logger import get_logger
 
 logger = get_logger(__name__)
@@ -198,7 +199,11 @@ class OutlookClient(BasePlatformClient):
             expected=(200,),
         )
         if "error" in result:
-            raise RuntimeError(f"Graph /me {result['error']}")
+            error = failure(result)
+            if isinstance(error, SignedOut):
+                # A renewed token is used by the next try.
+                await asyncio.to_thread(self.refresh_access_token)
+            raise error
         return result["result"]
 
     async def _poll_loop(self) -> None:
@@ -209,9 +214,9 @@ class OutlookClient(BasePlatformClient):
                 break
             except Exception as e:
                 logger.error(f"[OUTLOOK] Poll error: {e}")
-                if "401" in str(e):
-                    await asyncio.to_thread(self.refresh_access_token)
                 await asyncio.sleep(RETRY_DELAY)
+                if isinstance(e, SignedOut):
+                    self._listening = False  # start() checks the login next
                 continue
             await asyncio.sleep(POLL_INTERVAL)
 
@@ -236,11 +241,7 @@ class OutlookClient(BasePlatformClient):
             expected=(200,),
         )
         if "error" in result:
-            if "401" in result["error"]:
-                await asyncio.to_thread(self.refresh_access_token)
-            else:
-                logger.warning(f"[OUTLOOK] messages API {result['error']}")
-            return
+            raise failure(result)
 
         messages = (result["result"] or {}).get("value", [])
         for msg in messages:
@@ -267,7 +268,9 @@ class OutlookClient(BasePlatformClient):
         if sender_email.lower() == (cred.email or "").lower():
             return
         # The host's sender list (Settings > Security > Channels).
-        if not ConfigStore.extras.get("email_sender_allowed", lambda _a: True)(sender_email):
+        if not ConfigStore.extras.get("email_sender_allowed", lambda _a: True)(
+            sender_email
+        ):
             return
 
         subject = msg.get("subject", "(no subject)")

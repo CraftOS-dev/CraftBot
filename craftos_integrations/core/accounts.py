@@ -56,6 +56,7 @@ class AccountRecord:
     listen: bool = True
     added_at: str = ""
     alias_updated_at: str = ""
+    signed_out: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -64,6 +65,7 @@ class AccountRecord:
             "listen": self.listen,
             "added_at": self.added_at,
             "alias_updated_at": self.alias_updated_at,
+            "signed_out": self.signed_out,
         }
 
     @classmethod
@@ -74,6 +76,7 @@ class AccountRecord:
             listen=bool(data.get("listen", True)),
             added_at=data.get("added_at") or "",
             alias_updated_at=data.get("alias_updated_at") or "",
+            signed_out=bool(data.get("signed_out", False)),
         )
 
 
@@ -174,6 +177,7 @@ class AccountManager:
                 is_primary=identity == account_set.primary,
                 listen=record.listen,
                 added_at=record.added_at,
+                signed_out=record.signed_out,
             )
             for identity, record in account_set.accounts.items()
         ]
@@ -281,12 +285,14 @@ class AccountManager:
             account_set = AccountSet.from_dict(raw) if raw else AccountSet(primary="")
             if identity in account_set.accounts:
                 account_set.accounts[identity].credential = credential
+                account_set.accounts[identity].signed_out = False
             elif UNIDENTIFIED in account_set.accounts:
                 # This provider previously stored a credential it could not
                 # derive an identity from. Now that we have one, rename the
                 # record in place — a second entry would double the account.
                 record = account_set.accounts.pop(UNIDENTIFIED)
                 record.credential = credential
+                record.signed_out = False
                 account_set.accounts[identity] = record
                 if account_set.primary == UNIDENTIFIED:
                     account_set.primary = identity
@@ -321,6 +327,19 @@ class AccountManager:
                 return
             record.credential = credential
             self._store.replace(provider_id, account_set.to_dict())
+
+    def set_signed_out(self, provider_id: str, identity: str, value: bool) -> bool:
+        """Note whether the service refuses this account's login. True when
+        that is news, so the user is told once and not after every restart."""
+        with self._store.locked(provider_id):
+            raw = self._store.load(provider_id)
+            account_set = AccountSet.from_dict(raw or {})
+            record = account_set.accounts.get(identity)
+            if record is None or record.signed_out == value:
+                return False
+            record.signed_out = value
+            self._store.replace(provider_id, account_set.to_dict())
+        return True
 
     def remove_account(self, provider_id: str, hint: Optional[str]) -> str:
         """Remove one account; promotes the oldest remaining if the primary

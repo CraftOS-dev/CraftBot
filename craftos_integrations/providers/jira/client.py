@@ -21,7 +21,8 @@ from ... import (
     save_config,
     register_client,
 )
-from ...helpers import Result, arequest, clip
+from ...contracts import SignedOut
+from ...helpers import Result, arequest, clip, failure
 from ...logger import get_logger
 
 logger = get_logger(__name__)
@@ -234,11 +235,12 @@ class JiraClient(BasePlatformClient):
 
         me = await self.get_myself()
         if "error" in me:
-            raise RuntimeError(f"Invalid Jira credentials: {me.get('error')}")
+            raise failure(me)
         display = me.get("result", {}).get("displayName", "unknown")
         logger.info(f"[JIRA] Authenticated as: {display}")
 
-        self._last_poll_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+        if not self._last_poll_time:
+            self._last_poll_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
         self._catchup_done = True
         self._listening = True
         self._poll_task = asyncio.create_task(self._poll_loop())
@@ -264,6 +266,8 @@ class JiraClient(BasePlatformClient):
             except Exception as e:
                 logger.error(f"[JIRA] Poll error: {e}")
                 await asyncio.sleep(RETRY_DELAY)
+                if isinstance(e, SignedOut):
+                    self._listening = False  # start() checks the login next
                 continue
             await asyncio.sleep(POLL_INTERVAL)
 
@@ -304,11 +308,7 @@ class JiraClient(BasePlatformClient):
             expected=(200,),
         )
         if "error" in result:
-            if "401" in result["error"]:
-                logger.warning("[JIRA] Authentication expired (401)")
-            else:
-                logger.warning(f"[JIRA] Search API {result['error']}")
-            return
+            raise failure(result)
 
         for issue in (result["result"] or {}).get("issues", []):
             issue_key = issue.get("key", "")

@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ...base import PlatformMessage
 from ...credentials_store import load_config
+from ...helpers import failure
 from ...logger import get_logger
 from .._shared import EmitFn, platform_message_payload
 from .client import DropboxConfig, guess_mime, human_size, normalize_path
@@ -86,7 +87,7 @@ class DropboxListener:
             # First run, or the watch list changed: start from "now".
             res = await self._client.get_latest_cursor("", recursive=True)
             if "error" in res:
-                raise RuntimeError(res["error"])
+                raise failure(res)
             self._cursor = res["result"].get("cursor", "")
             self._watch = watch
             return
@@ -99,7 +100,7 @@ class DropboxListener:
             if _error_tag(poll) == "reset":
                 self._cursor = ""
                 return
-            raise RuntimeError(poll["error"])
+            raise failure(poll)
         body = poll["result"]
         if body.get("backoff"):
             self._backoff_until = time.time() + float(body["backoff"])
@@ -111,7 +112,7 @@ class DropboxListener:
             if _error_tag(changes) == "reset":
                 self._cursor = ""
                 return
-            raise RuntimeError(changes["error"])
+            raise failure(changes)
         start_cursor = self._cursor
         self._cursor = changes["result"]["cursor"]
         for folder in watch:

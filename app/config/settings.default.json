@@ -21,8 +21,6 @@
     "idle_fold_percent": 40
   },
   "model": {
-    "slow_mode": true,
-    "slow_mode_tpm_limit": 25000,
     "llm_provider": "anthropic",
     "vlm_provider": "anthropic",
     "llm_model": null,

@@ -448,15 +448,16 @@ def whatsapp_session_state(identity: str):
 
 def accounts_payload(accounts, provider_id: str = "") -> list:
     """Serialize AccountInfo objects into the structured action-result shape
-    (same wire shape the settings UI uses — plan §6). For whatsapp_web,
-    each row also carries ``sessionState`` so the UI can render a relink
-    CTA / reconnect notice per account."""
+    (same wire shape the settings UI uses — plan §6). A signed-out account
+    (and any whatsapp_web one) also carries ``sessionState`` so the UI can
+    render a reconnect button / notice per account."""
     rows = [
         {
             "identity": a.identity,
             "alias": a.alias,
             "isPrimary": a.is_primary,
             "listen": a.listen,
+            **({"sessionState": "needs_relink"} if a.signed_out else {}),
         }
         for a in accounts
     ]
@@ -476,6 +477,8 @@ def account_lines(accounts) -> list:
         line = f"- {a.alias or a.identity} ({a.identity})"
         if a.is_primary:
             line += " [primary]"
+        if a.signed_out:
+            line += " [signed out: the user has to reconnect it]"
         lines.append(line)
     return lines
 

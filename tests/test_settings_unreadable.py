@@ -53,7 +53,6 @@ def _every_way_to_save():
         "model": lambda: model_settings.update_model_settings(
             llm_model="m", include_subscription_status=False
         ),
-        "slow mode": lambda: model_settings.set_slow_mode(True),
         "step reasoning": lambda: model_settings.set_decision_reasoning(
             "anthropic", True
         ),

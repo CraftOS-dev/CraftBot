@@ -13,7 +13,7 @@ from agent_core import action
             "type": "number",
             "required": False,
             "example": 2.0,
-            "description": "Duration to wait in seconds (max 60 seconds).",
+            "description": "Duration to wait in seconds.",
         }
     },
     output_schema={
@@ -47,18 +47,11 @@ def wait(input_data: dict) -> dict:
             "message": "seconds must be a number.",
         }
 
-    if seconds < 0:
+    if not 0 <= seconds < float("inf"):
         return {
             "status": "error",
             "waited_seconds": 0,
-            "message": "seconds must be non-negative.",
-        }
-
-    if seconds > 60:
-        return {
-            "status": "error",
-            "waited_seconds": 0,
-            "message": "Maximum wait time is 60 seconds.",
+            "message": "seconds must be a non-negative, finite number.",
         }
 
     if simulated_mode:

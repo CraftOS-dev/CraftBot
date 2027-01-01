@@ -255,9 +255,6 @@
       "saveFailed": "保存失败",
       "modelDownloaded": "模型 {{model}} 已下载——正在切换到本地模型",
       "modelDownloadFailed": "模型下载失败",
-      "slowModeEnabled": "已启用慢速模式",
-      "slowModeDisabled": "已禁用慢速模式",
-      "slowModeFailed": "更新慢速模式失败",
       "decisionReasoningEnabled": "已启用步骤理由",
       "decisionReasoningDisabled": "已禁用步骤理由",
       "decisionReasoningFailed": "更新步骤理由失败",
@@ -343,10 +340,6 @@
     "videoGen": {
       "title": "视频生成",
       "subtitle": "配置用于视频生成的供应商"
-    },
-    "slowMode": {
-      "label": "慢速模式",
-      "desc": "限制 token 使用量以保持在 API 速率限制之内。如果你的供应商频繁返回速率限制错误，请启用此项。"
     },
     "decisionReasoning": {
       "label": "步骤理由",
@@ -982,7 +975,7 @@
       "settingsScope": "适用于你已连接的每个 {{name}} 账户。",
       "loadingSettings": "正在加载设置…",
       "makeDefault": "设为默认",
-      "relinkNotice": "此账户已退出登录。请再次扫描二维码以重新连接。",
+      "relinkNotice": "此账户已退出登录。请重新连接以继续使用。",
       "relink": "重新连接",
       "nickname": "昵称",
       "nicknamePlaceholder": "例如 工作",

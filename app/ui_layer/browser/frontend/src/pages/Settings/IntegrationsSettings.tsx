@@ -980,6 +980,11 @@ export function IntegrationsSettings() {
       key={integration.id}
       label={integration.name}
       icon={<IntegrationIcon id={integration.id} icon={integration.icon} size={20} />}
+      warning={
+        integration.accounts.some(a => 'sessionState' in a && a.sessionState === 'needs_relink')
+          ? t('settings:integrations.manage.state.signedOut')
+          : undefined
+      }
     >
       {integration.connected ? (
         <>
@@ -1408,7 +1413,7 @@ export function IntegrationsSettings() {
             : null
         const effectivePrimary = stagedPrimary ?? realPrimary
 
-        // Plain-language session labels (only whatsapp_web carries state).
+        // Plain-language session labels; an account without state is fine.
         const stateLabel = (a: ManagedAccount): string => {
           switch (a.sessionState) {
             case 'needs_relink': return t('settings:integrations.manage.state.signedOut')
@@ -1439,12 +1444,6 @@ export function IntegrationsSettings() {
         const goList = () => {
           setManagePage('list')
           setSelectedAccountIdentity(null)
-        }
-        const relink = () => {
-          // QR integrations: the Connect modal starts a fresh link flow;
-          // scanning with the same phone replaces the dead session in place.
-          setManagingIntegration(null)
-          handleOpenConnect(integration)
         }
         const saveAll = () => {
           if (accountsDirty) handleSaveAccountChanges()
@@ -1621,7 +1620,12 @@ export function IntegrationsSettings() {
                           label={stateLabel(selectedAccount)}
                           warning={t('settings:integrations.manage.relinkNotice')}
                         >
-                          <Button variant="primary" onClick={relink}>{t('settings:integrations.manage.relink')}</Button>
+                          {/* Signing in to the same account again replaces the dead login. */}
+                          <Button variant="primary" onClick={handleAddAccount} disabled={adding}>
+                            {adding
+                              ? t('settings:integrations.manage.waitingSignIn')
+                              : t('settings:integrations.manage.relink')}
+                          </Button>
                         </SettingsRow>
                       )}
                     </SettingsSection>

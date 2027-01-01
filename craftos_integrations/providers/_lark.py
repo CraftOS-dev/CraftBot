@@ -32,7 +32,7 @@ import time
 from dataclasses import asdict, fields
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
-from ..contracts import OAuthSpec, Operation
+from ..contracts import OAuthSpec, Operation, SignedOut
 from ._lark_common import LarkCredential, validate_and_mint_token
 from ..logger import get_logger
 from ._shared import ClientListenerAdapter
@@ -92,7 +92,10 @@ class LarkClientBinding:
             return
         token, expires_at, err = validate_and_mint_token(cred.app_id, cred.app_secret)
         if err:
-            raise RuntimeError(f"Lark token refresh failed: {err}")
+            refused = err.startswith("Invalid Lark credentials")
+            raise (SignedOut if refused else RuntimeError)(
+                f"Lark token refresh failed: {err}"
+            )
         cred.tenant_access_token = token or ""
         cred.token_expires_at = expires_at
         # In-memory + core persist ONLY — never the lark*.json file.

@@ -6,7 +6,7 @@
  * (masked; a saved key can be removed), which of the two is in use, AWS
  * credentials for Bedrock, the server URL, a connection test (a save that
  * changes credentials tests first), image and video generation, Ollama
- * install and model downloads, and slow mode.
+ * install and model downloads.
  *
  * Provider and models are drafts over the saved settings: nothing changes
  * until Save, and a change made elsewhere is flagged with a "load latest" row.
@@ -22,7 +22,6 @@ import {
   setCurrentVlmModel,
   setDecisionReasoningFor,
   setOllamaModels,
-  setSlowModeEnabled,
   setSubscriptionPending,
 } from '../../../../../browser/frontend/src/store/slices/modelSettingsSlice'
 import {
@@ -38,12 +37,10 @@ import {
   selectModelHasLoadedDecisionReasoning,
   selectModelHasLoadedProviders,
   selectModelHasLoadedSettings,
-  selectModelHasLoadedSlowMode,
   selectModelProvider,
   selectModelProviders,
   selectOllamaAvailable,
   selectOllamaModels,
-  selectSlowModeEnabled,
   selectSubscriptionOauth,
   selectSubscriptionPasteback,
   selectSubscriptionPending,
@@ -109,7 +106,6 @@ export function ModelTab() {
 
   useResource(RESOURCES.modelProviders)
   useResource(RESOURCES.modelSettings)
-  useResource(RESOURCES.slowMode)
   useResource(RESOURCES.decisionReasoning)
   const connected = useAppSelector(s => s.connection.connected)
   const providers = useAppSelector(selectModelProviders)
@@ -118,7 +114,6 @@ export function ModelTab() {
   const baseUrls = useAppSelector(selectBaseUrls)
   const currentLlmModel = useAppSelector(selectCurrentLlmModel)
   const currentVlmModel = useAppSelector(selectCurrentVlmModel)
-  const slowMode = useAppSelector(selectSlowModeEnabled)
   const decisionReasoning = useAppSelector(selectDecisionReasoning)
   const ollamaModels = useAppSelector(selectOllamaModels)
   const ollamaAvailable = useAppSelector(selectOllamaAvailable)
@@ -129,7 +124,6 @@ export function ModelTab() {
   const currentVideoGenModel = useAppSelector(selectCurrentVideoGenModel)
   const hasLoadedProviders = useAppSelector(selectModelHasLoadedProviders)
   const hasLoadedSettings = useAppSelector(selectModelHasLoadedSettings)
-  const hasLoadedSlowMode = useAppSelector(selectModelHasLoadedSlowMode)
   const hasLoadedDecisionReasoning = useAppSelector(selectModelHasLoadedDecisionReasoning)
   const subscriptionOauth = useAppSelector(selectSubscriptionOauth)
   const subscriptionPending = useAppSelector(selectSubscriptionPending)
@@ -341,12 +335,6 @@ export function ModelTab() {
       setInstallPhase('error')
       setInstallError(d.error || t('model.ollama.installFailed'))
     }
-  })
-
-  useInbound('slow_mode_set', data => {
-    const d = data as { success: boolean; enabled: boolean; error?: string }
-    if (d.success) say(d.enabled ? t('model.slow.enabled') : t('model.slow.disabled'), 'success')
-    else say(d.error || t('model.slow.failed'), 'error')
   })
 
   useInbound('decision_reasoning_set', data => {
@@ -729,18 +717,6 @@ export function ModelTab() {
         onChange: enabled => {
           dispatch(setDecisionReasoningFor({ provider, enabled }))
           send('decision_reasoning_set', { provider, enabled })
-        },
-      },
-      {
-        kind: 'toggle',
-        id: 'slowMode',
-        label: t('model.slow.label'),
-        value: slowMode,
-        disabled: !hasLoadedSlowMode,
-        detail: t('model.slow.desc'),
-        onChange: enabled => {
-          dispatch(setSlowModeEnabled(enabled))
-          send('slow_mode_set', { enabled })
         },
       },
     )

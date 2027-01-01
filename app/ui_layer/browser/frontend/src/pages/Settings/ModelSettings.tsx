@@ -32,7 +32,6 @@ import { RESOURCES, useResource } from '../../store/resources'
 import {
   setCurrentLlmModel,
   setCurrentVlmModel,
-  setSlowModeEnabled,
   setDecisionReasoningFor,
   setOllamaModels,
   setSubscriptionPending,
@@ -45,14 +44,12 @@ import {
   selectBaseUrls,
   selectCurrentLlmModel as selectCurrentLlmModelSel,
   selectCurrentVlmModel as selectCurrentVlmModelSel,
-  selectSlowModeEnabled,
   selectDecisionReasoning,
   selectOllamaModels,
   selectOllamaAvailable,
   selectAwsCredentials,
   selectModelHasLoadedProviders,
   selectModelHasLoadedSettings,
-  selectModelHasLoadedSlowMode,
   selectModelHasLoadedDecisionReasoning,
   selectImageGenProvider,
   selectCurrentImageGenModel,
@@ -98,7 +95,6 @@ export function ModelSettings() {
   const baseUrls = useAppSelector(selectBaseUrls)
   const currentLlmModel = useAppSelector(selectCurrentLlmModelSel)
   const currentVlmModel = useAppSelector(selectCurrentVlmModelSel)
-  const slowModeEnabled = useAppSelector(selectSlowModeEnabled)
   const decisionReasoning = useAppSelector(selectDecisionReasoning)
   const ollamaModels = useAppSelector(selectOllamaModels)
   const ollamaAvailable = useAppSelector(selectOllamaAvailable)
@@ -108,7 +104,6 @@ export function ModelSettings() {
   const videoGenProvider = useAppSelector(selectVideoGenProvider)
   const currentVideoGenModel = useAppSelector(selectCurrentVideoGenModel)
   const hasLoadedProviders = useAppSelector(selectModelHasLoadedProviders)
-  const hasLoadedSlowMode = useAppSelector(selectModelHasLoadedSlowMode)
   const hasLoadedDecisionReasoning = useAppSelector(selectModelHasLoadedDecisionReasoning)
   const subscriptionOauth = useAppSelector(selectSubscriptionOauth)
   const subscriptionPending = useAppSelector(selectSubscriptionPending)
@@ -122,7 +117,6 @@ export function ModelSettings() {
   // (a persisted preference).
   const [authViewByProvider, setAuthViewByProvider] = usePersistedState(UI_STATE.settings.modelAuthView)
   const isLoading = !hasLoadedProviders
-  const isLoadingSlowMode = !hasLoadedSlowMode
 
   const hasLoadedSettings = useAppSelector(selectModelHasLoadedSettings)
 
@@ -390,14 +384,6 @@ export function ModelSettings() {
           showToast('error', d.error || t('settings:model.toast.modelDownloadFailed'))
         }
       }),
-      onMessage('slow_mode_set', (data: unknown) => {
-        const d = data as { success: boolean; enabled: boolean; error?: string }
-        if (d.success) {
-          showToast('success', d.enabled ? t('settings:model.toast.slowModeEnabled') : t('settings:model.toast.slowModeDisabled'))
-        } else {
-          showToast('error', d.error || t('settings:model.toast.slowModeFailed'))
-        }
-      }),
       onMessage('decision_reasoning_set', (data: unknown) => {
         const d = data as { success: boolean; enabled: boolean; error?: string }
         if (d.success) {
@@ -429,12 +415,11 @@ export function ModelSettings() {
   }, [isConnected, onMessage, send, dispatch, testBeforeSave, provider, newApiKey, newBaseUrl, baseUrls, selectedPullModel, showToast, newAwsAccessKeyId, newAwsSecretAccessKey, newAwsSessionToken, newAwsRegion, llmModel, vlmModel, setProvider, setLlmModel, setVlmModel, settleProvider, settleLlmModel, settleVlmModel, removingKeyFor])
 
   // Cached in the slice. Providers only change with a backend update; settings
-  // and slow mode are refetched whenever they change (a save in any tab, a
-  // subscription sign-in) and after every reconnect, so a tab that outlived
+  // are refetched whenever they change (a save in any tab, a subscription
+  // sign-in) and after every reconnect, so a tab that outlived
   // a backend restart still shows what's actually saved.
   useResource(RESOURCES.modelProviders)
   useResource(RESOURCES.modelSettings)
-  useResource(RESOURCES.slowMode)
   useResource(RESOURCES.decisionReasoning)
 
   // Fetch Ollama models whenever the active provider is 'remote'
@@ -1409,17 +1394,6 @@ export function ModelSettings() {
                 }}
                 disabled={!hasLoadedDecisionReasoning || !(provider in decisionReasoning)}
                 label={t('settings:model.decisionReasoning.label')}
-              />
-            </SettingsRow>
-            <SettingsRow label={t('settings:model.slowMode.label')} tip={t('settings:model.slowMode.desc')}>
-              <SettingsToggle
-                checked={slowModeEnabled}
-                onChange={(enabled) => {
-                  dispatch(setSlowModeEnabled(enabled))
-                  send('slow_mode_set', { enabled })
-                }}
-                disabled={isLoadingSlowMode}
-                label={t('settings:model.slowMode.label')}
               />
             </SettingsRow>
           </SettingsSection>

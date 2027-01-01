@@ -16,12 +16,15 @@ read flat fields like ``result["channels"]`` directly. Those still return
 
 from __future__ import annotations
 
-from typing import Any, TypedDict, Union
+from typing import Any, Dict, TypedDict, Union
 
 try:
     from typing import NotRequired  # 3.11+
 except ImportError:
     from typing_extensions import NotRequired  # type: ignore[assignment]
+
+
+from ..contracts import SignedOut
 
 
 class Ok(TypedDict):
@@ -35,3 +38,12 @@ class Err(TypedDict):
 
 
 Result = Union[Ok, Err]
+
+
+def failure(result: Dict[str, Any]) -> RuntimeError:
+    """The exception for a failed call: ``SignedOut`` when the service refused
+    the login (HTTP 401), a plain ``RuntimeError`` for anything temporary."""
+    details = result.get("details")
+    status = details.get("status") if isinstance(details, dict) else None
+    refused = status == 401 or result["error"] == "API error: 401"
+    return (SignedOut if refused else RuntimeError)(str(result["error"]))

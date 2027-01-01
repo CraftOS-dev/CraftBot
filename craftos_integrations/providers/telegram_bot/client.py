@@ -21,7 +21,8 @@ from ... import (
     save_credential,
 )
 from ...config import ConfigStore
-from ...helpers import arequest, request as http_request
+from ...contracts import SignedOut
+from ...helpers import arequest, failure, request as http_request
 from ...logger import get_logger
 
 logger = get_logger(__name__)
@@ -221,9 +222,7 @@ class TelegramBotClient(BasePlatformClient):
 
         info = await self.get_me()
         if "error" in info:
-            raise RuntimeError(
-                f"Invalid bot token: {info.get('error', 'unknown error')}"
-            )
+            raise failure(info)
         self._bot_info = info.get("result", {})
 
         self._listening = True
@@ -243,9 +242,10 @@ class TelegramBotClient(BasePlatformClient):
 
     async def _poll_loop(self) -> None:
         try:
-            catchup_resp = await self._poll_updates()
-            for update in catchup_resp.get("result", []):
-                self._poll_offset = update.get("update_id", 0) + 1
+            if not self._catchup_done:
+                catchup_resp = await self._poll_updates()
+                for update in catchup_resp.get("result", []):
+                    self._poll_offset = update.get("update_id", 0) + 1
             self._catchup_done = True
         except Exception as e:
             logger.error(f"[TELEGRAM_BOT] Catchup error: {e}")
@@ -261,6 +261,8 @@ class TelegramBotClient(BasePlatformClient):
             except Exception as e:
                 logger.error(f"[TELEGRAM_BOT] Poll error: {e}")
                 await asyncio.sleep(RETRY_DELAY)
+                if isinstance(e, SignedOut):
+                    self._listening = False  # start() checks the login next
 
     def _poll_updates_sync(self) -> Dict[str, Any]:
         """Sync long-poll - runs in a worker thread to bypass anyio."""
@@ -275,7 +277,10 @@ class TelegramBotClient(BasePlatformClient):
                 timeout=POLL_TIMEOUT + 10,
             )
             data = resp.json()
-            return data if data.get("ok") else {"result": []}
+            if not data.get("ok"):
+                error, status = data.get("description"), data.get("error_code")
+                raise failure({"error": error, "details": {"status": status}})
+            return data
         except httpx.TimeoutException:
             return {"result": []}
 

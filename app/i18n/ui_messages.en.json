@@ -57,6 +57,7 @@
   "update_rolled_back": "The update did not complete. CraftBot went back to v{version}.",
   "update_failed": "The update did not start. Try again later.",
   "crash_restarted": "CraftBot stopped unexpectedly and was started again. Unfinished work continues.",
+  "integration_signed_out": "{name} ({account}) was signed out, so I no longer receive anything from it. Reconnect it in Settings > Integrations.",
 
   "onboarding_intro_title": "Nice to meet you, I'm CraftBot!",
   "onboarding_intro_desc": "Nice to meet you, I am CraftBot! I am here to help you with work or life. Now before we begin, there are some baseline settings we need to configure.",

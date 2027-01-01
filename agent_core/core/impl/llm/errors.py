@@ -20,6 +20,7 @@ External callers:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional
 
@@ -39,9 +40,12 @@ __all__ = [
     "is_transient",
     "LLMErrorInfo",
     "LLMConsecutiveFailureError",
+    "LLMContextOverflowError",
+    "LLMRateLimitedError",
     "classify_llm_error",
     "classify_llm_error_message",
     "provider_display_name",
+    "reply_cut_off_info",
 ]
 
 
@@ -148,9 +152,6 @@ _FALLBACK_BODY_BY_CATEGORY: Dict[ErrorCategory, str] = {
     ErrorCategory.MODEL: "the selected model is not available",
     ErrorCategory.BAD_REQUEST: "the request was rejected",
     ErrorCategory.CONTEXT_OVERFLOW: "the request exceeded the model's context window",
-    ErrorCategory.CONTEXT_OVERFLOW: "the request exceeded the model's context window",
-    ErrorCategory.CONTEXT_OVERFLOW: "the request exceeded the model's context window",
-    ErrorCategory.CONTEXT_OVERFLOW: "the request exceeded the model's context window",
     ErrorCategory.BLOCKED: "blocked by the provider's safety filter",
     ErrorCategory.SERVER: "the provider is unavailable",
     ErrorCategory.CONNECTION: "unable to reach the provider",
@@ -215,6 +216,33 @@ class LLMConsecutiveFailureError(Exception):
         super().__init__(message)
 
 
+class LLMRateLimitedError(LLMConsecutiveFailureError):
+    """The provider refused the call for coming too fast (RATE_LIMIT).
+
+    Not counted as a failure: the agent asks again after a pause
+    (rate_limit.py) and its run stops only when that never helps.
+    """
+
+    def __init__(self, last_error: Optional[Exception], last_error_info: LLMErrorInfo):
+        super().__init__(1, last_error, last_error_info)
+        self.args = (last_error_info.message,)
+
+
+class LLMContextOverflowError(LLMConsecutiveFailureError):
+    """The request does not fit the model's context window: our own check said
+    so before sending it, or the provider refused it for its size.
+
+    Not a provider failure, so it is never counted as one, and a fallback
+    provider is not sent the same payload. The action router shortens the
+    history and asks again; the run stops only when nothing is left to
+    shorten.
+    """
+
+    def __init__(self, message: str, info: Optional[LLMErrorInfo] = None):
+        super().__init__(1, last_error_info=info or _overflow_info(message))
+        self.args = (message,)
+
+
 # ─── Public entry points ──────────────────────────────────────────────
 
 
@@ -257,6 +285,8 @@ def classify_llm_error(
             raw_message=raw,
         )
 
+    if _refused_for_size(info):
+        info = _overflow_info(info.raw_message, info.provider, info.upstream)
     if model and info.model is None:
         info.model = model
     if info.code is None:
@@ -272,6 +302,87 @@ def classify_llm_error_message(error: Exception) -> str:
     call sites that only need a string don't have to refactor in this PR.
     """
     return classify_llm_error(error).message
+
+
+# ─── A request too large for the model ───────────────────────────────
+
+# How providers word it. There is no common code or status for it (only
+# OpenAI sends one), and a refusal that is not recognized here ends the chat:
+# every later request carries the same history and is refused again.
+_TOO_LARGE = re.compile(
+    "|".join(
+        (
+            r"prompt (?:is )?too long",  # Anthropic, Claude Code, Bedrock, Ollama
+            r"input (?:is )?too long",  # Bedrock
+            # Anthropic ("exceed context limit"), OpenAI ("exceeds the context
+            # window"), llama.cpp ("exceeds the available context size")
+            r"exceeds? (?:the )?(?:model'?s )?(?:available |maximum )?context",
+            # DeepSeek, OpenRouter, Together, Mistral, vLLM
+            r"maximum context length",
+            r"maximum prompt length",  # Grok
+            r"input token count.{0,60}exceeds",  # Gemini
+            # BytePlus, Together, OpenRouter
+            r"input length.{0,60}exceeds the maximum (?:allowed input )?length",
+            r"range of input length should be",  # Qwen
+            r"context window exceeds limit",  # MiniMax
+            r"exceeded model token limit",  # Moonshot
+            r"prompt exceeds max(?:imum)? length",  # GLM
+            r"tokens? in request more than max tokens? allowed",  # GLM
+            r"reduce the length of the (?:messages|prompt|input)",  # Groq, Cerebras
+            # LM Studio, vLLM
+            r"(?:greater|longer) than the (?:model'?s |maximum )?(?:context|model) length",
+            r"context length of only",  # LM Studio
+            r"exceeds the max_model_len",  # vLLM
+            r"context size has been exceeded",  # llama.cpp
+            # Hugging Face
+            r"`inputs` (?:must have less than|tokens \+ `max_new_tokens` must be)",
+        )
+    ),
+    re.IGNORECASE,
+)
+
+
+def _refused_for_size(info: LLMErrorInfo) -> bool:
+    """Whether the provider refused the request because it is too large."""
+    return info.category in (
+        ErrorCategory.BAD_REQUEST,
+        ErrorCategory.SERVER,
+        ErrorCategory.UNKNOWN,
+    ) and (
+        info.http_status == 413 or _TOO_LARGE.search(info.raw_message or "") is not None
+    )
+
+
+def _overflow_info(
+    raw_message: Optional[str], provider: str = "", upstream: Optional[str] = None
+) -> LLMErrorInfo:
+    category = ErrorCategory.CONTEXT_OVERFLOW
+    return LLMErrorInfo(
+        category=category,
+        title=_title_for(category),
+        message=_compose_message(category, raw_message or "", provider, upstream),
+        provider=provider,
+        upstream=upstream,
+        raw_message=raw_message,
+        code=_code_for_category(category),
+    )
+
+
+def reply_cut_off_info(provider: str, model: Optional[str]) -> LLMErrorInfo:
+    """A model that reached its output limit without writing any reply: all of
+    it went into thinking."""
+    name = _PROVIDER_DISPLAY.get(provider, provider)
+    return LLMErrorInfo(
+        category=ErrorCategory.BAD_REQUEST,
+        title="No reply",
+        message=(
+            f"{name}: the model used its whole output limit on thinking and wrote "
+            f"no reply. Try again, or choose another model in Settings."
+        ),
+        provider=provider,
+        model=model,
+        code="LLM_REPLY_CUT_OFF",
+    )
 
 
 # ─── Dispatcher ───────────────────────────────────────────────────────
@@ -540,10 +651,6 @@ def _category_from_openai_exc(
         lower = raw.lower()
         if "api key" in lower or "api_key" in lower or "invalid_api_key" in lower:
             return ErrorCategory.AUTH
-        if "context" in lower and (
-            "length" in lower or "too long" in lower or "exceeds" in lower
-        ):
-            return ErrorCategory.BAD_REQUEST
         if "model" in lower and (
             "not found" in lower
             or "not available" in lower
@@ -626,11 +733,7 @@ def _classify_anthropic(exc: Exception, provider: str) -> LLMErrorInfo:
         elif isinstance(exc, (anthropic.APIConnectionError, anthropic.APITimeoutError)):
             category = ErrorCategory.CONNECTION
         elif isinstance(exc, anthropic.BadRequestError):
-            lower = raw_message.lower()
-            if "prompt is too long" in lower or "maximum context length" in lower:
-                category = ErrorCategory.BAD_REQUEST
-            else:
-                category = ErrorCategory.BAD_REQUEST
+            category = ErrorCategory.BAD_REQUEST
         else:
             category = _category_from_status(status)
 
@@ -901,6 +1004,7 @@ _CATEGORY_TITLES: Dict[ErrorCategory, str] = {
     ErrorCategory.QUOTA: "Quota exceeded",
     ErrorCategory.MODEL: "Incorrect model ID",
     ErrorCategory.BAD_REQUEST: "Bad request",
+    ErrorCategory.CONTEXT_OVERFLOW: "Too long for this model",
     ErrorCategory.BLOCKED: "Blocked by safety filter",
     ErrorCategory.SERVER: "Provider service unavailable",
     ErrorCategory.CONNECTION: "Cannot reach provider",
@@ -1026,6 +1130,11 @@ def _append_hint(
         if "settings" in raw_lower:
             return f"{base}."
         return f"{base}. Set a valid LLM model in Settings."
+
+    if category == ErrorCategory.CONTEXT_OVERFLOW:
+        return (
+            f"{base}. Start a new chat, or choose a model with a larger context window."
+        )
 
     if category == ErrorCategory.BLOCKED:
         return f"{base}. Edit your prompt and retry."
@@ -1267,7 +1376,7 @@ def _refine_category_from_localised(
             return ErrorCategory.RATE_LIMIT
     for kw in _CONTEXT_KWS:
         if kw in msg:
-            return ErrorCategory.BAD_REQUEST
+            return ErrorCategory.CONTEXT_OVERFLOW
 
     return current
 

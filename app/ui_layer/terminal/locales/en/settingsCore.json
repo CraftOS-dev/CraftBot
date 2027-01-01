@@ -314,13 +314,6 @@
       "picker": "Video generation provider",
       "save": "Save video settings"
     },
-    "slow": {
-      "label": "Slow mode",
-      "desc": "waits between requests to stay under rate limits",
-      "enabled": "Slow mode on",
-      "disabled": "Slow mode off",
-      "failed": "Could not change slow mode"
-    },
     "reasoning": {
       "label": "Step reasoning",
       "desc": "writes a short note on why each step is taken; off by default for Anthropic, whose safeguards can refuse it",

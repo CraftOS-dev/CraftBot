@@ -57,6 +57,7 @@
   "update_rolled_back": "업데이트를 완료하지 못했습니다. CraftBot이 v{version}(으)로 돌아갔습니다.",
   "update_failed": "업데이트를 시작하지 못했습니다. 나중에 다시 시도하세요.",
   "crash_restarted": "CraftBot이 예기치 않게 중지되어 다시 시작되었습니다. 완료되지 않은 작업은 계속됩니다.",
+  "integration_signed_out": "{name}({account})에서 로그아웃되어 더 이상 이 계정의 소식을 받을 수 없습니다. 설정 > 연동에서 다시 연결해 주세요.",
 
   "onboarding_intro_title": "만나서 반가워요, 저는 CraftBot이에요!",
   "onboarding_intro_desc": "만나서 반가워요, 저는 CraftBot이에요! 일이든 삶이든 당신을 돕기 위해 왔어요. 자, 시작하기 전에 구성해야 할 몇 가지 기본 설정이 있어요.",

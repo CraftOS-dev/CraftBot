@@ -57,6 +57,7 @@
   "update_rolled_back": "更新未能完成。CraftBot 已恢复到 v{version}。",
   "update_failed": "更新未能开始。请稍后重试。",
   "crash_restarted": "CraftBot 意外停止，现已重新启动。未完成的工作将继续进行。",
+  "integration_signed_out": "{name}（{account}）已退出登录，我无法再收到来自该账户的任何内容。请在“设置 > 集成”中重新连接。",
 
   "onboarding_intro_title": "很高兴认识你，我是 CraftBot！",
   "onboarding_intro_desc": "很高兴认识你，我是 CraftBot！我在这里帮你处理工作和生活。那么在开始之前，我们需要先配置一些基础设置。",

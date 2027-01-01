@@ -181,7 +181,7 @@
     "stateReconnecting": "reconectando",
     "stateProblem": "problema",
     "stateConnecting": "conectando",
-    "relinkHint": "Se cerró la sesión de esta cuenta. Pulsa a y escanea un código nuevo con el mismo teléfono.",
+    "relinkHint": "Se cerró la sesión de esta cuenta. Pulsa a para volver a conectarla.",
     "infoFailed": "No se pudieron cargar las cuentas",
     "waitingAddAccount": "Esperando a que inicies sesión en tu navegador...",
     "accountAdded": "Cuenta añadida",

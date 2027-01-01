@@ -43,6 +43,13 @@ class AccountResolutionError(Exception):
     """
 
 
+class SignedOut(RuntimeError):
+    """The service refused the account's login; only the user can fix that.
+
+    A listener's ``start()`` raises it for exactly that case. Anything else
+    it raises (no network, a server error) is temporary and tried again."""
+
+
 @dataclass(frozen=True)
 class AccountInfo:
     """UI/agent-facing view of one connected account."""
@@ -52,6 +59,7 @@ class AccountInfo:
     is_primary: bool
     listen: bool
     added_at: str
+    signed_out: bool = False  # the service refused the login while listening
 
     @property
     def display(self) -> str:
@@ -245,6 +253,10 @@ class EventSink(Protocol):
     async def on_event(
         self, provider_id: str, identity: str, event: Dict[str, Any]
     ) -> None: ...
+
+    async def on_signed_out(self, provider_id: str, identity: str) -> None:
+        """The account's login stopped working: tell the user, once."""
+        ...
 
 
 class FamilyLookup(Protocol):

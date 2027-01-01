@@ -255,9 +255,6 @@
       "saveFailed": "저장 실패",
       "modelDownloaded": "모델 {{model}} 다운로드됨 — 로컬 모델로 전환",
       "modelDownloadFailed": "모델 다운로드 실패",
-      "slowModeEnabled": "느린 모드가 활성화되었습니다",
-      "slowModeDisabled": "느린 모드가 비활성화되었습니다",
-      "slowModeFailed": "느린 모드를 업데이트하지 못했습니다",
       "decisionReasoningEnabled": "단계별 이유가 활성화되었습니다",
       "decisionReasoningDisabled": "단계별 이유가 비활성화되었습니다",
       "decisionReasoningFailed": "단계별 이유를 업데이트하지 못했습니다",
@@ -343,10 +340,6 @@
     "videoGen": {
       "title": "동영상 생성",
       "subtitle": "동영상 생성에 사용할 공급자를 구성합니다"
-    },
-    "slowMode": {
-      "label": "느린 모드",
-      "desc": "API 요청 제한 내에 머물도록 토큰 사용량을 제한합니다. 공급자로부터 요청 제한 오류가 발생하면 활성화하세요."
     },
     "decisionReasoning": {
       "label": "단계별 이유",
@@ -982,7 +975,7 @@
       "settingsScope": "연결한 모든 {{name}} 계정에 적용됩니다.",
       "loadingSettings": "설정 불러오는 중…",
       "makeDefault": "기본으로 설정",
-      "relinkNotice": "이 계정은 로그아웃되었습니다. 다시 연결하려면 QR 코드를 다시 스캔하세요.",
+      "relinkNotice": "이 계정은 로그아웃되었습니다. 계속 사용하려면 다시 연결하세요.",
       "relink": "다시 연결",
       "nickname": "별칭",
       "nicknamePlaceholder": "예: 업무",

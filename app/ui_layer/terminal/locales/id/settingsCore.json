@@ -314,13 +314,6 @@
       "picker": "Penyedia pembuatan video",
       "save": "Simpan pengaturan video"
     },
-    "slow": {
-      "label": "Mode lambat",
-      "desc": "menunggu di antara permintaan agar tetap di bawah batas laju",
-      "enabled": "Mode lambat aktif",
-      "disabled": "Mode lambat nonaktif",
-      "failed": "Tidak dapat mengubah mode lambat"
-    },
     "reasoning": {
       "label": "Alasan per langkah",
       "desc": "menulis catatan singkat tentang alasan setiap langkah; nonaktif secara default untuk Anthropic, karena pengamannya dapat menolaknya",

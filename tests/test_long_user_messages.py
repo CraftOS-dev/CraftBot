@@ -87,7 +87,9 @@ def _manager_over(es: EventStream) -> SimpleNamespace:
     """The EventStreamManager surface AgentBase uses, over one stream."""
     return SimpleNamespace(
         # to_memory is the manager's (EVENT_UNPROCESSED.md), not the stream's.
-        log=lambda kind, message, task_id=None, to_memory=True, **kw: es.log(kind, message, **kw),
+        log=lambda kind, message, task_id=None, to_memory=True, **kw: es.log(
+            kind, message, **kw
+        ),
         get_stream_by_id=lambda sid: es,
         has_stream=lambda sid: True,
     )
@@ -583,7 +585,7 @@ def test_answered_last_user_message(tmp_path):
     assert es.answered_last_user_message() is False
 
 
-def _ending_turn(monkeypatch, es, payload, *, awaiting_answer=False):
+def _ending_turn(monkeypatch, es, payload, *, awaiting_answer=False, output=None):
     """AgentBase._finalize_turn for a turn whose actions end the run."""
     from app.agent_app import framework_host
 
@@ -608,7 +610,7 @@ def _ending_turn(monkeypatch, es, payload, *, awaiting_answer=False):
             agent,
             session,
             trigger,
-            {"run_ends": True, "awaiting_answer": awaiting_answer},
+            {"run_ends": True, "awaiting_answer": awaiting_answer, **(output or {})},
         )
     )
     return agent
@@ -629,6 +631,23 @@ def test_a_run_ending_without_a_reply_is_reminded_once(tmp_path, monkeypatch):
     assert reminder.event_type is EventType.INTERNAL
     assert "without replying to the user's latest message" in reminder.message
     agent._display_react_error.assert_not_awaited()
+
+
+def test_a_turn_redone_after_a_crash_is_not_asked_for_its_reply_again(
+    tmp_path, monkeypatch
+):
+    # Its message went out before the crash; the redone turn logged the user's
+    # message once more and skipped the send.
+    es = _stream(tmp_path)
+    _claim(es, LONG)
+
+    replay = {"end_turn": True, "_idempotent_replay": True}
+    for output in (replay, {"parallel_results": [{"status": "ok"}, replay]}):
+        agent = _ending_turn(monkeypatch, es, {"reply_owed": True}, output=output)
+
+        agent.trigger_service.emit.assert_not_awaited()
+        agent._on_run_end.assert_awaited_once()
+        agent._display_react_error.assert_not_awaited()
 
 
 def test_a_second_end_without_a_reply_tells_the_user(tmp_path, monkeypatch):

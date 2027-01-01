@@ -15,6 +15,7 @@ from __future__ import annotations
 from agent_core.core.hooks.usage import dispatch_usage, to_thread_with_usage
 import contextlib
 import contextvars
+import functools
 import re
 import time
 from dataclasses import asdict, dataclass
@@ -31,8 +32,11 @@ from agent_core.core.impl.llm.cache import (
 from agent_core.core.errors import ErrorCategory, FAIL_FAST_CATEGORIES
 from agent_core.core.impl.llm.errors import (
     LLMConsecutiveFailureError,
+    LLMContextOverflowError,
+    LLMRateLimitedError,
     LLMErrorInfo,
     classify_llm_error,
+    reply_cut_off_info,
 )
 from agent_core.core.hooks import (
     ReportUsageHook,
@@ -42,6 +46,7 @@ from agent_core.core.hooks import (
     RecordLLMCallHook,
 )
 from agent_core.core.impl.llm import transports as _transports
+from agent_core.core.impl.llm.rate_limit import leave_rate_limits_to_caller
 from agent_core.core.impl.llm.streaming import LLMStreamAborted
 from agent_core.core.impl.llm.redaction import redact_messages
 from agent_core.core.impl.llm.types import LLMCallType
@@ -209,13 +214,36 @@ class LLMReply(str):
         return reply
 
 
-class LLMContextOverflowError(RuntimeError):
-    """The assembled request does not fit the configured context window.
+class _OnlyThinking(Exception):
+    """The model spent its whole output limit on thinking and wrote no reply.
+    The call in flight now asks for less thinking (see _think_less)."""
 
-    Raised before anything is sent. It is a local budget error, not a provider
-    failure, so callers must not count it against the provider or retry it on
-    a fallback provider with the same payload.
-    """
+
+def _again_if_only_thinking(call):
+    """Make the call once more when thinking left no room for its reply. The
+    same request would only be cut off, and billed, the same way again."""
+
+    @functools.wraps(call)
+    def wrapper(self, *args, **kwargs):
+        try:
+            return call(self, *args, **kwargs)
+        except _OnlyThinking:
+            logger.warning("[LLM] No room left for a reply; asking with less thinking")
+            return call(self, *args, **kwargs)
+
+    return wrapper
+
+
+def _message_tokens(message: Dict[str, Any]) -> int:
+    """Local token count of one history message, in any provider's shape."""
+    content = message.get("content", message.get("parts"))
+    if isinstance(content, str):
+        return count_tokens(content)
+    return sum(
+        count_tokens(block["text"])
+        for block in content or ()
+        if isinstance(block, dict) and isinstance(block.get("text"), str)
+    )
 
 
 class _EmptyResponse(Exception):
@@ -401,6 +429,7 @@ class LLMInterface:
         self._gemini_client = ctx["gemini_client"]
         self.remote_url = ctx["remote_url"]
         self._anthropic_client = ctx["anthropic_client"]
+        leave_rate_limits_to_caller(self.client or self._anthropic_client)
         self._bedrock_client = ctx.get("bedrock_client")
         self._initialized = ctx.get("initialized", False)
         # auth_mode is "subscription" when an OAuth bearer is in use, else
@@ -575,6 +604,7 @@ class LLMInterface:
             self._gemini_client = ctx["gemini_client"]
             self.remote_url = ctx["remote_url"]
             self._anthropic_client = ctx["anthropic_client"]
+            leave_rate_limits_to_caller(self.client or self._anthropic_client)
             self._bedrock_client = ctx.get("bedrock_client")
             self._initialized = ctx.get("initialized", False)
             self._auth_mode = ctx.get("auth_mode", "api_key")
@@ -659,7 +689,8 @@ class LLMInterface:
     ) -> None:
         """Report usage asynchronously if hook is set."""
         session_key = _active_session_key.get()
-        if session_key is not None:
+        # A failed call reports 0: the last real count stays the session's size.
+        if session_key is not None and input_tokens:
             self._last_input_tokens[session_key] = input_tokens
             self._last_requests[session_key] = RequestUsage(
                 input_tokens=input_tokens,
@@ -805,7 +836,8 @@ class LLMInterface:
         Non-transient categories (bad key, out of credits, invalid model,
         blocked content, malformed request — see FAIL_FAST_CATEGORIES) abort
         immediately: retrying the same request with the same error can't
-        succeed. Transient categories (rate-limit, server, connection,
+        succeed. A rate limit is never counted (LLMRateLimitedError): the
+        agent waits it out. Other transient categories (server, connection,
         unclassified) keep the existing 5-attempt budget.
 
         Always raises `LLMConsecutiveFailureError` when the run should abort;
@@ -830,6 +862,8 @@ class LLMInterface:
             raise LLMConsecutiveFailureError(
                 1, last_error=raw_error, last_error_info=error_info, is_immediate=True
             )
+        if category is ErrorCategory.RATE_LIMIT:
+            raise LLMRateLimitedError(raw_error, error_info)
 
         self._consecutive_failures += 1
         logger.warning(
@@ -999,15 +1033,7 @@ class LLMInterface:
 
         total = count_tokens(system_prompt or "")
         if messages:
-            for message in messages:
-                content = message.get("content", message.get("parts"))
-                if isinstance(content, str):
-                    total += count_tokens(content)
-                elif isinstance(content, list):
-                    for block in content:
-                        text = block.get("text") if isinstance(block, dict) else None
-                        if isinstance(text, str):
-                            total += count_tokens(text)
+            total += sum(map(_message_tokens, messages))
         elif user_prompt:
             total += count_tokens(user_prompt)
 
@@ -1171,6 +1197,38 @@ class LLMInterface:
             output_cap = min(output_cap, profile.max_output_tokens)
         return output_cap
 
+    def _why_no_reply(
+        self, response: Dict[str, Any]
+    ) -> Tuple[Optional[LLMErrorInfo], str]:
+        """What to report for a response without text: its classified error,
+        if there is one, and the sentence the user reads."""
+        error_info = response.get("error_info_obj")
+        if error_info is None and response.get("error"):
+            return None, f"LLM provider returned error: {response['error']}"
+        if error_info is None and response.get("cut_off"):
+            if self._think_less():
+                raise _OnlyThinking()
+            error_info = reply_cut_off_info(self.provider, self.model)
+        if error_info is not None:
+            return error_info, error_info.message
+        return None, _generic_empty_response_detail(self.provider, self.model)
+
+    def _think_less(self) -> bool:
+        """Put the call in flight on its model's lowest thinking level. False
+        when that changes nothing: it is there already, or CraftBot does not
+        control this model's thinking."""
+
+        def level() -> Optional[ReasoningChoice]:
+            decision = self.reasoning_decision()
+            return decision.choice if decision is not None else None
+
+        before = level()
+        _llm_call_ctx.set(
+            {**_llm_call_ctx.get(), "reasoning_choice": ReasoningChoice.OFF}
+        )
+        return level() is not before
+
+    @_again_if_only_thinking
     def _generate_response_sync(
         self,
         system_prompt: Optional[str] = None,
@@ -1226,16 +1284,7 @@ class LLMInterface:
                 # Prefer the classified rich message (provider + upstream +
                 # raw + action hint inline) over the bare exception string.
                 # This is what the user actually sees in the chat bubble.
-                error_info = response.get("error_info_obj")
-                error_msg = response.get("error", "")
-                if error_info is not None:
-                    error_detail = error_info.message
-                elif error_msg:
-                    error_detail = f"LLM provider returned error: {error_msg}"
-                else:
-                    error_detail = _generic_empty_response_detail(
-                        self.provider, self.model
-                    )
+                error_info, error_detail = self._why_no_reply(response)
                 logger.error(f"[LLM ERROR] {error_detail}")
                 # Turn-scoped cross-provider fallback (Phase 5, FR-9): try
                 # the configured chain BEFORE any failure bookkeeping. A
@@ -1249,7 +1298,7 @@ class LLMInterface:
                     # The provider refused the request for size. Not a provider
                     # failure, and a fallback provider would get the same payload:
                     # surface it so the caller can fold the stream and retry.
-                    raise LLMContextOverflowError(error_detail)
+                    raise LLMContextOverflowError(error_detail, error_info)
                 served = self._try_fallback(
                     response,
                     lambda fb: fb._generate_response_sync(
@@ -1292,13 +1341,12 @@ class LLMInterface:
             return LLMReply(cleaned, bool(response.get("cut_off")))
 
         except LLMConsecutiveFailureError:
-            # Re-raise consecutive failure errors without incrementing counter
+            # Re-raise consecutive failure errors (a request that does not fit
+            # is one) without incrementing counter
             raise
-        except LLMContextOverflowError:
-            # Nothing was sent; not a provider failure. Do not count or fall back.
-            raise
-        except LLMStreamAborted:
-            # The caller stopped the reply; not a provider failure.
+        except (LLMStreamAborted, _OnlyThinking):
+            # The caller stopped the reply, or it is asked for once more; not
+            # a provider failure.
             raise
         except _EmptyResponse as e:
             # Failure already counted above; convert back to RuntimeError for callers.
@@ -1696,20 +1744,24 @@ class LLMInterface:
         """Whether this session's next request fits inside the context budget.
 
         Projection: the provider's own input count for the previous request
-        (exact, and already paid for) plus a local count of only what is new,
-        against input_budget. On a session's first request there is no
-        provider count yet, so the whole prompt is counted locally.
+        (exact, and already paid for) plus a local count of only what is new:
+        its reply and ``pending``, against input_budget. On a session's first
+        request there is no provider count yet, so the whole prompt is
+        counted locally.
 
         The budget is the one the pre-send check (_check_context_fits)
-        applies. The projection does not count the previous answer, so a
-        request it lets through can still fail that check; the router's
-        overflow handler then folds, before anything is sent.
+        applies. A local count can be well under the provider's (about 1.6
+        times for current Claude models), so a request it lets through can
+        still be refused; the router's overflow handler then folds.
         """
-        last = self._last_input_tokens.get(f"{task_id}:{call_type}")
+        key = f"{task_id}:{call_type}"
+        last = self._last_input_tokens.get(key)
         if last is None:
             projected = count_tokens(system_prompt or "") + count_tokens(pending)
         else:
-            projected = last + count_tokens(pending)
+            history = self._session_histories.get(key)
+            reply = _message_tokens(history[-1]) if history else 0
+            projected = last + reply + count_tokens(pending)
         return projected <= self.input_budget()
 
     def end_all_session_caches(self, task_id: str) -> None:
@@ -1822,14 +1874,7 @@ class LLMInterface:
         """
         content = (response.get("content") or "").strip()
         if not content:
-            error_info = response.get("error_info_obj")
-            error_msg = response.get("error", "")
-            if error_info is not None:
-                error_detail = error_info.message
-            elif error_msg:
-                error_detail = f"LLM provider returned error: {error_msg}"
-            else:
-                error_detail = _generic_empty_response_detail(self.provider, self.model)
+            error_info, error_detail = self._why_no_reply(response)
             logger.error(f"[LLM ERROR] {error_detail}")
             # Session-path fallback (Phase 5): retry the SAME session turn
             # on a fallback provider. The fallback interface keeps its own
@@ -1839,7 +1884,7 @@ class LLMInterface:
                 error_info is not None
                 and error_info.category == ErrorCategory.CONTEXT_OVERFLOW
             ):
-                raise LLMContextOverflowError(error_detail)
+                raise LLMContextOverflowError(error_detail, error_info)
             if self._current_session_call is not None:
                 task_id, call_type, fb_user_prompt = self._current_session_call
                 stored_system = self._session_system_prompts.get(
@@ -1876,6 +1921,7 @@ class LLMInterface:
             logger.info(f"[LLM RECV] {cleaned}")
         return LLMReply(cleaned, bool(response.get("cut_off")))
 
+    @_again_if_only_thinking
     def _generate_response_with_session_sync(
         self,
         task_id: str,
@@ -2279,7 +2325,7 @@ class LLMInterface:
             if self._byteplus_cache_manager.has_session(task_id, call_type):
                 # Session exists - use it
                 response = self._generate_byteplus_with_session(
-                    task_id, call_type, user_prompt, retry_on_overflow=record
+                    task_id, call_type, user_prompt
                 )
             else:
                 # No session exists - create one and get first response
@@ -2305,6 +2351,10 @@ class LLMInterface:
                     result, task_id, call_type, is_first_call=True
                 )
 
+        except LLMContextOverflowError:
+            # The caller shortens the history; the fallback below would answer
+            # from this prompt alone.
+            raise
         except Exception as e:
             if not record:
                 # A side request needs the history it was asked to summarize.
@@ -2643,12 +2693,10 @@ class LLMInterface:
         task_id: str,
         call_type: str,
         user_prompt: str,
-        *,
-        retry_on_overflow: bool = True,
     ) -> Dict[str, Any]:
         """Delegate to the byteplus_responses transport (Phase 2)."""
         return _transports.byteplus_responses.generate_with_session(
-            self, task_id, call_type, user_prompt, retry_on_overflow=retry_on_overflow
+            self, task_id, call_type, user_prompt
         )
 
     # ──────────── Provider-specific delegates (bodies live in transports/) ────────────

@@ -47,6 +47,7 @@ from ... import (
     load_credential,
     register_client,
 )
+from ...contracts import SignedOut
 from ...helpers import Result, request as http_request
 from ...logger import get_logger
 from .._lark_common import (
@@ -113,6 +114,11 @@ class LarkClient(BasePlatformClient):
 
     # ----- Listener (WebSocket via lark_oapi SDK) -----
 
+    @property
+    def is_listening(self) -> bool:
+        # The SDK reconnects by itself; its thread only ends for good.
+        return self._listening and bool(self._ws_thread and self._ws_thread.is_alive())
+
     async def start_listening(self, callback) -> None:
         """Open a Long-Connection WebSocket to Lark and forward messages.
 
@@ -124,14 +130,14 @@ class LarkClient(BasePlatformClient):
         Auto-reconnect is enabled in the SDK - we don't need our own retry
         loop. If the network drops, the SDK reconnects with backoff.
         """
-        if self._listening:
+        if self.is_listening:
             return
         try:
             import lark_oapi as lark
         except ImportError:
             raise RuntimeError("lark-oapi not installed. Run: pip install lark-oapi")
 
-        cred = self._load()
+        cred = await asyncio.to_thread(self._load)  # can renew the token over HTTP
         self._message_callback = callback
         self._dispatch_loop = asyncio.get_running_loop()
 
@@ -166,6 +172,8 @@ class LarkClient(BasePlatformClient):
             log_level=lark.LogLevel.INFO,
         )
 
+        ended: List[Exception] = []
+
         def _run_ws() -> None:
             try:
                 # lark_oapi captures ``asyncio.get_event_loop()`` as a module
@@ -184,6 +192,7 @@ class LarkClient(BasePlatformClient):
                 self._ws_client.start()
             except Exception as e:
                 logger.error(f"[LARK] WS client crashed: {e}")
+                ended.append(e)
 
         self._ws_thread = threading.Thread(
             target=_run_ws,
@@ -192,6 +201,11 @@ class LarkClient(BasePlatformClient):
         )
         self._ws_thread.start()
         self._listening = True
+        for _ in range(15):  # Lark turns a bad app down within seconds
+            await asyncio.sleep(1)
+            if ended:
+                refused = type(ended[0]).__name__ == "ClientException"
+                raise (SignedOut if refused else RuntimeError)(str(ended[0]))
         logger.info("[LARK] Started WebSocket listener")
 
     async def stop_listening(self) -> None:

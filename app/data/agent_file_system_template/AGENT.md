@@ -88,7 +88,7 @@ AGENT_APP_*                   other workflow sources
 RESTART_NOTICE                app restarted; react() returns early
 ```
 
-Trigger producers: the scheduler ([app/config/scheduler_config.json](app/config/scheduler_config.json)), UI and external-comms listeners (user messages), and the framework itself — `_finalize_turn` queues a RUN_CONTINUATION whenever your turn does not end the run. Actions do not enqueue triggers. `wait` is a background task capped at 60 seconds: the call returns at once and you are notified when the time is up.
+Trigger producers: the scheduler ([app/config/scheduler_config.json](app/config/scheduler_config.json)), UI and external-comms listeners (user messages), and the framework itself — `_finalize_turn` queues a RUN_CONTINUATION whenever your turn does not end the run. Actions do not enqueue triggers. `wait` is a background task: the call returns at once and you are notified when the time is up.
 
 ### Trigger aggregation
 
@@ -139,7 +139,7 @@ If a workflow pre-check skips the turn but the aggregated batch also carried use
 
 ### Waiting for the user
 
-There is no wait-for-reply state. To ask the user something, make the question your final `send_message` — the run ends and the session sleeps until the next input wakes it as a NEW run in the same session (same event stream, so context carries over). Attach `questions` so the user can answer with one click (see `## Communication Rules`). The `wait` action is only for short background pauses (max 60s) between actions.
+There is no wait-for-reply state. To ask the user something, make the question your final `send_message` — the run ends and the session sleeps until the next input wakes it as a NEW run in the same session (same event stream, so context carries over). Attach `questions` so the user can answer with one click (see `## Communication Rules`). The `wait` action is only for pauses between actions.
 
 ### Force-stop
 
@@ -537,12 +537,12 @@ QUOTA         account / monthly usage cap            DO NOT retry: the run halts
 RATE_LIMIT    provider throttling                    Retryable after a delay.
 SERVER        provider 5xx, temporary                Retryable. Usually transient.
 CONNECTION    timeout / network                      Retryable once connectivity is back.
-CONTEXT_      request exceeds context window         Auto-handled: the harness folds (summarizes)
-OVERFLOW                                             the event stream once, then retries. Still too
-                                                     big means the request cannot fit the model's
-                                                     window (for a model the catalog does not list,
-                                                     model.context_window may be set too small);
-                                                     surface that, do not hand-retry.
+CONTEXT_      request exceeds context window,        Auto-handled: the harness folds (summarizes)
+OVERFLOW      by our count or the provider's         the event stream, in parts if needed, then
+                                                     retries. Still too big halts the run: the
+                                                     request cannot fit the model's window (for a
+                                                     model the catalog does not list,
+                                                     model.context_window may be set wrong).
 BAD_REQUEST / other                                  Investigate before retrying.
 UNKNOWN
 ```
@@ -1748,8 +1748,6 @@ model:
   llm_model: string | null       (null = provider default; e.g. "claude-sonnet-5-5")
   vlm_model: string | null
   image_gen_model / video_gen_model: string | null
-  slow_mode: bool                (stored, but NOTHING throttles on it)
-  slow_mode_tpm_limit: int       (default 30000; likewise unused)
   fallback_providers: [string]   (default []; providers tried in order when the active one fails)
   context_window: int            (default 128000; the context window, in tokens, of a model the
                                   bundled model catalog does not list: local servers, custom
@@ -3005,8 +3003,6 @@ model:
   vlm_model:           string|null   null = use MODEL_REGISTRY default
   image_gen_model:     string|null   null = registry default
   video_gen_model:     string|null   null = registry default
-  slow_mode:           bool          stored, but NOTHING throttles on it
-  slow_mode_tpm_limit: int           likewise unused (default 30000)
 ```
 
 Full settings.json schema is in `## Configs`.
@@ -3105,9 +3101,9 @@ Before declaring the switch worked, verify. There's a built-in test using
 
 The cheapest verification is just sending a `send_message` and waiting for the reply to come back without `LLMConsecutiveFailureError`.
 
-### Slow mode (rate-limit handling)
+### Rate limits
 
-`slow_mode` / `slow_mode_tpm_limit` are stored and shown in Settings, but NOTHING throttles on them: setting them has no effect. If the user hits 429s (provider rate limit), the options are extra keys for the same provider (`extra_api_keys`) or other providers to fall back to (`model.fallback_providers`); see `## Configs`.
+When the provider rate-limits a request (429), the harness asks again by itself after growing pauses (2s up to a minute, about ten minutes in all) before the run stops with the error. If the user hits 429s often, the options are extra keys for the same provider (`extra_api_keys`) or other providers to fall back to (`model.fallback_providers`); see `## Configs`.
 
 ### Per-provider caching (KV cache strategy)
 
@@ -4756,7 +4752,6 @@ session                   work lane (main / chat / agent_app) with its own event
                           trigger queue, and workspace dir                                 ## Runtime
 set_requirement           action recording the deliverable contract for a run              ## Runs
 SKILL.md                  skill definition file with YAML frontmatter + body               ## Skills
-slow_mode                 settings.json flag throttling LLM requests                        ## Models
 SOUL.md                   personality file injected directly into system prompt            ## Self-Edit
 spawn_subagent            action delegating a self-contained job to a sub-agent            ## Sub-Agents
 stream_edit               preferred action for editing existing files                      ## Files

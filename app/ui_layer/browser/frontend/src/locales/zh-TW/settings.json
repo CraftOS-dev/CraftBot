@@ -255,9 +255,6 @@
       "saveFailed": "儲存失敗",
       "modelDownloaded": "模型 {{model}} 已下載 — 正在切換至本機模型",
       "modelDownloadFailed": "模型下載失敗",
-      "slowModeEnabled": "已啟用慢速模式",
-      "slowModeDisabled": "已停用慢速模式",
-      "slowModeFailed": "更新慢速模式失敗",
       "decisionReasoningEnabled": "已啟用步驟理由",
       "decisionReasoningDisabled": "已停用步驟理由",
       "decisionReasoningFailed": "更新步驟理由失敗",
@@ -343,10 +340,6 @@
     "videoGen": {
       "title": "影片產生",
       "subtitle": "設定用於影片產生的供應商"
-    },
-    "slowMode": {
-      "label": "慢速模式",
-      "desc": "限制 Token 用量，以維持在 API 速率限制之內。若你遇到供應商的速率限制錯誤，請啟用此選項。"
     },
     "decisionReasoning": {
       "label": "步驟理由",
@@ -982,8 +975,8 @@
       "settingsScope": "適用於你已連接的每個 {{name}} 帳號。",
       "loadingSettings": "正在載入設定…",
       "makeDefault": "設為預設",
-      "relinkNotice": "此帳號已登出。請重新掃描 QR 碼以重新連接。",
-      "relink": "重新連結",
+      "relinkNotice": "此帳號已登出。請重新連接以繼續使用。",
+      "relink": "重新連接",
       "nickname": "暱稱",
       "nicknamePlaceholder": "例如：工作",
       "nicknameHint": "用來取代完整位址的簡短名稱。",

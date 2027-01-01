@@ -181,7 +181,7 @@
     "stateReconnecting": "menyambungkan kembali",
     "stateProblem": "bermasalah",
     "stateConnecting": "menyambungkan",
-    "relinkHint": "Akun ini telah keluar. Tekan a lalu pindai kode baru dengan ponsel yang sama.",
+    "relinkHint": "Akun ini telah keluar. Tekan a untuk menyambungkannya kembali.",
     "infoFailed": "Tidak dapat memuat akun",
     "waitingAddAccount": "Menunggu Anda masuk di peramban...",
     "accountAdded": "Akun ditambahkan",

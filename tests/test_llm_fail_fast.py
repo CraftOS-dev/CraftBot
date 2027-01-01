@@ -4,8 +4,8 @@
 failure bookkeeping (agent_core/core/impl/llm/interface.py). Non-transient
 categories (auth, credit, quota, model, blocked, bad_request) must fail fast
 on the very first occurrence instead of consuming the retry budget; transient
-categories (rate_limit, server, connection, unknown) keep the existing
-5-attempt budget.
+categories (server, connection, unknown) keep the existing 5-attempt budget.
+A rate limit is never counted: the agent waits it out (test_rate_limit.py).
 
 Exercises `_register_failure` directly against a minimal stand-in carrying
 just the attributes it reads/writes, rather than constructing a full
@@ -19,7 +19,6 @@ from agent_core.core.impl.llm.errors import LLMConsecutiveFailureError, LLMError
 from agent_core.core.impl.llm.interface import LLMInterface
 
 TRANSIENT_CATEGORIES = [
-    ErrorCategory.RATE_LIMIT,
     ErrorCategory.SERVER,
     ErrorCategory.CONNECTION,
     ErrorCategory.UNKNOWN,
@@ -78,7 +77,8 @@ def test_missing_error_info_defaults_to_unknown_and_retries():
 def test_fail_fast_categories_do_not_overlap_transient_set():
     assert FAIL_FAST_CATEGORIES.isdisjoint(TRANSIENT_CATEGORIES)
     # Every ErrorCategory value used by the LLM classifier is accounted for
-    # by exactly one of the two buckets (UNKNOWN counts as transient).
+    # by exactly one of the two buckets (UNKNOWN counts as transient),
+    # or is RATE_LIMIT, which is waited out.
     llm_categories = {
         ErrorCategory.AUTH,
         ErrorCategory.CREDIT,
@@ -95,4 +95,7 @@ def test_fail_fast_categories_do_not_overlap_transient_set():
         # _classify_local_config in agent_core/core/impl/llm/errors.py.
         ErrorCategory.CONFIG,
     }
-    assert FAIL_FAST_CATEGORIES | set(TRANSIENT_CATEGORIES) == llm_categories
+    assert (
+        FAIL_FAST_CATEGORIES | {*TRANSIENT_CATEGORIES, ErrorCategory.RATE_LIMIT}
+        == llm_categories
+    )

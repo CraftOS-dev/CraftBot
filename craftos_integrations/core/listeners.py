@@ -5,8 +5,8 @@ providers only implement
 ``make_listener(client, cursor, emit)``; the manager decides *which*
 instances exist by reconciling desired state (AccountSets × ``listen``
 flags) against running ones, tags every event with its account via the
-emit closure, staggers same-provider pollers, isolates crash-loops, and
-persists per-account cursors across restarts.
+emit closure, staggers same-provider pollers, keeps retrying a failing
+one, and persists per-account cursors across restarts.
 
 Host-blind: nothing here imports from a host application. The host wires
 ``system.listeners = manager`` and the system's mutation paths call
@@ -29,11 +29,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from ..config import ConfigStore
 from ..logger import get_logger
 from .system import IntegrationSystem
-from ..contracts import EventSink, Listener, Provider
+from ..contracts import AccountInfo, EventSink, Listener, Provider, SignedOut
 
 logger = get_logger(__name__)
-
-PAUSED_STATUS = "listening paused — reconnect to resume"
 
 
 class FileCursorStore:
@@ -128,9 +126,10 @@ class _Instance:
     delay: float = 0.0  # stagger delay before first start
     persisted_cursor: Optional[Dict[str, Any]] = None  # last cursor on disk
     task: Optional[asyncio.Task] = None
-    state: str = "starting"  # starting|running|backoff|paused|stopped
+    state: str = "starting"  # starting|running|idle|backoff|stopped
     failures: int = 0  # consecutive failures
     detail: str = ""
+    signed_out: bool = False  # the account is marked signed out
     stop_requested: bool = False
 
     @property
@@ -141,12 +140,14 @@ class _Instance:
 class ListenerManager:
     """Reconciles, supervises, and isolates per-account listeners.
 
-    ``max_failures`` consecutive crashes disable an instance (state
-    ``paused``, detail ``PAUSED_STATUS``); a paused instance is rebuilt
-    only when a later reconcile sees its account's credential change
-    (re-auth) — plain reconciles leave it paused so a revoked credential
-    can't crash-loop forever. The extra keyword knobs exist so tests can
-    run in milliseconds; production uses the defaults.
+    A listener that fails is always tried again, at most ``backoff_cap``
+    seconds later, so it comes back by itself when the network does. When
+    the service refuses the login (``SignedOut``) ``max_refusals`` times in
+    a row (about two minutes), the account is marked signed out and the user
+    is told once; from then on it is tried ever less often, down to every
+    ``signed_out_cap`` seconds, until it works or the user reconnects it.
+    The extra keyword knobs exist so tests can run in milliseconds;
+    production uses the defaults.
     """
 
     def __init__(
@@ -155,17 +156,19 @@ class ListenerManager:
         sink: EventSink,
         cursors: FileCursorStore,
         *,
-        max_failures: int = 5,
+        max_refusals: int = 8,
         backoff_base: float = 1.0,
         backoff_cap: float = 60.0,
+        signed_out_cap: float = 3600.0,
         stagger_default: float = 2.0,
     ) -> None:
         self.system = system
         self.sink = sink
         self.cursors = cursors
-        self.max_failures = max_failures
+        self.max_refusals = max_refusals
         self._backoff_base = backoff_base
         self._backoff_cap = backoff_cap
+        self._signed_out_cap = signed_out_cap
         self._stagger_default = stagger_default
         self._instances: Dict[Tuple[str, str], _Instance] = {}
         self._lock = asyncio.Lock()
@@ -193,10 +196,12 @@ class ListenerManager:
 
         Starts exactly the new instances, stops exactly the removed ones,
         and restarts any instance whose account credential differs from
-        the one it was built with (re-auth / token rotation)."""
+        the one it was built with (re-auth / token rotation). A failing
+        instance is restarted too: the change may be the user reconnecting
+        it, so it is tried now instead of after its pause."""
         self.loop = asyncio.get_running_loop()
         async with self._lock:
-            desired: Dict[Tuple[str, str], Provider] = {}
+            desired: Dict[Tuple[str, str], Tuple[Provider, AccountInfo]] = {}
             for provider in self.system.providers():
                 try:
                     accounts = self.system.accounts.list_accounts(provider.id)
@@ -207,17 +212,17 @@ class ListenerManager:
                     continue
                 for account in accounts:
                     if account.listen:
-                        desired[(provider.id, account.identity)] = provider
+                        desired[(provider.id, account.identity)] = (provider, account)
 
             # Stop instances whose account vanished or stopped listening.
             for key in list(self._instances):
                 if key not in desired:
                     await self._stop_instance(self._instances.pop(key))
 
-            # Restart instances whose credential changed underneath them —
-            # this is also the only path that revives a paused instance.
+            # Restart instances whose credential changed underneath them, and
+            # failing ones.
             for key, instance in list(self._instances.items()):
-                if self._credential_changed(instance):
+                if instance.failures or self._credential_changed(instance):
                     await self._stop_instance(self._instances.pop(key))
 
             # Build the missing ones, staggered per provider.
@@ -228,10 +233,10 @@ class ListenerManager:
             for provider_id, keys in new_by_provider.items():
                 started: List[_Instance] = []
                 for _, identity in sorted(keys):
-                    instance = self._build_instance(
-                        desired[(provider_id, identity)], identity
-                    )
+                    provider, account = desired[(provider_id, identity)]
+                    instance = self._build_instance(provider, identity)
                     if instance is not None:
+                        instance.signed_out = account.signed_out
                         started.append(instance)
                 count = len(started)
                 for k, instance in enumerate(started):
@@ -304,7 +309,9 @@ class ListenerManager:
         return k * self._stagger_default
 
     async def _supervise(self, instance: _Instance) -> None:
-        """Run listener.start() forever with backoff; pause on crash-loop."""
+        """Run listener.start() forever, with growing pauses while it fails."""
+        name = f"{instance.provider_id}/{instance.identity}"
+        refusals = 0
         try:
             if instance.delay > 0:
                 await asyncio.sleep(instance.delay)
@@ -318,20 +325,25 @@ class ListenerManager:
                 except Exception as e:
                     instance.failures += 1
                     instance.detail = str(e)
-                    if instance.failures >= self.max_failures:
-                        instance.state = "paused"
-                        instance.detail = PAUSED_STATUS
-                        logger.warning(
-                            f"[LISTEN] {instance.provider_id}/{instance.identity} "
-                            f"failed {instance.failures}x; {PAUSED_STATUS}"
-                        )
-                        return
                     instance.state = "backoff"
+                    if instance.failures == 1:
+                        logger.warning(f"[LISTEN] {name} failed, retrying: {e}")
+                    refused = isinstance(e, SignedOut)
+                    refusals = refusals + 1 if refused else 0
+                    if refusals == self.max_refusals:
+                        await self._set_signed_out(instance, True)
+                    cap = self._signed_out_cap if refused else self._backoff_cap
+                    backoff = min(backoff, cap)
                     await asyncio.sleep(backoff)
-                    backoff = min(backoff * 2, self._backoff_cap)
+                    backoff *= 2
                     continue
                 # Clean return = one successful cycle.
+                if instance.failures:
+                    logger.info(f"[LISTEN] {name} is listening again")
+                if instance.signed_out:
+                    await self._set_signed_out(instance, False)
                 await self._persist_cursor(instance)
+                refusals = 0
                 instance.failures = 0
                 instance.detail = ""
                 backoff = self._backoff_base
@@ -344,6 +356,20 @@ class ListenerManager:
         finally:
             if instance.stop_requested:
                 instance.state = "stopped"
+
+    async def _set_signed_out(self, instance: _Instance, value: bool) -> None:
+        """Mark the account in the store; tell the host when it is news."""
+        account = (instance.provider_id, instance.identity)
+        try:
+            news = await asyncio.to_thread(
+                self.system.accounts.set_signed_out, *account, value
+            )
+            instance.signed_out = value
+            if news and value:
+                logger.warning(f"[LISTEN] {'/'.join(account)} was signed out")
+                await self.sink.on_signed_out(*account)
+        except Exception as e:
+            logger.warning(f"[LISTEN] marking {'/'.join(account)} failed: {e}")
 
     async def _stop_instance(self, instance: _Instance) -> None:
         instance.stop_requested = True
