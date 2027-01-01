@@ -43,22 +43,12 @@
     "language": "Bahasa",
     "languagePicker": "Bahasa antarmuka",
     "languageSaved": "Bahasa disimpan",
+    "keepAwake": "Jaga komputer tetap aktif",
+    "keepAwakeWorking": "Saat CraftBot bekerja",
+    "keepAwakeAlways": "Selalu",
+    "keepAwakeNever": "Tidak pernah",
+    "keepAwakeSaved": "Pengaturan disimpan",
     "saveFailed": "Tidak dapat menyimpan: {{error}}",
-    "avatar": {
-      "label": "Berkas avatar",
-      "action": "Ganti avatar",
-      "custom": "Gambar khusus · x menghapusnya",
-      "default": "Gambar default",
-      "pathPlaceholder": "Path ke berkas PNG, JPG, WEBP, atau GIF (maks. 5 MB)",
-      "badType": "Avatar harus berupa berkas PNG, JPG, WEBP, atau GIF",
-      "tooBig": "Berkas avatar lebih besar dari 5 MB",
-      "unreadable": "Tidak dapat membaca berkas: {{error}}",
-      "uploading": "Mengunggah...",
-      "uploaded": "Avatar diperbarui",
-      "removed": "Avatar dihapus",
-      "removeConfirm": "Hapus avatar khusus?",
-      "failed": "Gagal mengganti avatar: {{error}}"
-    },
     "files": {
       "title": "Berkas agen",
       "aside": "Enter membuka editor Anda",
@@ -97,6 +87,10 @@
       "updateTo": "Perbarui ke v{{version}}",
       "updateLatest": "Perbarui ke yang terbaru",
       "updating": "Memperbarui...",
+      "waiting_one": "Menunggu {{count}} obrolan menyelesaikan pekerjaannya. Pembaruan dimulai setelah itu.",
+      "waiting_other": "Menunggu {{count}} obrolan menyelesaikan pekerjaannya. Pembaruan dimulai setelah itu.",
+      "updateNow": "Perbarui sekarang",
+      "cancel": "Batalkan pembaruan",
       "confirm": "Perbarui CraftBot ke v{{version}}? CraftBot dimulai ulang setelah pembaruan selesai.",
       "confirmMain": "Perbarui CraftBot ke perubahan terbaru di main? CraftBot dimulai ulang setelah pembaruan selesai."
     },
@@ -319,13 +313,6 @@
       "title": "Pembuatan video",
       "picker": "Penyedia pembuatan video",
       "save": "Simpan pengaturan video"
-    },
-    "slow": {
-      "label": "Mode lambat",
-      "desc": "menunggu di antara permintaan agar tetap di bawah batas laju",
-      "enabled": "Mode lambat aktif",
-      "disabled": "Mode lambat nonaktif",
-      "failed": "Tidak dapat mengubah mode lambat"
     },
     "reasoning": {
       "label": "Alasan per langkah",
@@ -593,6 +580,9 @@
       },
       "network_guard": {
         "label": "Blokir permintaan ke jaringan lokal"
+      },
+      "allow_other_apps": {
+        "label": "Izinkan aplikasi lain memakai CraftBot (ACP)"
       },
       "scrub_child_env": {
         "label": "Sembunyikan kunci API dari alat"

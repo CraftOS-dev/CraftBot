@@ -1142,6 +1142,7 @@ def build_operations() -> List[Operation]:
             ),
             tags=("obsidian_files",),
             parallelizable=False,
+            local_paths=("file_path",),
             input_schema={
                 "note": _NOTE,
                 "file_path": {

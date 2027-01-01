@@ -1,10 +1,10 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 import { register } from '../socket/messageRegistry'
 
-// Agent identity (name, theme, profile pic) is already in agentSlice. This
-// slice covers the General tab's other cacheable pieces: the saved form
-// values, the four agent markdown files (lazily loaded when the Advanced
-// section opens) and the update-check result.
+// The agent's name is already in agentSlice, its look in
+// features/mascot/colorStore. This slice covers the General tab's other
+// cacheable pieces: the saved form values, the four agent markdown files
+// (lazily loaded when the Advanced section opens) and the update-check result.
 
 type AgentFileName = 'USER.md' | 'AGENT.md' | 'SOUL.md' | 'ROLE.md'
 
@@ -14,7 +14,11 @@ const AGENT_FILE_NAMES: readonly string[] = ['USER.md', 'AGENT.md', 'SOUL.md', '
 export interface GeneralSettingsValues {
   agentName: string
   language: string
+  /** When CraftBot keeps the computer awake; empty until the server says. */
+  keepAwake: KeepAwakeMode | ''
 }
+
+export type KeepAwakeMode = 'working' | 'always' | 'never'
 
 interface GeneralSettingsState {
   settings: GeneralSettingsValues | null
@@ -32,7 +36,13 @@ interface GeneralSettingsState {
   // Set only when the checkout is off the main update channel; names the
   // branch so the UI can explain why no update is offered.
   updateBranch: string
+  // The update in progress: it waits for `updateSessions` chats at work, or
+  // installs.
+  updatePhase: UpdatePhase
+  updateSessions: number
 }
+
+export type UpdatePhase = 'idle' | 'waiting' | 'installing'
 
 const initialState: GeneralSettingsState = {
   settings: null,
@@ -48,6 +58,8 @@ const initialState: GeneralSettingsState = {
   updateAvailable: false,
   latestVersion: '',
   updateBranch: '',
+  updatePhase: 'idle',
+  updateSessions: 0,
 }
 
 const generalSettingsSlice = createSlice({
@@ -55,10 +67,11 @@ const generalSettingsSlice = createSlice({
   initialState,
   reducers: {
     applySettings(state, action: PayloadAction<Partial<GeneralSettingsValues>>) {
-      const { agentName, language } = action.payload
+      const { agentName, language, keepAwake } = action.payload
       state.settings = {
         agentName: agentName ?? state.settings?.agentName ?? '',
         language: language ?? state.settings?.language ?? '',
+        keepAwake: keepAwake ?? state.settings?.keepAwake ?? '',
       }
     },
     setAgentFile(state, action: PayloadAction<{ filename: AgentFileName; content: string }>) {
@@ -86,6 +99,10 @@ const generalSettingsSlice = createSlice({
       state.updateBranch = action.payload.updateBranch
       state.updateChecked = true
     },
+    setUpdateState(state, action: PayloadAction<{ phase: UpdatePhase; sessions: number }>) {
+      state.updatePhase = action.payload.phase
+      state.updateSessions = action.payload.sessions
+    },
     resetUpdateCheck(state) {
       state.updateChecked = false
       state.updateAvailable = false
@@ -95,24 +112,36 @@ const generalSettingsSlice = createSlice({
   },
 })
 
-export const { applySettings, setAgentFile, setUpdateInfo, resetUpdateCheck } = generalSettingsSlice.actions
+export const { applySettings, setAgentFile, setUpdateInfo, setUpdateState, resetUpdateCheck } = generalSettingsSlice.actions
 export default generalSettingsSlice.reducer
+
+// `init` also settles the state after the restart that ends an update.
+register('init', (data, dispatch) => {
+  const d = data as { updateState?: { phase: UpdatePhase; sessions: number } }
+  if (d.updateState) dispatch(setUpdateState(d.updateState))
+})
+
+register('update_state', (data, dispatch) => {
+  dispatch(setUpdateState(data as { phase: UpdatePhase; sessions: number }))
+})
 
 // `theme` in these payloads is ignored: the theme is a local UI preference
 // (ThemeContext) and the backend value is a hard-coded placeholder.
 register('settings_get', (data, dispatch) => {
-  const d = data as { success: boolean; settings?: { agentName?: string; language?: string } }
+  const d = data as { success: boolean; settings?: Partial<GeneralSettingsValues> }
   if (d.success && d.settings) {
-    dispatch(applySettings({ agentName: d.settings.agentName, language: d.settings.language }))
+    const { agentName, language, keepAwake } = d.settings
+    dispatch(applySettings({ agentName, language, keepAwake }))
   }
 })
 
 // A save from any tab echoes the saved values; apply them at once rather
 // than waiting for the refetch its resource change triggers.
 register('settings_update', (data, dispatch) => {
-  const d = data as { success: boolean; settings?: { agentName?: string; language?: string } }
+  const d = data as { success: boolean; settings?: Partial<GeneralSettingsValues> }
   if (d.success && d.settings) {
-    dispatch(applySettings({ agentName: d.settings.agentName, language: d.settings.language }))
+    const { agentName, language, keepAwake } = d.settings
+    dispatch(applySettings({ agentName, language, keepAwake }))
   }
 })
 

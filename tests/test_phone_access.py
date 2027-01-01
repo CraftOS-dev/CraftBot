@@ -1054,6 +1054,64 @@ def test_a_phone_that_turned_notifications_off_is_not_asked(ready, clock, monkey
     assert not ready.can_ask()
 
 
+def test_use_through_another_app_counts_as_use():
+    """What the user writes in an app connected through ACP is not a reason to
+    call them to the phone; what the app asks by itself says nothing."""
+    from aiohttp import WSMsgType
+
+    from app.ui_layer.adapters.browser_adapter import BrowserAdapter
+
+    class Socket:
+        def __init__(self, *kinds):
+            self.kinds = list(kinds)
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if not self.kinds:
+                raise StopAsyncIteration
+            data = json.dumps({"type": self.kinds.pop(0)})
+            return SimpleNamespace(type=WSMsgType.TEXT, data=data)
+
+        async def send_str(self, text):
+            pass
+
+    async def used(*kinds):
+        uses, channels = [], []
+
+        async def nothing(*args):
+            pass
+
+        async def detach(ws):
+            await channels.pop().close()
+
+        adapter = SimpleNamespace(
+            _acp=SimpleNamespace(
+                closed=False,
+                allowed=lambda: True,
+                attach=lambda ws, channel: channels.append(channel),
+                handle=nothing,
+                detach=detach,
+            ),
+            _phone=SimpleNamespace(user_active=lambda: uses.append(1)),
+            run_task=asyncio.ensure_future,
+        )
+        await BrowserAdapter._serve_acp(adapter, Socket(*kinds))
+        return len(uses)
+
+    assert asyncio.run(used("session_open", "status", "session_list")) == 0
+    assert asyncio.run(used("message", "security_approval_response")) == 2
+
+
+def test_the_page_for_a_phone_names_the_phone_and_no_port():
+    from app.instance import inject_runtime_config
+
+    page = inject_runtime_config(b"<head></head>", 7926, "ab</script>c").decode()
+    config = page.split("window.__CRAFTBOT__=", 1)[1].split("</script>", 1)[0]
+    assert json.loads(config) == {"phone": "ab</script>c", "mascotColors": None}
+
+
 def test_preview_is_one_plain_line():
     assert preview("# Title\n\n- **a** `b`\n```\nx\n```") == "Title - a b"
     assert preview("Done:\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nBye.") == "Done: Bye."

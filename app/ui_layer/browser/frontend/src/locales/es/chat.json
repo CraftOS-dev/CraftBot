@@ -3,6 +3,10 @@
     "today": "Hoy",
     "yesterday": "Ayer"
   },
+  "fork": {
+    "from": "Bifurcado de {{title}}",
+    "fromUnknown": "Bifurcado de otro chat"
+  },
   "unread": {
     "aria": "Mensajes nuevos",
     "label": "Nuevo"
@@ -32,6 +36,24 @@
     "stopping": "Deteniendo…",
     "stopRun": "Detener ejecución",
     "stoppingRun": "Deteniendo la ejecución"
+  },
+  "projectFolder": {
+    "picker": "Carpeta del proyecto",
+    "hint": "CraftBot lee y modifica los archivos de esta carpeta y ejecuta comandos en ella.",
+    "recent": "Carpetas recientes",
+    "none": "Sin carpeta del proyecto",
+    "choose": "Elegir una carpeta…",
+    "fixed": "La carpeta del proyecto de un chat no se puede cambiar. Para trabajar en otra carpeta, inicia un chat nuevo.",
+    "title": "Elegir la carpeta del proyecto",
+    "path": "Ruta de la carpeta",
+    "go": "Abrir",
+    "up": "Carpeta superior",
+    "home": "Carpeta personal",
+    "empty": "Esta carpeta no contiene otras carpetas.",
+    "loading": "Cargando carpetas…",
+    "more": "Hay {{value}} carpetas más que no se muestran. Escribe la ruta arriba para abrir una.",
+    "use": "Usar esta carpeta",
+    "failed": "CraftBot no está conectado. Inténtalo de nuevo cuando se restablezca la conexión."
   },
   "reasoning": {
     "title": "Razonamiento",
@@ -135,6 +157,8 @@
     "showMessage": "Mostrar mensaje",
     "selectResponse": "Selecciona una respuesta para continuar:",
     "replyTooltip": "Responder a este mensaje",
+    "forkTooltip": "Bifurcar el chat desde este mensaje",
+    "forkFailed": "No se pudo bifurcar el chat.",
     "copyTooltip": "Copiar mensaje",
     "copiedTooltip": "¡Copiado!"
   },

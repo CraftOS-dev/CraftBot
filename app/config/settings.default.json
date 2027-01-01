@@ -10,17 +10,17 @@
   },
   "memory": {
     "enabled": true,
-    "max_items": 200,
-    "prune_target": 135,
+    "max_items": 300,
+    "prune_target": 200,
     "item_word_limit": 150,
     "processing_threshold": 23
   },
   "context": {
-    "keep_recent_tokens": 20000
+    "keep_recent_tokens": 20000,
+    "idle_fold_minutes": 60,
+    "idle_fold_percent": 40
   },
   "model": {
-    "slow_mode": true,
-    "slow_mode_tpm_limit": 25000,
     "llm_provider": "anthropic",
     "vlm_provider": "anthropic",
     "llm_model": null,

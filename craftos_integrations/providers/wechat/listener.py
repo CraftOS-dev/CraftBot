@@ -3,8 +3,8 @@
 Each ``start()`` is one long-poll cycle: hold up to the server's suggested
 time (about 35 s), hand every new message to the host, return. The
 ListenerManager re-invokes ``start()`` after each clean cycle and persists
-``cursor()`` between them, so failures go through its backoff and a crash
-loop pauses the account instead of hammering the API.
+``cursor()`` between them, so failures go through its growing pauses
+instead of hammering the API.
 
 The cursor carries the protocol's own sync buffer (``get_updates_buf``) and
 the per-conversation ``context_token`` values, so after a restart the poll
@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from ...base import PlatformMessage
+from ...contracts import SignedOut
 from ...helpers import clip
 from ...logger import get_logger
 from .._shared import EmitFn, platform_message_payload
@@ -66,7 +67,7 @@ class WeChatListener:
             client.state.import_peers((self._initial_cursor or {}).get("peers"))
             self._seeded = True
         if client.session_expired:
-            raise RuntimeError(SESSION_EXPIRED_MESSAGE)
+            raise SignedOut(SESSION_EXPIRED_MESSAGE)
         if not self._announced:
             self._announced = True
             await client.notify_start()
@@ -78,7 +79,7 @@ class WeChatListener:
         if code == STALE_SESSION_CODE:
             client.mark_session_expired()
             logger.warning(f"[WECHAT] {client.identity}: {SESSION_EXPIRED_MESSAGE}")
-            raise RuntimeError(SESSION_EXPIRED_MESSAGE)
+            raise SignedOut(SESSION_EXPIRED_MESSAGE)
         if code is not None:
             raise RuntimeError(
                 f"WeChat getupdates failed (code {code}): {body.get('errmsg') or ''}".rstrip(

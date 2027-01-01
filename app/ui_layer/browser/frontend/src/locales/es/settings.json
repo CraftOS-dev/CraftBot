@@ -6,13 +6,56 @@
   "general": {
     "title": "Ajustes generales",
     "subtitle": "Configura los ajustes y preferencias básicos del agente",
-    "avatar": {
-      "label": "Avatar",
-      "alt": "Avatar del agente",
-      "hint": "Se muestra junto a los mensajes del agente en el chat. PNG/JPG/WEBP/GIF, máx. 5 MB."
+    "mascot": {
+      "label": "Apariencia",
+      "customize": "Personalizar",
+      "body": "Cuerpo",
+      "accent": "Antena y ojos",
+      "original": "Colores originales",
+      "anyColor": "Cualquier color",
+      "colors": {
+        "white": "Blanco",
+        "cream": "Crema",
+        "peach": "Melocotón",
+        "lilac": "Lila",
+        "sky": "Celeste",
+        "mint": "Menta",
+        "gray": "Gris",
+        "black": "Negro",
+        "orange": "Naranja",
+        "gold": "Dorado",
+        "green": "Verde",
+        "blue": "Azul",
+        "purple": "Morado",
+        "pink": "Rosa"
+      }
+    },
+    "desktop": {
+      "show": "Mostrar en el escritorio",
+      "size": "Tamaño",
+      "speaks": "Habla",
+      "speaksNeed": "Cuando me necesita",
+      "speaksDone": "También cuando termina",
+      "speaksNews": "También con novedades",
+      "walks": "Pasea",
+      "fullScreen": "Se va en pantalla completa",
+      "private": "Oculta cuando comparto la pantalla",
+      "shortcut": "Atajo para preguntar",
+      "noShortcut": "Ninguno",
+      "pressKeys": "Pulsa las teclas",
+      "shortcutTaken": "Otro programa usa este atajo",
+      "starting": "Iniciando...",
+      "failed": {
+        "no_screen": "Este equipo no tiene pantalla.",
+        "wayland": "Este escritorio (Wayland) no permite que una app quede sobre las demás ventanas.",
+        "no_program": "Esta versión aún no tiene mascota de escritorio para este equipo.",
+        "download": "La descarga falló. Desactívala y vuelve a activarla para reintentar.",
+        "start": "No pudo iniciarse. El registro está en launcher.log.",
+        "ended": "Se cerró. Desactívala y vuelve a activarla para recuperarla."
+      }
     },
     "agentName": {
-      "label": "Nombre del agente",
+      "label": "Nombre",
       "placeholder": "Introduce el nombre del agente",
       "hint": "El nombre que se muestra en las conversaciones"
     },
@@ -25,6 +68,13 @@
     "language": {
       "label": "Idioma",
       "hint": "El idioma de la interfaz de CraftBot"
+    },
+    "keepAwake": {
+      "label": "Mantener el equipo activo",
+      "hint": "Evita la suspensión por inactividad. La pantalla puede apagarse y, al cerrar la tapa, el portátil se suspende como siempre.",
+      "working": "Mientras CraftBot trabaja",
+      "always": "Siempre",
+      "never": "Nunca"
     },
     "tour": {
       "label": "Tour del producto",
@@ -46,6 +96,9 @@
       "updateButton": "Actualizar a v{{latestVersion}}",
       "updateToLatest": "Actualizar a la última",
       "updatingButton": "Actualizando...",
+      "waiting_one": "Esperando a que {{count}} chat termine su trabajo. Después comenzará la actualización.",
+      "waiting_other": "Esperando a que {{count}} chats terminen su trabajo. Después comenzará la actualización.",
+      "updateNow": "Actualizar ahora",
       "confirmTitle": "Actualizar CraftBot",
       "confirmMessage": "¿Seguro que quieres actualizar CraftBot a la v{{version}}? La aplicación se reiniciará automáticamente tras la actualización.",
       "confirmMessageMain": "¿Seguro que quieres actualizar CraftBot con los últimos cambios de main? La aplicación se reiniciará automáticamente tras la actualización.",
@@ -101,6 +154,81 @@
       "advanced": "Avanzado"
     }
   },
+  "agentImport": {
+    "title": "Importar de otro agente",
+    "tip": "Trae un agente de OpenClaw, Hermes, Claude Code, ChatGPT y otros. El otro agente no cambia.",
+    "import": "Importar",
+    "from": "¿De qué agente vienes?",
+    "here": "En este ordenador",
+    "elsewhere": "Otros",
+    "other": "Otro agente",
+    "yourAgent": "tu agente",
+    "which": "¿Cuál?",
+    "searching": "Buscando agentes",
+    "reading": "Leyendo el agente",
+    "copy": "Copia la petición",
+    "copyButton": "Copiar",
+    "copied": "Copiado",
+    "send": "Envíala a {{name}}",
+    "openButton": "Abrir",
+    "dropFile": "Suelta aquí el archivo que crea",
+    "dropAny": "Suelta aquí el archivo que crea o su carpeta",
+    "choose": "o haz clic para elegir",
+    "chooseOrPaste": "o haz clic para elegirlo, o pega la respuesta",
+    "folder": "Su archivo o carpeta: suéltalo aquí o escribe su ruta",
+    "importedOn": "importado el {{date}}",
+    "planTitle": "Importar de {{name}}",
+    "doneTitle": "{{name}} se ha importado",
+    "comes": "Se importa",
+    "already": "Ya está aquí",
+    "staysTitle": "No se importa",
+    "nothingNew": "No hay nada nuevo que importar.",
+    "nothingDone": "No se ha importado nada.",
+    "failed": "No importado",
+    "failedOne": "No importado: {{name}}",
+    "show": "Mostrar",
+    "persona": "Personalidad",
+    "about": "Lo que sabe de ti",
+    "instructions": "Tus instrucciones",
+    "name": "Usar su nombre: {{name}}",
+    "memory_one": "{{count}} recuerdo",
+    "memory_other": "{{count}} recuerdos",
+    "memoryOff": "La memoria está desactivada",
+    "problem": "No ha funcionado. Inténtalo de nuevo.",
+    "notes_one": "{{count}} nota diaria",
+    "notes_other": "{{count}} notas diarias",
+    "skills_one": "{{count}} habilidad",
+    "skills_other": "{{count}} habilidades",
+    "schedules_one": "{{count}} tarea programada",
+    "schedules_other": "{{count}} tareas programadas",
+    "tools_one": "{{count}} herramienta",
+    "tools_other": "{{count}} herramientas",
+    "edited": "Sustituye tus cambios",
+    "needsKey": "Necesita una clave",
+    "when": {
+      "hourly": "Cada hora, en el minuto {{minute}}",
+      "daily": "Cada día {{time}}",
+      "weekly": "{{day}} {{time}}",
+      "monthly": "Día {{day}}, {{time}}"
+    },
+    "stays": {
+      "often": "{{name}}: se ejecuta más a menudo de lo que permite una tarea recurrente",
+      "once": "{{name}}: se ejecuta una sola vez",
+      "event": "{{name}}: la inicia un evento",
+      "script": "{{name}}: ejecuta un script o un comando",
+      "unclear": "{{name}}: sus horarios no se pueden convertir",
+      "schedulesUnread": "Tareas programadas: no se han podido leer los datos de {{app}}",
+      "tools": "{{names}}: la dirección o el comando contiene una clave",
+      "channels": "{{names}}: conéctalos de nuevo en Ajustes > Integraciones",
+      "bundled_one": "{{count}} habilidad que venía con {{app}}",
+      "bundled_other": "{{count}} habilidades que venían con {{app}}",
+      "secrets_one": "{{count}} línea que parece una clave o una contraseña",
+      "secrets_other": "{{count}} líneas que parecen claves o contraseñas",
+      "always": "Claves, inicios de sesión, chats y configuración de modelos"
+    },
+    "switchOn": "Las tareas están desactivadas. Actívalas cuando el otro agente ya no funcione.",
+    "showSchedules": "Ver las tareas"
+  },
   "nav": {
     "credentials": "Credenciales",
     "general": "General",
@@ -135,9 +263,6 @@
       "saveFailed": "Error al guardar",
       "modelDownloaded": "Modelo {{model}} descargado; cambiando al modelo local",
       "modelDownloadFailed": "Error al descargar el modelo",
-      "slowModeEnabled": "Modo lento activado",
-      "slowModeDisabled": "Modo lento desactivado",
-      "slowModeFailed": "Error al actualizar el modo lento",
       "decisionReasoningEnabled": "Razonamiento por paso activado",
       "decisionReasoningDisabled": "Razonamiento por paso desactivado",
       "decisionReasoningFailed": "Error al actualizar el razonamiento por paso",
@@ -223,10 +348,6 @@
     "videoGen": {
       "title": "Generación de vídeos",
       "subtitle": "Configura el proveedor usado para la generación de vídeos"
-    },
-    "slowMode": {
-      "label": "Modo lento",
-      "desc": "Limita el uso de tokens para mantenerse dentro de los límites de solicitudes de la API. Actívalo si experimentas errores por límite de solicitudes de tu proveedor."
     },
     "decisionReasoning": {
       "label": "Razonamiento por paso",
@@ -642,6 +763,12 @@
     "needsConfig": "Requiere configuración",
     "configure": "Configurar",
     "remove": "Quitar",
+    "signIn": "Iniciar sesión",
+    "cancelSignIn": "Cancelar el inicio de sesión",
+    "signOut": "Cerrar sesión",
+    "signedIn": "Sesión iniciada en {{name}}",
+    "signInFailed": "El inicio de sesión en {{name}} no funcionó. Inténtalo de nuevo.",
+    "signInToDo": "{{name}} necesita un paso más antes de que puedas iniciar sesión",
     "addServer": "Añadir servidor",
     "addHint": "Añade un nuevo servidor MCP con configuración JSON",
     "toast": {
@@ -856,8 +983,8 @@
       "settingsScope": "Se aplica a todas las cuentas de {{name}} que hayas conectado.",
       "loadingSettings": "Cargando ajustes…",
       "makeDefault": "Establecer como predeterminada",
-      "relinkNotice": "Se cerró la sesión de esta cuenta. Vuelve a escanear el código QR para reconectarla.",
-      "relink": "Volver a vincular",
+      "relinkNotice": "Se cerró la sesión de esta cuenta. Vuelve a conectarla para seguir usándola.",
+      "relink": "Volver a conectar",
       "nickname": "Alias",
       "nicknamePlaceholder": "p. ej. trabajo",
       "nicknameHint": "Un nombre corto para usar en lugar de la dirección completa.",
@@ -1054,7 +1181,6 @@
   },
   "security": {
     "title": "Seguridad",
-    "subtitle": "Protege tu equipo, tus claves y tus datos",
     "loading": "Cargando los ajustes de seguridad...",
     "about": "Acerca de {{name}}",
     "autoMode": {
@@ -1140,6 +1266,10 @@
         "label": "Permitir estas direcciones locales",
         "placeholder": "localhost",
         "tip": "Las herramientas web y el Mini Browser pueden acceder a estas direcciones de este equipo o de tu red, como un servidor de desarrollo u Ollama. Usa un nombre o una dirección IP."
+      },
+      "allow_other_apps": {
+        "label": "Permitir que otras aplicaciones usen CraftBot (ACP)",
+        "tip": "Las aplicaciones de este equipo compatibles con Agent Client Protocol, como Zed o T3 Code, pueden chatear con CraftBot y abrir tus chats que tienen una carpeta del proyecto. Si está desactivado, las aplicaciones conectadas se desconectan y ninguna puede conectarse. El trabajo en curso continúa en CraftBot."
       },
       "scrub_child_env": {
         "label": "No pasar claves de API a comandos ni servidores MCP",

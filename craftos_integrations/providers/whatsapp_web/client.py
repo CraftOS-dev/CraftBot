@@ -25,6 +25,7 @@ from ... import (
     register_client,
 )
 from ...config import ConfigStore
+from ...contracts import SignedOut
 from ...logger import get_logger
 
 logger = get_logger(__name__)
@@ -543,6 +544,14 @@ class WhatsAppWebClient(BasePlatformClient):
             )
         return resolved
 
+    @property
+    def is_listening(self) -> bool:
+        from ._session import NEEDS_RELINK, get_session_manager
+
+        return self._listening and (
+            get_session_manager().state_of(self._session_identity()) != NEEDS_RELINK
+        )
+
     async def start_listening(self, callback) -> None:
         """Delegate lifecycle to this account's session actor and subscribe
         to its events. The listener supervisor re-invokes this ~1Hz; the
@@ -550,7 +559,7 @@ class WhatsAppWebClient(BasePlatformClient):
         RECONNECTING (backoff), NEEDS_RELINK (parked until a fresh QR link)
         all spawn nothing here. The actor owns start/stop, supervision,
         heartbeat, and reconnect policy."""
-        if self._listening:
+        if self.is_listening:
             # Already subscribed — just point at the new callback. Lets a
             # new integration manager rewire onto a still-running session
             # (e.g. between test_live tests) without tearing down the
@@ -558,7 +567,7 @@ class WhatsAppWebClient(BasePlatformClient):
             self._message_callback = callback
             return
         self._cred = None
-        from ._session import CONNECTED, get_session_manager
+        from ._session import CONNECTED, NEEDS_RELINK, get_session_manager
 
         identity = self._session_identity()
         session = get_session_manager().session_for(identity)
@@ -566,7 +575,9 @@ class WhatsAppWebClient(BasePlatformClient):
         # during startup (incl. a late "ready" after we return) reaches us.
         self._message_callback = callback
         state = await session.ensure_started(self._on_bridge_event)
-        self._listening = True
+        self._listening = state != NEEDS_RELINK
+        if not self._listening:
+            raise SignedOut("WhatsApp needs to be linked again")
         self._connected = state == CONNECTED
 
     async def stop_listening(self) -> None:

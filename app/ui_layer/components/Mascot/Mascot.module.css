@@ -9,22 +9,35 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  /* Grow from the feet so the beacon "stand taller" rises the head, not the
-     whole body. No baseline animation — the beacon is a driven episode. */
-  transform-origin: 50% 100%;
 }
 
-/* Beacon episode (driven by the `beacon` prop, ~4.8s one-shot): stand
-   slightly taller, MAINTAIN through the antenna pulses, then return. */
-.beaconActive {
-  animation: mascotBeaconStand 4.8s ease-in-out;
+/* The user's two colors (mascotColors.ts sets the variables on the page; the
+   fallbacks are the original colors). A part that has nearly the page's color
+   gets a thin edge, as thin on a small mascot as on a large one. */
+.body {
+  fill: var(--mascot-body, #fffefe);
 }
 
-@keyframes mascotBeaconStand {
-  0% { transform: scale(1, 1); }
-  8% { transform: scale(0.97, 1.12); }
-  92% { transform: scale(0.97, 1.12); }
-  100% { transform: scale(1, 1); }
+.antenna {
+  fill: var(--mascot-accent, #ff4f19);
+  stroke: var(--mascot-accent-edge, transparent);
+  stroke-width: 1.4px;
+  vector-effect: non-scaling-stroke;
+  paint-order: stroke fill;
+}
+
+.eyeFill {
+  fill: var(--mascot-eyes, #ff4f19);
+}
+
+.eyeStroke {
+  stroke: var(--mascot-eyes, #ff4f19);
+}
+
+/* A picture of the mascot: nothing in it moves. */
+.still,
+.still * {
+  animation: none !important;
 }
 
 .float {
@@ -47,7 +60,7 @@
 }
 
 /* Antenna beacon wave — invisible at rest; pulses 4× while beacon is active
-   (4 × 1s iterations, kicked off just after the stand-taller ramp). */
+   (4 × 1s iterations). The body does not move. */
 .antennaBeacon {
   fill: none;
   stroke: #ffdd33;
@@ -57,7 +70,6 @@
 
 .beaconPulsing {
   animation: antennaPulse 1s ease-out 4;
-  animation-delay: 0.4s;
 }
 
 @keyframes antennaPulse {
@@ -88,17 +100,37 @@
   transition: transform 220ms ease-out;
 }
 
+/* The head turns around the middle of the body, from 1 (to the right) over 0
+   (to the front) to -1 (to the left): to the cursor (--mascot-turn, set by
+   useCursorEyeTracking), else the way it faces. A host that wants to see it
+   turn sets --mascot-turn-time. */
+.eyeTurn {
+  transform: translateX(calc((var(--mascot-turn, var(--mascot-facing)) - 1) * 18.5px));
+  transition: transform var(--mascot-turn-time, 0ms) ease-out;
+}
+
+.antennaTurn {
+  transform: translateX(calc((1 - var(--mascot-turn, var(--mascot-facing))) * 34.7px));
+  transition: transform var(--mascot-turn-time, 0ms) ease-out;
+}
+
 /* Antenna parts (stem, and tip with its beacon wave). While the eyes follow
    the cursor, useCursorEyeTracking sets --mascot-antenna-x on the <svg>,
    and the antenna slides sideways by it, horizontally only and opposite
-   the eyes, so the head reads as turning. Same 220ms ease as the eyes. */
+   the eyes, so the head reads as turning. Same 220ms ease as the eyes. A host
+   that swings the mascot tilts it around its foot, frame by frame, with
+   --mascot-antenna-tilt. */
 .antennaPart {
   transform: translateX(var(--mascot-antenna-x, 0px));
   transition: transform 220ms ease-out;
+  transform-origin: 48.3px 68px;
+  rotate: var(--mascot-antenna-tilt, 0deg);
 }
 
-.eyeLeft  { animation-delay: 0ms; }
-.eyeRight { animation-delay: 120ms; }
+/* The first blink waits for the eyes to open: an animation would cut that
+   transition short. */
+.eyeLeft  { animation-delay: 250ms; }
+.eyeRight { animation-delay: 370ms; }
 
 .eyeClosed {
   transform-origin: center;
@@ -111,19 +143,15 @@
   animation: mascotWiggle 600ms ease-in-out;
 }
 
-/* Body silhouette is near-white, so in light mode it blends into the bg
-   and gets a thin outline. It traces the white square only (CHEST_D) and
-   is painted in front of the orange antenna stem, so the line crosses the
-   stem's base. The fill (the body white) is painted over the stroke, so
-   only its outer half shows. Dark mode needs no outline. */
+/* A body that has nearly the page's color (the original white in light mode,
+   black in dark mode) gets a thin edge. It traces the square only (CHEST_D)
+   and is painted in front of the antenna stem, so the line crosses the stem's
+   base. The fill is painted over the stroke, so only its outer half shows. */
 .bodyOutline {
-  stroke: none;
-}
-
-[data-theme="light"] .bodyOutline {
-  fill: #fffefe;
-  stroke: var(--text-muted, var(--border-secondary));
-  stroke-width: 3;
+  fill: var(--mascot-body, #fffefe);
+  stroke: var(--mascot-body-edge, transparent);
+  stroke-width: 1.4px;
+  vector-effect: non-scaling-stroke;
   paint-order: stroke fill;
 }
 
@@ -201,6 +229,31 @@
   display: flex;
   justify-content: center;
   overflow: visible;
+}
+
+.standing {
+  display: inline-flex;
+  cursor: pointer;
+}
+
+/* At rest nothing moves on its own; .blinks shuts the eyes for a moment, with
+   the transition of .eye. */
+.rests .breathe,
+.rests .sleepBreathe {
+  animation-play-state: paused;
+}
+
+.rests .eye {
+  animation: none;
+}
+
+.rests .sleepZ {
+  animation: none;
+  opacity: 1;
+}
+
+.blinks .eye {
+  transform: scaleY(0.05);
 }
 
 .draftBody {

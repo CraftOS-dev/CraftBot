@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 import json
+import os
 import plistlib
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -680,6 +682,66 @@ def test_status_json_never_offers_a_crashed_runs_address(monkeypatch, capsys):
     record = json.loads(capsys.readouterr().out)
     assert record["running"] is False and record["ready"] is False
     assert record["url"] is None
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js is not installed")
+@pytest.mark.parametrize("console", ["hidden", "none"])
+def test_an_app_talks_to_the_agent_over_its_pipes(tmp_path, console):
+    """The real command, started as apps start it: without a window."""
+    if sys.platform != "win32":
+        flags = 0
+    elif console == "hidden":
+        flags = subprocess.CREATE_NO_WINDOW
+    else:
+        flags = subprocess.DETACHED_PROCESS
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {"protocolVersion": 1, "clientCapabilities": {}},
+    }
+    done = subprocess.run(
+        [sys.executable, craftbot.__file__, "acp"],
+        input=json.dumps(request) + "\n",
+        capture_output=True,
+        encoding="utf-8",
+        timeout=60,
+        creationflags=flags,
+        env={
+            **os.environ,
+            "CRAFTBOT_HOME": str(tmp_path / "home"),
+            "A2APP_HOME": str(tmp_path / "apps"),
+        },
+    )
+    (answer,) = done.stdout.splitlines()
+    assert json.loads(answer)["result"]["agentInfo"]["name"] == "craftbot"
+    assert done.returncode == 0
+
+
+def test_setup_for_another_app_says_only_what_is_true(tmp_path, monkeypatch, capsys):
+    """The terminal client also ends without an error when the user closes it
+    before the setup is done."""
+    monkeypatch.setattr(craftbot.paths, "STATE_ROOT", tmp_path)
+    started = []
+    monkeypatch.setattr(craftbot, "_running_ui_url", lambda args: None)
+    monkeypatch.setattr(craftbot, "_owned_pid", lambda: None)
+    monkeypatch.setattr(
+        craftbot,
+        "cmd_start",
+        lambda args, desktop_icon=True: started.append((args, desktop_icon)) or True,
+    )
+    monkeypatch.setattr(craftbot, "cmd_tui", lambda args: 0)
+
+    assert craftbot.cmd_acp(["--setup"]) == 1
+    assert "not finished" in capsys.readouterr().out
+    # The browser interface runs too: the user opens it later.
+    assert started == [(["--no-open-browser"], False)]
+
+    config = tmp_path / "app" / "config"
+    config.mkdir(parents=True)
+    (config / "onboarding_config.json").write_text('{"hard_completed": true}')
+    assert craftbot.cmd_acp(["--setup"]) == 0
+    assert "CraftBot is set up" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

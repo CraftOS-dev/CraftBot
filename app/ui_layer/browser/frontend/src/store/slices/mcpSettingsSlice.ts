@@ -45,6 +45,8 @@ export interface MCPServerConfig {
   status?: MCPServerStatus | null
   /** Why Settings > Security did not start it, or "". */
   held_back?: string
+  /** Browser sign-in: not used, required before it connects, or done. */
+  sign_in?: 'none' | 'required' | 'signed_in'
 }
 
 interface McpSettingsState {

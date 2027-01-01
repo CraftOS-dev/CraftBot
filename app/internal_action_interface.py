@@ -21,6 +21,7 @@ from app.logger import logger
 from pathlib import Path
 from app.config import AGENT_WORKSPACE_ROOT
 from agent_core.core.event_stream.event import EventType
+from agent_core.core.impl.llm.rate_limit import wait_out_rate_limit
 from app.memory import MemoryManager
 import mss
 import mss.tools
@@ -233,7 +234,11 @@ def _unknown_action_sets_hint(
                 from app.security.mcp_trust import held_back
 
                 held = next(
-                    (e["reason"] for e in held_back().values() if e.get("action_set") == configured[0]),
+                    (
+                        e["reason"]
+                        for e in held_back().values()
+                        if e.get("action_set") == configured[0]
+                    ),
                     "",
                 )
                 if held:
@@ -368,8 +373,12 @@ class InternalActionInterface:
         # prompts degenerates on several providers. Callers that parse the
         # reply as a JSON object (Agent App hooks via the bridge) opt in, so
         # the provider constrains the output instead of the caller scraping it.
-        response = await cls.llm_interface.generate_response_async(
-            system_message, prompt, prompt_name="USE_LLM", json_mode=json_mode
+        response = await wait_out_rate_limit(
+            cls.llm_interface.generate_response_async,
+            system_message,
+            prompt,
+            prompt_name="USE_LLM",
+            json_mode=json_mode,
         )
         return {"llm_response": response}
 
@@ -959,7 +968,11 @@ class InternalActionInterface:
 
         if isinstance(set_names, str):
             set_names = [set_names]
-        available = action_set_manager.get_available_set_names()
+        from app.session.tool_servers import tool_servers
+
+        # The chat's own sets: tools of the app it is open in.
+        own_sets = tool_servers.sets_of(sid)
+        available = [*action_set_manager.get_available_set_names(), *own_sets]
         known, unknown = _resolve_action_set_names(
             set_names or [], available, SET_ALIASES
         )
@@ -986,9 +999,12 @@ class InternalActionInterface:
         )
         metadata = [
             meta
-            for meta in action_set_manager.actions_in_sets(
-                known, mode="GUI" if session.gui_mode else "CLI"
-            )
+            for meta in [
+                *action_set_manager.actions_in_sets(
+                    known, mode="GUI" if session.gui_mode else "CLI"
+                ),
+                *(meta for name in known for meta in own_sets.get(name, ())),
+            ]
             if meta.name not in visible
         ]
         result: Dict[str, Any] = {

@@ -31,6 +31,10 @@ from agent_core.core.event_stream.event import (
     EventType,
 )
 from agent_core.core.protocols.llm import LLMInterfaceProtocol
+from agent_core.core.impl.llm.errors import (
+    LLMContextOverflowError,
+    LLMRateLimitedError,
+)
 from agent_core.core.impl.llm.redaction import redact_text
 from agent_core.core.prompts import EVENT_STREAM_SUMMARIZATION_PROMPT
 from agent_core.core.impl.event_stream._stop_words import ENGLISH_STOP_WORDS
@@ -126,7 +130,17 @@ MIN_FOLD_TOKENS = 2000
 # set_requirement, which always re-issues the COMPLETE list) defines the task's
 # scope/definition-of-done and lives ONLY in the event stream, so losing it to a
 # summary would drop the agent's success criteria. Add other kinds here to pin them.
-PROTECTED_SUMMARY_KINDS = frozenset({"requirements"})
+PROTECTED_SUMMARY_KINDS = frozenset({"requirements", "project_instructions"})
+
+# Event types whose message is only useful verbatim: never replaced by a
+# pointer to a file, however long.
+VERBATIM_EVENT_TYPES = frozenset(
+    {
+        EventType.ACTION_SCHEMAS,
+        EventType.SKILL_INSTRUCTIONS,
+        EventType.PROJECT_INSTRUCTIONS,
+    }
+)
 
 # How often to push a fresh `datetime` marker into the stream (minute-precision
 # wall-clock). Kept coarse on purpose: each new marker changes the cached prompt
@@ -387,11 +401,33 @@ class EventStream:
         with self._lock:
             return [r.event.skill_name for r in self._loaded_skill_records()]
 
-    def loaded_skill_tokens(self) -> int:
-        """Tokens of the loaded skills' instructions: a fold always keeps them,
-        so its budget counts them like the rest of what it does not shrink."""
+    def _project_instructions_record(self) -> Optional[EventRecord]:
+        """The newest PROJECT_INSTRUCTIONS record. Caller holds the lock."""
+        return next(
+            (
+                rec
+                for rec in reversed(self.tail_events)
+                if rec.event.event_type is EventType.PROJECT_INSTRUCTIONS
+            ),
+            None,
+        )
+
+    def project_instructions(self) -> Optional[str]:
+        """The project instructions the stream holds, or None."""
         with self._lock:
-            return sum(get_cached_token_count(r) for r in self._loaded_skill_records())
+            rec = self._project_instructions_record()
+            return rec.event.message if rec else None
+
+    def loaded_instruction_tokens(self) -> int:
+        """Tokens of the loaded skills' and the project's instructions: a fold
+        always keeps them, so its budget counts them like the rest of what it
+        does not shrink."""
+        with self._lock:
+            kept = self._loaded_skill_records()
+            project = self._project_instructions_record()
+            if project is not None:
+                kept.append(project)
+            return sum(get_cached_token_count(r) for r in kept)
 
     def _maybe_push_datetime(self) -> None:
         """Push a fresh datetime marker on the first event and then at most once
@@ -487,10 +523,10 @@ class EventStream:
         """
         if severity not in SEVERITIES:
             severity = "INFO"
-        if event_type in (EventType.ACTION_SCHEMAS, EventType.SKILL_INSTRUCTIONS):
-            # Schemas and skill instructions are only useful verbatim: a
-            # pointer would make the agent read them back through read_file
-            # before every call.
+        if event_type in VERBATIM_EVENT_TYPES:
+            # Schemas and instructions are only useful verbatim: a pointer
+            # would make the agent read them back through read_file before
+            # every call.
             msg, externalized = message.strip(), None
         else:
             msg, externalized = self._externalize(
@@ -820,6 +856,14 @@ class EventStream:
         )
         return min(cutoff, first_undelivered)
 
+    def foldable_tokens(self, keep_tokens: int) -> int:
+        """Tokens of the events a fold keeping ``keep_tokens`` would collapse:
+        those older than the kept recent tail. Near zero right after a fold,
+        whatever the model's window."""
+        with self._lock:
+            cutoff = self._fold_cutoff(keep_tokens)
+            return sum(get_cached_token_count(r) for r in self.tail_events[:cutoff])
+
     def _collapse_oversize(self, records: List[EventRecord]) -> int:
         """Externalize every oversized message among ``records``, in place.
 
@@ -839,10 +883,7 @@ class EventStream:
             message = rec.event.message
             if len(message) <= MAX_EVENT_INLINE_CHARS:
                 continue
-            if rec.event.event_type in (
-                EventType.ACTION_SCHEMAS,
-                EventType.SKILL_INSTRUCTIONS,
-            ):
+            if rec.event.event_type in VERBATIM_EVENT_TYPES:
                 continue
             pointer, meta = self._externalize(
                 message,
@@ -948,6 +989,36 @@ class EventStream:
             if freed:
                 self.last_fold = FoldRecord(at=time.time(), freed_tokens=freed)
             return freed
+
+    def _summary_of(self, chunk: List[EventRecord], previous: Optional[str]) -> str:
+        """The standalone summary call: ``chunk`` on top of the ``previous``
+        summary. Events too many for one request are summarized half by half,
+        each half on top of the summary so far."""
+        prompt = EVENT_STREAM_SUMMARIZATION_PROMPT.format(
+            window=f"{chunk[0].ts.isoformat()} to {chunk[-1].ts.isoformat()}",
+            previous_summary=previous or "(none)",
+            compact_lines="\n".join(r.compact_line() for r in chunk),
+        )
+        try:
+            # json_mode=False: this prompt asks for a prose summary, and
+            # forcing a provider's JSON mode onto it degenerates (DeepSeek
+            # returns whitespace-only output that reads as empty).
+            reply = self.llm.generate_response(
+                user_prompt=prompt,
+                prompt_name="EVENT_STREAM_SUMMARIZATION",
+                json_mode=False,
+            )
+        except LLMContextOverflowError:
+            if len(chunk) < 2:
+                raise
+            half = len(chunk) // 2
+            logger.info(
+                f"[EventStream] {len(chunk)} events do not fit one summary call; "
+                f"summarizing them in two parts"
+            )
+            older = self._summary_of(chunk[:half], previous)
+            return older and self._summary_of(chunk[half:], older)
+        return (reply or "").strip()
 
     def _summarize(
         self,
@@ -1069,19 +1140,6 @@ class EventStream:
             self._clear_sync_points("fold")
             return
 
-        first_ts = chunk[0].ts
-        last_ts = chunk[-1].ts
-        window = f"{first_ts.isoformat()} to {last_ts.isoformat()}"
-
-        compact_lines = "\n".join(r.compact_line() for r in chunk)
-        previous_summary = self.head_summary or "(none)"
-
-        prompt = EVENT_STREAM_SUMMARIZATION_PROMPT.format(
-            window=window,
-            previous_summary=previous_summary,
-            compact_lines=compact_lines,
-        )
-
         try:
             # Skip LLM call if the LLM is already in a consecutive failure state
             max_failures = getattr(self.llm, "_max_consecutive_failures", 5)
@@ -1104,25 +1162,15 @@ class EventStream:
                 # of the chunk; its input comes from the provider's cache.
                 try:
                     new_summary = (summarizer(chunk[-1]) or "").strip()
+                except LLMRateLimitedError:
+                    raise
                 except Exception:
                     logger.exception(
                         "[EventStream] Summary on the session history failed; "
                         "falling back to the standalone summary call"
                     )
             if not new_summary:
-                # json_mode=False: this prompt asks for a prose summary, and
-                # forcing a provider's JSON mode onto it degenerates (DeepSeek
-                # returns whitespace-only output that reads as empty).
-                llm_output = self.llm.generate_response(
-                    user_prompt=prompt,
-                    prompt_name="EVENT_STREAM_SUMMARIZATION",
-                    json_mode=False,
-                )
-                new_summary = (llm_output or "").strip()
-
-                logger.debug(
-                    f"[EVENT STREAM SUMMARIZATION] llm_output_len={len(llm_output or '')}"
-                )
+                new_summary = self._summary_of(chunk, self.head_summary)
 
             if not new_summary:
                 logger.warning(
@@ -1156,6 +1204,9 @@ class EventStream:
                 f"[EventStream] Summarization complete. Tokens: {self._total_tokens}"
             )
 
+        except LLMRateLimitedError:
+            # Nothing was folded or dropped: the caller asks again later.
+            raise
         except Exception:
             if not prune:
                 raise
@@ -1247,6 +1298,13 @@ class EventStream:
             return "\n".join(lines) if lines else "(no events)"
 
     # ─────────────────────────── util / export ───────────────────────────
+
+    def restore(self, head_summary: Optional[str], records: List[EventRecord]) -> None:
+        """Take over a saved or copied stream's content."""
+        with self._lock:
+            self.head_summary = head_summary
+            self.tail_events = records
+            self._total_tokens = sum(get_cached_token_count(r) for r in records)
 
     def as_list(self, limit: Optional[int] = None) -> List[Event]:
         items = self.tail_events if limit is None else self.tail_events[-limit:]

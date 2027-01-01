@@ -60,6 +60,9 @@ class ApprovalRequest:
     inputs: Dict[str, Any]
     created_at: float
     expires_at: float
+    # The id of the action's row in the chat; None for a sub-agent's action,
+    # which has none there.
+    run_id: Optional[str] = None
     # What "allow for this session" grants; not shown on the card.
     grant_key: str = ""
     # "command": this exact command only; "files": every file change;
@@ -148,7 +151,9 @@ class ApprovalBroker:
     _grants: Dict[str, Set[str]] = field(default_factory=dict)
     _denials: Dict[str, int] = field(default_factory=dict)
     _notify: Optional[Notifier] = None
-    _ui_connected: Callable[[], bool] = lambda: False
+    # Whether someone can answer in this chat now: a CraftBot window, or an
+    # app that shows the chat.
+    _ui_connected: Callable[[str], bool] = lambda session_id: False
     _ask_chat: Optional[ChatAsker] = None
     _tell_chat: Optional[ChatTeller] = None
     # Per chat: the request asked there now, the ones waiting their turn,
@@ -159,13 +164,13 @@ class ApprovalBroker:
 
     # ── wiring ──
 
-    def attach_ui(self, notify: Notifier, is_connected: Callable[[], bool]) -> None:
+    def attach_ui(self, notify: Notifier, is_connected: Callable[[str], bool]) -> None:
         self._notify = notify
         self._ui_connected = is_connected
 
-    def ui_available(self) -> bool:
+    def ui_available(self, session_id: str) -> bool:
         try:
-            return self._notify is not None and bool(self._ui_connected())
+            return self._notify is not None and bool(self._ui_connected(session_id))
         except Exception:
             return False
 
@@ -210,6 +215,7 @@ class ApprovalBroker:
         grant_scope: str = "action",
         command_keys: Tuple[str, ...] = (),
         chat: Optional[Any] = None,
+        run_id: Optional[str] = None,
     ) -> Decision:
         now = time.time()
         request = ApprovalRequest(
@@ -223,6 +229,7 @@ class ApprovalBroker:
             inputs=_preview(inputs, command_keys),
             created_at=now,
             expires_at=now + timeout_s,
+            run_id=run_id,
             grant_key=grant_key or action_name,
             grant_scope=grant_scope,
             chat=chat,
@@ -246,7 +253,7 @@ class ApprovalBroker:
                         del self._asked[key]
                     if key not in self._asked:
                         await self._ask_claimed(key, self._claim_next(key))
-                    if not self.ui_available():
+                    if not self.ui_available(session_id):
                         self._finish(request, Decision.UNDELIVERED)
                         await self._send_resolved(request.id, Decision.UNDELIVERED)
                         return Decision.UNDELIVERED
@@ -363,7 +370,7 @@ class ApprovalBroker:
                 return
             if self._asked.get(key) == request.id:
                 del self._asked[key]
-            if not self.ui_available():
+            if not self.ui_available(request.session_id):
                 self.resolve(request.id, Decision.UNDELIVERED)
             if key in self._asked:
                 return  # another request took the chat meanwhile

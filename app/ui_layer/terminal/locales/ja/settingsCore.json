@@ -43,22 +43,12 @@
     "language": "言語",
     "languagePicker": "表示言語",
     "languageSaved": "言語を保存しました",
+    "keepAwake": "コンピューターのスリープを防ぐ",
+    "keepAwakeWorking": "CraftBot の作業中",
+    "keepAwakeAlways": "常に",
+    "keepAwakeNever": "しない",
+    "keepAwakeSaved": "設定を保存しました",
     "saveFailed": "保存できませんでした: {{error}}",
-    "avatar": {
-      "label": "アバターファイル",
-      "action": "アバターを変更",
-      "custom": "カスタム画像 · x で削除",
-      "default": "デフォルト画像",
-      "pathPlaceholder": "PNG、JPG、WEBP、GIF ファイルのパス（最大 5 MB）",
-      "badType": "アバターには PNG、JPG、WEBP、GIF ファイルを使ってください",
-      "tooBig": "アバターファイルが 5 MB を超えています",
-      "unreadable": "ファイルを読み込めませんでした: {{error}}",
-      "uploading": "アップロード中...",
-      "uploaded": "アバターを更新しました",
-      "removed": "アバターを削除しました",
-      "removeConfirm": "カスタムアバターを削除しますか？",
-      "failed": "アバターを変更できませんでした: {{error}}"
-    },
     "files": {
       "title": "エージェントファイル",
       "aside": "Enter でエディターを開く",
@@ -97,6 +87,10 @@
       "updateTo": "v{{version}} に更新",
       "updateLatest": "最新に更新",
       "updating": "更新中...",
+      "waiting_one": "{{count}} 件のチャットの作業が終わるのを待っています。その後に更新を開始します。",
+      "waiting_other": "{{count}} 件のチャットの作業が終わるのを待っています。その後に更新を開始します。",
+      "updateNow": "今すぐ更新",
+      "cancel": "更新をキャンセル",
       "confirm": "CraftBot を v{{version}} に更新しますか？更新が終わると再起動します。",
       "confirmMain": "CraftBot を main の最新の変更に更新しますか？更新が終わると再起動します。"
     },
@@ -319,13 +313,6 @@
       "title": "動画生成",
       "picker": "動画生成のプロバイダー",
       "save": "動画の設定を保存"
-    },
-    "slow": {
-      "label": "スローモード",
-      "desc": "レート制限内に収まるようリクエストの間隔を空けます",
-      "enabled": "スローモードをオンにしました",
-      "disabled": "スローモードをオフにしました",
-      "failed": "スローモードを変更できませんでした"
     },
     "reasoning": {
       "label": "ステップの理由",
@@ -593,6 +580,9 @@
       },
       "network_guard": {
         "label": "ローカルネットワークへのリクエストをブロック"
+      },
+      "allow_other_apps": {
+        "label": "他のアプリにCraftBotの使用を許可（ACP）"
       },
       "scrub_child_env": {
         "label": "ツールから API キーを隠す"

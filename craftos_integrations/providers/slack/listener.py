@@ -29,6 +29,8 @@ import asyncio
 from typing import Any, Dict, Optional
 
 from .client import POLL_INTERVAL, RETRY_DELAY, _slack_acall
+from ...contracts import SignedOut
+from ...helpers import failure
 from ...logger import get_logger
 from .._shared import EmitFn, emit_callback
 
@@ -61,12 +63,14 @@ class SlackListener:
             "POST", "auth.test", {"Authorization": f"Bearer {cred.bot_token}"}
         )
         if "error" in data:
-            raise RuntimeError(f"Invalid Slack token: {data['error']}")
+            raise failure(data)
         client._bot_user_id = data.get("user_id")
         logger.info(f"[SLACK] listener bot user ID: {client._bot_user_id}")
 
         saved = (self._initial_cursor or {}).get("last_timestamps") or {}
-        if saved:
+        if client._last_timestamps:
+            pass  # The poll loop ended and is started again: carry on.
+        elif saved:
             # Resume: keep the per-channel ts watermarks so messages posted
             # while we were down are still delivered (and nothing before
             # the watermarks is replayed).
@@ -95,6 +99,8 @@ class SlackListener:
             except Exception as e:
                 logger.error(f"[SLACK] Poll error: {e}")
                 await asyncio.sleep(RETRY_DELAY)
+                if isinstance(e, SignedOut):
+                    client._listening = False  # start() checks the login next
                 continue
             await asyncio.sleep(self.poll_interval)
 

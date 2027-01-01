@@ -17,9 +17,17 @@
 /** How long one hop animation runs (crouch → arc → land → settle). */
 export const HOP_DURATION_MS = 850
 
-/** How long the "settle back to center" animation runs when the mascot
- *  stops wandering (it falls asleep, or a waiting jump starts mid-hop). */
+/** How long it takes to stand somewhere else on the ground (it falls asleep
+ *  away from its center, say). */
 export const SETTLE_DURATION_MS = 400
+
+/** How long it takes to come down when a hop is cut short. */
+export const LAND_DURATION_MS = 280
+
+/** How long the body needs to come under the hand that picks it up. The
+ *  desktop's window eases by the same curve (desktop/mascot/src/motion.rs). */
+export const LIFT_DURATION_MS = 240
+const LIFT_EASING = 'cubic-bezier(0.33, 1, 0.68, 1)'
 
 /** Rest between hops, sampled uniformly in this range. Tuned so the
  *  cumulative cycle (hop + rest) matches the original 1300–5500ms feel:
@@ -55,9 +63,9 @@ export const JUMP_REST_MAX_MS = 500
 export const IDLE_CYCLE_MIN_MS = 6_000
 export const IDLE_CYCLE_MAX_MS = 10_000
 
-/** Beacon episode length (stand-taller ramp + 4 antenna pulses + return).
- *  Must cover the CSS `mascotBeaconStand` duration in Mascot.module.css. */
-export const BEACON_DURATION_MS = 4800
+/** Beacon episode length. Must cover the 4 antenna pulses (.beaconPulsing in
+ *  Mascot.module.css). */
+export const BEACON_DURATION_MS = 4000
 
 /** Odds that a rest beat plays a beacon instead of a hop. Kept low so
  *  wandering and idling dominate and the beacon stays a rare treat. */
@@ -85,48 +93,17 @@ export const MAX_HOP_STEP_PX = 80
 // DOM-inspection helpers
 // ─────────────────────────────────────────────────────────────────────
 
-/** Reads the wander element's current *visual* X position — meaning the
- *  point on screen where the element's origin is right now.
- *
- *  This is more than just reading the matrix's translateX. The hop
- *  keyframes use `translate(...) scale(...)`, and the element has
- *  `transform-origin: 50% 95%` (anchored near the feet). A scale around
- *  a non-(0,0) origin visually shifts the element by
- *  `origin_x * (1 - scale_x)`. So a mid-hop matrix like
- *  `matrix(0.94, 0, 0, 1.06, 20, -18)` (peak of the arc) has tx=20 but
- *  the body is actually drawn at `20 + 60*(1-0.94) = 23.6px` in viewport
- *  X. Reading just `tx` and snapping the inline style to `translate(20,
- *  …)` would teleport the body by ~3.6px sideways. We need the effective
- *  visual position so the click handler can pin the body exactly where
- *  the user saw it.
- */
+/** Where the body is now, also in the middle of a hop: how far its middle is
+ *  from where it started. (Squash and stretch are around its middle.) */
 export function readCurrentTranslateX(el: HTMLElement): number {
-  const style = window.getComputedStyle(el)
-  const t = style.transform
-  if (!t || t === 'none') return 0
+  const { transform } = window.getComputedStyle(el)
+  return transform === 'none' ? 0 : new DOMMatrix(transform).e
+}
 
-  let scaleX = 1
-  let translateX = 0
-
-  const m2 = t.match(/matrix\(([^)]+)\)/)
-  if (m2) {
-    const v = m2[1].split(',').map(s => parseFloat(s.trim()))
-    if (Number.isFinite(v[0])) scaleX = v[0]
-    if (Number.isFinite(v[4])) translateX = v[4]
-  } else {
-    const m3 = t.match(/matrix3d\(([^)]+)\)/)
-    if (m3) {
-      const v = m3[1].split(',').map(s => parseFloat(s.trim()))
-      if (Number.isFinite(v[0])) scaleX = v[0]
-      if (Number.isFinite(v[12])) translateX = v[12]
-    }
-  }
-
-  // transformOrigin's computed value is already resolved to pixels
-  // ("60px 114px" for 50% 95% on a 120px-wide element).
-  const ox = parseFloat(style.transformOrigin.split(/\s+/)[0] ?? '0') || 0
-
-  return translateX + ox * (1 - scaleX)
+/** The system asks for less motion. */
+export function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -204,43 +181,60 @@ export function buildHopKeyframes(start: number, target: number): Keyframe[] {
   ]
 }
 
-/** Two-keyframe ease used for non-hop transitions (mascot being pinned
- *  to the center, or recovering from a mid-hop interruption). */
-export function buildSettleKeyframes(start: number, target: number): Keyframe[] {
-  return [
-    { transform: `translate(${start}px, 0) scale(1, 1)` },
-    { transform: `translate(${target}px, 0) scale(1, 1)` },
-  ]
+/** From however the body is on the screen now to standing at `x`: null when
+ *  it does so already. `from` is its computed transform, so a motion cut
+ *  short goes on from where the user sees it. In the air it comes down on its
+ *  feet and gives a little; `lifted` (a hand has it) it does not touch the
+ *  ground. */
+export function buildLanding(from: string, x: number, lifted: boolean): { keyframes: Keyframe[]; options: KeyframeAnimationOptions } | null {
+  const now = new DOMMatrix(from === 'none' ? undefined : from)
+  if (Math.abs(now.e - x) < 0.5 && Math.abs(now.f) < 0.5 && Math.abs(now.a - 1) < 0.01 && Math.abs(now.d - 1) < 0.01) return null
+  const start: Keyframe = { transform: now.toString() }
+  const stands: Keyframe = { transform: `translate(${x}px, 0) scale(1, 1)` }
+  if (lifted) return { keyframes: [start, stands], options: { duration: LIFT_DURATION_MS, easing: LIFT_EASING } }
+  if (now.f > -2) return { keyframes: [start, stands], options: { duration: Math.abs(now.e - x) < 2 ? LAND_DURATION_MS : SETTLE_DURATION_MS, easing: 'ease-in-out' } }
+  return {
+    keyframes: [
+      { ...start, easing: 'cubic-bezier(0.5, 0, 0.9, 0.6)' },
+      { transform: `translate(${x}px, 3px) scale(1.1, 0.9)`, offset: 0.45, easing: 'cubic-bezier(0.3, 0, 0.3, 1)' },
+      { transform: `translate(${x}px, 0) scale(0.985, 1.02)`, offset: 0.78, easing: 'ease-in-out' },
+      stands,
+    ],
+    options: { duration: LAND_DURATION_MS },
+  }
 }
 
 /** Vertical jump-in-place keyframes. Mirrors buildHopKeyframes' full
  *  eight-beat structure (rest → crouch → push off → peak → descent →
- *  land → recover → settle) with translateX locked to 0 throughout, so
+ *  land → recover → settle) with translateX locked throughout, so
  *  the animation reads as the same character motion as a hop — just
  *  vertical. Skipping the push-off / descent / recovery beats (as an
  *  earlier 5-keyframe version did) makes the jump feel stiff and
- *  un-Pixar; keeping them all preserves the squash-and-stretch arc. */
-export function buildJumpInPlaceKeyframes(): Keyframe[] {
-  const arcH = 18
+ *  un-Pixar; keeping them all preserves the squash-and-stretch arc.
+ *  `scale`: how far it moves, for a mascot smaller than usual. `x`: where it
+ *  stands. */
+export function buildJumpInPlaceKeyframes(scale = 1, x = 0): Keyframe[] {
+  const arcH = 18 * scale
   const arcMid = arcH * 0.65
+  const dip = 4 * scale
 
   return [
     // Rest.
-    { transform: 'translate(0px, 0) scale(1, 1)', offset: 0 },
+    { transform: `translate(${x}px, 0) scale(1, 1)`, offset: 0 },
     // Crouch — wider + shorter, slight dip into the floor.
-    { transform: 'translate(0px, 4px) scale(1.15, 0.85)', offset: 0.18 },
+    { transform: `translate(${x}px, ${dip}px) scale(1.15, 0.85)`, offset: 0.18 },
     // Push off — body stretches up as feet leave the ground.
-    { transform: `translate(0px, ${-arcMid}px) scale(0.92, 1.10)`, offset: 0.35 },
+    { transform: `translate(${x}px, ${-arcMid}px) scale(0.92, 1.10)`, offset: 0.35 },
     // Peak — apex of the arc.
-    { transform: `translate(0px, ${-arcH}px) scale(0.94, 1.06)`, offset: 0.5 },
+    { transform: `translate(${x}px, ${-arcH}px) scale(0.94, 1.06)`, offset: 0.5 },
     // Descent — still stretched on the way back down.
-    { transform: `translate(0px, ${-arcMid}px) scale(0.95, 1.06)`, offset: 0.65 },
+    { transform: `translate(${x}px, ${-arcMid}px) scale(0.95, 1.06)`, offset: 0.65 },
     // Landing — heaviest squash, absorbs the impact.
-    { transform: 'translate(0px, 4px) scale(1.18, 0.82)', offset: 0.80 },
+    { transform: `translate(${x}px, ${dip}px) scale(1.18, 0.82)`, offset: 0.80 },
     // Recovery — half-squash on the way back to neutral.
-    { transform: 'translate(0px, 2px) scale(1.05, 0.96)', offset: 0.90 },
+    { transform: `translate(${x}px, ${dip / 2}px) scale(1.05, 0.96)`, offset: 0.90 },
     // Settle.
-    { transform: 'translate(0px, 0) scale(1, 1)', offset: 1 },
+    { transform: `translate(${x}px, 0) scale(1, 1)`, offset: 1 },
   ]
 }
 
@@ -280,18 +274,18 @@ export function pickIdleCycleDelay(): number {
 /** What the mascot is currently doing.
  *
  *  - `inactive`: not wandering because the mascot is asleep. It sits at
- *    center, body not animated.
+ *    its place, body not animated.
  *  - `resting`: awake, between hops. Breathing animation only. The
  *    wander timer is counting down toward the next rest beat (wander mode
  *    only; track mode just sits and lets the eyes follow cursor).
  *  - `hopping`: a hop animation is in flight.
- *  - `beacon`: a rest beat spent standing taller while the antenna
+ *  - `beacon`: a rest beat spent standing while the antenna
  *    pulses. Replaces a hop on BEACON_CHANCE of beats; never overlaps a
  *    hop or a reaction.
  *  - `reacting`: a click or external trigger pinned the body for a
  *    reaction (happy on click / task success; frustrated on task abort).
- *  - `waitingJump`: agent is waiting for a user reply. The body is pinned
- *    at the stage center and loops vertical jumps in place.
+ *  - `waitingJump`: agent is waiting for a user reply, or the host shows it
+ *    at work. The body is pinned and loops vertical jumps in place.
  *  - `leaving`: the exit dive is playing. Final: every event except
  *    SET_LEAVING is ignored.
  */
@@ -346,10 +340,10 @@ export const INITIAL_STATE: EngineState = {
 
 export type EngineEvent =
   /** External world says "wander is/isn't allowed right now" (driven by
-   *  whether the mascot is asleep). */
-  | { type: 'SET_ACTIVE', active: boolean }
+   *  whether the mascot is asleep). `x`: where it then sleeps. */
+  | { type: 'SET_ACTIVE', active: boolean, x: number }
   /** Wander timer expired; end the rest beat with a beacon or a hop. */
-  | { type: 'WANDER_TICK', maxAmp: number }
+  | { type: 'WANDER_TICK', maxAmp: number, middle: number }
   /** The hop's WAAPI animation reached offset 1. */
   | { type: 'HOP_DONE' }
   /** The beacon timer expired. */
@@ -367,8 +361,12 @@ export type EngineEvent =
    *  phases ignore it. */
   | { type: 'CYCLE_IDLE_MODE' }
   /** External signal that the agent has entered (active=true) or exited
-   *  (active=false) the waiting-for-user-reply state. */
-  | { type: 'SET_WAITING', active: boolean }
+   *  (active=false) the waiting-for-user-reply state. `x`: where it jumps. */
+  | { type: 'SET_WAITING', active: boolean, x: number }
+  /** The host has it stand still at `x`, also in the middle of a hop. */
+  | { type: 'STAND', x: number }
+  /** It looked that way last, and goes on facing it. */
+  | { type: 'FACE', facing: 'left' | 'right' }
   /** The host started (active=true) or called off (active=false) the exit
    *  dive. `currentVisualX` pins the dive to where the body is on screen. */
   | { type: 'SET_LEAVING', active: boolean, currentVisualX?: number }
@@ -386,9 +384,9 @@ export function transition(state: EngineState, event: EngineEvent): EngineState 
           ? { ...state, phase: 'resting' }
           : state
       }
-      // Become inactive — cancel any current activity and reset position.
-      // The React side animates the body back to center.
-      return { ...state, phase: 'inactive', position: 0, hopTarget: 0 }
+      // Become inactive — cancel any current activity. The React side
+      // animates the body to where it sleeps.
+      return { ...state, phase: 'inactive', position: event.x, hopTarget: event.x }
     }
 
     case 'WANDER_TICK': {
@@ -398,7 +396,7 @@ export function transition(state: EngineState, event: EngineEvent): EngineState 
       if (state.phase !== 'resting') return state
       // Once in a while, spend this rest beat on a beacon instead of a hop.
       if (Math.random() < BEACON_CHANCE) return { ...state, phase: 'beacon' }
-      const target = pickRandomHopTarget(state.position, event.maxAmp)
+      const target = event.middle + pickRandomHopTarget(state.position - event.middle, event.maxAmp)
       // No room to move (a stationary mascot, or a stage too tight for a
       // visible hop): the beat passes in place. A sub-pixel hop would only
       // flip facing, so skip it, and bump `beat` to re-arm the timer.
@@ -444,16 +442,11 @@ export function transition(state: EngineState, event: EngineEvent): EngineState 
 
     case 'EXTERNAL_REACT': {
       // Already reacting? Ignore — don't stack/override an in-flight
-      // reaction. Otherwise pin at the current rest position (no hop
-      // interruption snap because external reactions usually arrive
-      // outside of motion) and play the requested kind.
+      // reaction. Otherwise pin where the body stands, or where the hop it
+      // is in ends, and play the requested kind.
       if (state.phase === 'reacting') return state
-      return {
-        ...state,
-        phase: 'reacting',
-        hopTarget: state.position,
-        reactionKind: event.kind,
-      }
+      const x = state.phase === 'hopping' ? state.hopTarget : state.position
+      return { ...state, phase: 'reacting', position: x, hopTarget: x, reactionKind: event.kind }
     }
 
     case 'CYCLE_IDLE_MODE': {
@@ -472,17 +465,23 @@ export function transition(state: EngineState, event: EngineEvent): EngineState 
         // Enter waiting jump from anywhere except 'reacting' (don't
         // interrupt an in-flight reaction — REACTION_DONE will land us
         // back in 'resting' and the React-side re-sync effect will
-        // promote into waitingJump on the next render). Snap position
-        // to 0 because the jump animation runs in-place at the stage
-        // center.
+        // promote into waitingJump on the next render).
         if (state.phase === 'reacting') return state
-        return { ...state, phase: 'waitingJump', position: 0, hopTarget: 0 }
+        return { ...state, phase: 'waitingJump', position: event.x, hopTarget: event.x }
       }
       // Leaving waiting — drop back into the normal idle loop. The
       // wander/track cycle picks up wherever idleMode left off.
       if (state.phase !== 'waitingJump') return state
       return { ...state, phase: 'resting' }
     }
+
+    case 'STAND': {
+      const moves = state.phase === 'hopping' || state.phase === 'waitingJump'
+      return { ...state, phase: moves ? 'resting' : state.phase, position: event.x, hopTarget: event.x }
+    }
+
+    case 'FACE':
+      return state.facing === event.facing ? state : { ...state, facing: event.facing }
 
     case 'SET_LEAVING': {
       if (event.active) {

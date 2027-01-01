@@ -39,6 +39,7 @@ from agent_core.core.impl.action import AgentStep
 from agent_core.core.impl.action.reply_stream import chat_line
 from agent_core import settings_manager, config_watcher
 
+from app import supervisor, updater
 from app.config import (
     AGENT_FILE_SYSTEM_PATH,
     AGENT_FILE_SYSTEM_TEMPLATE_PATH,
@@ -99,6 +100,7 @@ from agent_core import (
 )
 from agent_core.core.models.reasoning import ReasoningChoice
 from agent_core.core.session import Session, SessionType, MAIN_SESSION_ID
+from app.idle_fold import IdleFold
 from agent_core.core.state.session import StateSession
 from app.context_engine import ContextEngine
 from app.state.state_manager import StateManager
@@ -113,6 +115,15 @@ from app.triggers import (
 )
 from agent_core.core.event_stream.event import EventType
 from agent_core.core.impl.action.background import StopReason
+from app.session.message_outcomes import (
+    MessageOutcomes,
+    Outcome,
+    RUN_IDS_KEY,
+    current_message_id,
+    ids_of,
+    run_ids_of,
+)
+from app.session.project_folder import Project, folder_of, missing_folder, project_of
 from app.session.session_manager import SessionManager
 from app.event_stream import EventStreamManager
 from app.scheduler import SchedulerManager
@@ -126,7 +137,7 @@ from app.ui_layer.settings.memory_settings import (
     read_memory_run,
     write_memory_run,
 )
-from app.i18n import classify_provider_error
+from app.i18n import classify_provider_error, tui
 from agent_core import profile, profile_loop, OperationCategory
 from agent_core import (
     # Registries for dependency injection
@@ -268,8 +279,10 @@ RUN_CARRY_KEYS = (
     "run_source",
     "skill_workflow",
     "framework_task_key",
-    # Which run of its session a turn belongs to (react gives each run one).
+    # Which run of its session a turn belongs to (_on_turn_claimed gives each
+    # run one), and the messages from other apps it took in.
     "run_key",
+    RUN_IDS_KEY,
     # The run was woken by the user's own message, so it must not end without
     # a reply; and whether it was already reminded (_chase_missing_reply).
     "reply_owed",
@@ -431,6 +444,7 @@ class AgentBase:
         # Per-session runtime: one trigger queue + one serial loop per session.
         self.session_runtime = SessionRuntimeManager(react=self.react)
         self.session_runtime.set_stop_finalizer(self._on_run_stopped)
+        self.session_runtime.set_claim_listener(self._on_turn_claimed)
         # A wait in the Mini Browser ends when the user writes in the chat.
         self._notify_mini_browser(
             "set_user_message_probe", self.session_runtime.has_user_message
@@ -457,7 +471,9 @@ class AgentBase:
             self.event_stream_manager,
             self.context_engine,
             self.state_manager,
-            idempotency_guard=ActivityLogGuard(self.activity_log),
+            idempotency_guard=ActivityLogGuard(
+                self.activity_log, self.session_runtime.turn_id
+            ),
         )
         from app.security.gate import gate as security_gate
 
@@ -465,6 +481,8 @@ class AgentBase:
         # (Settings > Security). At the default settings it only notes
         # where results came from.
         self.action_manager.set_action_gate(security_gate)
+        # In a chat with a project folder, tools work in that folder.
+        self.action_manager.set_project_folder_lookup(folder_of)
         from app.security import owner_chat
         from app.security.approvals import broker as approval_broker
 
@@ -481,10 +499,6 @@ class AgentBase:
 
         # Log lines lose CraftBot's own secret values when "Redact logs" is on.
         redact.install()
-        from app.security import retention
-
-        # Deletes old logs and LLM-call records when a retention period is set.
-        retention.start()
         self.action_router = ActionRouter(
             self.action_library,
             self.llm,
@@ -605,6 +619,10 @@ class AgentBase:
         # Mirrors the RUN_STATE_CHANGED events so the UI can seed its
         # per-session busy state on connect.
         self.busy_sessions: set[str] = set()
+        # How each message another app waits for ended.
+        self.message_outcomes = MessageOutcomes()
+        # Set once the triggers saved before a restart are in the queues.
+        self.triggers_restored = asyncio.Event()
         # Runs waiting for their background tasks: session id -> run key (an
         # Agent App task's framework_task_key, a fresh id for any other run)
         # -> the task ids the run waits for. The run is still open
@@ -620,6 +638,18 @@ class AgentBase:
         # Sessions whose event stream a user-requested fold is summarizing
         # (fold_session); the chat input's context button shows it.
         self.folding_sessions: set[str] = set()
+        # Folds main while it is idle (app/idle_fold.py); started with the
+        # session runtime.
+        self._idle_fold = IdleFold(
+            is_active=lambda: (
+                self.session_runtime.is_session_active(MAIN_SESSION_ID)
+                or MAIN_SESSION_ID in self.folding_sessions
+            ),
+            last_request_at=lambda: self.llm.last_request_at(MAIN_SESSION_ID),
+            foldable_share=lambda: self.action_router.foldable_share(MAIN_SESSION_ID),
+            fold=lambda: self.fold_session(MAIN_SESSION_ID, on_history=False),
+        )
+        self._idle_fold_task: Optional[asyncio.Task] = None
         # Chat sessions with an auto-title request in flight: one at a time.
         self.titling_sessions: set[str] = set()
         self._extra_system_prompt: str = self._load_extra_system_prompt()
@@ -687,9 +717,16 @@ class AgentBase:
         title: str = "New chat",
         reasoning_effort: Optional[ReasoningChoice] = None,
         agent_app_framework_key: Optional[str] = None,
+        project: Optional[Project] = None,
+        session_id: Optional[str] = None,
+        opened_in: Optional[str] = None,
     ) -> Session:
         """Create a fresh chat session (the "+ New Chat" button), or a session
         in an Agent App (its panel's input).
+
+        ``project`` is the folder the chat works in. ``session_id`` and
+        ``opened_in`` come from another app that starts the chat (ACP): the id
+        it already uses, and its name.
 
         ``reasoning_effort`` carries the draft chat's picker value into the
         session the draft becomes; None (picker untouched) leaves the session
@@ -702,7 +739,78 @@ class AgentBase:
             title=title,
             reasoning_effort=reasoning_effort,
             agent_app_framework_key=agent_app_framework_key,
+            project_folder=project.folder if project else None,
+            extra_folders=project.extra if project else (),
+            session_id=session_id,
+            opened_in=opened_in,
         )
+
+    async def fork_session(
+        self, session_id: str, message_id: Optional[str] = None
+    ) -> Optional[Session]:
+        """Create a session that starts as a copy of another one: what came
+        before one of its user messages (None: all of it). See
+        app/session/fork.py. None when there is nothing to copy."""
+        from app.session import fork
+        from app.usage.chat_storage import get_chat_storage
+
+        source = self.session_manager.get(session_id)
+        if source is None or source.type == SessionType.MEMORY:
+            return None
+        storage, message = get_chat_storage(), None
+        if message_id is not None:
+            message = await asyncio.to_thread(
+                storage.get_message_by_id, session_id, message_id
+            )
+            if message is None or message.style != "user":
+                return None
+        elif not await asyncio.to_thread(storage.get_recent_messages, session_id, 1):
+            return None
+        records, head = [], None
+        if self.event_stream_manager.has_stream(session_id):
+            stream = self.event_stream_manager.get_stream_by_id(session_id)
+            records, head = list(stream.tail_events), stream.head_summary
+        cut = None
+        if message is not None:
+            records, cut = fork.before_message(records, message)
+
+        session = self.create_chat_session(
+            title=fork.fork_title(source.title),
+            reasoning_effort=(
+                ReasoningChoice(source.reasoning_effort)
+                if source.reasoning_effort
+                else None
+            ),
+            agent_app_framework_key=source.agent_app_framework_key,
+            project=project_of(source.id),
+        )
+        try:
+            messages = await asyncio.to_thread(
+                fork.copy_history,
+                source.id,
+                session.id,
+                cut,
+                (source.workspace_dir, session.workspace_dir),
+            )
+        except Exception:
+            await self.delete_session(session.id)
+            raise
+        rewrite = fork.path_rewriter(source.id, session.id)
+        if records is None:
+            records, head = fork.records_from_messages(messages), None
+        stream = self.event_stream_manager.get_stream_by_id(session.id)
+        stream.restore(
+            rewrite(head) if head else None, fork.copy_records(records, rewrite)
+        )
+        # The model read this history in the other chat.
+        stream.mark_delivered()
+        self.session_manager.log_project_instructions(session.id)
+        session.selected_skills = stream.loaded_skills()
+        session.show_app(source.shown_app_key)
+        session.forked_from, session.forked_at = source.id, time.time()
+        self.session_manager.persist(session.id)
+        logger.info(f"[SESSION] Forked {source.id} to {session.id}")
+        return session
 
     async def delete_session(self, session_id: str) -> bool:
         """Delete a session: triggers, runtime lane, streams, persistence."""
@@ -714,12 +822,22 @@ class AgentBase:
         )
         self.waiting_runs.pop(session_id, None)
         await self.trigger_service.cancel_sessions([session_id])
+        self.message_outcomes.session_gone(session_id)
         from app.security.gate import forget_session
 
         forget_session(session_id)
+        from app.session.tool_servers import tool_servers
+
+        await tool_servers.close(session_id)
         # Removing its event stream also deletes its Mini Browser and profile
         # (_on_stream_removed).
         deleted = self.session_manager.delete_session(session_id)
+        if deleted and session.type != SessionType.MEMORY:
+            # A memory run is not a chat the user deleted: its logs and LLM
+            # calls stay for the usual period.
+            from app.housekeeping import forget_chat
+
+            forget_chat(session_id)
         from app.agent_app.framework_host import get_host
 
         if get_host():
@@ -755,12 +873,20 @@ class AgentBase:
             from app.security.gate import forget_session
 
             forget_session(session_id)
+            # Their schemas went with the event stream, and no catalog names
+            # the tools of the app the chat is open in.
+            from app.session.tool_servers import tool_servers
+
+            tool_servers.deliver(session_id)
             self._persist_llm_session(session_id)
             return True
 
-    async def fold_session(self, session_id: str) -> Optional[int]:
+    async def fold_session(
+        self, session_id: str, *, on_history: bool = True
+    ) -> Optional[int]:
         """Summarize a session's event stream now (/fold, the chat input's
-        context menu): the fold a request that would not fit gets, early.
+        context menu, main gone idle): the fold a request that would not fit
+        gets, early. ``on_history``: see ActionRouter.fold_session.
 
         Waits for a decision in flight (ActionRouter.fold_session), and the
         session's next request starts afresh from the folded stream, so it is
@@ -773,7 +899,9 @@ class AgentBase:
         self.folding_sessions.add(session_id)
         await self._notify_session_updated(session_id)
         try:
-            freed = await self.action_router.fold_session(session_id)
+            freed = await self.action_router.fold_session(
+                session_id, on_history=on_history
+            )
             if freed:
                 self._persist_session_stream(session_id)
             return freed
@@ -942,15 +1070,6 @@ class AgentBase:
             typing_task = start_typing(trigger_data.payload or {})
 
             # ----- Run-start bookkeeping -----
-            # Every run has its own key, carried turn to turn (RUN_CARRY_KEYS):
-            # a run waits only for the background tasks it started. An Agent
-            # App task's run is keyed by its framework_task_key.
-            payload = trigger.payload or {}
-            if not payload.get("run_key"):
-                trigger.payload = {
-                    **payload,
-                    "run_key": payload.get("framework_task_key") or uuid.uuid4().hex,
-                }
             if self._owes_reply(trigger.payload):
                 # Carried turn to turn (RUN_CARRY_KEYS) to the run's end.
                 trigger.payload["reply_owed"] = True
@@ -1725,6 +1844,15 @@ class AgentBase:
         if old != new:
             self._notify_mini_browser("reload_settings")
 
+    def _reload_desktop_mascot(self, new_settings: object, old: object) -> None:
+        """settings.json hot-reload callback for its ``desktop_mascot``."""
+        section = "desktop_mascot"
+        before = old.get(section) if isinstance(old, dict) else None
+        now = new_settings.get(section) if isinstance(new_settings, dict) else None
+        mascot = getattr(self.ui_controller, "desktop_mascot", None)
+        if now != before and mascot is not None:
+            mascot.apply()
+
     def _on_stream_removed(self, session_id: str, _stream: object) -> None:
         """Event-stream removal listener: a sub-agent finished (its Mini
         Browser tabs close) or a session was deleted (every path that deletes
@@ -2161,6 +2289,12 @@ class AgentBase:
         self.state_manager.bump_event_stream()
         self.session_manager.touch_session(session.id)
 
+        results = action_output.get("parallel_results") or [action_output]
+        if any(r.get("_idempotent_replay") for r in results):
+            # Redone after a crash, and its message was already sent: asking
+            # the agent for a reply would make it send that message again.
+            trigger.payload.pop("reply_owed", None)
+
         from app.agent_app.framework_commands import task_authority
 
         authority = task_authority.get()
@@ -2319,6 +2453,54 @@ class AgentBase:
         await self._display_react_error(session.id, info, critical=False)
         return False
 
+    def _on_turn_claimed(self, session_id: str, trigger: Trigger) -> None:
+        """A turn took ``trigger`` from the queue: its messages now end as its
+        run does, also when that is stopped before the turn begins.
+
+        Every run has its own key, carried turn to turn (RUN_CARRY_KEYS): a run
+        waits only for the background tasks it started. An Agent App task's
+        run is keyed by its framework_task_key."""
+        payload = dict(trigger.payload or {})
+        if not payload.get("run_key"):
+            payload["run_key"] = payload.get("framework_task_key") or uuid.uuid4().hex
+        message_ids = run_ids_of(payload)
+        if message_ids:
+            payload[RUN_IDS_KEY] = message_ids
+            self.message_outcomes.read(session_id, payload["run_key"], message_ids)
+        trigger.payload = payload
+
+    def message_is_open(self, message_id: str) -> bool:
+        """Whether the end of a message an app named is still to come. After a
+        restart only the queue knows it: it is followed again from here on."""
+        outcomes = self.message_outcomes
+        if outcomes.is_open(message_id):
+            return True
+        for trigger in self.session_runtime.pending_triggers():
+            if message_id in ids_of(trigger.payload):
+                outcomes.accepted(trigger.session_id, message_id)
+                return True
+            if message_id in run_ids_of(trigger.payload):
+                run_key = self._run_key(trigger.payload)
+                outcomes.read(trigger.session_id, run_key, [message_id])
+                return outcomes.is_open(message_id)
+        return False
+
+    async def stop_messages(self, session_id: str, message_ids: Iterable[str]) -> bool:
+        """The user stopped these messages in the app that sent them. One that
+        no run has read leaves the queue; the run that read one stops. Other
+        work of the chat (from a window, or another app) goes on."""
+        await self.triggers_restored.wait()
+        wanted = {m for m in message_ids if self.message_is_open(m)}
+        unread = {m for m in wanted if not self.message_outcomes.is_read(m)}
+        await self.session_runtime.withdraw_messages(session_id, unread)
+        for message_id in unread:
+            # A turn can have taken it from the queue meanwhile.
+            if not self.message_outcomes.is_read(message_id):
+                self.message_outcomes.settle(session_id, message_id, Outcome.STOPPED)
+        if any(self.message_outcomes.is_read(m) for m in wanted):
+            return await self.request_run_stop(session_id)
+        return bool(unread)
+
     def at_work(self, session_id: str) -> bool:
         """Whether a run of the session is taking its turns now; a run that
         waits for its background tasks leaves the session free for others."""
@@ -2334,8 +2516,14 @@ class AgentBase:
         """A run finished (no continuation): workflow cleanup + housekeeping."""
         run_source = run_payload.get("run_source", "")
 
-        self._take_wait(session.id, self._run_key(run_payload))
+        run_key = self._run_key(run_payload)
+        self._take_wait(session.id, run_key)
         self._emit_run_state(session.id, "idle")
+        self.message_outcomes.run_ended(
+            session.id,
+            Outcome.FINISHED,
+            waiting=self.waiting_runs.get(session.id, ()),
+        )
 
         # Unload temporary workflow skills loaded at run start.
         self._remove_workflow_capabilities(session, run_payload)
@@ -2508,6 +2696,9 @@ class AgentBase:
             pass
 
         self._emit_run_state(session_id, "idle")
+        self.message_outcomes.run_ended(
+            session_id, Outcome.STOPPED, waiting=self.waiting_runs.get(session_id, ())
+        )
         logger.info(f"[RUN] Run force-stopped for session {session_id}")
 
     # ----- Background tasks -----
@@ -3089,6 +3280,12 @@ class AgentBase:
                 self._emit_run_state(session_id, "idle")
                 await self._display_react_error(session_id, info, critical=is_critical)
                 await self._finish_memory_run(session_id, "failed", error=info.message)
+                self.message_outcomes.run_ended(
+                    session_id,
+                    Outcome.FAILED,
+                    waiting=self.waiting_runs.get(session_id, ()),
+                    error={"category": info.category.value, "message": info.message},
+                )
             else:
                 # Recoverable turn error: still tell the user what happened,
                 # but let the run continue so the LLM sees the error event
@@ -3261,6 +3458,11 @@ class AgentBase:
         the session they were typed in (``session_id``); external platforms
         and anything without a session land in the main session.
         """
+        message_id = current_message_id.get()
+        if message_id:
+            # Only this message has the id: work started from here inherits
+            # the context, and must not take it for its own.
+            current_message_id.set(None)
         try:
             chat_content = payload.get("text", "")
             if not chat_content:
@@ -3290,6 +3492,12 @@ class AgentBase:
                 )
                 session_id = MAIN_SESSION_ID
                 self.session_manager.ensure_main()
+
+            if folder_of(session_id):
+                missing = await asyncio.to_thread(missing_folder, session_id)
+                if missing:
+                    await self._refuse_missing_folder(session_id, missing, message_id)
+                    return
 
             is_third_party = payload.get("external_event") is True and not payload.get(
                 "is_self_message", False
@@ -3329,6 +3537,9 @@ class AgentBase:
                 # may need none (end_turn). See _chase_missing_reply.
                 "reply_owed": not is_third_party,
             }
+            if message_id:
+                # An app waits for this message's end (message_outcomes).
+                queued_entry["message_id"] = message_id
             if payload.get("external_event"):
                 # Typed announce fields: react()'s turn-cause announcer posts
                 # a "📩 Incoming …" system message from these. UI-typed
@@ -3407,6 +3618,8 @@ class AgentBase:
                         "end_turn action if no reaction is needed"
                     )
 
+            if message_id:
+                self.message_outcomes.accepted(session_id, message_id)
             await self.trigger_service.emit(
                 TriggerSpec(
                     source=TriggerSource.USER_MESSAGE,
@@ -3435,8 +3648,39 @@ class AgentBase:
 
         except Exception as e:
             logger.error(f"Error handling incoming message: {e}", exc_info=True)
+            if message_id and self.message_outcomes.is_open(message_id):
+                self.message_outcomes.settle(
+                    payload.get("session_id") or MAIN_SESSION_ID,
+                    message_id,
+                    Outcome.FAILED,
+                    {"category": ErrorCategory.INTERNAL.value, "message": str(e)},
+                )
             if payload.get("strict_session"):
                 raise
+
+    async def _refuse_missing_folder(
+        self, session_id: str, folder: str, message_id: Optional[str]
+    ) -> None:
+        """The chat's project folder is gone (deleted, moved, a drive that is
+        not connected): say so instead of working. A run would make the folder
+        again with the first file it writes."""
+        info = ErrorInfo(
+            category=ErrorCategory.NOT_FOUND,
+            code="PROJECT_FOLDER_MISSING",
+            title=tui("project_folder_missing_title"),
+            message=tui("project_folder_missing", folder=folder),
+        )
+        if session_id not in self.busy_sessions:
+            # The window shows the message as being worked on.
+            self._emit_run_state(session_id, "idle")
+        await self._display_react_error(session_id, info, critical=False)
+        if message_id:
+            self.message_outcomes.settle(
+                session_id,
+                message_id,
+                Outcome.FAILED,
+                {"category": info.category.value, "message": info.message},
+            )
 
     async def _handle_external_event(self, payload: Dict) -> None:
         """
@@ -4522,6 +4766,11 @@ class AgentBase:
             AGENT_WORKSPACE_ROOT.mkdir(parents=True, exist_ok=True)
             set_default_stdio_cwd(str(AGENT_WORKSPACE_ROOT))
 
+            # Remote servers whose users sign in with the browser.
+            from app.mcp import sign_in
+
+            sign_in.enable()
+
             # Initialize MCP client (loads config and connects to servers)
             await mcp_client.initialize(config_path)
 
@@ -4574,7 +4823,10 @@ class AgentBase:
         try:
             from app.mcp import mcp_client
 
+            from app.session.tool_servers import tool_servers
+
             await mcp_client.disconnect_all()
+            await tool_servers.close_all()
             logger.info("[MCP] Disconnected from all MCP servers")
         except ImportError:
             pass
@@ -4592,9 +4844,6 @@ class AgentBase:
         """
         try:
             from app.usage.session_storage import get_session_storage
-            from agent_core.core.impl.event_stream.event_stream import (
-                get_cached_token_count,
-            )
 
             storage = get_session_storage()
 
@@ -4611,11 +4860,7 @@ class AgentBase:
                         Path(session.workspace_dir) if session.workspace_dir else None,
                     )
                     head, records = storage.get_event_stream(session.id)
-                    stream.head_summary = head
-                    stream.tail_events = records
-                    stream._total_tokens = sum(
-                        get_cached_token_count(r) for r in records
-                    )
+                    stream.restore(head, records)
                     # The LLM session comes back where the stream still holds
                     # what it covers, so the first request continues the
                     # session on the provider's cached prefix.
@@ -4807,6 +5052,9 @@ class AgentBase:
             settings_manager.register_reload_callback(
                 self._reload_mini_browser_settings
             )
+
+            # The mascot on the desktop: the same for "desktop_mascot".
+            settings_manager.register_reload_callback(self._reload_desktop_mascot)
 
             # Get event loop for async callbacks
             event_loop = asyncio.get_event_loop()
@@ -5068,7 +5316,11 @@ class AgentBase:
         await self._initialize_skills()
         # Sessions restored before skills were initialized: every loaded
         # skill gets its instructions in its session's stream.
-        self.session_manager.restore_skill_instructions()
+        self.session_manager.restore_instructions()
+        # On its own: a project on a network share that is away can take long.
+        self._project_instructions_task = asyncio.create_task(
+            self.session_manager.restore_project_instructions()
+        )
 
         # Start usage reporter background flush
         mark("Starting background services")
@@ -5083,6 +5335,11 @@ class AgentBase:
         # first start and made macOS ask for Desktop/Documents/Downloads
         # access. settings.json file_index.prewarm_all_drives opts back in.
         self._start_index_prewarm(all_drives=is_prewarm_all_drives_enabled())
+
+        # Old logs, unused indexes and empty database space (background).
+        from app import housekeeping
+
+        housekeeping.start(self.session_runtime.is_idle)
 
         # Configure integrations + start external comms manager
         step(6, 7, "Initializing integrations")
@@ -5124,6 +5381,13 @@ class AgentBase:
                 f"ask me to try again if it still matters.",
                 session_id=trig.session_id or MAIN_SESSION_ID,
             )
+            for message_id in run_ids_of(trig.payload):
+                self.message_outcomes.settle(
+                    trig.session_id or MAIN_SESSION_ID,
+                    message_id,
+                    Outcome.FAILED,
+                    {"category": "internal", "message": "CraftBot could not do this."},
+                )
 
         self.trigger_service.set_dead_letter_handler(_on_dead_letter)
 
@@ -5135,6 +5399,7 @@ class AgentBase:
             requeued = await self.trigger_service.rehydrate()
         except Exception as e:
             logger.warning(f"[RESTORE] Trigger rehydration failed: {e}")
+        self.triggers_restored.set()
 
         # Process unprocessed events into memory at startup (if enabled).
         # After the replay: a run started before it would have its trigger
@@ -5162,12 +5427,16 @@ class AgentBase:
             logger.warning(f"[RESTORE] Activity log GC failed: {e}")
 
         await self.session_runtime.start()
+        self._idle_fold_task = asyncio.create_task(
+            self._idle_fold.run(), name="idle-fold"
+        )
         if not self.framework_host.restoring:
             self.framework_host.restoring = asyncio.create_task(
                 self.framework_host.startup()
             )
 
-        if requeued:
+        # After a crash or an update the interface says so itself, in one message.
+        if requeued and not (supervisor.new_reports() or updater.was_updated()):
             try:
                 await self.trigger_service.emit(
                     TriggerSpec(
@@ -5240,6 +5509,7 @@ class AgentBase:
             for drive in drives:
                 try:
                     file_index.build_index(drive)
+                    file_index.mark_used(drive)
                     file_index.start_watcher(drive)
                 except Exception as e:
                     logger.warning(
@@ -5275,9 +5545,16 @@ class AgentBase:
 
         import sys
 
+        from app.config import get_keep_awake
+        from app.keep_awake import KeepAwake
+
+        # Open runs, those that wait for a background task included.
+        keep_awake = KeepAwake(get_keep_awake, lambda: bool(self.busy_sessions))
+
         sys.stdout.flush()
         sys.stderr.flush()
 
+        alive = asyncio.create_task(supervisor.show_alive())
         try:
             from app.browser import BrowserInterface
 
@@ -5287,11 +5564,16 @@ class AgentBase:
                 default_api_key=api_key,
             )
 
+            keep_awake.start()
             await interface.start()
         finally:
+            alive.cancel()
+            keep_awake.stop()
             # Stop the per-session loops first so no turn is mid-flight while
             # we persist (claimed rows re-deliver at next boot regardless).
             self.is_running = False
+            if self._idle_fold_task is not None:
+                self._idle_fold_task.cancel()
             try:
                 await self.framework_host.close()
             except Exception as e:

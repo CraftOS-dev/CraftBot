@@ -33,6 +33,8 @@
 
 .header {
   display: flex;
+  /* On a narrow card the time goes below the action's name, not over it. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
@@ -44,7 +46,7 @@
 }
 
 .title {
-  flex: 1;
+  flex: 1 1 200px;
   min-width: 0;
   font-size: var(--text-sm);
   font-weight: var(--font-medium);

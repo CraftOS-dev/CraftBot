@@ -7,6 +7,8 @@
  *   --log FILE       the backend's log file, shown when it fails to start
  *   --plain          numbered menus and labeled lines, never the alternate screen
  *   --message TEXT   start a new chat with this message once the agent is ready
+ *   --folder PATH    new chats of this client work in this project folder
+ *   --setup          only the setup: quit when it is done
  */
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -19,6 +21,10 @@ export interface ClientConfig {
   plain: boolean
   /** A prompt to open a new chat with (see runtime/startupMessage). */
   message: string | null
+  /** The project folder of the chats started here (full path). */
+  folder: string | null
+  /** Show the setup and end with it, for an app that offers it to the user. */
+  setup: boolean
 }
 
 function valueOf(argv: string[], flag: string): string | undefined {
@@ -44,6 +50,8 @@ export function parseConfig(argv: string[], env: NodeJS.ProcessEnv): ClientConfi
     logFile: valueOf(argv, '--log') ?? null,
     plain,
     message: valueOf(argv, '--message')?.trim() || null,
+    folder: valueOf(argv, '--folder')?.trim() || null,
+    setup: argv.includes('--setup'),
   }
 }
 

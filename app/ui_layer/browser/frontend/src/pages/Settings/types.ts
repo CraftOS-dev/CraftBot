@@ -43,9 +43,9 @@ export interface ManagedAccount {
   alias: string | null
   isPrimary: boolean
   listen: boolean
-  // whatsapp_web only: live session-actor state — 'connected' | 'launching'
-  // | 'reconnecting' | 'needs_relink' | 'failed' | 'stopped'. Absent for
-  // other integrations (and when the state is unknown).
+  // 'needs_relink': the service refused the login, the user has to reconnect.
+  // whatsapp_web also reports its live session: 'connected' | 'launching' |
+  // 'reconnecting' | 'failed' | 'stopped'. Absent otherwise.
   sessionState?: string
 }
 

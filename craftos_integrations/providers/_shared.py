@@ -158,6 +158,7 @@ def client_op(
     destructive: bool = False,
     parallelizable: bool = True,
     tags: Tuple[str, ...] = (),
+    local_paths: Tuple[str, ...] = (),
     unwrap_envelope: bool = False,
     success_message: Optional[str] = None,
     fail_message: str = "Operation failed",
@@ -207,4 +208,5 @@ def client_op(
         destructive=destructive,
         parallelizable=parallelizable,
         tags=tags,
+        local_paths=local_paths,
     )

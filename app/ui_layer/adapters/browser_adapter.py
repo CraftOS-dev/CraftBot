@@ -16,7 +16,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set, Tuple
 
 from aiohttp.client_exceptions import ClientConnectionResetError
 
@@ -29,8 +29,11 @@ from agent_core.core.impl.memory.tuning import (
 from agent_core.core.models.reasoning import ReasoningChoice
 from agent_core.core.session import MAIN_SESSION_ID, SessionType
 from agent_core.utils.logger import logger
-from app.config import AGENT_WORKSPACE_ROOT, APP_DATA_PATH
+from app import edition
+from app.config import AGENT_FILE_SYSTEM_PATH, AGENT_WORKSPACE_ROOT, APP_DATA_PATH
+from app.desktop_mascot import DesktopMascot
 from app.i18n import tui
+from app.session.project_folder import ProjectFolderError, browse, checked_project
 from app.ui_layer.adapters.base import InterfaceAdapter
 from app.ui_layer.settings import (
     # General settings
@@ -139,6 +142,7 @@ from app.ui_layer.commands.executor import CommandExecutor
 from app.utils.picture_size import picture_size
 from app.ui_layer.onboarding import OnboardingFlowController
 from app.ui_layer.diagnostics import LoopStallMonitor
+from app.ui_layer.adapters.acp_clients import CLIENT as ACP_CLIENT, AcpClients
 from app.ui_layer.adapters.ws_channel import CLIENT_PROTOCOL, ClientChannel
 from app.ui_layer.adapters.ws_lanes import message_lane
 from app.phone.access import PhoneAccess, PhoneError
@@ -153,6 +157,7 @@ from contextvars import ContextVar
 from app.ui_layer.events.change_detection import ChangeDetection
 
 from app.ui_layer.events.resource_changes import (
+    Resource,
     get_notifier as get_resource_notifier,
     notify_resource_changed,
     resource_changes_for_message,
@@ -160,6 +165,7 @@ from app.ui_layer.events.resource_changes import (
 from app.agent_app.broadcast import make_todo_broadcast_hook
 
 if TYPE_CHECKING:
+    from app.agent_import import AgentImport
     from app.ui_layer.controller.ui_controller import UIController
     from aiohttp import web
 
@@ -191,9 +197,37 @@ def _with_request_id(message: Dict[str, Any]) -> Dict[str, Any]:
 FRONTEND_DIST = Path(__file__).parent.parent / "browser" / "frontend" / "dist"
 
 
+# The page's names for the mascot-on-the-desktop settings that differ.
+_DESKTOP_MASCOT_KEYS = {"hideInFullScreen": "hide_in_full_screen"}
+
+
+def _show_craftbot(path: Optional[str]) -> None:
+    """Bring the desktop app's window forward (``path`` None: it is already
+    going to the page), or open the page in the browser."""
+    import subprocess
+    import webbrowser
+
+    from app import paths
+    from app.instance import read_ui
+
+    if path is None:
+        subprocess.Popen(
+            [sys.executable, str(paths.CODE_ROOT / "craftbot.py"), "open"],
+            cwd=str(paths.CODE_ROOT),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return
+    ui = read_ui()
+    if ui:
+        webbrowser.open(ui["url"].rstrip("/") + path)
+
+
 def _index_response(index_path: Path, backend_port: Optional[int], phone: str = ""):
-    """index.html, told which backend port this run uses (app/instance.py), or
-    set up for a phone (``phone``: its id)."""
+    """A page, told which backend port this run uses (app/instance.py), or set
+    up for a phone (``phone``: its id)."""
     from aiohttp import web
 
     if backend_port is None:
@@ -221,12 +255,14 @@ def _make_static_or_spa(dist: Path, backend_port: Optional[int] = None):
 
     Every request path is resolved and must land inside the resolved dist/
     (symlinks included); anything else is a 404, never a file from elsewhere.
-    With ``backend_port``, index.html carries that port for the UI to use.
+    With ``backend_port``, the pages (index.html, and desktop.html for the
+    mascot on the desktop) carry that port for the UI to use.
     """
     from aiohttp import web
 
     dist_root = dist.resolve()
     index_path = dist_root / "index.html"
+    pages = (index_path, dist_root / "desktop.html")
 
     async def _static_or_spa(request: web.Request) -> web.StreamResponse:
         phone = request.headers.get(DEVICE_HEADER, "")
@@ -244,14 +280,15 @@ def _make_static_or_spa(dist: Path, backend_port: Optional[int] = None):
             raise web.HTTPNotFound()
         if not file_path.is_relative_to(dist_root):
             raise web.HTTPNotFound()
-        if file_path.is_file() and file_path != index_path:
+        if file_path in pages and file_path.is_file():
+            return _index_response(file_path, backend_port, phone)
+        if file_path.is_file():
             if phone:
                 return await _file_for_phone(request, file_path)
             return web.FileResponse(file_path)
         return _index_response(index_path, backend_port, phone)
 
     return _static_or_spa
-
 
 
 # Named here: Windows can have another type registered for .js, and a browser
@@ -304,10 +341,7 @@ async def _without_rights(request: "web.Request", response) -> None:
     can be one that somebody else wrote: a web page or a drawing in the
     workspace. Opened by its address, it must not run as CraftBot. A browser's
     PDF viewer keeps to itself, and does not open in a sandbox."""
-    if (
-        request.path.startswith("/api/")
-        and response.content_type != "application/pdf"
-    ):
+    if request.path.startswith("/api/") and response.content_type != "application/pdf":
         response.headers.setdefault("Content-Security-Policy", _FILE_POLICY)
 
 
@@ -454,6 +488,7 @@ class BrowserChatComponent(ChatComponentProtocol):
                     type=att.get("type", ""),
                     size=att.get("size", 0),
                     url=att.get("url", ""),
+                    source=att.get("source", ""),
                     **_picture_fields(att.get("path", ""), att.get("type", "")),
                 )
                 for att in stored.attachments
@@ -509,6 +544,7 @@ class BrowserChatComponent(ChatComponentProtocol):
                             "type": att.type,
                             "size": att.size,
                             "url": att.url,
+                            **({"source": att.source} if att.source else {}),
                         }
                         for att in message.attachments
                     ]
@@ -519,8 +555,7 @@ class BrowserChatComponent(ChatComponentProtocol):
                         for o in message.options
                     ]
                 stored = StoredChatMessage(
-                    message_id=message.message_id
-                    or f"{message.sender}:{message.timestamp}",
+                    message_id=message.message_id,
                     sender=message.sender,
                     content=message.content,
                     style=message.style,
@@ -589,6 +624,20 @@ class BrowserChatComponent(ChatComponentProtocol):
         return await self.run_storage(
             self._storage.close_ui_artifact, session_id, artifact_id
         )
+
+    async def load_session(self, session_id: str) -> List[ChatMessage]:
+        """Load the recent messages of a session that was created in storage
+        (a fork), as init loads every session's."""
+        if not self._storage:
+            return []
+        stored = await self.run_storage(
+            self._storage.get_recent_messages,
+            session_id=session_id,
+            limit=SESSION_BUFFER_LIMIT,
+        )
+        messages = [self._stored_to_chat_message(m) for m in stored]
+        self._messages.extend(messages)
+        return messages
 
     def drop_session_messages(self, session_id: str) -> None:
         """Drop a session's messages from memory only (storage already cleared
@@ -700,24 +749,38 @@ class BrowserActionPanelComponent(ActionPanelProtocol):
             for stored in self._storage.get_recent_items_by_session(
                 self.RESTORE_PER_SESSION_LIMIT
             ):
-                self._items.append(
-                    ActionItem(
-                        id=stored.id,
-                        name=stored.name,
-                        status=stored.status,
-                        item_type=stored.item_type,
-                        session_id=stored.session_id,
-                        created_at=stored.created_at,
-                        completed_at=stored.completed_at,
-                        input_data=stored.input_data,
-                        output_data=stored.output_data,
-                        error_message=stored.error_message,
-                        description=stored.description,
-                    )
-                )
+                self._items.append(self._stored_to_item(stored))
         except Exception:
             # Storage may not be available, continue without persistence
             logger.exception("[ActionStorage] Failed to initialize activity storage")
+
+    @staticmethod
+    def _stored_to_item(stored) -> ActionItem:
+        return ActionItem(
+            id=stored.id,
+            name=stored.name,
+            status=stored.status,
+            item_type=stored.item_type,
+            session_id=stored.session_id,
+            created_at=stored.created_at,
+            completed_at=stored.completed_at,
+            input_data=stored.input_data,
+            output_data=stored.output_data,
+            error_message=stored.error_message,
+            description=stored.description,
+        )
+
+    async def load_session(self, session_id: str) -> List[ActionItem]:
+        """Load the recent items of a session that was created in storage
+        (a fork), as the start loads every session's."""
+        if not self._storage:
+            return []
+        stored = await asyncio.to_thread(
+            self._storage.get_items, session_id, self.RESTORE_PER_SESSION_LIMIT
+        )
+        items = [self._stored_to_item(item) for item in stored]
+        self._items.extend(items)
+        return items
 
     def _persist_item(self, item: ActionItem) -> None:
         """Write-through an item's full current state to storage (written on
@@ -1105,6 +1168,9 @@ class BrowserAdapter(InterfaceAdapter):
         self._channels: Dict[Any, ClientChannel] = {}
         self._lane_locks: Dict[tuple, asyncio.Lock] = {}
         self._lane_tasks: Set[asyncio.Task] = set()
+        # Other apps connected through `craftbot acp`: each gets the frames
+        # of its own chats only.
+        self._acp = AcpClients(self)
         # One shared read-only query of the framework registry.
         self._framework_app_list_task: Optional[asyncio.Task] = None
         self._framework_app_list_version = 0
@@ -1132,6 +1198,10 @@ class BrowserAdapter(InterfaceAdapter):
 
         # Logs event-loop stalls with the blocking stack (observation only)
         self._loop_monitor = LoopStallMonitor()
+        # The mascot on the desktop; settings.json edits reach it through the
+        # controller (AgentBase._reload_desktop_mascot).
+        self._desktop_mascot = DesktopMascot(self._ui_url, self._desktop_mascot_changed)
+        self._controller.desktop_mascot = self._desktop_mascot
 
         # Track active OAuth tasks for cancellation support
         self._oauth_tasks: Dict[str, asyncio.Task] = {}
@@ -1142,6 +1212,8 @@ class BrowserAdapter(InterfaceAdapter):
         # MCP reloads after a settings change, held until done so a task is
         # not garbage collected mid-run (_schedule_mcp_refresh).
         self._mcp_refresh_tasks: Set[asyncio.Task] = set()
+        # MCP server name -> its sign-in that waits for the user.
+        self._mcp_sign_ins: Dict[str, asyncio.Task] = {}
 
         from app.agent_app.framework_host import FrameworkHost
 
@@ -1310,8 +1382,14 @@ class BrowserAdapter(InterfaceAdapter):
         # connected window and terminal, and notify the user's phones; with
         # none of them, actions that need approval are refused instead of
         # left waiting.
+        # An app connected through ACP counts for the chats it shows.
         approval_broker.attach_ui(
-            self._broadcast, lambda: bool(self._channels) or self._phone.can_ask()
+            self._broadcast,
+            lambda session_id: (
+                bool(self._channels)
+                or self._acp.shows(session_id)
+                or self._phone.can_ask()
+            ),
         )
         # Local programs of the same user (the terminal client) read the
         # session token from an owner-only file; /api/session-token answers
@@ -1323,9 +1401,26 @@ class BrowserAdapter(InterfaceAdapter):
 
             publish_token(paths.STATE_ROOT, self._port, self._ws_auth.token)
         except Exception as exc:
-            logger.warning(f"[BROWSER ADAPTER] Could not write the session token file: {exc}")
+            logger.warning(
+                f"[BROWSER ADAPTER] Could not write the session token file: {exc}"
+            )
         self._controller.agent.session_manager.add_post_update_todos_hook(
             make_todo_broadcast_hook(self._broadcast)
+        )
+        self._controller.agent.session_manager.add_post_update_todos_hook(
+            self._acp.todos_changed
+        )
+        self._controller.agent.action_manager.add_run_observer(self._acp.before_action)
+        from app.security.policy import get_store
+
+        def security_changed(policy: Any) -> None:
+            # Apps that may not connect any longer are disconnected at once.
+            self._acp.policy_changed()
+            notify_resource_changed(Resource.SECURITY)
+
+        get_store().subscribe(security_changed)
+        self._controller.agent.message_outcomes.set_listener(
+            lambda settled: self.run_task(self._acp.report_outcome(settled))
         )
         # The construction dock follows each build from the builder's own actions.
         feed = self._framework_host.feed
@@ -1363,9 +1458,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
             self._chat._messages.insert(0, welcome_message)
 
-        self._app = web.Application(
-            middlewares=[self._api_guard(), self._phone_ui()]
-        )
+        self._app = web.Application(middlewares=[self._api_guard(), self._phone_ui()])
         self._app.on_response_prepare.append(_without_rights)
 
         # API and WebSocket routes (must be registered first)
@@ -1391,9 +1484,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         self._app.router.add_get(
             "/api/generative-ui/{path:.*}", self._generative_ui_image_handler
         )
-        self._app.router.add_get(
-            "/api/agent-profile-picture", self._agent_profile_picture_handler
-        )
 
         # Agent App export/import routes
         self._app.router.add_post(
@@ -1410,6 +1500,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         )
         self._app.router.add_post(
             "/api/chat-attachments/upload", self._chat_attachment_upload_handler
+        )
+
+        # What the user drops into Settings > General > Import from another agent
+        self._app.router.add_post(
+            "/api/agent-import/{kind:list|file|folder}", self._agent_import_upload
         )
 
         # Agent profile bundle import/export routes
@@ -1466,9 +1561,12 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         self._started_at = time.monotonic()
         self._loop_monitor.start()
         self._phone.start()
+        if not edition.is_terminal():  # which serves no page for it
+            self._desktop_mascot.start()
         get_resource_notifier().bind(asyncio.get_running_loop(), self._broadcast)
         if self._mini_browser_ws is not None:
             self._mini_browser_ws.on_start()
+        await self._report_unreadable_settings()
         # Changes the agent and background jobs make outside UI handlers.
         try:
             self._change_detection = ChangeDetection(self._controller.event_bus)
@@ -1479,10 +1577,17 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         from app.instance import display_url
 
+        from app.updater import set_update_listener
+
+        set_update_listener(self._broadcast_update_state)
+        await self._report_update()
+
         # Only print URL info if not using browser startup UI (run.py handles it)
         if os.getenv("BROWSER_STARTUP_UI", "0") != "1":
             print(f"\nCraftBot Browser Interface running at {display_url(self._port)}")
             print("Open this URL in your browser to interact with CraftBot.\n")
+
+        await self._report_crashes()
 
         # Emit ready event
         self._controller.event_bus.emit(
@@ -1496,13 +1601,31 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
         )
 
+        self._agent_import_offer = asyncio.create_task(self._offer_agent_import())
+
         # Keep running
         while self._running and self._controller.agent.is_running:
             await asyncio.sleep(1)
 
+    async def _report_unreadable_settings(self) -> None:
+        """Tell the user, in the main chat, that settings.json was not loaded.
+        The reason is in the log."""
+        from app.config import SETTINGS_CONFIG_PATH
+        from app.onboarding import onboarding_manager
+        from app.settings_store import unreadable_reason
+
+        if unreadable_reason(SETTINGS_CONFIG_PATH) is None:
+            return
+        await self._display_chat_message(
+            onboarding_manager.state.agent_name or "Agent",
+            tui("settings_file_unreadable"),
+            "agent",
+        )
+
     async def _on_stop(self) -> None:
         """Stop the browser interface."""
         await self._phone.shutdown()
+        await self._desktop_mascot.close()
         if getattr(self, "_framework_host", None):
             if self._framework_host is getattr(
                 self._controller.agent, "framework_host", None
@@ -1537,11 +1660,30 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         for channel in list(self._channels.values()):
             await channel.close()
         self._channels.clear()
+        await self._acp.close()
 
         # Shut down the aiohttp server and release the port
         if self._runner:
             await self._runner.cleanup()
             self._runner = None
+
+    async def _report_crashes(self) -> None:
+        """Say once, in the main chat, that CraftBot is back after a crash.
+        The reports stay in their folder."""
+        from app import supervisor
+        from app.onboarding import onboarding_manager
+
+        try:
+            crashed = await asyncio.to_thread(supervisor.take_new_reports)
+        except OSError as e:
+            logger.warning(f"[CRASH] Reports not read: {e}")
+            return
+        if crashed:
+            await self._display_chat_message(
+                onboarding_manager.state.agent_name or "Agent",
+                tui("crash_restarted"),
+                "agent",
+            )
 
     async def _websocket_handler(
         self, request: "web.Request"
@@ -1598,6 +1740,10 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 f"| failures={self._ws_prepare_failures} | ua={user_agent!r}\n"
                 f"{_tb.format_exc()}"
             )
+            return ws
+
+        if request.query.get("client") == ACP_CLIENT:
+            await self._serve_acp(ws)
             return ws
 
         # The connect snapshot's blocking read runs in a worker thread BEFORE
@@ -1713,21 +1859,90 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             self._phone_clients.pop(ws, None)
             closing = self._channels.pop(ws, None)
             if closing is not None:
+                if closing.client == "mascot":
+                    self._desktop_mascot.page_went()
                 await closing.close()
             for key in [k for k in self._lane_locks if k[0] == id(ws)]:
                 del self._lane_locks[key]
 
         return ws
 
+    async def _serve_acp(self, ws: Any) -> None:
+        """The connection of `craftbot acp` (acp_clients.py): no snapshot, no
+        windows' frames, and only the requests an app may make. Each request
+        runs as its own task: a stop never waits behind another one."""
+        from aiohttp import WSMsgType
+
+        if self._acp.closed:
+            return
+        if not self._acp.allowed():
+            await ws.send_json({"type": "acp_off"})
+            return
+        channel = ClientChannel(ws)
+        self._acp.attach(ws, channel)
+        try:
+            async for msg in ws:
+                if msg.type != WSMsgType.TEXT:
+                    continue
+                try:
+                    data = json.loads(msg.data)
+                except ValueError:
+                    continue
+                if not isinstance(data, dict):
+                    continue
+                if data.get("type") == "ping":
+                    channel.send_json({"type": "pong"})
+                else:
+                    if data.get("type") in _USER_INPUT:
+                        self._phone.user_active()
+                    self.run_task(self._acp.handle(ws, data))
+        finally:
+            await self._acp.detach(ws)
+
+    def run_task(self, work: Any) -> asyncio.Task:
+        """Run a coroutine as its own task, held until it is done."""
+        task = asyncio.ensure_future(work)
+        self._lane_tasks.add(task)
+        task.add_done_callback(self._lane_tasks.discard)
+        return task
+
+    @staticmethod
+    def on_loop(call: Callable[..., None], *args: Any) -> None:
+        """Run ``call`` on the event loop, from any thread."""
+        from app.state.agent_state import STATE
+
+        loop = getattr(STATE, "main_loop", None)
+        if loop is not None and not loop.is_closed():
+            loop.call_soon_threadsafe(call, *args)
+
+    async def submit_from_app(
+        self,
+        content: str,
+        attachments: List[Dict[str, Any]],
+        session_id: str,
+        client_id: str,
+    ) -> None:
+        """A message written in an app connected through ACP: it goes the way
+        of one written in a CraftBot window."""
+        if attachments:
+            await self._handle_chat_message_with_attachments(
+                content, attachments, session_id, client_id, [], None, None
+            )
+        else:
+            await self.submit_message(
+                content, session_id=session_id, client_id=client_id
+            )
+
     def _handle_client_hello(
         self, channel: ClientChannel, data: Dict[str, Any]
     ) -> None:
         """A client introduces itself and declares the extra frames it reads.
 
-        Only the terminal client says hello; the browser never does, so it
-        never receives a capability-gated frame (``_broadcast_capable``).
+        The terminal client, the desktop app's window ("desktop-app") and the
+        mascot on the desktop ("mascot") say hello; the browser never does,
+        so it never receives a capability-gated frame
+        (``_broadcast_capable``).
         """
-        from app import edition
         from app.config import get_app_version
 
         client = data.get("client")
@@ -1736,6 +1951,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             client if isinstance(client, str) else "",
             capabilities if isinstance(capabilities, list) else [],
         )
+        if client == "mascot":
+            self._desktop_mascot.page_came()
         channel.send_json(
             {
                 "type": "client_hello",
@@ -1747,6 +1964,33 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 },
             }
         )
+
+    def _ui_url(self, waited: bool) -> Optional[str]:
+        """Where run.py serves the UI, once it does; else, after waiting for
+        it, this backend itself."""
+        from app.instance import read_ui
+
+        ui = read_ui()
+        if ui:
+            return ui["url"]
+        return f"http://localhost:{self._port}" if waited else None
+
+    async def _desktop_mascot_changed(self, state: Dict[str, Any]) -> None:
+        await self._broadcast({"type": "desktop_mascot", "data": state})
+
+    async def _handle_desktop_open(self, path: Any) -> None:
+        """Show a page of CraftBot, asked for from the mascot on the desktop:
+        in the desktop app's window when that runs, else in the browser."""
+        if (
+            not isinstance(path, str)
+            or not path.startswith("/")
+            or path.startswith(("//", "/\\"))
+        ):
+            return
+        windows = [c for c in self._channels.values() if c.client == "desktop-app"]
+        for channel in windows:
+            channel.send_json({"type": "navigate", "data": {"path": path}})
+        await asyncio.to_thread(_show_craftbot, None if windows else path)
 
     def _broadcast_capable(self, capability: str, message: Dict[str, Any]) -> None:
         """Queue a message for every client that declared ``capability``."""
@@ -1820,17 +2064,23 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # session_created is broadcast (with the sender's clientId) before
             # the message so the draft view can navigate to the real session.
             if self._is_draft(session_id):
-                session = await self._create_drafted_session(data)
-                session_id = session.id
-                await self._broadcast(
-                    {
-                        "type": "session_created",
-                        "data": {
-                            "session": self._session_info(session),
-                            "clientId": client_id,
+                try:
+                    session = await self._create_drafted_session(data)
+                except ProjectFolderError as e:
+                    await self._send_to(
+                        ws,
+                        {
+                            "type": "message_rejected",
+                            "data": {
+                                "sessionId": session_id,
+                                "clientId": client_id,
+                                "error": str(e),
+                            },
                         },
-                    }
-                )
+                    )
+                    return
+                session_id = session.id
+                await self.broadcast_session_created(session, client_id)
 
             # Dispatch chat submission as a background task so the WS message loop
             # can immediately read the next frame. Otherwise rapid-fire sends are
@@ -1898,7 +2148,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     name = command.strip().split()[0].lower() if command.strip() else ""
                     cmd = self._controller.command_registry.get(name) if name else None
                     if data.get("agentApp") or (cmd and cmd.requires_session):
-                        session = await self._create_drafted_session(data)
+                        try:
+                            session = await self._create_drafted_session(data)
+                        except ProjectFolderError as e:
+                            self._controller.event_bus.emit(
+                                UIEvent(
+                                    type=UIEventType.ERROR_MESSAGE,
+                                    data={"message": str(e)},
+                                    source_adapter=self._adapter_id,
+                                    task_id=session_id,
+                                )
+                            )
+                            return
                         session_id = session.id
                         await self._broadcast(
                             {
@@ -1931,6 +2192,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "session_delete":
             await self._handle_session_delete(data)
 
+        elif msg_type == "session_fork":
+            await self._handle_session_fork(data)
+
         elif msg_type == "session_rename":
             await self._handle_session_rename(data)
 
@@ -1951,6 +2215,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "session_app_set":
             await self._handle_session_app_set(data)
+
+        elif msg_type == "folder_browse":
+            await self._handle_folder_browse(data, ws)
 
         elif msg_type == "session_previews":
             await self._handle_session_previews(data, ws)
@@ -2051,6 +2318,12 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "settings_get":
             await self._handle_settings_get()
 
+        elif msg_type == "desktop_open":
+            await self._handle_desktop_open(data.get("path"))
+
+        elif msg_type == "desktop_shortcut":
+            self._desktop_mascot.shortcut_result(data.get("free") is True)
+
         elif msg_type == "settings_update":
             settings = data.get("settings", {})
             await self._handle_settings_update(settings)
@@ -2068,11 +2341,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             filename = data.get("filename", "")
             await self._handle_agent_file_restore(filename)
 
-        elif msg_type == "agent_profile_picture_upload":
-            await self._handle_agent_profile_picture_upload(data)
-
-        elif msg_type == "agent_profile_picture_remove":
-            await self._handle_agent_profile_picture_remove()
+        elif isinstance(msg_type, str) and msg_type.startswith("agent_import_"):
+            await self._handle_agent_import_message(msg_type, data, ws)
 
         elif msg_type == "reset":
             await self._handle_reset(data)
@@ -2248,12 +2518,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 base_url=data.get("baseUrl"),
             )
 
-        elif msg_type == "slow_mode_get":
-            await self._handle_slow_mode_get()
-
-        elif msg_type == "slow_mode_set":
-            await self._handle_slow_mode_set(data)
-
         elif msg_type == "decision_reasoning_get":
             await self._handle_decision_reasoning_get()
 
@@ -2290,6 +2554,16 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         elif msg_type == "mcp_enable":
             name = data.get("name", "")
             await self._handle_mcp_enable(name)
+
+        elif msg_type == "mcp_sign_in":
+            # It waits for the user in the browser: never in this lane.
+            asyncio.create_task(self._handle_mcp_sign_in(data.get("name", "")))
+
+        elif msg_type == "mcp_sign_in_cancel":
+            self._cancel_mcp_sign_in(data.get("name", ""))
+
+        elif msg_type == "mcp_sign_out":
+            await self._handle_mcp_sign_out(data.get("name", ""))
 
         elif msg_type == "mcp_disable":
             name = data.get("name", "")
@@ -2346,7 +2620,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         elif msg_type == "skill_install":
             source = data.get("source", "")
-            await self._handle_skill_install(source, override_scan=data.get("override_scan") is True)
+            await self._handle_skill_install(
+                source, override_scan=data.get("override_scan") is True
+            )
 
         elif msg_type == "skill_create":
             name = data.get("name", "")
@@ -2521,7 +2797,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             await self._handle_check_update()
 
         elif msg_type == "do_update":
-            await self._handle_do_update()
+            # It waits for running chats: never in this message lane.
+            self._update_task = asyncio.create_task(self._handle_do_update())
+
+        elif msg_type == "update_now":
+            self._handle_update_choice(now=True)
+
+        elif msg_type == "update_cancel":
+            self._handle_update_choice(now=False)
 
     async def _handle_check_update(self) -> None:
         """Check if a CraftBot update is available."""
@@ -2559,7 +2842,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
     async def _handle_do_update(self) -> None:
         """Perform CraftBot update and restart."""
-        from app.updater import perform_update
+        from app.updater import UpdateCancelled, perform_update
 
         async def progress(msg: str) -> None:
             await self._broadcast(
@@ -2570,14 +2853,49 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
 
         try:
-            await perform_update(progress_callback=progress)
+            await perform_update(progress, **self._controller.update_hooks())
+        except UpdateCancelled:
+            pass
         except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "update_progress",
-                    "data": {"message": tui("update_failed", error=str(e))},
-                }
-            )
+            logger.error(f"[UPDATE] Not started: {e}", exc_info=True)
+            await progress(tui("update_failed"))
+
+    @staticmethod
+    def _handle_update_choice(*, now: bool) -> None:
+        """While an update waits for running chats: start it now, or cancel."""
+        from app.updater import current_update
+
+        update = current_update()
+        if update is not None:
+            if now:
+                update.start_now()
+            else:
+                update.cancel()
+
+    def _broadcast_update_state(self) -> None:
+        from app.updater import update_state
+
+        asyncio.get_running_loop().create_task(
+            self._broadcast({"type": "update_state", "data": update_state()})
+        )
+
+    async def _report_update(self) -> None:
+        """Tell the user, in the main chat, how the last update ended."""
+        from app.onboarding import onboarding_manager
+        from app.updater import take_update_result
+
+        result = await asyncio.to_thread(take_update_result)
+        if result is None:
+            return
+        done = result.get("status") == "updated"
+        await self._display_chat_message(
+            onboarding_manager.state.agent_name or "Agent",
+            tui(
+                "update_done" if done else "update_rolled_back",
+                version=result.get("version"),
+            ),
+            "agent",
+        )
 
     async def _handle_usage_stats_get(self, ws) -> None:
         """Settings > Data & Statistics: uptime and LLM usage per period,
@@ -2683,19 +3001,13 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         be installed.
         """
         from app.onboarding import onboarding_manager
-        from app.ui_layer.settings.general_settings import (
-            get_agent_profile_picture_info,
-        )
 
-        picture_info = get_agent_profile_picture_info()
         await self._broadcast(
             {
                 "type": "onboarding_complete",
                 "data": {
                     "success": True,
                     "agentName": onboarding_manager.state.agent_name or "Agent",
-                    "agentProfilePictureUrl": picture_info["url"],
-                    "agentProfilePictureHasCustom": picture_info["has_custom"],
                     "agentBundle": agent_bundle,
                 },
             }
@@ -3948,6 +4260,18 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             }
         )
 
+    @staticmethod
+    def stored_message(stored: Any) -> Dict[str, Any]:
+        """A stored chat message in its wire shape."""
+        return BrowserChatComponent._stored_to_chat_message(stored).to_dict()
+
+    @staticmethod
+    def stored_item(stored: Any) -> Dict[str, Any]:
+        """A stored activity item in its wire shape."""
+        return BrowserActionPanelComponent._item_payload(
+            BrowserActionPanelComponent._stored_to_item(stored)
+        )
+
     # ─────────────────────────────────────────────────────────────────────
     # Session Handlers (sidebar surface)
     # ─────────────────────────────────────────────────────────────────────
@@ -3987,7 +4311,16 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             is session,
             "shownAppKey": session.shown_app_key,
             "linkedAppKeys": session.linked_app_keys,
+            "forkedFrom": (
+                {"sessionId": session.forked_from, "at": session.forked_at}
+                if session.forked_from
+                else None
+            ),
             "reasoningEffort": session.reasoning_effort,
+            # The user's folder the chat works in, and the app it was started
+            # from; null for a chat without one.
+            "projectFolder": session.project_folder,
+            "openedIn": session.opened_in,
             # The last decision request, for the context menu's context and
             # cache readout; null until the session's first request.
             "lastRequest": (
@@ -4022,7 +4355,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         """The session a draft becomes with its first message: a chat, or a
         session in the Agent App whose panel it was written in."""
         app = data.get("agentApp")
+        folder = data.get("projectFolder")
         return self._controller.agent.create_chat_session(
+            project=(
+                await asyncio.to_thread(checked_project, folder) if folder else None
+            ),
             reasoning_effort=self._draft_reasoning(data),
             agent_app_framework_key=(
                 self._framework_host.app_key(app.get("path"), app.get("appId"))
@@ -4064,6 +4401,57 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         except Exception as e:
             logger.error(f"[SESSION] Delete failed for {session_id}: {e}")
 
+    async def _handle_session_fork(self, data: Dict[str, Any]) -> None:
+        """Fork a session before one of its user messages (the message's fork
+        action). The client that asked opens the copy, with that message in
+        its input."""
+        session_id = (data.get("sessionId") or "").strip()
+        client_id = data.get("clientId")
+        try:
+            forked = await self.fork_session(
+                session_id, data.get("messageId"), client_id
+            )
+        except Exception as e:
+            logger.error(f"[SESSION] Fork failed for {session_id}: {e}", exc_info=True)
+            forked = None
+        if not forked:
+            await self._broadcast(
+                {"type": "session_fork_failed", "data": {"clientId": client_id}}
+            )
+
+    async def fork_session(
+        self,
+        session_id: str,
+        message_id: Optional[str] = None,
+        client_id: Optional[str] = None,
+    ) -> bool:
+        """Fork a session and show the copy: in the client that asked
+        (``client_id``), or, for the /fork command, wherever the original is
+        open. False when there is nothing to fork."""
+        session = await self._controller.agent.fork_session(session_id, message_id)
+        if session is None:
+            return False
+        # Before anything else runs: the event pump reads the new stream too.
+        self._controller.skip_events(session.id)
+        await self._broadcast(
+            {
+                "type": "session_forked",
+                "data": {
+                    "session": self._session_info(session),
+                    "sourceId": session_id,
+                    "clientId": client_id,
+                    "messages": [
+                        m.to_dict() for m in await self._chat.load_session(session.id)
+                    ],
+                    "actions": [
+                        BrowserActionPanelComponent._item_payload(item)
+                        for item in await self._action_panel.load_session(session.id)
+                    ],
+                },
+            }
+        )
+        return True
+
     async def _handle_session_rename(self, data: Dict[str, Any]) -> None:
         """Rename a session's sidebar title."""
         session_id = (data.get("sessionId") or "").strip()
@@ -4081,12 +4469,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         session_id = (data.get("sessionId") or "").strip()
         if not session_id:
             return
+        await self.set_session_reasoning(session_id, data.get("reasoningEffort"))
+
+    async def set_session_reasoning(self, session_id: str, value: Any) -> None:
         try:
-            choice = ReasoningChoice(data.get("reasoningEffort"))
+            choice = ReasoningChoice(value)
         except ValueError:
             logger.warning(
-                f"[SESSION] Unknown reasoning choice {data.get('reasoningEffort')!r} "
-                f"for {session_id}"
+                f"[SESSION] Unknown reasoning choice {value!r} for {session_id}"
             )
             return
         if self._controller.agent.set_session_reasoning_effort(session_id, choice):
@@ -4105,6 +4495,15 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             session_id, key
         ):
             await self.broadcast_session_updated(session_id)
+
+    async def _handle_folder_browse(self, data: Dict[str, Any], ws) -> None:
+        """List the folders of a folder on this computer, for the dialog that
+        picks a chat's project folder."""
+        try:
+            reply = await asyncio.to_thread(browse, data.get("path"))
+        except ProjectFolderError as e:
+            reply = {"error": str(e)}
+        self.send_only_to(ws, {"type": "folder_browse", "data": reply})
 
     async def _handle_session_previews(self, data: Dict[str, Any], ws) -> None:
         """Send the newest message of each session asked for: what an Agent
@@ -4261,6 +4660,20 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         events the turn logs replace it."""
         await self._broadcast({"type": "agent_stream", "data": data})
 
+    async def broadcast_session_created(
+        self, session, client_id: Optional[str] = None
+    ) -> None:
+        """Show a new chat in every window's list."""
+        await self._broadcast(
+            {
+                "type": "session_created",
+                "data": {
+                    "session": self._session_info(session),
+                    "clientId": client_id,
+                },
+            }
+        )
+
     async def broadcast_session_updated(self, session_id: str) -> None:
         """Broadcast a session's refreshed metadata (title, last-active, ...).
 
@@ -4307,12 +4720,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             settings = {
                 "agentName": result.get("agent_name", "CraftBot"),
                 "language": result.get("language", "en"),
-                "agentProfilePictureUrl": result.get(
-                    "agent_profile_picture_url", "/api/agent-profile-picture"
-                ),
-                "agentProfilePictureHasCustom": result.get(
-                    "agent_profile_picture_has_custom", False
-                ),
+                "mascotColors": result.get("mascot_colors"),
+                "keepAwake": result.get("keep_awake"),
             }
 
             await self._broadcast(
@@ -4335,6 +4744,163 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
+    # ── Import from another agent (Settings > General) ──
+
+    @functools.cached_property
+    def _agent_import(self) -> "AgentImport":
+        from app.agent_import import AgentImport
+        from app.ui_layer.settings.memory_settings import is_memory_enabled
+
+        agent = self._controller.agent
+        return AgentImport(
+            files=AGENT_FILE_SYSTEM_PATH,
+            record=APP_DATA_PATH / "agent_imports.json",
+            remember=agent.event_stream_manager.queue_for_memory,
+            proactive_manager=agent.proactive_manager,
+            memory_enabled=is_memory_enabled,
+        )
+
+    async def _handle_agent_import_message(
+        self, msg_type: str, data: Dict[str, Any], ws: Any
+    ) -> None:
+        """Find agents of other apps, show what one would bring, bring it."""
+        from app.agent_import import ImportRefused
+        from app.agent_import.service import Choice
+
+        service, path = self._agent_import, str(data.get("path") or "")
+        reply: Dict[str, Any] = {"success": True}
+        try:
+            source = str(data.get("source") or "")
+            if msg_type == "agent_import_find":
+                reply["sources"] = await asyncio.to_thread(service.find)
+            elif msg_type == "agent_import_look":
+                reply["agents"] = await asyncio.to_thread(service.look, source)
+            elif msg_type == "agent_import_open":
+                reply["agents"] = await asyncio.to_thread(
+                    service.take_path, source, path
+                )
+            elif msg_type == "agent_import_discard":
+                await asyncio.to_thread(service.close)
+                return
+            elif msg_type == "agent_import_plan":
+                reply["plan"] = await asyncio.to_thread(service.plan, path)
+            elif msg_type == "agent_import_apply":
+                choice = Choice.from_dict(data.get("choice"))
+                reply["result"] = await asyncio.to_thread(service.apply, path, choice)
+                await self._after_agent_import(reply["result"])
+            else:
+                return
+        except ImportRefused as e:
+            reply = {"success": False, "error": str(e)}
+        except Exception as e:
+            logger.error(f"[AGENT IMPORT] {msg_type} failed: {e}", exc_info=True)
+            reply = {"success": False}
+        await self._send_to(ws, {"type": msg_type, "data": reply})
+
+    async def _agent_import_upload(self, request: "web.Request") -> "web.Response":
+        """A folder or a file dropped into the import window. ``list`` says
+        which files of a folder to send, ``folder`` and ``file`` take them."""
+        from aiohttp import web
+
+        from app.agent_import import ImportRefused
+        from app.agent_import.uploads import TooLarge
+
+        service, kind = self._agent_import, request.match_info["kind"]
+        try:
+            if kind == "list":
+                paths = (await request.json()).get("paths")
+                paths = [p for p in paths or [] if isinstance(p, str)]
+                wanted = await asyncio.to_thread(service.uploads.wanted, paths)
+                return web.json_response({"success": True, "wanted": wanted})
+            agents = await self._take_agent_import(request, kind)
+            return web.json_response({"success": True, "agents": agents})
+        except TooLarge:
+            reply = {"success": False, "error": tui("agent_import_too_large")}
+        except ImportRefused as e:
+            reply = {"success": False, "error": str(e)}
+        except Exception as e:
+            logger.error(f"[AGENT IMPORT] Upload failed: {e}", exc_info=True)
+            reply = {"success": False}
+        return web.json_response(reply)
+
+    async def _take_agent_import(self, request: Any, kind: str) -> List[Dict[str, Any]]:
+        service, fields, folder, file = self._agent_import, {}, None, None
+        async for part in await request.multipart():
+            name = part.name or ""
+            if not name.startswith("file:"):
+                fields[name] = await part.text()
+                continue
+            if folder is None:
+                folder = await asyncio.to_thread(
+                    service.uploads.folder, fields.get("name", "")
+                )
+            path = name[len("file:") :]
+            if kind == "file":
+                file = target = folder.with_name("dropped-file")
+            else:
+                target = service.uploads.place(folder, path)
+            with open(target, "wb") as out:
+                while chunk := await part.read_chunk(256 * 1024):
+                    out.write(chunk)
+        source = fields.get("source", "")
+        if kind == "folder":
+            return await asyncio.to_thread(service.take_path, source, str(folder))
+        return await asyncio.to_thread(self._take_dropped_file, source, file, fields)
+
+    def _take_dropped_file(
+        self, source: str, file: Any, fields: Dict[str, str]
+    ) -> List[Dict[str, Any]]:
+        import tempfile
+
+        # Taking it makes a new folder where it lies.
+        with tempfile.TemporaryDirectory(prefix="craftbot-import-") as temporary:
+            moved = Path(shutil.move(str(file), str(Path(temporary) / "dropped")))
+            return self._agent_import.take_file(source, moved, fields.get("name", ""))
+
+    async def _after_agent_import(self, result: Dict[str, Any]) -> None:
+        """Let the agent and every window use what an import brought."""
+        agent = self._controller.agent
+        if result.get("persona") or result.get("about"):
+            await asyncio.to_thread(agent.memory_manager.update)
+            notify_resource_changed(Resource.AGENT_FILES)
+        if result.get("name"):
+            await self._handle_settings_update({"agentName": result["name"]})
+        if result.get("skills", {}).get("added"):
+            reload_skills()
+            notify_resource_changed(Resource.SKILLS)
+        if result.get("schedules", {}).get("added"):
+            notify_resource_changed(Resource.PROACTIVE)
+        if result.get("tools", {}).get("added"):
+            notify_resource_changed(Resource.MCP_SERVERS)
+        if result.get("memory"):
+            try:
+                await agent.start_memory_run("manual")
+            except Exception as e:
+                # The notes wait in the queue for the next run.
+                logger.warning(f"[AGENT IMPORT] Memory run not started: {e}")
+
+    async def _offer_agent_import(self) -> None:
+        """Say once, in the main chat, that agents of other apps are here."""
+        from app.onboarding import onboarding_manager
+
+        if (
+            onboarding_manager.needs_hard_onboarding
+            or onboarding_manager.needs_soft_onboarding
+        ):
+            return
+        try:
+            found = await asyncio.to_thread(self._agent_import.first_offer)
+        except OSError as e:
+            logger.warning(f"[AGENT IMPORT] Could not look for agents: {e}")
+            return
+        if found:
+            names = [
+                a.name if a.name == a.app else f"{a.name} ({a.app})" for a in found[:5]
+            ]
+            await self._display_chat_message(
+                "System", tui("agent_import_found", agents=", ".join(names)), "system"
+            )
+
     async def _handle_settings_update(self, settings: Dict[str, Any]) -> None:
         """Update settings."""
         try:
@@ -4344,10 +4910,22 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 update_data["agent_name"] = settings["agentName"]
             if "language" in settings:
                 update_data["language"] = settings["language"]
+            if "mascotColors" in settings:
+                update_data["mascot_colors"] = settings["mascotColors"]
+            desktop = settings.get("desktopMascot")
+            if isinstance(desktop, dict):
+                update_data["desktop_mascot"] = {
+                    _DESKTOP_MASCOT_KEYS.get(key, key): value
+                    for key, value in desktop.items()
+                }
+            if "keepAwake" in settings:
+                update_data["keep_awake"] = settings["keepAwake"]
 
             result = update_general_settings(update_data)
 
             if result.get("success"):
+                if "desktop_mascot" in update_data:
+                    self._desktop_mascot.apply()
                 await self._broadcast(
                     {
                         "type": "settings_update",
@@ -4493,6 +5071,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         }
 
         result = await reset_agent_state(self._controller, components=components)
+
+        if result.get("success") and (components is None or "memory" in components):
+            await asyncio.to_thread(self._agent_import.forget_memory)
 
         if result.get("success"):
             # Chats (id "sessions", plus the "conversation" alias):
@@ -5185,33 +5766,39 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
-    async def _handle_security_message(self, msg_type: str, data: Dict[str, Any]) -> None:
+    async def _handle_security_message(
+        self, msg_type: str, data: Dict[str, Any]
+    ) -> None:
         """Settings > Security and the approval card."""
         from app.ui_layer.settings import security_settings as sec
 
         if msg_type == "security_get":
             reply_type, result = "security_state", sec.get_security_state()
         elif msg_type == "security_set_level":
-            reply_type, result = "security_state", sec.set_security_level(
-                str(data.get("level", ""))
+            reply_type, result = (
+                "security_state",
+                sec.set_security_level(str(data.get("level", ""))),
             )
         elif msg_type == "security_update":
-            reply_type, result = "security_state", sec.update_security_settings(
-                data.get("changes") or {}
+            reply_type, result = (
+                "security_state",
+                sec.update_security_settings(data.get("changes") or {}),
             )
         elif msg_type == "security_reset":
             reply_type, result = "security_state", sec.reset_security_settings()
         elif msg_type == "security_approval_response":
-            reply_type, result = "security_approval_answer", sec.answer_approval(
-                data.get("id", ""), str(data.get("decision", ""))
+            reply_type, result = (
+                "security_approval_answer",
+                sec.answer_approval(data.get("id", ""), str(data.get("decision", ""))),
             )
         elif msg_type == "security_approvals_list":
             reply_type, result = "security_approvals_pending", sec.pending_approvals()
         elif msg_type == "security_check_run":
             reply_type, result = "security_check", sec.run_security_check()
         elif msg_type == "security_check_fix":
-            reply_type, result = "security_check", sec.fix_security_check(
-                str(data.get("id", ""))
+            reply_type, result = (
+                "security_check",
+                sec.fix_security_check(str(data.get("id", ""))),
             )
         else:
             return
@@ -6445,40 +7032,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             )
 
     # ─────────────────────────────────────────────────────────────────────
-    # Slow Mode Handlers
+    # Step Reasoning Handlers
     # ─────────────────────────────────────────────────────────────────────
-
-    async def _handle_slow_mode_get(self) -> None:
-        """Get slow mode settings."""
-        try:
-            from app.ui_layer.settings.model_settings import get_slow_mode_settings
-
-            result = get_slow_mode_settings()
-            await self._broadcast({"type": "slow_mode_get", "data": result})
-        except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "slow_mode_get",
-                    "data": {"success": False, "error": str(e)},
-                }
-            )
-
-    async def _handle_slow_mode_set(self, data: Dict[str, Any]) -> None:
-        """Set slow mode on or off."""
-        try:
-            from app.ui_layer.settings.model_settings import set_slow_mode
-
-            enabled = data.get("enabled", False)
-            tpm_limit = data.get("tpmLimit")
-            result = set_slow_mode(enabled, tpm_limit)
-            await self._broadcast({"type": "slow_mode_set", "data": result})
-        except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "slow_mode_set",
-                    "data": {"success": False, "error": str(e)},
-                }
-            )
 
     async def _handle_decision_reasoning_get(self) -> None:
         """Get every provider's step reasoning setting."""
@@ -6822,9 +7377,14 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
                 live = mcp_client.get_status().get("servers", {})
             except Exception:
-                live = {}
+                mcp_client, live = None, {}
             for server in servers:
                 state = live.get(server.get("name"))
+                server["sign_in"] = (
+                    mcp_client.sign_in_state(server.get("name"))
+                    if mcp_client is not None
+                    else "none"
+                )
                 server["status"] = (
                     {
                         "connected": bool(state.get("connected")),
@@ -6883,6 +7443,60 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                     },
                 }
             )
+
+    async def _handle_mcp_sign_in(self, name: str) -> None:
+        """Open a server's sign-in page and connect the server afterwards."""
+        signed_in, to_do = await self.mcp_sign_in(name)
+        await self._broadcast(
+            {
+                "type": "mcp_sign_in",
+                "data": {
+                    "success": signed_in is True,
+                    "cancelled": signed_in is None,
+                    "to_do": to_do,
+                    "name": name,
+                },
+            }
+        )
+
+    async def mcp_sign_in(self, name: str) -> Tuple[Optional[bool], str]:
+        """Sign the user in to an MCP server in the browser. Returns whether
+        it worked, None when it was cancelled, and what the user has to do
+        first when trying again would not help ("" otherwise). Asked again
+        for the same server, it starts over with a new page."""
+        from agent_core.core.impl.mcp.oauth import SignInSetupNeeded
+        from app.mcp import mcp_client
+
+        self._cancel_mcp_sign_in(name)
+        task = asyncio.create_task(mcp_client.sign_in(name))
+        self._mcp_sign_ins[name] = task
+        try:
+            await task
+        except asyncio.CancelledError:
+            return None, ""
+        except Exception as e:
+            logger.warning(f"[MCP] Sign-in to '{name}' failed: {e}")
+            return False, str(e) if isinstance(e, SignInSetupNeeded) else ""
+        finally:
+            if self._mcp_sign_ins.get(name) is task:
+                del self._mcp_sign_ins[name]
+        self._schedule_mcp_refresh()
+        return True, ""
+
+    def _cancel_mcp_sign_in(self, name: str) -> None:
+        task = self._mcp_sign_ins.pop(name, None)
+        if task is not None:
+            task.cancel()
+
+    async def _handle_mcp_sign_out(self, name: str) -> None:
+        """Forget a server's tokens; it then waits for a new sign-in."""
+        from app.mcp import mcp_client
+
+        try:
+            await mcp_client.sign_out(name)
+        except Exception as e:
+            logger.warning(f"[MCP] Sign-out of '{name}' failed: {e}")
+        self._schedule_mcp_refresh()
 
     async def _handle_mcp_disable(self, name: str) -> None:
         """Disable an MCP server."""
@@ -7291,7 +7905,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
-    async def _handle_skill_install(self, source: str, *, override_scan: bool = False) -> None:
+    async def _handle_skill_install(
+        self, source: str, *, override_scan: bool = False
+    ) -> None:
         """Install a skill from path or git URL. ``override_scan``: the user
         chose to install it although the security scan blocks it."""
         try:
@@ -7318,7 +7934,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                         "message": message,
                         "source": source,
                         # The scan refused it: the page offers "Install anyway".
-                        "blocked_by_scan": not success and message.startswith(BLOCKED_PREFIX),
+                        "blocked_by_scan": not success
+                        and message.startswith(BLOCKED_PREFIX),
                     },
                 }
             )
@@ -8484,6 +9101,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         for resource, ids in resource_changes_for_message(message):
             notify_resource_changed(resource, ids)
         self._phone.observe(message)
+        self._acp.deliver(message)
         if not self._channels:
             return
         text = json.dumps(message)
@@ -9409,77 +10027,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
                 }
             )
 
-    async def _handle_agent_profile_picture_upload(self, data: Dict[str, Any]) -> None:
-        """Handle uploading a new agent profile picture."""
-        from app.ui_layer.settings.general_settings import (
-            PROFILE_MIME_TO_EXT,
-            ALLOWED_PROFILE_EXTS,
-            MAX_PROFILE_PICTURE_BYTES,
-            save_agent_profile_picture,
-        )
-
-        try:
-            name = data.get("name", "")
-            # Accept "mimeType" (preferred — avoids collision with the envelope "type" key)
-            # and fall back to legacy "type" for compatibility.
-            mime_type = (data.get("mimeType") or data.get("type") or "").lower()
-            content_b64 = data.get("content", "")
-
-            if not content_b64:
-                raise ValueError("No content provided")
-
-            # Resolve extension from MIME first, then fall back to filename.
-            ext: Optional[str] = PROFILE_MIME_TO_EXT.get(mime_type)
-            if not ext and name:
-                guess = name.rsplit(".", 1)[-1].lower() if "." in name else ""
-                if guess in ALLOWED_PROFILE_EXTS:
-                    ext = guess
-            if not ext:
-                raise ValueError(
-                    f"Unsupported image type. Allowed: {', '.join(sorted(ALLOWED_PROFILE_EXTS))}"
-                )
-
-            raw_bytes = base64.b64decode(content_b64)
-            if len(raw_bytes) > MAX_PROFILE_PICTURE_BYTES:
-                raise ValueError(
-                    f"Image too large (max {MAX_PROFILE_PICTURE_BYTES // (1024 * 1024)} MB)"
-                )
-
-            result = save_agent_profile_picture(ext, raw_bytes)
-
-            await self._broadcast(
-                {
-                    "type": "agent_profile_picture_upload",
-                    "data": result,
-                }
-            )
-        except Exception as e:
-            await self._broadcast(
-                {
-                    "type": "agent_profile_picture_upload",
-                    "data": {
-                        "success": False,
-                        "error": str(e),
-                    },
-                }
-            )
-
-    async def _handle_agent_profile_picture_remove(self) -> None:
-        """Handle removing the custom agent profile picture."""
-        from app.ui_layer.settings.general_settings import remove_agent_profile_picture
-
-        try:
-            result = remove_agent_profile_picture()
-        except Exception as e:
-            result = {"success": False, "error": str(e)}
-
-        await self._broadcast(
-            {
-                "type": "agent_profile_picture_remove",
-                "data": result,
-            }
-        )
-
     async def _handle_open_file(self, file_path: str) -> None:
         """Open a file with the system default application."""
         import subprocess
@@ -9628,7 +10175,9 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
             # Update paths for the attachment
             relative_path = f"download/{unique_name}"
+            source = str(target)
         else:
+            source = ""
             # File is already in workspace, get relative path
             relative_path = str(target.relative_to(workspace)).replace("\\", "/")
 
@@ -9643,6 +10192,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             type=mime_type,
             size=file_size,
             url=f"/api/workspace/{relative_path}",
+            source=source,
             **_picture_fields(relative_path, mime_type),
         )
 
@@ -9661,15 +10211,11 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
         """Get initial state for new connections, from the blocking read
         _initial_state_reads made."""
         from app.onboarding import onboarding_manager
-        from app.ui_layer.settings.general_settings import (
-            get_agent_profile_picture_info,
-        )
 
         state = self._controller.state
 
         from app.config import get_app_version
-
-        picture_info = get_agent_profile_picture_info()
+        from app.updater import update_state
 
         return {
             "version": get_app_version(),
@@ -9677,8 +10223,8 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             "guiMode": state.gui_mode,
             "needsHardOnboarding": onboarding_manager.needs_hard_onboarding,
             "agentName": onboarding_manager.state.agent_name or "Agent",
-            "agentProfilePictureUrl": picture_info["url"],
-            "agentProfilePictureHasCustom": picture_info["has_custom"],
+            "mascotColors": onboarding_manager.state.mascot_colors,
+            "desktopMascot": self._desktop_mascot.state(),
             "sessions": [
                 self._session_info(s)
                 for s in self._controller.agent.session_manager.list_sessions()
@@ -9686,6 +10232,7 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
             # Sessions with a run currently in flight — seeds the per-session
             # typing indicator on connect/reload.
             "busySessions": sorted(self._controller.agent.busy_sessions),
+            "updateState": update_state(),
             # Runs waiting for their background tasks: session id -> task ids.
             "waitingSessions": {
                 sid: self._controller.agent._waiting_on(sid)
@@ -9897,50 +10444,6 @@ A quick Q&A will now begin to understand your objectives to serve you better:"""
 
         css = self._theme_adapter.get_theme_css()
         return web.Response(text=css, content_type="text/css")
-
-    async def _agent_profile_picture_handler(
-        self, request: "web.Request"
-    ) -> "web.Response":
-        """Serve the current agent profile picture (user upload or bundled default)."""
-        from aiohttp import web
-
-        from app.ui_layer.settings.general_settings import (
-            EXT_TO_MIME,
-            _user_profile_picture_path,
-            get_default_picture_path,
-        )
-        from app.onboarding import onboarding_manager
-
-        ext = onboarding_manager.state.agent_profile_picture
-        target: Optional[Path] = None
-        mime_type = "image/png"
-
-        if ext:
-            candidate = _user_profile_picture_path(ext)
-            if candidate.exists():
-                target = candidate
-                mime_type = EXT_TO_MIME.get(ext.lower(), "application/octet-stream")
-
-        if target is None:
-            # Falls back to the bundled default (sys._MEIPASS) when the per-user
-            # data dir lacks it — e.g. the packaged macOS app (issue #254).
-            target = get_default_picture_path()
-            mime_type = "image/png"
-
-        if target is None:
-            raise web.HTTPNotFound(reason="Avatar not available")
-
-        try:
-            content = target.read_bytes()
-            return web.Response(
-                body=content,
-                content_type=mime_type,
-                headers={
-                    "Cache-Control": "no-cache, max-age=0",
-                },
-            )
-        except Exception as e:
-            raise web.HTTPInternalServerError(reason=str(e))
 
     async def _workspace_file_handler(self, request: "web.Request") -> "web.Response":
         """Serve files from the workspace directory.

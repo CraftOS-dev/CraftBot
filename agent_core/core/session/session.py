@@ -78,6 +78,14 @@ class Session:
         selected_skills: Skills currently loaded into this session.
         todos: Current todo list for the active run.
         workspace_dir: Persistent scratch directory for this session.
+        project_folder: The user's project this chat works in, or None. Its
+            tools use it for relative paths and as the folder of commands and
+            searches (agent_core/core/action/project_folder.py). Fixed for the
+            life of the session: it is part of the cached <session> block.
+        extra_folders: More folders of the user's that belong to that
+            project. Fixed as well.
+        opened_in: Name of the app the chat was started from (an ACP client),
+            or None when it was started in CraftBot. Fixed as well.
         agent_app_project_id: Historical identity retained for older saved conversations.
         agent_app_framework_key: Registry identity of the Agent App this session
             works in, separate from the legacy project id. An app can have any
@@ -87,6 +95,8 @@ class Session:
         shown_app_key: The Agent App that opens beside this session, or None.
         linked_app_keys: Every Agent App this session has shown, latest first.
             It lists the session in those apps' panels.
+        forked_from: The session this one is a copy of (app/session/fork.py),
+            made at ``forked_at`` (epoch seconds). Or None.
         gui_mode: Whether this session drives the GUI action space.
         reasoning_effort: The session's reasoning choice (a ReasoningChoice
             value, picked in the chat input). None while the user has never
@@ -112,12 +122,17 @@ class Session:
     # Run state
     todos: List[TodoItem] = field(default_factory=list)
     workspace_dir: Optional[str] = None
+    project_folder: Optional[str] = None
+    extra_folders: List[str] = field(default_factory=list)
+    opened_in: Optional[str] = None
     agent_app_project_id: Optional[str] = None
     agent_app_framework_key: Optional[str] = None
     agent_app_framework_pending: bool = False
     agent_app_main: bool = False
     shown_app_key: Optional[str] = None
     linked_app_keys: List[str] = field(default_factory=list)
+    forked_from: Optional[str] = None
+    forked_at: float = 0.0
     gui_mode: bool = False
     reasoning_effort: Optional[str] = None
     # Per-run usage counters
@@ -209,12 +224,17 @@ class Session:
             "selected_skills": self.selected_skills,
             "todos": [todo.to_dict() for todo in self.todos],
             "workspace_dir": self.workspace_dir,
+            "project_folder": self.project_folder,
+            "extra_folders": self.extra_folders,
+            "opened_in": self.opened_in,
             "agent_app_project_id": self.agent_app_project_id,
             "agent_app_framework_key": self.agent_app_framework_key,
             "agent_app_framework_pending": self.agent_app_framework_pending,
             "agent_app_main": self.agent_app_main,
             "shown_app_key": self.shown_app_key,
             "linked_app_keys": self.linked_app_keys,
+            "forked_from": self.forked_from,
+            "forked_at": self.forked_at,
             "gui_mode": self.gui_mode,
             "reasoning_effort": self.reasoning_effort,
             "input_tokens": self.input_tokens,
@@ -240,6 +260,9 @@ class Session:
             selected_skills=data.get("selected_skills", []),
             todos=todos,
             workspace_dir=data.get("workspace_dir"),
+            project_folder=data.get("project_folder"),
+            extra_folders=list(data.get("extra_folders", [])),
+            opened_in=data.get("opened_in"),
             agent_app_project_id=data.get("agent_app_project_id"),
             agent_app_framework_key=app_key,
             agent_app_framework_pending=data.get("agent_app_framework_pending", False),
@@ -248,6 +271,8 @@ class Session:
             linked_app_keys=list(
                 data.get("linked_app_keys", [app_key] if app_key else [])
             ),
+            forked_from=data.get("forked_from"),
+            forked_at=data.get("forked_at", 0.0),
             gui_mode=data.get("gui_mode", False),
             reasoning_effort=_stored_reasoning_effort(data.get("reasoning_effort")),
             input_tokens=data.get("input_tokens", 0),

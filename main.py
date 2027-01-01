@@ -140,14 +140,21 @@ def main():
             final_exit_code = 0
         else:
             python_app_cmd = PYTHON_APP_BASE_CMD + sys.argv[1:]
-            result = subprocess.run(
-                python_app_cmd,
-                stdin=sys.stdin,
-                stdout=sys.stdout,
-                stderr=sys.stderr,
-                check=False,
-            )
-            final_exit_code = result.returncode
+
+            # Starts the agent again after a crash or a freeze (app/supervisor.py).
+            from app import supervisor
+
+            def launch() -> int:
+                return supervisor.wait_for_agent(
+                    subprocess.Popen(
+                        python_app_cmd,
+                        stdin=sys.stdin,
+                        stdout=sys.stdout,
+                        stderr=sys.stderr,
+                    )
+                )
+
+            final_exit_code = supervisor.run_agent(launch)
 
     except (subprocess.CalledProcessError, TimeoutError, FileNotFoundError) as e:
         import traceback

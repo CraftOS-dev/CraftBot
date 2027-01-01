@@ -72,6 +72,11 @@ export const UI_STATE = {
     isValid: oneOf(['dark', 'light', 'system']),
   }),
 
+  desktop: {
+    /** The mascot on the desktop says nothing by itself until then (epoch ms). */
+    quietUntil: defineUiState('desktop.quietUntil', 0, 'preference'),
+  },
+
   sidebar: {
     collapsed: defineUiState('sidebar.collapsed', false, 'preference'),
   },
@@ -102,6 +107,11 @@ export const UI_STATE = {
      *  again once that session exists. */
     draftReasoningEffort: defineUiStateFamily<ReasoningChoice | null>('chat.draftReasoningEffort', null, 'session', {
       isValid: oneOf([null, ...REASONING_CHOICES]),
+    }),
+    /** By unsent session id: the project folder (full path) of the session
+     *  its first message creates; null: none. */
+    draftProjectFolder: defineUiStateFamily<string | null>('chat.draftProjectFolder', null, 'session', {
+      isValid: value => value === null || typeof value === 'string',
     }),
     /** Sent inputs for ↑/↓ recall, oldest first, shared by all sessions. */
     inputHistory: defineUiState<string[]>('chat.inputHistory', [], 'session'),

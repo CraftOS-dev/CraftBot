@@ -133,6 +133,7 @@ client.sendString = raw => {
 
 const { store } = await import('../src/store')
 const { OnboardingPage } = await import('../src/pages/Onboarding')
+const { MascotColorsOnPage } = await import('../src/features/mascot')
 const { dispatchInbound } = await import('../src/store/socket/messageRegistry')
 const receive = (envelope: { type: string; data: unknown }) => dispatchInbound(envelope, store.dispatch, store.getState)
 
@@ -141,5 +142,5 @@ store.dispatch(setConnected(true))
 Object.assign(window, { onboardingRequests: requests, onboardingStore: store })
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><Provider store={store}><MemoryRouter>
-  <ThemeProvider><ToastProvider><WebSocketProvider><OnboardingPage /></WebSocketProvider></ToastProvider></ThemeProvider>
+  <ThemeProvider><ToastProvider><WebSocketProvider><MascotColorsOnPage /><OnboardingPage /></WebSocketProvider></ToastProvider></ThemeProvider>
 </MemoryRouter></Provider></React.StrictMode>)

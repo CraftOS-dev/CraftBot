@@ -6,13 +6,56 @@
   "general": {
     "title": "General Settings",
     "subtitle": "Configure basic agent settings and preferences",
-    "avatar": {
-      "label": "Avatar",
-      "alt": "Agent avatar",
-      "hint": "Shown next to agent messages in chat. PNG/JPG/WEBP/GIF, max 5 MB."
+    "mascot": {
+      "label": "Look",
+      "customize": "Customize",
+      "body": "Body",
+      "accent": "Antenna and eyes",
+      "original": "Original colors",
+      "anyColor": "Any color",
+      "colors": {
+        "white": "White",
+        "cream": "Cream",
+        "peach": "Peach",
+        "lilac": "Lilac",
+        "sky": "Sky blue",
+        "mint": "Mint",
+        "gray": "Gray",
+        "black": "Black",
+        "orange": "Orange",
+        "gold": "Gold",
+        "green": "Green",
+        "blue": "Blue",
+        "purple": "Purple",
+        "pink": "Pink"
+      }
+    },
+    "desktop": {
+      "show": "Show on the desktop",
+      "size": "Size",
+      "speaks": "Speaks up",
+      "speaksNeed": "When it needs me",
+      "speaksDone": "Also when it finishes",
+      "speaksNews": "Also with news",
+      "walks": "Walks around",
+      "fullScreen": "Goes away in full screen",
+      "private": "Hidden when I share my screen",
+      "shortcut": "Shortcut to ask",
+      "noShortcut": "None",
+      "pressKeys": "Press the keys",
+      "shortcutTaken": "Another program uses this shortcut",
+      "starting": "Starting...",
+      "failed": {
+        "no_screen": "This computer has no screen.",
+        "wayland": "This desktop (Wayland) does not let an app stay above other windows.",
+        "no_program": "This version has no desktop mascot for this computer yet.",
+        "download": "The download did not work. Turn it off and on again to retry.",
+        "start": "It could not start. The log is in launcher.log.",
+        "ended": "It was closed. Turn it off and on again to bring it back."
+      }
     },
     "agentName": {
-      "label": "Agent Name",
+      "label": "Name",
       "placeholder": "Enter agent name",
       "hint": "The name displayed in conversations"
     },
@@ -25,6 +68,13 @@
     "language": {
       "label": "Language",
       "hint": "The language of the CraftBot interface"
+    },
+    "keepAwake": {
+      "label": "Keep the computer awake",
+      "hint": "Prevents sleep caused by inactivity. The screen can still turn off, and closing the lid still puts a laptop to sleep.",
+      "working": "While CraftBot works",
+      "always": "Always",
+      "never": "Never"
     },
     "tour": {
       "label": "Product Tour",
@@ -46,6 +96,9 @@
       "updateButton": "Update to v{{latestVersion}}",
       "updateToLatest": "Update to latest",
       "updatingButton": "Updating...",
+      "waiting_one": "Waiting for {{count}} chat to finish its work. The update starts after that.",
+      "waiting_other": "Waiting for {{count}} chats to finish their work. The update starts after that.",
+      "updateNow": "Update now",
       "confirmTitle": "Update CraftBot",
       "confirmMessage": "Are you sure you want to update CraftBot to v{{version}}? The application will restart automatically after the update.",
       "confirmMessageMain": "Are you sure you want to update CraftBot to the latest changes on main? The application will restart automatically after the update.",
@@ -101,6 +154,81 @@
       "advanced": "Advanced"
     }
   },
+  "agentImport": {
+    "title": "Import from another agent",
+    "tip": "Brings over an agent from OpenClaw, Hermes, Claude Code, ChatGPT and others. The other agent does not change.",
+    "import": "Import",
+    "from": "Which agent are you coming from?",
+    "here": "Found on this computer",
+    "elsewhere": "Others",
+    "other": "Another agent",
+    "yourAgent": "your agent",
+    "which": "Which one?",
+    "searching": "Looking for agents",
+    "reading": "Reading the agent",
+    "copy": "Copy the request",
+    "copyButton": "Copy",
+    "copied": "Copied",
+    "send": "Send it to {{name}}",
+    "openButton": "Open",
+    "dropFile": "Drop the file it makes here",
+    "dropAny": "Drop the file it makes, or its folder, here",
+    "choose": "or click to choose",
+    "chooseOrPaste": "or click to choose it, or paste the answer",
+    "folder": "Its file or folder: drop it here, or type its path",
+    "importedOn": "imported on {{date}}",
+    "planTitle": "Import from {{name}}",
+    "doneTitle": "{{name}} was imported",
+    "comes": "Comes over",
+    "already": "Already here",
+    "staysTitle": "Stays behind",
+    "nothingNew": "There is nothing new to import.",
+    "nothingDone": "Nothing was imported.",
+    "failed": "Not imported",
+    "failedOne": "Not imported: {{name}}",
+    "show": "Show",
+    "persona": "Personality",
+    "about": "What it knows about you",
+    "instructions": "Your instructions",
+    "name": "Use its name: {{name}}",
+    "memory_one": "{{count}} memory",
+    "memory_other": "{{count}} memories",
+    "memoryOff": "Memory is off",
+    "problem": "This did not work. Try again.",
+    "notes_one": "{{count}} daily note",
+    "notes_other": "{{count}} daily notes",
+    "skills_one": "{{count}} skill",
+    "skills_other": "{{count}} skills",
+    "schedules_one": "{{count}} schedule",
+    "schedules_other": "{{count}} schedules",
+    "tools_one": "{{count}} tool",
+    "tools_other": "{{count}} tools",
+    "edited": "Replaces your changes",
+    "needsKey": "Needs a key",
+    "when": {
+      "hourly": "Every hour at :{{minute}}",
+      "daily": "Daily {{time}}",
+      "weekly": "{{day}} {{time}}",
+      "monthly": "Day {{day}}, {{time}}"
+    },
+    "stays": {
+      "often": "{{name}}: runs more often than a recurring task can",
+      "once": "{{name}}: runs only once",
+      "event": "{{name}}: is started by an event",
+      "script": "{{name}}: runs a script or a command",
+      "unclear": "{{name}}: its times cannot be converted",
+      "schedulesUnread": "Schedules: the data of {{app}} could not be read",
+      "tools": "{{names}}: a key is part of the address or the command",
+      "channels": "{{names}}: connect them again in Settings > Integrations",
+      "bundled_one": "{{count}} skill that came with {{app}}",
+      "bundled_other": "{{count}} skills that came with {{app}}",
+      "secrets_one": "{{count}} line that looks like a key or a password",
+      "secrets_other": "{{count}} lines that look like keys or passwords",
+      "always": "Keys, logins, chats and model settings"
+    },
+    "switchOn": "The schedules are off. Turn them on when the other agent no longer runs.",
+    "showSchedules": "Show the schedules"
+  },
   "nav": {
     "credentials": "Credentials",
     "general": "General",
@@ -135,9 +263,6 @@
       "saveFailed": "Failed to save",
       "modelDownloaded": "Model {{model}} downloaded — switching to local model",
       "modelDownloadFailed": "Model download failed",
-      "slowModeEnabled": "Slow mode enabled",
-      "slowModeDisabled": "Slow mode disabled",
-      "slowModeFailed": "Failed to update slow mode",
       "decisionReasoningEnabled": "Step reasoning enabled",
       "decisionReasoningDisabled": "Step reasoning disabled",
       "decisionReasoningFailed": "Failed to update step reasoning",
@@ -223,10 +348,6 @@
     "videoGen": {
       "title": "Video Generation",
       "subtitle": "Configure the provider used for video generation"
-    },
-    "slowMode": {
-      "label": "Slow Mode",
-      "desc": "Limits token usage to stay within API rate limits. Enable this if you experience rate limiting errors from your provider."
     },
     "decisionReasoning": {
       "label": "Step Reasoning",
@@ -642,6 +763,12 @@
     "needsConfig": "Needs Config",
     "configure": "Configure",
     "remove": "Remove",
+    "signIn": "Sign in",
+    "cancelSignIn": "Cancel sign-in",
+    "signOut": "Sign out",
+    "signedIn": "Signed in to {{name}}",
+    "signInFailed": "The sign-in to {{name}} did not work. Try again.",
+    "signInToDo": "{{name}} needs one more step before you can sign in",
     "addServer": "Add Server",
     "addHint": "Add a local (stdio) or remote (HTTP) MCP server",
     "toast": {
@@ -915,8 +1042,8 @@
       "settingsScope": "Applies to every {{name}} account you've connected.",
       "loadingSettings": "Loading settings…",
       "makeDefault": "Make default",
-      "relinkNotice": "This account was signed out. Scan the QR code again to reconnect it.",
-      "relink": "Re-link",
+      "relinkNotice": "This account was signed out. Connect it again to keep using it.",
+      "relink": "Reconnect",
       "nickname": "Nickname",
       "nicknamePlaceholder": "e.g. work",
       "nicknameHint": "A short name to use instead of the full address.",
@@ -1093,7 +1220,6 @@
   },
   "security": {
     "title": "Security",
-    "subtitle": "Protect your computer, keys and data",
     "loading": "Loading security settings...",
     "about": "About {{name}}",
     "autoMode": {
@@ -1179,6 +1305,10 @@
         "label": "Allow these local addresses",
         "placeholder": "localhost",
         "tip": "The web tools and the Mini Browser may reach these on this computer or your network, such as a dev server or Ollama. Use a name or an IP address."
+      },
+      "allow_other_apps": {
+        "label": "Let other apps use CraftBot (ACP)",
+        "tip": "Apps on this computer that support the Agent Client Protocol, such as Zed or T3 Code, can chat with CraftBot and open your chats that have a project folder. When off, connected apps are disconnected and no app can connect. Work in progress continues in CraftBot."
       },
       "scrub_child_env": {
         "label": "Keep API keys out of commands and MCP servers",

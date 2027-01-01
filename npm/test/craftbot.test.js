@@ -11,7 +11,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
+import { spawn } from "node:child_process";
 import path from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, test } from "node:test";
 
 import {
@@ -22,6 +25,7 @@ import {
   installerAsset,
   main,
   readRecord,
+  withFullFolder,
 } from "../lib/craftbot.js";
 
 describe("dataRoot matches the installer's", () => {
@@ -170,6 +174,55 @@ describe("main", () => {
     assert.equal(await main([]), 0);
     assert.equal(await main(["logs", "-n", "5"]), 0);
     assert.deepEqual(recorded(), ["status", "open", "logs -n 5"]);
+  });
+
+  test("a project folder is meant from where the user is", async () => {
+    install("1.4.5");
+    const here = process.cwd();
+    assert.equal(await main(["tui", "--folder", "."]), 0);
+    assert.deepEqual(recorded(), [`tui --folder ${here}`]);
+    assert.deepEqual(withFullFolder(["tui", "--folder=a b", "-x"], here), ["tui", `--folder=${path.join(here, "a b")}`, "-x"]);
+    assert.deepEqual(withFullFolder(["--folder", "~/site"], here), ["--folder", path.join(os.homedir(), "site")]);
+    assert.deepEqual(withFullFolder(["--folder", "~old"], here), ["--folder", path.join(here, "~old")]);
+  });
+
+  /** `craftbot acp` started by an app: the answers to these requests. */
+  async function ask(...requests) {
+    const bin = fileURLToPath(new URL("../bin/craftbot.js", import.meta.url));
+    const child = spawn(process.execPath, [bin, "acp"], { stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
+    const answers = [];
+    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    for (const [id, [method, params]] of requests.entries()) {
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+      answers.push(JSON.parse((await lines.next()).value));
+    }
+    child.stdin.end();
+    await new Promise((resolve) => child.once("exit", resolve));
+    return answers;
+  }
+  const hello = ["initialize", { protocolVersion: 1, clientCapabilities: {} }];
+  const chat = ["session/new", { cwd: os.tmpdir(), mcpServers: [] }];
+
+  test("acp answers the app before CraftBot is installed", async () => {
+    const [ready, refused] = await ask(hello, chat);
+    assert.equal(ready.result.agentInfo.name, "craftbot");
+    assert.equal(ready.result.authMethods.length, 1);
+    assert.deepEqual([refused.error.code, refused.error.message], [-32000, "CraftBot is not installed."]);
+  });
+
+  test("acp uses the bridge of the installed CraftBot, and updates one without", async () => {
+    install("1.4.5");
+    const [, old] = await ask(hello, chat);
+    assert.match(old.error.message, /too old/);
+    const bridge = path.join(home, "source", "app", "ui_layer", "acp");
+    mkdirSync(bridge, { recursive: true });
+    writeFileSync(path.join(bridge, "package.json"), '{"type":"module"}');
+    writeFileSync(
+      path.join(bridge, "serve.mjs"),
+      "export async function serve(o) { process.stdin.resume(); console.log(JSON.stringify({ version: o.version, args: o.launcher.args, home: o.stateDir })); await new Promise((r) => process.stdin.on('end', r)); }",
+    );
+    const [own] = await ask(hello);
+    assert.deepEqual(own, { version: "1.4.5", args: [path.join(home, "source", "craftbot.py")], home });
   });
 
   test("a record whose files are gone is no install", async () => {

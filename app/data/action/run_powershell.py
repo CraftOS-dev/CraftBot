@@ -3,8 +3,8 @@ from agent_core import action
 
 @action(
     name="run_powershell",
-    effects=["execute"],
-    description="Runs a PowerShell script with Windows PowerShell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long script, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a script that does not terminate (e.g., dev servers, watch processes), set run_in_background=true and wait_for_result=false; otherwise it blocks until its timeout. Never start a server on port 8765: CraftBot needs it free to sign in to integrations. Keep helper processes hidden: use -WindowStyle Hidden with Start-Process. Open a visible interactive window only when the user explicitly requests it.",
+    effects=["execute"], path_params=["cwd"], folder_param="cwd",
+    description="Runs a PowerShell script with Windows PowerShell, capturing stdout, stderr, and exit code. Stdin is closed (EOF): a command that prompts for input gets no answer, so pass its input as arguments or flags (e.g. -y). For a long script, set run_in_background=true: it returns a task_id at once and you are notified with its output when it ends. For a script that does not terminate (e.g., dev servers, watch processes), set run_in_background=true and wait_for_result=false. A script still running after 60 seconds goes on as a background task by itself. Never start a server on port 8765: CraftBot needs it free to sign in to integrations. Keep helper processes hidden: use -WindowStyle Hidden with Start-Process. Open a visible interactive window only when the user explicitly requests it.",
     platforms=["windows"],
     default=True,
     action_sets=["core"],
@@ -19,7 +19,7 @@ from agent_core import action
             "type": "integer",
             "required": False,
             "example": 600,
-            "description": "Optional timeout (seconds), 600 by default. If exceeded, the process is terminated. A command run with run_in_background=true has none.",
+            "description": "Optional limit (seconds), none by default: the process is terminated when it runs longer. Leave it out unless the script must not run longer. Ignored with run_in_background=true.",
         },
         "cwd": {
             "type": "string",
@@ -135,9 +135,9 @@ def powershell_exec_windows(input_data: dict) -> dict:
 
     process_options = hidden_console_kwargs(new_process_group=True)
 
-    # A background task (run_in_background): the command runs to its end
-    # with its output streamed to the task (task_output reads it) and no
-    # stdin (a prompt reads end-of-file), and a stop kills its tree.
+    # A task: in its turn, then in the background once it outlasts it (at once
+    # with run_in_background). Its output is streamed to the task (task_output
+    # reads it), a prompt reads end-of-file, and a stop kills its tree.
     from agent_core.core.impl.action.background import current_task, run_process
 
     task = current_task()
@@ -162,9 +162,16 @@ def powershell_exec_windows(input_data: dict) -> dict:
                 "return_code": -1,
                 "message": str(e),
             }
-        outcome = run_process(task, process)
+        asked = input_data.get("run_in_background") is True
+        outcome = run_process(
+            task,
+            process,
+            timeout=None if asked or timeout_val is None else timeout_seconds,
+        )
         message = "Stopped before the command finished." if outcome["stopped"] else ""
         return_code = outcome["return_code"]
+        if outcome["timed_out"] is not None:
+            return_code, message = -1, f"Timed out after {outcome['timed_out']}s."
         if not message and return_code != 0:
             message = withheld_note(node_runtime.child_env(), env_input)
         return {
@@ -175,7 +182,8 @@ def powershell_exec_windows(input_data: dict) -> dict:
             "message": message,
         }
 
-    # Foreground mode with proper timeout handling
+    # A call made for no session cannot become a task: it blocks until it ends
+    # or times out.
     try:
         # Register with the run-cancel registry so a user force-stop can
         # kill this process tree while communicate() blocks the pool thread.

@@ -5,10 +5,9 @@ import {
   Loader2,
   Download,
   RefreshCw,
-  Upload,
-  Trash2,
   PackageOpen,
   Compass,
+  Import,
 } from 'lucide-react'
 import {
   Button,
@@ -23,10 +22,8 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../contexts/ThemeContext'
 import { useToast } from '../../contexts/ToastContext'
-import {
-  selectAgentProfilePictureHasCustom,
-  selectAgentProfilePictureUrl,
-} from '../../store/selectors/agent'
+import { CraftBotMascot } from '@mascot'
+import { MascotCustomizer } from '../../features/mascot'
 import { useTour } from '../../tour'
 import { useConfirmModal, usePersistedState, useServerDraft } from '../../hooks'
 import i18n, { setUiLanguage } from '../../i18n/config'
@@ -44,11 +41,13 @@ import {
   SettingsInput,
   settingsLayoutStyles as layout,
 } from './SettingsLayout'
+import { DesktopMascotRows } from './DesktopMascotRows'
+import { ImportAgentModal } from './ImportAgentModal'
 import { useSettingsWebSocket } from './useSettingsWebSocket'
 import { RemoteChangeHint } from './RemoteChangeHint'
 import type { RootState } from '../../store'
 import { useAppSelector, useAppDispatch } from '../../store/hooks'
-import { resetUpdateCheck } from '../../store/slices/generalSettingsSlice'
+import { resetUpdateCheck, type KeepAwakeMode } from '../../store/slices/generalSettingsSlice'
 import { UI_STATE, type ThemePreference } from '../../store/uiState'
 import { RESOURCES, useResource } from '../../store/resources'
 import {
@@ -65,6 +64,8 @@ import {
   selectUpdateAvailable,
   selectLatestVersion,
   selectUpdateBranch,
+  selectUpdatePhase,
+  selectUpdateSessions,
 } from '../../store/selectors/generalSettings'
 import { selectVersion } from '../../store/selectors/connection'
 
@@ -87,8 +88,6 @@ export function GeneralSettings() {
   const { t } = useTranslation(['settings', 'common'])
   const { send, onMessage, isConnected } = useSettingsWebSocket()
   const { showToast } = useToast()
-  const agentProfilePictureUrl = useAppSelector(selectAgentProfilePictureUrl)
-  const agentProfilePictureHasCustom = useAppSelector(selectAgentProfilePictureHasCustom)
   const { startTour } = useTour()
   const version = useAppSelector(selectVersion)
   const dispatch = useAppDispatch()
@@ -108,19 +107,15 @@ export function GeneralSettings() {
   const agentNameDraft = useServerDraft(savedSettings?.agentName || getInitialAgentName())
   const themeDraft = useServerDraft<string>(themePreference)
   const languageDraft = useServerDraft(savedLanguage ?? getInitialLanguage())
+  const keepAwakeDraft = useServerDraft<string>(savedSettings?.keepAwake || 'working')
   const { reset: settleAgentName } = agentNameDraft
   const { reset: settleLanguage } = languageDraft
+  const { reset: settleKeepAwake } = keepAwakeDraft
   const [isResetting, setIsResetting] = useState(false)
   const [showResetModal, setShowResetModal] = useState(false)
   // Set while this tab's settings_update is in flight; only its reply
   // settles the drafts.
   const savingSettingsRef = useRef(false)
-
-  // Agent profile picture
-  const [profilePictureUrl, setProfilePictureUrl] = useState<string>(agentProfilePictureUrl)
-  const [hasCustomPicture, setHasCustomPicture] = useState<boolean>(agentProfilePictureHasCustom)
-  const [isUploadingPicture, setIsUploadingPicture] = useState(false)
-  const pictureInputRef = useRef<HTMLInputElement | null>(null)
 
   // Agent profile bundle (import/export)
   const [isExportingProfile, setIsExportingProfile] = useState(false)
@@ -131,16 +126,11 @@ export function GeneralSettings() {
   const [importError, setImportError] = useState<string | null>(null)
   const [isApplyingImport, setIsApplyingImport] = useState(false)
   const profileImportInputRef = useRef<HTMLInputElement | null>(null)
-
-  // Keep local preview in sync with the central context value (e.g. after reconnect)
-  useEffect(() => {
-    setProfilePictureUrl(agentProfilePictureUrl)
-  }, [agentProfilePictureUrl])
-  useEffect(() => {
-    setHasCustomPicture(agentProfilePictureHasCustom)
-  }, [agentProfilePictureHasCustom])
+  const [showImportAgent, setShowImportAgent] = useState(false)
 
   const [showAdvanced, setShowAdvanced] = usePersistedState(UI_STATE.settings.generalShowAdvanced)
+
+  const [showMascotColors, setShowMascotColors] = useState(false)
 
   // Update state: result is cached in slice; in-progress flow is local.
   const updateAvailable = useAppSelector(selectUpdateAvailable)
@@ -152,8 +142,9 @@ export function GeneralSettings() {
   const isSameVersionUpdate = updateAvailable && latestVersion === version
   const updateCheckDone = useAppSelector(selectUpdateChecked)
   const isCheckingUpdate = !updateCheckDone
-  const [isUpdating, setIsUpdating] = useState(false)
-  const [updateMessages, setUpdateMessages] = useState<string[]>([])
+  const updatePhase = useAppSelector(selectUpdatePhase)
+  const updateSessions = useAppSelector(selectUpdateSessions)
+  const [updateMessage, setUpdateMessage] = useState('')
 
   // Confirm modal
   const { modalProps: confirmModalProps, confirm } = useConfirmModal()
@@ -166,25 +157,6 @@ export function GeneralSettings() {
   // Results of this view's own requests.
   useEffect(() => {
     const cleanups = [
-      onMessage('agent_profile_picture_upload', (data: unknown) => {
-        const d = data as { success: boolean; url?: string; has_custom?: boolean; error?: string }
-        setIsUploadingPicture(false)
-        if (d.success && d.url) {
-          setProfilePictureUrl(d.url)
-          setHasCustomPicture(d.has_custom ?? true)
-        } else {
-          showToast('error', d.error || t('common:status.uploadFailed'))
-        }
-      }),
-      onMessage('agent_profile_picture_remove', (data: unknown) => {
-        const d = data as { success: boolean; url?: string; has_custom?: boolean; error?: string }
-        if (d.success) {
-          setProfilePictureUrl(d.url || '/api/agent-profile-picture')
-          setHasCustomPicture(d.has_custom ?? false)
-        } else {
-          showToast('error', d.error || t('common:status.removeFailed'))
-        }
-      }),
       onMessage('settings_update', (data: unknown) => {
         if (!savingSettingsRef.current) return
         savingSettingsRef.current = false
@@ -192,6 +164,7 @@ export function GeneralSettings() {
         if (d.success) {
           settleAgentName()
           settleLanguage()
+          settleKeepAwake()
         } else {
           showToast('error', t('common:status.saveFailed'))
         }
@@ -205,14 +178,14 @@ export function GeneralSettings() {
       // update_check_result is handled by generalSettingsSlice via the registry.
       onMessage('update_progress', (data: unknown) => {
         const d = data as { message: string }
-        setUpdateMessages(prev => [...prev, d.message])
+        setUpdateMessage(d.message)
       }),
     ]
 
     return () => {
       cleanups.forEach(cleanup => cleanup())
     }
-  }, [onMessage, settleAgentName, settleLanguage, showToast, t])
+  }, [onMessage, settleAgentName, settleLanguage, settleKeepAwake, showToast, t])
 
   // Auto-check for updates (only on first mount of this session)
   useEffect(() => {
@@ -237,6 +210,12 @@ export function GeneralSettings() {
     send('settings_update', { settings: { agentName, theme, language } })
   }
 
+  const saveKeepAwake = (keepAwake: KeepAwakeMode) => {
+    keepAwakeDraft.set(keepAwake)
+    savingSettingsRef.current = true
+    send('settings_update', { settings: { keepAwake } })
+  }
+
   const commitAgentName = () => {
     if (!agentNameDraft.isDirty) return
     if (!agentNameDraft.value.trim()) {
@@ -244,31 +223,6 @@ export function GeneralSettings() {
       return
     }
     saveSettings()
-  }
-
-  const handlePictureChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''  // allow re-selecting the same file later
-    if (!file) return
-
-    setIsUploadingPicture(true)
-
-    const reader = new FileReader()
-    reader.onload = () => {
-      const result = reader.result as string
-      // Strip data URL prefix → raw base64
-      const base64 = result.includes(',') ? result.split(',', 2)[1] : result
-      send('agent_profile_picture_upload', {
-        name: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        content: base64,
-      })
-    }
-    reader.onerror = () => {
-      setIsUploadingPicture(false)
-      showToast('error', t('common:status.couldNotReadFile'))
-    }
-    reader.readAsDataURL(file)
   }
 
   const handleResetConfirm = (components: string[]) => {
@@ -280,7 +234,7 @@ export function GeneralSettings() {
 
   const handleCheckUpdate = () => {
     dispatch(resetUpdateCheck())
-    setUpdateMessages([])
+    setUpdateMessage('')
     send('check_update')
   }
 
@@ -293,8 +247,7 @@ export function GeneralSettings() {
       confirmText: t('settings:general.update.confirmButton'),
       variant: 'danger',
     }, () => {
-      setIsUpdating(true)
-      setUpdateMessages([])
+      setUpdateMessage('')
       send('do_update')
     })
   }
@@ -446,18 +399,24 @@ export function GeneralSettings() {
     <Button variant="secondary" disabled icon={<Loader2 size={14} className={styles.spinning} />}>
       {t('settings:general.update.checkingButton')}
     </Button>
+  ) : updatePhase === 'waiting' ? (
+    <>
+      <Button variant="secondary" onClick={() => send('update_cancel')}>
+        {t('common:actions.cancel')}
+      </Button>
+      <Button variant="primary" onClick={() => send('update_now')} icon={<Download size={14} />}>
+        {t('settings:general.update.updateNow')}
+      </Button>
+    </>
+  ) : updatePhase === 'installing' ? (
+    <Button variant="primary" disabled icon={<Loader2 size={14} className={styles.spinning} />}>
+      {t('settings:general.update.updatingButton')}
+    </Button>
   ) : updateAvailable ? (
-    <Button
-      variant="primary"
-      onClick={handleDoUpdate}
-      disabled={isUpdating}
-      icon={isUpdating ? <Loader2 size={14} className={styles.spinning} /> : <Download size={14} />}
-    >
-      {isUpdating
-        ? t('settings:general.update.updatingButton')
-        : isSameVersionUpdate
-          ? t('settings:general.update.updateToLatest')
-          : t('settings:general.update.updateButton', { latestVersion })}
+    <Button variant="primary" onClick={handleDoUpdate} icon={<Download size={14} />}>
+      {isSameVersionUpdate
+        ? t('settings:general.update.updateToLatest')
+        : t('settings:general.update.updateButton', { latestVersion })}
     </Button>
   ) : (
     <Button variant="secondary" onClick={handleCheckUpdate} icon={<RefreshCw size={14} />}>
@@ -468,34 +427,19 @@ export function GeneralSettings() {
   return (
     <SettingsPanel title={t('settings:nav.general')}>
       <SettingsSection title={t('settings:general.sections.agent')}>
-        <SettingsRow label={t('settings:general.avatar.label')} tip={t('settings:general.avatar.hint')}>
-          <img src={profilePictureUrl} alt={t('settings:general.avatar.alt')} className={layout.thumb} />
-          <input
-            ref={pictureInputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            onChange={handlePictureChange}
-            style={{ display: 'none' }}
-          />
-          {hasCustomPicture && (
-            <Button
-              variant="secondary"
-              onClick={() => send('agent_profile_picture_remove')}
-              disabled={isUploadingPicture}
-              icon={<Trash2 size={14} />}
-            >
-              {t('common:actions.remove')}
-            </Button>
-          )}
+        <SettingsRow label={t('settings:general.mascot.label')}>
+          <CraftBotMascot state="resting" size={32} animated={false} />
           <Button
             variant="secondary"
-            onClick={() => pictureInputRef.current?.click()}
-            disabled={isUploadingPicture}
-            icon={isUploadingPicture ? <Loader2 size={14} className={styles.spinning} /> : <Upload size={14} />}
+            aria-expanded={showMascotColors}
+            onClick={() => setShowMascotColors(!showMascotColors)}
+            icon={<SettingsChevron open={showMascotColors} />}
+            iconPosition="right"
           >
-            {isUploadingPicture ? t('common:status.uploading') : t('common:actions.upload')}
+            {t('settings:general.mascot.customize')}
           </Button>
         </SettingsRow>
+        {showMascotColors && <SettingsBlock><MascotCustomizer /></SettingsBlock>}
         <SettingsRow label={t('settings:general.agentName.label')}>
           <SettingsInput
             type="text"
@@ -505,6 +449,17 @@ export function GeneralSettings() {
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
             placeholder={t('settings:general.agentName.placeholder')}
           />
+        </SettingsRow>
+        <DesktopMascotRows />
+        <SettingsRow label={t('settings:general.keepAwake.label')} tip={t('settings:general.keepAwake.hint')}>
+          <SettingsSelect
+            value={keepAwakeDraft.value}
+            onChange={(e) => saveKeepAwake(e.target.value as KeepAwakeMode)}
+          >
+            <option value="working">{t('settings:general.keepAwake.working')}</option>
+            <option value="always">{t('settings:general.keepAwake.always')}</option>
+            <option value="never">{t('settings:general.keepAwake.never')}</option>
+          </SettingsSelect>
         </SettingsRow>
       </SettingsSection>
 
@@ -544,9 +499,13 @@ export function GeneralSettings() {
         <SettingsRow label={t('settings:general.update.currentVersion', { version })} tip={updateTip}>
           {updateControl}
         </SettingsRow>
-        {updateMessages.length > 0 && (
+        {(updateMessage || updatePhase === 'waiting') && (
           <SettingsBlock>
-            <div className={layout.log}>{updateMessages.join('\n')}</div>
+            <div className={layout.message} role="status">
+              {updatePhase === 'waiting'
+                ? t('settings:general.update.waiting', { count: updateSessions })
+                : updateMessage}
+            </div>
           </SettingsBlock>
         )}
       </SettingsSection>
@@ -582,6 +541,11 @@ export function GeneralSettings() {
             </Button>
           </div>
         </SettingsRow>
+        <SettingsRow label={t('settings:agentImport.title')} tip={t('settings:agentImport.tip')}>
+          <Button variant="secondary" onClick={() => setShowImportAgent(true)} icon={<Import size={14} />}>
+            {t('settings:agentImport.import')}
+          </Button>
+        </SettingsRow>
         <SettingsRow label={t('settings:general.reset.title')} tip={t('settings:general.reset.description')}>
           <Button
             variant="danger"
@@ -611,6 +575,8 @@ export function GeneralSettings() {
         onConfirm={handleResetConfirm}
         onCancel={() => setShowResetModal(false)}
       />
+
+      {showImportAgent && <ImportAgentModal onClose={() => setShowImportAgent(false)} />}
 
       <ImportProfileModal
         isOpen={showImportModal}

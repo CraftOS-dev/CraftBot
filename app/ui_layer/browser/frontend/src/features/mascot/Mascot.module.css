@@ -1,0 +1,130 @@
+/* The mascot in the browser app: in the conversation, and choosing its colors
+   (the character itself: app/ui_layer/components/Mascot). */
+
+/* ── In the conversation ── */
+
+/* Outside the left edge of the message or row it belongs to, which it never
+   moves (the room it needs there: --chat-line, Chat.module.css). */
+.beside {
+  position: absolute;
+  top: 0;
+  right: calc(100% + var(--space-2));
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  width: 32px;
+  line-height: 0;
+}
+
+/* Its body at the height of the row's text. */
+.besideRow {
+  top: -13px;
+  pointer-events: none;
+}
+
+/* ── Its colors ── */
+
+.customizer {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-6);
+  padding-bottom: var(--space-2);
+}
+
+.preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 168px;
+}
+
+.parts {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Its words start where the colors above it do. */
+.original {
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.partName {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+}
+
+.colorName {
+  font-weight: var(--font-normal);
+  color: var(--text-tertiary);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-secondary);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.swatch:hover:not(:disabled) {
+  border-color: var(--border-hover);
+}
+
+.swatch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.swatchOn {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.anyColor {
+  background: conic-gradient(#ff5a4f, #ffb52e, #4cc26a, #39a7ff, #9a5cff, #ff58a8, #ff5a4f) border-box;
+}
+
+.anyColor:focus-within {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.anyColor input {
+  position: absolute;
+  inset: -8px;
+  width: calc(100% + 16px);
+  height: calc(100% + 16px);
+  opacity: 0;
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .customizer {
+    flex-direction: column;
+  }
+
+  .preview {
+    width: 100%;
+  }
+}

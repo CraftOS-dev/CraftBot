@@ -192,17 +192,28 @@ Every OAuth-capable integration reads its credentials via `ConfigStore.get_oauth
 | Integration       | Auth type   | Required keys                                                            |
 |-------------------|-------------|--------------------------------------------------------------------------|
 | github            | token       | (none — user pastes a personal access token)                             |
+| linear            | token → oauth | `LINEAR_SHARED_CLIENT_ID` (one-click; PKCE, no secret). Until set, users paste a personal API key |
 | apollo            | token       | (none: users paste their own Apollo.io API key; enrichment uses their credits) |
 | jira              | token       | (none — user supplies domain + email + API token)                        |
+| clickup           | token → oauth | `CLICKUP_SHARED_CLIENT_ID`, `CLICKUP_SHARED_CLIENT_SECRET` (one-click once set). Until then users paste their personal API token |
 | cloudflare        | both        | (none: each install registers its own client with Cloudflare; PKCE, no secret. Or users paste an API token) |
+| asana             | token → oauth | `ASANA_SHARED_CLIENT_ID`, `ASANA_SHARED_CLIENT_SECRET` (one-click once set). Until then users paste a personal access token |
 | twitter           | token       | (none — user supplies 4 OAuth1 keys)                                     |
+| calendly          | both        | (none: each install registers its own client with Calendly; PKCE, no secret. Or users paste a personal access token) |
 | discord           | token       | (none — user pastes a bot token)                                         |
+| wispr_flow        | both        | (none: each install registers its own client with Wispr Flow; PKCE, no secret. Or users paste their own dictation API key, which bills their credits) |
 | whatsapp_business | token       | (none — user supplies access token + phone_number_id)                    |
+| zapier            | both        | (none: each install registers its own client with Zapier; PKCE, no secret. Or users paste the connection token of their own Zapier server) |
 | line              | token       | (none — user pastes channel access token + channel secret)               |
+| make              | token       | (none: users paste a personal API token; the zone is found with it) |
 | lark              | token       | (none — user supplies App ID + App Secret from open.larksuite.com)       |
+| databricks        | token       | (none: users type their workspace address, then sign in with Databricks' own public app; PKCE, no secret. Or they paste a personal access token) |
 | telegram_bot      | token       | optional `TELEGRAM_SHARED_BOT_TOKEN`, `TELEGRAM_SHARED_BOT_USERNAME` for `invite` flow |
+| docusign          | token → oauth | `DOCUSIGN_SHARED_CLIENT_ID` (one-click; PKCE, no secret). Until set, users type the integration key of their own Docusign app |
 | telegram_user     | interactive | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`                                   |
+| typeform          | token → oauth | `TYPEFORM_SHARED_CLIENT_ID` (one-click; PKCE, no secret; the id is the https address of a small JSON file). Until set, users paste a personal token |
 | whatsapp_web      | interactive | (none — uses Node bridge + QR scan)                                      |
+| n8n               | token       | (none: users type the address of their n8n server and paste an API key) |
 | wechat            | interactive | (none — QR scan with WeChat; Tencent iLink bot API)                      |
 | messenger         | interactive | (none: Facebook sign-in window; personal account via fbchat-v2)           |
 | composio          | both        | (none: each install registers its own client with Composio; PKCE, no secret. Or the user pastes their consumer API key) |
@@ -670,8 +681,9 @@ class AsanaProvider:
         return None  # no inbound events
 ```
 
-Then add it to `default_providers()` in `providers/__init__.py`. That is the
-only central edit.
+Then add it to `default_providers()` in `providers/__init__.py`, beside its
+related tools: users see the integrations in that order. That is the only
+central edit.
 
 ### OAuth example
 
@@ -1116,6 +1128,8 @@ When an account is added or its `listen` flag changes, `IntegrationSystem` recon
 1. Resolves the registered `BasePlatformClient` for that `platform_id`.
 2. If `client.supports_listening` is True and `client.has_credentials()` is True, calls `client.start_listening(callback)`.
 3. The client polls / connects via WebSocket / spawns its bridge, normalizes incoming events to a `PlatformMessage`, and the manager forwards the normalized dict to `on_message`.
+
+A listener that fails is always tried again, with pauses growing to a minute. `start()` must raise `SignedOut` when the service refused the login (`raise failure(result)` picks the right exception for a failed call). After about two minutes of that, the account is marked signed out and `EventSink.on_signed_out(provider_id, identity)` is called once.
 
 Stop ordering is symmetric: `manager.stop_platform(...)` → `client.stop_listening()` → cancels the poll loop / closes the gateway.
 

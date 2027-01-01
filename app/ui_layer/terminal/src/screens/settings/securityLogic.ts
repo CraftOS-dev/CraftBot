@@ -22,6 +22,7 @@ export const SECURITY_TOGGLES = [
   'strip_chat_tokens',
   'guard_memory',
   'network_guard',
+  'allow_other_apps',
   'limit_third_party_runs',
   'check_commands',
   'scrub_child_env',

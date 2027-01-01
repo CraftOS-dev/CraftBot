@@ -2649,6 +2649,13 @@ def _upload_roots(owner: Optional[str]) -> List[Tuple[str, str]]:
         roots.append(Path(AGENT_WORKSPACE_ROOT))
     except Exception as exc:
         logger.debug(f"[MiniBrowser] workspace root unavailable: {type(exc).__name__}")
+    try:
+        from app.session.project_folder import project_of
+
+        project = project_of(owner)
+        roots.extend(Path(folder) for folder in (project.folders if project else ()))
+    except Exception as exc:
+        logger.debug(f"[MiniBrowser] project folder unavailable: {type(exc).__name__}")
     out: List[Tuple[str, str]] = []
     for root in roots:
         lexical = os.path.normpath(os.path.abspath(str(root)))

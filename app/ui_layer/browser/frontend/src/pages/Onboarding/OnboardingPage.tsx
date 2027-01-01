@@ -14,6 +14,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { Button } from '../../components/ui'
+import { ProviderIcon } from '../../components/providers/ProviderIcon'
 import { useTranslation, Trans } from 'react-i18next'
 import { useWebSocket } from '../../contexts/WebSocketContext'
 import { useToast } from '../../contexts/ToastContext'
@@ -35,6 +36,7 @@ import { selectConnected } from '../../store/selectors/connection'
 import { selectLocalLlm } from '../../store/selectors/localLlm'
 import { markComplete } from '../../store/slices/onboardingSlice'
 import type { OnboardingStepOption, OnboardingFormField } from '../../types'
+import { MascotColorPicker } from '../../features/mascot'
 import { OnboardingMascot, type OutroPhase } from './OnboardingMascot'
 import { ChoiceGrid, OTHER_CHOICE, choiceIcon } from './ChoiceGrid'
 import styles from './OnboardingPage.module.css'
@@ -345,9 +347,11 @@ interface ProviderWheelProps {
   onChange: (value: string) => void
   /** A quiet note beside the option the user's answers recommend (the role step). */
   recommendedLabel?: string
+  /** Each option is a provider: its logo goes before its name. */
+  logos?: boolean
 }
 
-function ProviderWheel({ options, value, onChange, recommendedLabel }: ProviderWheelProps) {
+function ProviderWheel({ options, value, onChange, recommendedLabel, logos }: ProviderWheelProps) {
   const boxRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   // Latest props without re-subscribing listeners / re-running the loop.
@@ -464,6 +468,7 @@ function ProviderWheel({ options, value, onChange, recommendedLabel }: ProviderW
             style={{ height: WHEEL_ITEM_H }}
             onClick={() => goToIndex(i)}
           >
+            {logos && <ProviderIcon id={option.value} size={20} />}
             {option.recommended && recommendedLabel ? (
               <span className={styles.wheelItemName}>
                 {option.label}
@@ -818,6 +823,10 @@ export function OnboardingPage() {
                 )}
               </div>
             ))}
+            {/* The mascot beside the form wears the colors at once. */}
+            {onboardingStep.name === 'agent_name' && (['body', 'accent'] as const).map(part => (
+              <div key={part} className={styles.mascotColors}><MascotColorPicker part={part} /></div>
+            ))}
           </div>
         </div>
       )
@@ -875,6 +884,7 @@ export function OnboardingPage() {
             options={onboardingStep.options}
             value={selectedValue}
             onChange={setSelectedValue}
+            logos
           />
         </div>
       )

@@ -829,6 +829,7 @@ def build_operations() -> List[Operation]:
             "download_attachment",
             description="Save a note's attachment to a local file or folder.",
             tags=("evernote_attachments", "evernote"),
+            local_paths=("dest_path",),
             input_schema={
                 "note_id": _NOTE_ID,
                 "hash": {
@@ -854,6 +855,7 @@ def build_operations() -> List[Operation]:
             ),
             parallelizable=False,
             tags=("evernote_attachments", "evernote"),
+            local_paths=("file_path",),
             input_schema={
                 "note_id": _NOTE_ID,
                 "file_path": {

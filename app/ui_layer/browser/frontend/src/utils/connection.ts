@@ -3,10 +3,11 @@ declare global {
     /**
      * Written into index.html by whichever server delivers it (run.py's static
      * server, or the backend itself) with the backend port this run actually
-     * uses. Absent under the Vite dev server.
-     * On a phone it holds the phone's id instead (app/phone/relay.py).
+     * uses and the mascot's colors (null: the original ones). Absent under the
+     * Vite dev server.
+     * On a phone it holds the phone's id instead of the port (app/phone/relay.py).
      */
-    __CRAFTBOT__?: { backendPort?: number | string; phone?: string }
+    __CRAFTBOT__?: { backendPort?: number | string; phone?: string; mascotColors?: unknown }
   }
 }
 

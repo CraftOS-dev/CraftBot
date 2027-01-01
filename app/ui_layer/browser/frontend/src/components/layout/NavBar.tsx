@@ -25,7 +25,7 @@ import {
   PinOff,
 } from 'lucide-react'
 import { useWebSocket } from '../../contexts/WebSocketContext'
-import { useTheme } from '../../contexts/ThemeContext'
+import { CraftBotMascot } from '@mascot'
 import { prewarmChat } from '../Chat/ChatPrewarm'
 import { FrameworkAppList, type SidebarAppEntry } from '../../features/agentApps/FrameworkAppList'
 import { frameworkKey, frameworkRoute, sessionAppKey } from '../../features/agentApps/frameworkIdentity'
@@ -36,7 +36,7 @@ import { SkillCreatorModal } from '../ui/SkillCreatorModal'
 import type { FrameworkRegistryApp, SessionInfo } from '../../types'
 import { useAppSelector } from '../../store/hooks'
 import { UI_STATE } from '../../store/uiState'
-import { selectSkillMeta } from '../../store/selectors/agent'
+import { selectAgentName, selectSkillMeta } from '../../store/selectors/agent'
 import { isAppBuild, sessionApp, selectMainSession, selectChatSessions, selectPendingFrameworkApps, selectSessions } from '../../store/selectors/sessions'
 import { selectLastMessageIdBySession } from '../../store/selectors/messages'
 import { selectBackgroundTaskCounts } from '../../store/selectors/activity'
@@ -161,7 +161,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed, onClose }: NavBar
   ], [framework.apps, pendingFrameworkApps, installingApps, agentAppOrder])
   const skillMeta = useAppSelector(selectSkillMeta)
   const [lastSeenBySession] = usePersistedState(UI_STATE.chat.lastSeenMessageIds)
-  const { theme } = useTheme()
+  const agentName = useAppSelector(selectAgentName)
   const [createAppOpen, setCreateAppOpen] = useState(false)
   // Which Agent App row's "…" menu is open (and its button's rect), and the
   // app queued for a delete confirmation (delete is destructive, so it always
@@ -286,10 +286,6 @@ export function NavBar({ collapsed = false, onToggleCollapsed, onClose }: NavBar
     () => new Set(skillMeta.reservedSkillNames),
     [skillMeta.reservedSkillNames],
   )
-
-  const logoSrc = theme === 'light'
-    ? '/craftbot_logo_text_no_border_light.png'
-    : '/craftbot_logo_text_no_border_dark.png'
 
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -723,7 +719,7 @@ export function NavBar({ collapsed = false, onToggleCollapsed, onClose }: NavBar
   return (
     <>
       <nav className={`${styles.navBar} ${collapsed ? styles.collapsed : ''}`}>
-        {/* Top: logo (left) + collapse toggle, or the drawer's close button (right). */}
+        {/* Top: the user's CraftBot (left) + collapse toggle, or the drawer's close button (right). */}
         {onToggleCollapsed && (
           <div className={styles.collapseRow}>
             {!collapsed && (
@@ -731,15 +727,11 @@ export function NavBar({ collapsed = false, onToggleCollapsed, onClose }: NavBar
                 href="https://craftbot.live"
                 target="_blank"
                 rel="noopener noreferrer"
-                className={styles.logoLink}
+                className={styles.agent}
                 aria-label={t('nav:sidebar.websiteLabel')}
               >
-                <img
-                  src={logoSrc}
-                  alt="CraftBot"
-                  className={styles.logo}
-                  draggable={false}
-                />
+                <span className={styles.agentMascot}><CraftBotMascot state="resting" size={22} animated={false} /></span>
+                <span className={styles.agentName}>{agentName}</span>
               </a>
             )}
             {onClose ? (

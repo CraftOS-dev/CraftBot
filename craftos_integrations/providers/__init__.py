@@ -17,11 +17,19 @@ from ..contracts import Provider
 
 
 def default_providers() -> List[Provider]:
+    """Every shipped provider, in the order users see them: the most used
+    first, with related tools together. A group sits where its most used tool
+    belongs."""
     from .composio import ComposioProvider
+    from .clickup import ClickUpProvider
     from .discord import DiscordProvider
+    from .asana import AsanaProvider
     from .apollo import ApolloProvider
+    from .calendly import CalendlyProvider
     from .dropbox import DropboxProvider
+    from .databricks import DatabricksProvider
     from .elevenlabs import ElevenLabsProvider
+    from .docusign import DocusignProvider
     from .evernote import EvernoteProvider
     from .figma import FigmaProvider
     from .cloudflare import CloudflareProvider
@@ -43,9 +51,13 @@ def default_providers() -> List[Provider]:
     from .lark_calendar import LarkCalendarProvider
     from .lark_drive import LarkDriveProvider
     from .line import LineProvider
+    from .linear import LinearProvider
     from .linkedin import LinkedInProvider
+    from .make import MakeProvider
     from .messenger import MessengerProvider
+    from .zapier import ZapierProvider
     from .monday import MondayProvider
+    from .n8n import N8nProvider
     from .notion import NotionProvider
     from .obsidian import ObsidianProvider
     from .outlook import OutlookProvider
@@ -56,62 +68,78 @@ def default_providers() -> List[Provider]:
     from .telegram_bot import TelegramBotProvider
     from .telegram_user import TelegramUserProvider
     from .twitter import TwitterProvider
+    from .typeform import TypeformProvider
     from .vercel import VercelProvider
     from .wechat import WeChatProvider
     from .whatsapp_business import WhatsAppBusinessProvider
     from .whatsapp_web import WhatsAppWebProvider
+    from .wispr_flow import WisprFlowProvider
 
     return [
-        # Full ports — operations generated from the provider.
-        ComposioProvider(),
-        DropboxProvider(),
-        ElevenLabsProvider(),
-        EvernoteProvider(),
-        FigmaProvider(),
-        CloudflareProvider(),
+        # Google
         GmailProvider(),
-        GoogleAnalyticsProvider(),
         GoogleCalendarProvider(),
-        GoogleAdsProvider(),
-        GoogleDocsProvider(),
-        GoogleSearchConsoleProvider(),
         GoogleDriveProvider(),
+        GoogleDocsProvider(),
         GoogleSheetsProvider(),
-        GoogleYoutubeProvider(),
         GoogleSlidesProvider(),
-        HiggsfieldProvider(),
-        HubSpotProvider(),
-        LinkedInProvider(),
+        GoogleYoutubeProvider(),
+        GoogleAnalyticsProvider(),
+        GoogleSearchConsoleProvider(),
+        GoogleAdsProvider(),
+        # Chat
+        WhatsAppWebProvider(),
+        WhatsAppBusinessProvider(),
+        WeChatProvider(),
         MessengerProvider(),
-        MondayProvider(),
+        TelegramBotProvider(),
+        TelegramUserProvider(),
+        DiscordProvider(),
+        SlackProvider(),
+        LineProvider(),
+        # Social networks
+        TwitterProvider(),
+        LinkedInProvider(),
+        # Mail and files
+        OutlookProvider(),
+        CalendlyProvider(),
+        DropboxProvider(),
+        # Code and hosting
+        GitHubProvider(),
+        CloudflareProvider(),
+        DatabricksProvider(),
+        SupabaseProvider(),
+        N8nProvider(),
+        VercelProvider(),
+        PostHogProvider(),
+        # Notes
         NotionProvider(),
         ObsidianProvider(),
-        OutlookProvider(),
-        PostHogProvider(),
-        SlackProvider(),
-        SupabaseProvider(),
-        VercelProvider(),
-        WeChatProvider(),
-        # Auth-layer bridges — multi-account storage/UI/listeners; the
-        # action surface stays, made account-aware centrally
-        # (see app/data/action/integrations/account_bridge.py).
-        # Wave 1:
-        GitHubProvider(),
+        EvernoteProvider(),
+        WisprFlowProvider(),
+        # Work and projects
+        AsanaProvider(),
         JiraProvider(),
-        LineProvider(),
-        StripeProvider(),
-        ApolloProvider(),
-        WhatsAppBusinessProvider(),
-        # Wave 2 (lark siblings share family="lark" aliases):
-        DiscordProvider(),
+        ClickUpProvider(),
+        MondayProvider(),
+        LinearProvider(),
         LarkProvider(),
         LarkCalendarProvider(),
         LarkDriveProvider(),
-        TelegramBotProvider(),
-        TwitterProvider(),
-        # Wave 3 — interactive logins (QR / phone+code):
-        TelegramUserProvider(),
-        WhatsAppWebProvider(),
+        # Design and media
+        FigmaProvider(),
+        HiggsfieldProvider(),
+        ElevenLabsProvider(),
+        # Payments and sales
+        StripeProvider(),
+        DocusignProvider(),
+        HubSpotProvider(),
+        TypeformProvider(),
+        ApolloProvider(),
+        ZapierProvider(),
+        # Everything else
+        MakeProvider(),
+        ComposioProvider(),
     ]
 
 

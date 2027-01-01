@@ -11,7 +11,14 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from app import paths
-from app.settings_store import settings_transaction, settings_write_lock, write_settings
+from app.settings_store import (
+    SettingsUnreadableError,
+    load_settings,
+    read_settings,
+    settings_transaction,
+    settings_write_lock,
+    write_settings,
+)
 
 
 def get_project_root() -> Path:
@@ -68,6 +75,10 @@ def invalidate_settings_cache() -> None:
 #   model.context_window        the window of a model the catalog does not
 #                               list (local servers, custom endpoints)
 #   context.keep_recent_tokens  most recent events kept verbatim after a fold
+#   context.idle_fold_minutes   the main session is folded once it has made no
+#                               model call for this long (0: never)...
+#   context.idle_fold_percent   ...and the events a fold would collapse are at
+#                               least this share of the input budget (0: never)
 # A key that is absent takes the shipped value from _get_default_settings();
 # a key that is present but invalid is a ConfigurationError.
 
@@ -84,6 +95,8 @@ def _get_default_settings() -> Dict[str, Any]:
     compatibility with any downstream code that reads settings["version"]
     directly. Don't rely on it for anything that matters.
     """
+    from app.desktop_mascot import DEFAULTS as DESKTOP_MASCOT_DEFAULTS
+
     return {
         "version": "0.0.0",
         "general": {"agent_name": "CraftBot"},
@@ -91,6 +104,8 @@ def _get_default_settings() -> Dict[str, Any]:
         "memory": {"enabled": True},
         "context": {
             "keep_recent_tokens": 20000,
+            "idle_fold_minutes": 60,
+            "idle_fold_percent": 40,
         },
         "model": {
             "llm_provider": "anthropic",
@@ -102,8 +117,6 @@ def _get_default_settings() -> Dict[str, Any]:
             "context_window": 128000,
             "image_gen_model": None,
             "video_gen_model": None,
-            "slow_mode": False,
-            "slow_mode_tpm_limit": 30000,
             "decision_reasoning": {},
         },
         "api_keys": {
@@ -168,6 +181,8 @@ def _get_default_settings() -> Dict[str, Any]:
             # Only the newest page view stays in full in an agent's context.
             "latest_page_view_only": True,
         },
+        # Read through get_desktop_mascot_settings().
+        "desktop_mascot": dict(DESKTOP_MASCOT_DEFAULTS),
         # Read through get_generative_ui_settings(). Generative UI outputs get
         # their map tiles through CraftBot (app.map_tiles), which fetches them
         # from this server: the sandboxed page cannot identify itself.
@@ -194,17 +209,15 @@ def get_settings(reload: bool = False) -> Dict[str, Any]:
     if _settings_cache is not None and not reload:
         return _settings_cache
 
-    if not SETTINGS_CONFIG_PATH.exists():
-        _settings_cache = _get_default_settings()
-        return _settings_cache
-
+    _settings_cache = None
     try:
-        with open(SETTINGS_CONFIG_PATH, "r", encoding="utf-8") as f:
-            _settings_cache = json.load(f)
-        return _settings_cache
-    except (json.JSONDecodeError, IOError):
+        _settings_cache = read_settings(SETTINGS_CONFIG_PATH)
+    except SettingsUnreadableError:
+        # Not cached: the file counts again as soon as it can be read.
+        return _get_default_settings()
+    if _settings_cache is None:
         _settings_cache = _get_default_settings()
-        return _settings_cache
+    return _settings_cache
 
 
 def get_app_version() -> str:
@@ -278,6 +291,34 @@ def get_keep_recent_tokens() -> int:
     """Most recent event-stream tokens kept verbatim after a fold
     (context.keep_recent_tokens); a fold keeps less when the budget is tight."""
     return _get_positive_int("context", "keep_recent_tokens")
+
+
+def _get_int_in(section: str, key: str, low: int, high: Optional[int]) -> int:
+    value = _setting(section, key)
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or value < low
+        or (high is not None and value > high)
+    ):
+        bounds = f"from {low} to {high}" if high is not None else f"of {low} or more"
+        raise ConfigurationError(
+            f"settings.json {section}.{key} must be an integer {bounds}."
+        )
+    return value
+
+
+def get_idle_fold_minutes() -> int:
+    """Minutes without a model call after which the main session is folded
+    (context.idle_fold_minutes); 0 turns the idle fold off."""
+    return _get_int_in("context", "idle_fold_minutes", 0, None)
+
+
+def get_idle_fold_percent() -> int:
+    """Share of the model's input budget, in percent, that the events a fold
+    would collapse must reach for the idle fold
+    (context.idle_fold_percent); 0 turns the idle fold off."""
+    return _get_int_in("context", "idle_fold_percent", 0, 100)
 
 
 def get_llm_provider() -> str:
@@ -585,6 +626,38 @@ def get_mini_browser_settings() -> Dict[str, Any]:
     return result
 
 
+def get_desktop_mascot_settings() -> Dict[str, Any]:
+    """The mascot on the desktop (app/desktop_mascot.py). Never raises."""
+    from app.desktop_mascot import read_settings
+
+    try:
+        saved = get_settings().get("desktop_mascot")
+    except Exception:
+        saved = None
+    return read_settings(saved)
+
+
+@settings_transaction
+def set_desktop_mascot_settings(changes: Dict[str, Any]) -> None:
+    """Save some of its settings; raises ValueError for an unusable value.
+
+    A settings.json that cannot be read is left as it is.
+    """
+    from app.desktop_mascot import clean_setting
+
+    cleaned = {key: clean_setting(key, value) for key, value in changes.items()}
+    if SETTINGS_CONFIG_PATH.exists():
+        settings = json.loads(SETTINGS_CONFIG_PATH.read_text(encoding="utf-8"))
+    else:
+        settings = _get_default_settings()
+    section = settings.get("desktop_mascot")
+    settings["desktop_mascot"] = {
+        **(section if isinstance(section, dict) else {}),
+        **cleaned,
+    }
+    save_settings(settings)
+
+
 def get_generative_ui_settings() -> Dict[str, Any]:
     """The Generative UI settings: shipped defaults overlaid with settings.json.
 
@@ -641,19 +714,13 @@ def set_mini_browser_setting(key: str, value: Any) -> None:
         return
     with _settings_write_lock:
         try:
-            if SETTINGS_CONFIG_PATH.exists():
-                with open(SETTINGS_CONFIG_PATH, "r", encoding="utf-8") as f:
-                    settings = json.load(f)
-            else:
-                settings = _get_default_settings()
-            if not isinstance(settings, dict):
-                raise ValueError("settings.json is not a JSON object")
+            settings = load_settings(SETTINGS_CONFIG_PATH, _get_default_settings())
             section = settings.get("mini_browser")
             if not isinstance(section, dict):
                 section = settings["mini_browser"] = {}
             section[key] = cleaned
             save_settings(settings)
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, SettingsUnreadableError) as e:
             logger.warning(f"[SETTINGS] Could not save mini_browser.{key}: {e}")
 
 
@@ -677,18 +744,6 @@ def get_framework_toolkits_dir() -> Optional[str]:
 def reload_settings() -> Dict[str, Any]:
     """Force reload settings from disk."""
     return get_settings(reload=True)
-
-
-def is_slow_mode_enabled() -> bool:
-    """Check if slow mode (rate limiting) is enabled."""
-    settings = get_settings()
-    return settings.get("model", {}).get("slow_mode", False)
-
-
-def get_slow_mode_tpm_limit() -> int:
-    """Get the tokens-per-minute limit for slow mode."""
-    settings = get_settings()
-    return settings.get("model", {}).get("slow_mode_tpm_limit", 30000)
 
 
 def decision_reasoning_enabled(
@@ -757,6 +812,26 @@ def set_ui_language(lang_code: str) -> None:
     """Persist the browser UI language to settings.json ``general.ui_language``."""
     settings = get_settings(reload=True)
     settings.setdefault("general", {})["ui_language"] = lang_code
+    save_settings(settings)
+
+
+def get_keep_awake() -> str:
+    """When CraftBot keeps the computer awake (app/keep_awake.py)."""
+    from app.keep_awake import DEFAULT_MODE, MODES
+
+    mode = get_settings().get("general", {}).get("keep_awake")
+    return mode if mode in MODES else DEFAULT_MODE
+
+
+@settings_transaction
+def set_keep_awake(mode: str) -> None:
+    """Persist settings.json ``general.keep_awake``."""
+    from app.keep_awake import MODES
+
+    if mode not in MODES:
+        raise ValueError(f"Unknown keep-awake mode: {mode}")
+    settings = get_settings(reload=True)
+    settings.setdefault("general", {})["keep_awake"] = mode
     save_settings(settings)
 
 

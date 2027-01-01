@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { Layout } from './components/layout'
@@ -14,6 +14,8 @@ import { BuildQuestionNotice } from './features/agentApps/BuildQuestionNotice'
 import { ChatPrewarm } from './components/Chat/ChatPrewarm'
 import { useWebSocket } from './contexts/WebSocketContext'
 import { useAppSelector } from './store/hooks'
+import { selectConnected } from './store/selectors/connection'
+import { selectUpdatePhase } from './store/selectors/generalSettings'
 import { selectNeedsHardOnboarding } from './store/selectors/onboarding'
 import { TourProvider } from './tour'
 import { MascotAgentProvider } from './features/mascot'
@@ -61,6 +63,15 @@ function App() {
     const timer = window.setTimeout(() => setInitTimedOut(true), BACKEND_INIT_TIMEOUT_MS)
     return () => window.clearTimeout(timer)
   }, [initReceived])
+
+  // An update brings a new interface: load it once CraftBot is back.
+  const connected = useAppSelector(selectConnected)
+  const updating = useAppSelector(selectUpdatePhase) === 'installing'
+  const stoppedForUpdate = useRef(false)
+  useEffect(() => {
+    if (!connected && updating) stoppedForUpdate.current = true
+    else if (connected && stoppedForUpdate.current) window.location.reload()
+  }, [connected, updating])
 
   // Fade the main interface in once, right after the onboarding outro hands off
   // (the wizard sets this flag just before completing). One-shot via

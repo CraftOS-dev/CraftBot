@@ -33,6 +33,7 @@ import pytest
 
 from agent_core import load_actions_from_directories, registry_instance
 from agent_core.core.action_framework.formatting import format_action_candidates
+from app.session.message_outcomes import MessageOutcomes
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -770,6 +771,7 @@ def bare_agent(monkeypatch):
     monkeypatch.setattr(skill_manager, "get_skill", lambda name: skills.get(name))
 
     agent = AgentBase.__new__(AgentBase)
+    agent.message_outcomes = MessageOutcomes()
     agent.session_manager = _WorkflowSessionManager()
     agent.busy_sessions = set()
     agent.ui_controller = None
@@ -1408,6 +1410,7 @@ def test_full_reset_keeps_surviving_sessions_in_their_own_streams(
         streams.log(kind="user message", message="MAIN-BEFORE", task_id="main")
 
         agent = AgentBase.__new__(AgentBase)
+        agent.message_outcomes = MessageOutcomes()
         agent.session_manager = manager
         agent.event_stream_manager = streams
         _no_background_tasks(agent)

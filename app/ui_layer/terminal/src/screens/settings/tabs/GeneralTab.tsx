@@ -1,13 +1,12 @@
 /**
  * Settings > General, as the browser's General tab: the agent's name, the UI
- * language (applied live and saved), the avatar, the agent's own files
+ * language (applied live and saved), the agent's own files
  * (USER.md, SOUL.md, AGENT.md, edited in $EDITOR), version and updates,
  * profile export and import, and reset. The theme is a browser preference
  * and has no row here.
  */
 import { useEffect, useRef, useState } from 'react'
-import { readFileSync, statSync } from 'node:fs'
-import { basename, extname, sep } from 'node:path'
+import { sep } from 'node:path'
 import { useTranslation } from 'react-i18next'
 import { useAppDispatch, useAppSelector, send } from '../../../state/hooks'
 import { RESOURCES, useResource } from '../../../../../browser/frontend/src/store/resources'
@@ -22,10 +21,12 @@ import {
   selectSoulMd,
   selectUpdateAvailable,
   selectUpdateBranch,
+  selectUpdatePhase,
+  selectUpdateSessions,
   selectUpdateChecked,
   selectUserMd,
 } from '../../../../../browser/frontend/src/store/selectors/generalSettings'
-import { selectAgentName, selectAgentProfilePictureHasCustom } from '../../../../../browser/frontend/src/store/selectors/agent'
+import { selectAgentName } from '../../../../../browser/frontend/src/store/selectors/agent'
 import { selectVersion } from '../../../../../browser/frontend/src/store/selectors/connection'
 import { SUPPORTED_LANGUAGES, resolveSupportedLanguage } from '../../../../../browser/frontend/src/i18n/languages'
 import { setUiLanguage } from '../../../platform/i18n'
@@ -33,6 +34,7 @@ import { useTab, useTabKeys } from '../tabContext'
 import { FormView, useForm, type FormRow } from '../coreForm'
 import { useExternalEditor, useFlash, useInbound } from '../coreHooks'
 import { cleanPath } from '../coreLogic'
+import { useAgentImport } from '../useAgentImport'
 import {
   defaultExportFolder,
   exportProfile,
@@ -58,14 +60,6 @@ const RESET_ITEMS: { id: string; destructive?: boolean }[] = [
   { id: 'agentapp', destructive: true },
 ]
 
-const AVATAR_TYPES: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-}
-
 type ImportState =
   | { phase: 'path' }
   | { phase: 'reading'; path: string }
@@ -78,6 +72,7 @@ export function GeneralTab() {
   const { active, width, height } = useTab()
   const form = useForm()
   const [flash, say] = useFlash()
+  const agentImportRows = useAgentImport(form, say)
   const { edit, editing: inEditor } = useExternalEditor()
 
   useResource(RESOURCES.generalSettings)
@@ -85,12 +80,13 @@ export function GeneralTab() {
   const connected = useAppSelector(s => s.connection.connected)
   const saved = useAppSelector(selectGeneralSettingsValues)
   const agentName = useAppSelector(selectAgentName)
-  const hasCustomAvatar = useAppSelector(selectAgentProfilePictureHasCustom)
   const version = useAppSelector(selectVersion)
   const updateChecked = useAppSelector(selectUpdateChecked)
   const updateAvailable = useAppSelector(selectUpdateAvailable)
   const latestVersion = useAppSelector(selectLatestVersion)
   const updateBranch = useAppSelector(selectUpdateBranch)
+  const updatePhase = useAppSelector(selectUpdatePhase)
+  const updateSessions = useAppSelector(selectUpdateSessions)
   const files: Record<AgentFile, { content: string; loaded: boolean }> = {
     'USER.md': { content: useAppSelector(selectUserMd), loaded: useAppSelector(selectHasLoadedUserMd) },
     'SOUL.md': { content: useAppSelector(selectSoulMd), loaded: useAppSelector(selectHasLoadedSoulMd) },
@@ -102,7 +98,6 @@ export function GeneralTab() {
   const savedLanguage = saved?.language ? resolveSupportedLanguage(saved.language) ?? 'en' : null
   const name = saved?.agentName || agentName || ''
 
-  const [updating, setUpdating] = useState(false)
   const [updateLines, setUpdateLines] = useState<string[]>([])
   const [exportOpen, setExportOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -112,12 +107,10 @@ export function GeneralTab() {
   const [resetOpen, setResetOpen] = useState(false)
   const [resetChoice, setResetChoice] = useState<string[]>(RESET_ITEMS.filter(i => !i.destructive).map(i => i.id))
   const [resetting, setResetting] = useState(false)
-  const [avatarOpen, setAvatarOpen] = useState(false)
-  const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [busyFile, setBusyFile] = useState<AgentFile | null>(null)
   // This tab's own requests in flight; replies to other clients' requests
   // only update data.
-  const savingSettings = useRef<'name' | 'language' | null>(null)
+  const savingSettings = useRef<'name' | 'language' | 'keepAwake' | null>(null)
   const savingFile = useRef<{ name: AgentFile; content: string } | null>(null)
   const restoringFile = useRef<AgentFile | null>(null)
 
@@ -126,9 +119,13 @@ export function GeneralTab() {
     if (savedLanguage) setUiLanguage(savedLanguage)
   }, [savedLanguage])
 
-  // Check for updates once per launch, as the browser does on first open.
+  // Check for updates once per launch, as the browser does on first open,
+  // and again when CraftBot is back from an update.
   useEffect(() => {
-    if (connected && !updateChecked) send('check_update')
+    if (!connected || (updateChecked && !updateLines.length)) return
+    setUpdateLines([])
+    dispatch(resetUpdateCheck())
+    send('check_update')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected])
 
@@ -137,7 +134,7 @@ export function GeneralTab() {
     if (!which) return
     savingSettings.current = null
     const d = data as { success: boolean; error?: string }
-    if (d.success) say(which === 'name' ? t('general.nameSaved') : t('general.languageSaved'), 'success')
+    if (d.success) say(t(`general.${which}Saved`), 'success')
     else say(t('general.saveFailed', { error: d.error ?? '' }), 'error')
   })
   useInbound('update_progress', data => {
@@ -151,15 +148,6 @@ export function GeneralTab() {
     // A failure stays until something replaces it, as in the browser.
     if (d.success) say(t('general.reset.done'), 'success')
     else say(d.error || t('general.reset.failed'), 'error', null)
-  })
-  useInbound(['agent_profile_picture_upload', 'agent_profile_picture_remove'], (data, type) => {
-    const d = data as { success: boolean; error?: string }
-    if (type === 'agent_profile_picture_upload') {
-      if (!uploadingAvatar) return
-      setUploadingAvatar(false)
-    }
-    if (d.success) say(type === 'agent_profile_picture_upload' ? t('general.avatar.uploaded') : t('general.avatar.removed'), 'success')
-    else say(t('general.avatar.failed', { error: d.error ?? '' }), 'error')
   })
   useInbound('agent_file_write', data => {
     const d = data as { filename: string; success: boolean; error?: string }
@@ -192,27 +180,9 @@ export function GeneralTab() {
     send('settings_update', { settings: { language: code } })
   }
 
-  const uploadAvatar = (input: string) => {
-    setAvatarOpen(false)
-    const path = cleanPath(input)
-    if (!path) return
-    const type = AVATAR_TYPES[extname(path).toLowerCase()]
-    if (!type) {
-      say(t('general.avatar.badType'), 'error')
-      return
-    }
-    try {
-      if (statSync(path).size > 5 * 1024 * 1024) {
-        say(t('general.avatar.tooBig'), 'error')
-        return
-      }
-      const content = readFileSync(path).toString('base64')
-      setUploadingAvatar(true)
-      send('agent_profile_picture_upload', { name: basename(path), mimeType: type, content })
-      say(t('general.avatar.uploading'), 'muted', null)
-    } catch (err) {
-      say(t('general.avatar.unreadable', { error: err instanceof Error ? err.message : String(err) }), 'error')
-    }
+  const chooseKeepAwake = (mode: string) => {
+    savingSettings.current = 'keepAwake'
+    send('settings_update', { settings: { keepAwake: mode } })
   }
 
   const write = (file: AgentFile, content: string) => {
@@ -268,7 +238,6 @@ export function GeneralTab() {
   const runUpdate = () => {
     const message = latestVersion === version ? t('general.update.confirmMain') : t('general.update.confirm', { version: latestVersion })
     form.confirm(message, () => {
-      setUpdating(true)
       setUpdateLines([])
       send('do_update')
     })
@@ -365,33 +334,18 @@ export function GeneralTab() {
       pickerTitle: t('general.languagePicker'),
       onChange: chooseLanguage,
     },
-    avatarOpen
-      ? {
-          kind: 'text',
-          id: 'avatar',
-          label: t('general.avatar.label'),
-          value: '',
-          placeholder: t('general.avatar.pathPlaceholder'),
-          onSubmit: uploadAvatar,
-          onCancel: () => setAvatarOpen(false),
-        }
-      : {
-          kind: 'action',
-          id: 'avatar',
-          label: t('general.avatar.action'),
-          detail: uploadingAvatar ? t('general.avatar.uploading') : hasCustomAvatar ? t('general.avatar.custom') : t('general.avatar.default'),
-          disabled: uploadingAvatar,
-          onRun: () => {
-            setAvatarOpen(true)
-            form.startEdit('avatar', '')
-          },
-          onKey: (input: string) => {
-            if (input !== 'x' || !hasCustomAvatar) return false
-            form.confirm(t('general.avatar.removeConfirm'), () => send('agent_profile_picture_remove'))
-            return true
-          },
-          hints: hasCustomAvatar ? [{ keys: 'x', label: t('hint.remove') }] : [],
-        },
+    {
+      kind: 'choice',
+      id: 'keepAwake',
+      label: t('general.keepAwake'),
+      value: saved?.keepAwake || 'working',
+      options: [
+        { value: 'working', label: t('general.keepAwakeWorking') },
+        { value: 'always', label: t('general.keepAwakeAlways') },
+        { value: 'never', label: t('general.keepAwakeNever') },
+      ],
+      onChange: chooseKeepAwake,
+    },
 
     { kind: 'heading', text: t('general.files.title'), aside: t('general.files.aside') },
     ...AGENT_FILES.map(({ name: file, badge }): FormRow => {
@@ -434,13 +388,22 @@ export function GeneralTab() {
             ? { value: t('general.update.onBranch', { branch: updateBranch }), tone: 'warn' as const }
             : { value: t('general.update.upToDate'), tone: 'success' as const }),
     },
-    updateChecked && updateAvailable
+    ...(updatePhase === 'waiting'
+      ? ([
+          { kind: 'note', text: t('general.update.waiting', { count: updateSessions }), indent: 4 },
+          { kind: 'action', id: 'updateCancel', label: t('general.update.cancel'), onRun: () => send('update_cancel') },
+        ] as FormRow[])
+      : []),
+    updatePhase === 'waiting'
+      ? { kind: 'action', id: 'update', label: t('general.update.updateNow'), tone: 'brand', onRun: () => send('update_now') }
+      : updatePhase === 'installing'
+      ? { kind: 'action', id: 'update', label: t('general.update.updating'), tone: 'brand', disabled: true, onRun: () => {} }
+      : updateChecked && updateAvailable
       ? {
           kind: 'action',
           id: 'update',
-          label: updating ? t('general.update.updating') : latestVersion === version ? t('general.update.updateLatest') : t('general.update.updateTo', { version: latestVersion }),
+          label: latestVersion === version ? t('general.update.updateLatest') : t('general.update.updateTo', { version: latestVersion }),
           tone: 'brand',
-          disabled: updating,
           onRun: runUpdate,
         }
       : {
@@ -475,6 +438,8 @@ export function GeneralTab() {
           },
         },
     ...importRows(),
+
+    ...agentImportRows,
 
     { kind: 'heading', text: t('general.reset.title') },
     ...resetRows(),

@@ -1,5 +1,5 @@
 ---
-version: 18
+version: 20
 purpose: agent operations manual
 ---
 
@@ -32,6 +32,7 @@ read / edit a file      → ## Files
 discover an action      → ## Actions
 persistent storage      → ## File System
 long-running work       → ## Workspace
+a chat's project folder → ## Workspace
 self-improve            → ## Self-Improvement
 edit AGENT/USER/SOUL.md → ## Self-Edit
 look up a term          → ## Glossary
@@ -87,7 +88,7 @@ AGENT_APP_*                   other workflow sources
 RESTART_NOTICE                app restarted; react() returns early
 ```
 
-Trigger producers: the scheduler ([app/config/scheduler_config.json](app/config/scheduler_config.json)), UI and external-comms listeners (user messages), and the framework itself — `_finalize_turn` queues a RUN_CONTINUATION whenever your turn does not end the run. Actions do not enqueue triggers. `wait` is a background task capped at 60 seconds: the call returns at once and you are notified when the time is up.
+Trigger producers: the scheduler ([app/config/scheduler_config.json](app/config/scheduler_config.json)), UI and external-comms listeners (user messages), and the framework itself — `_finalize_turn` queues a RUN_CONTINUATION whenever your turn does not end the run. Actions do not enqueue triggers. `wait` is a background task: the call returns at once and you are notified when the time is up.
 
 ### Trigger aggregation
 
@@ -138,7 +139,7 @@ If a workflow pre-check skips the turn but the aggregated batch also carried use
 
 ### Waiting for the user
 
-There is no wait-for-reply state. To ask the user something, make the question your final `send_message` — the run ends and the session sleeps until the next input wakes it as a NEW run in the same session (same event stream, so context carries over). Attach `questions` so the user can answer with one click (see `## Communication Rules`). The `wait` action is only for short background pauses (max 60s) between actions.
+There is no wait-for-reply state. To ask the user something, make the question your final `send_message` — the run ends and the session sleeps until the next input wakes it as a NEW run in the same session (same event stream, so context carries over). Attach `questions` so the user can answer with one click (see `## Communication Rules`). The `wait` action is only for pauses between actions.
 
 ### Force-stop
 
@@ -246,7 +247,7 @@ use_skill(name) / unload_skill(name)    load / unload skills mid-run
 
 ### Background tasks
 
-`run_shell`, `run_powershell`, `spawn_subagent` and `wait` calls can run as background tasks: pass `run_in_background=true` (`spawn_subagent` and `wait` always run in the background). The call returns a `task_id` at once and you are notified with its result when it ends; do not poll. `wait_for_result` (default true) keeps the run open after you end your turn, and it continues when the task ends. Set `wait_for_result=false` for a process that keeps running, such as a dev server or a watcher.
+`run_shell`, `run_powershell`, `spawn_subagent` and `wait` calls can run as background tasks: pass `run_in_background=true` (`spawn_subagent` and `wait` always run in the background). A command still running after 60 seconds becomes one by itself. The call returns a `task_id` at once and you are notified with its result when it ends; do not poll. `wait_for_result` (default true) keeps the run open after you end your turn, and it continues when the task ends. Set `wait_for_result=false` for a process that keeps running, such as a dev server or a watcher.
 
 ```
 task_list()                    this session's tasks and its sub-agents' tasks, with state
@@ -309,6 +310,7 @@ Rules:
 
 ### Output destinations
 
+- A project's files, in a chat whose `<session>` block names a Project Folder → that folder
 - Files the user should keep across sessions → `agent_file_system/workspace/`
 - Anything you must not lose when the event stream is summarized → `agent_file_system/workspace/sessions/{session_id}/NOTE.md` (your per-session note, created automatically)
 - Drafts, sketches, intermediate state → `agent_file_system/workspace/sessions/{session_id}/` (persists for the session's life; removed when the session is deleted)
@@ -535,12 +537,12 @@ QUOTA         account / monthly usage cap            DO NOT retry: the run halts
 RATE_LIMIT    provider throttling                    Retryable after a delay.
 SERVER        provider 5xx, temporary                Retryable. Usually transient.
 CONNECTION    timeout / network                      Retryable once connectivity is back.
-CONTEXT_      request exceeds context window         Auto-handled: the harness folds (summarizes)
-OVERFLOW                                             the event stream once, then retries. Still too
-                                                     big means the request cannot fit the model's
-                                                     window (for a model the catalog does not list,
-                                                     model.context_window may be set too small);
-                                                     surface that, do not hand-retry.
+CONTEXT_      request exceeds context window,        Auto-handled: the harness folds (summarizes)
+OVERFLOW      by our count or the provider's         the event stream, in parts if needed, then
+                                                     retries. Still too big halts the run: the
+                                                     request cannot fit the model's window (for a
+                                                     model the catalog does not list,
+                                                     model.context_window may be set wrong).
 BAD_REQUEST / other                                  Investigate before retrying.
 UNKNOWN
 ```
@@ -1054,7 +1056,20 @@ draft, sketch, intermediate state, scratch        → workspace/sessions/{sessio
 anything you must not lose to summarization       → workspace/sessions/{session_id}/NOTE.md
 work that spans multiple sessions                 → workspace/<filename>
 Agent App project file                            → workspace/agent_app/<name>_<hash>/...
+project file, in a chat with a Project Folder     → the Project Folder
 ```
+
+### Project folder
+
+A chat can work in a folder of the user's own: a code repository, a website, a set of documents. Your `<session>` block then names it as `Project Folder`. The user picks it in the "+" menu of a new chat's input (Project folder), with `craftbot tui --folder <path>`, or by starting the chat in another app (an editor, an agent manager) that uses CraftBot as its agent. It is fixed for the life of the chat: for another folder, the user starts a new chat. A chat without that line has no project folder.
+
+In such a chat:
+
+- Read, create and change the project's files in that folder. A relative path starts from it, and a command or a search without a folder runs in it. This holds for your sub-agents too.
+- Keep notes, drafts and downloads in the Session Workspace. Add no files to the project that the user did not ask for.
+- The project's `AGENTS.md` (or `CLAUDE.md`, when it has no `AGENTS.md`) is in your event stream as `project_instructions`. Follow it for work in this project. You get it again when it changed and the chat is opened again.
+- A scheduled task or cron job that you create in this chat runs in this chat, so it works in this folder too.
+- Clearing or deleting the chat never touches the project folder.
 
 ### Lifecycle rules
 
@@ -1064,7 +1079,7 @@ Agent App project file                            → workspace/agent_app/<name>
 
 ### Path discipline
 
-- Always use absolute paths when invoking actions: `agent_file_system/workspace/<...>`. Never relative paths.
+- Always use absolute paths when invoking actions: `agent_file_system/workspace/<...>`. Never relative paths, except for files of a Project Folder.
 - Inside an action result you may receive a path; pass it through verbatim. Do not normalize.
 - Filenames: lowercase, snake_case or kebab-case, no spaces. Example: `tsla_analysis_2026_05_04.pdf`.
 - For session-scoped files use the actual `session_id`, not a guess.
@@ -1711,8 +1726,8 @@ proactive:
 
 memory:
   enabled: bool                  (master switch for memory_search and memory pipeline)
-  max_items: int                 (default 200; cap on MEMORY.md before pruning)
-  prune_target: int              (default 135; how many items remain after a prune)
+  max_items: int                 (default 300; cap on MEMORY.md before pruning)
+  prune_target: int              (default 200; how many items remain after a prune)
   item_word_limit: int           (default 150; words per stored memory item)
   processing_threshold: int      (default 25; min total unprocessed events before a memory run fires)
 
@@ -1720,6 +1735,10 @@ context:                         (event-stream budget; a fold is decided on the 
                                   against the serving model's window less its output cap)
   keep_recent_tokens: int        (default 20000; most recent events kept verbatim after a fold,
                                   never more than half the room the model's budget leaves)
+  idle_fold_minutes: int         (default 60; the main session is folded once it has made no
+                                  model call for this long; 0 turns the idle fold off)
+  idle_fold_percent: int         (default 40; ...and the events a fold would collapse are at
+                                  least this percent of the model's input budget; 0 turns it off)
 
 model:
   llm_provider: any provider key registered in the code (see ## Models);
@@ -1729,8 +1748,6 @@ model:
   llm_model: string | null       (null = provider default; e.g. "claude-sonnet-5-5")
   vlm_model: string | null
   image_gen_model / video_gen_model: string | null
-  slow_mode: bool                (stored, but NOTHING throttles on it)
-  slow_mode_tpm_limit: int       (default 30000; likewise unused)
   fallback_providers: [string]   (default []; providers tried in order when the active one fails)
   context_window: int            (default 128000; the context window, in tokens, of a model the
                                   bundled model catalog does not list: local servers, custom
@@ -1783,6 +1800,14 @@ mini_browser:                    (hot-reloaded: applies at once, except headless
   max_running_browsers: int      (default 4, 1-12: session browsers running at once)
   locale: string                 ("" = the OS locale)
   channel: string                (default "chromium"; "" = Playwright's headless shell)
+
+desktop_mascot:                  (the CraftBot mascot on the user's desktop; the switch is Settings >
+                                  General > Show on the desktop. Hot-reloaded: applies at once)
+  on: bool                       (default false; turn it on or off only when the user asks)
+  size: "small" | "medium" | "large"        speaks: "need" | "done" | "news"
+  walks / hide_in_full_screen / private: bool   (defaults false / true / false; private =
+                                  not in shared screens)
+  shortcut: string               (default "Ctrl+Shift+Space"; "" = none)
 
 background_tasks:                (see ## Runs, Background tasks)
   max_per_session: int           (default 6: running tasks per session)
@@ -1932,7 +1957,7 @@ hard_completed_at: ISO timestamp | null
 soft_completed_at: ISO timestamp | null
 user_name: string
 agent_name: string
-agent_profile_picture: string | null
+mascot_colors: {body, accent} | null  colors of the CraftBot mascot, "#RRGGBB"
 
 This file is NOT hot-reloaded. It is managed by the onboarding flow.
 Do NOT edit this file as part of normal operation.
@@ -2978,8 +3003,6 @@ model:
   vlm_model:           string|null   null = use MODEL_REGISTRY default
   image_gen_model:     string|null   null = registry default
   video_gen_model:     string|null   null = registry default
-  slow_mode:           bool          stored, but NOTHING throttles on it
-  slow_mode_tpm_limit: int           likewise unused (default 30000)
 ```
 
 Full settings.json schema is in `## Configs`.
@@ -3078,9 +3101,9 @@ Before declaring the switch worked, verify. There's a built-in test using
 
 The cheapest verification is just sending a `send_message` and waiting for the reply to come back without `LLMConsecutiveFailureError`.
 
-### Slow mode (rate-limit handling)
+### Rate limits
 
-`slow_mode` / `slow_mode_tpm_limit` are stored and shown in Settings, but NOTHING throttles on them: setting them has no effect. If the user hits 429s (provider rate limit), the options are extra keys for the same provider (`extra_api_keys`) or other providers to fall back to (`model.fallback_providers`); see `## Configs`.
+When the provider rate-limits a request (429), the harness asks again by itself after growing pauses (2s up to a minute, about ten minutes in all) before the run stops with the error. If the user hits 429s often, the options are extra keys for the same provider (`extra_api_keys`) or other providers to fall back to (`model.fallback_providers`); see `## Configs`.
 
 ### Per-provider caching (KV cache strategy)
 
@@ -3350,12 +3373,12 @@ memory_search is for "what do I know about" questions. Grep is for "find this ex
 
 ### Memory pruning
 
-When MEMORY.md exceeds `memory.max_items` in settings.json (default 200), pruning kicks in:
+When MEMORY.md exceeds `memory.max_items` in settings.json (default 300), pruning kicks in:
 
 ```
 1. the pruning instruction is folded into the same memory-processing run
 2. processor keeps high-utility entries regardless of age, drops the least useful
-3. trims down to about memory.prune_target (default 135) items
+3. trims down to about memory.prune_target (default 200) items
 4. discarded entries are dropped (not archived)
 ```
 
@@ -3402,8 +3425,8 @@ In [app/config/settings.json](app/config/settings.json) `memory` block (see `## 
 memory.enabled            bool. If false, memory_search returns empty + no
                           pipeline runs. Pipeline trigger is skipped at the
                           react level (is_memory_enabled() check).
-memory.max_items          int (default 200). Trigger threshold for pruning.
-memory.prune_target       int (default 135). Target size after a prune.
+memory.max_items          int (default 300). Trigger threshold for pruning.
+memory.prune_target       int (default 200). Target size after a prune.
 memory.item_word_limit    int (default 150). Soft cap on words per stored item.
 memory.processing_threshold  int (default 25, max 100). Minimum unprocessed
                           events before the daily run proceeds; 0 = no minimum.
@@ -4729,7 +4752,6 @@ session                   work lane (main / chat / agent_app) with its own event
                           trigger queue, and workspace dir                                 ## Runtime
 set_requirement           action recording the deliverable contract for a run              ## Runs
 SKILL.md                  skill definition file with YAML frontmatter + body               ## Skills
-slow_mode                 settings.json flag throttling LLM requests                        ## Models
 SOUL.md                   personality file injected directly into system prompt            ## Self-Edit
 spawn_subagent            action delegating a self-contained job to a sub-agent            ## Sub-Agents
 stream_edit               preferred action for editing existing files                      ## Files

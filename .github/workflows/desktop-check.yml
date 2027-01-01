@@ -1,6 +1,7 @@
 name: Desktop app checks
 
-# Lint and tests for the CraftBot desktop app in desktop/ on pull requests,
+# Lint and tests for the CraftBot desktop app in desktop/, and the mascot on
+# the desktop (desktop/mascot), on pull requests,
 # so a failure shows up before release time. It builds no installers: those
 # are built only on a v* tag, by desktop.yml.
 #
@@ -56,9 +57,9 @@ jobs:
       - name: Lint
         working-directory: desktop
         run: |
-          cargo fmt -- --check
-          cargo clippy --release --all-targets -- -D warnings
+          cargo fmt --all -- --check
+          cargo clippy --workspace --release --all-targets -- -D warnings
 
       - name: Test
         working-directory: desktop
-        run: cargo test --release
+        run: cargo test --workspace --release

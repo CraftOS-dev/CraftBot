@@ -5,6 +5,8 @@
 # path actually resolves (environment.yml deliberately pins no Python packages).
 requests
 pyyaml
+# tomllib is in Python from 3.11 on.
+tomli; python_version < "3.11"
 loguru
 psutil
 nest-asyncio

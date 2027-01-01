@@ -18,7 +18,8 @@ from ... import (
     load_credential,
     register_client,
 )
-from ...helpers import arequest, request as http_request
+from ...contracts import SignedOut
+from ...helpers import arequest, failure, request as http_request
 from ...logger import get_logger
 from .formatting import to_plain_text
 
@@ -35,6 +36,9 @@ POLL_INTERVAL = 3
 RETRY_DELAY = 5
 
 
+_LOGIN_REFUSED = {"invalid_auth", "token_revoked", "token_expired", "account_inactive"}
+
+
 def _shape_slack(result: Dict[str, Any]) -> Dict[str, Any]:
     """Apply Slack's ``{ok: bool, ...}`` envelope to an ``arequest``/``request`` result.
 
@@ -45,7 +49,10 @@ def _shape_slack(result: Dict[str, Any]) -> Dict[str, Any]:
         return result
     body = result["result"]
     if not body.get("ok"):
-        return {"error": body.get("error", "Unknown error"), "details": body}
+        error = body.get("error", "Unknown error")
+        if error in _LOGIN_REFUSED:
+            body = {**body, "status": 401}  # Slack answers these with HTTP 200
+        return {"error": error, "details": body}
     return body
 
 
@@ -215,6 +222,9 @@ class SlackClient(BasePlatformClient):
                     "GET", "conversations.list", self._headers(), params=params
                 )
                 if "error" in data:
+                    error = failure(data)
+                    if isinstance(error, SignedOut):
+                        raise error
                     break
                 for ch in data.get("channels", []):
                     if ch.get("is_member") or ch.get("is_im") or ch.get("is_mpim"):

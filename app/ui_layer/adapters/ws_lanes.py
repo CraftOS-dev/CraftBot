@@ -42,14 +42,23 @@ _TYPE_LANES = {
     "session_stop": "session_stop",
     "background_task_stop": "session_stop",
     "session_list": "sessions",
+    # Copies files: other session work does not wait for it.
+    "session_fork": "session_fork",
     "session_previews": "session_previews",
+    # A slow disk or network drive never holds up anything else.
+    "folder_browse": "folder_browse",
     "enhance_prompt": "enhance",
     "check_update": "update",
     "do_update": "update",
+    # The choice while an update waits: never behind an update check.
+    "update_now": "update_choice",
+    "update_cancel": "update_choice",
     "playbook_list": "playbooks",
     "open_file": "os",
     "open_folder": "os",
     "command_list": "skills",
+    "desktop_open": "os",
+    "desktop_shortcut": "settings",
     "create_skill_from_session": "skills",
     "reset": "reset",
     "usage_stats_get": "usage_stats",
@@ -70,6 +79,7 @@ _TYPE_LANES = {
 # Message-type prefix → lane; first match wins.
 _PREFIX_LANES = (
     ("agent_app_", "agent_app"),
+    ("agent_import_", "agent_import"),
     ("file_", "workspace"),
     ("memory_", "memory"),
     ("skill_", "skills"),
@@ -82,14 +92,12 @@ _PREFIX_LANES = (
     ("provider_", "model"),
     ("ollama_", "model"),
     ("openrouter_", "model"),
-    ("slow_mode_", "model"),
     ("decision_reasoning_", "model"),
     ("local_llm_", "local_llm"),
     ("onboarding_", "onboarding"),
     ("settings_", "settings"),
     ("phone_", "phone"),
     ("agent_file_", "settings"),
-    ("agent_profile_picture_", "settings"),
     # The password vault before the general Mini Browser prefix.
     ("mini_browser_vault_", "mini_browser_vault"),
     ("mini_browser_", "mini_browser"),

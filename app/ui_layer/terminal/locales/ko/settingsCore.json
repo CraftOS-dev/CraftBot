@@ -43,22 +43,12 @@
     "language": "언어",
     "languagePicker": "인터페이스 언어",
     "languageSaved": "언어를 저장했습니다",
+    "keepAwake": "컴퓨터 절전 모드 방지",
+    "keepAwakeWorking": "CraftBot이 작업하는 동안",
+    "keepAwakeAlways": "항상",
+    "keepAwakeNever": "사용 안 함",
+    "keepAwakeSaved": "설정이 저장되었습니다",
     "saveFailed": "저장할 수 없습니다: {{error}}",
-    "avatar": {
-      "label": "아바타 파일",
-      "action": "아바타 변경",
-      "custom": "사용자 지정 사진 · x 제거",
-      "default": "기본 사진",
-      "pathPlaceholder": "PNG, JPG, WEBP 또는 GIF 파일 경로(최대 5MB)",
-      "badType": "아바타는 PNG, JPG, WEBP 또는 GIF 파일이어야 합니다",
-      "tooBig": "아바타 파일이 5MB보다 큽니다",
-      "unreadable": "파일을 읽을 수 없습니다: {{error}}",
-      "uploading": "업로드 중...",
-      "uploaded": "아바타를 업데이트했습니다",
-      "removed": "아바타를 제거했습니다",
-      "removeConfirm": "사용자 지정 아바타를 제거할까요?",
-      "failed": "아바타를 변경하지 못했습니다: {{error}}"
-    },
     "files": {
       "title": "에이전트 파일",
       "aside": "Enter로 편집기 열기",
@@ -97,6 +87,10 @@
       "updateTo": "v{{version}}(으)로 업데이트",
       "updateLatest": "최신 버전으로 업데이트",
       "updating": "업데이트 중...",
+      "waiting_one": "채팅 {{count}}개의 작업이 끝나기를 기다리고 있습니다. 그 후 업데이트가 시작됩니다.",
+      "waiting_other": "채팅 {{count}}개의 작업이 끝나기를 기다리고 있습니다. 그 후 업데이트가 시작됩니다.",
+      "updateNow": "지금 업데이트",
+      "cancel": "업데이트 취소",
       "confirm": "CraftBot을 v{{version}}(으)로 업데이트할까요? 업데이트가 끝나면 다시 시작됩니다.",
       "confirmMain": "CraftBot을 main의 최신 변경 사항으로 업데이트할까요? 업데이트가 끝나면 다시 시작됩니다."
     },
@@ -319,13 +313,6 @@
       "title": "동영상 생성",
       "picker": "동영상 생성 공급자",
       "save": "동영상 설정 저장"
-    },
-    "slow": {
-      "label": "느린 모드",
-      "desc": "속도 제한을 넘지 않도록 요청 사이에 기다립니다",
-      "enabled": "느린 모드 켜짐",
-      "disabled": "느린 모드 꺼짐",
-      "failed": "느린 모드를 변경할 수 없습니다"
     },
     "reasoning": {
       "label": "단계별 이유",
@@ -593,6 +580,9 @@
       },
       "network_guard": {
         "label": "로컬 네트워크 요청 차단"
+      },
+      "allow_other_apps": {
+        "label": "다른 앱의 CraftBot 사용 허용(ACP)"
       },
       "scrub_child_env": {
         "label": "도구에서 API 키 숨기기"

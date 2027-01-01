@@ -55,16 +55,15 @@ class OutlookListener:
 
         # Same connectivity/token sanity check the start_listening
         # performed (also warms the access token via the credential binding).
-        try:
-            profile = await client._async_get_profile()
-            email_addr = profile.get("mail") or profile.get("userPrincipalName", "")
-            logger.info(f"[OUTLOOK] listener connected as: {email_addr}")
-        except Exception as e:
-            raise RuntimeError(f"Failed to connect to Outlook: {e}")
+        profile = await client._async_get_profile()
+        email_addr = profile.get("mail") or profile.get("userPrincipalName", "")
+        logger.info(f"[OUTLOOK] listener connected as: {email_addr}")
 
         saved = self._initial_cursor or {}
         last_poll_time = saved.get("last_poll_time")
-        if last_poll_time:
+        if client._last_poll_time:
+            pass  # The poll loop ended and is started again: carry on.
+        elif last_poll_time:
             # Resume: keep the persisted receivedDateTime watermark so mail
             # that arrived while we were down is still delivered; seen ids
             # stop the overlapping window from double-emitting.

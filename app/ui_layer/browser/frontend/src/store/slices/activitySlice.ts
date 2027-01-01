@@ -130,6 +130,10 @@ register('action_add', (data, dispatch) => {
   dispatch(addOrUpdate(data as ActionItem))
 })
 
+register('session_forked', (data, dispatch) => {
+  for (const item of (data as { actions: ActionItem[] }).actions) dispatch(addOrUpdate(item))
+})
+
 register('action_update', (data, dispatch) => {
   dispatch(updateItem(data as {
     id: string

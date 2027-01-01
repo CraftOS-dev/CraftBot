@@ -16,6 +16,7 @@ import type errors from '../locales/en/errors.json'
 import type memory from '../locales/en/memory.json'
 import type tour from '../locales/en/tour.json'
 import type minibrowser from '../locales/en/minibrowser.json'
+import type desktop from '../locales/en/desktop.json'
 
 declare module 'i18next' {
   interface CustomTypeOptions {
@@ -34,6 +35,7 @@ declare module 'i18next' {
       memory: typeof memory
       tour: typeof tour
       minibrowser: typeof minibrowser
+      desktop: typeof desktop
     }
   }
 }

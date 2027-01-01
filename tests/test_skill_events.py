@@ -240,7 +240,7 @@ def test_the_token_count_stays_exact_across_folds(sessions):
         assert stream._total_tokens == sum(
             get_cached_token_count(r) for r in stream.tail_events
         )
-    assert stream.loaded_skill_tokens() == get_cached_token_count(
+    assert stream.loaded_instruction_tokens() == get_cached_token_count(
         _skill_events(stream)[0]
     )
 
@@ -291,8 +291,8 @@ def test_boot_gives_a_loaded_skill_its_instructions_once(sessions):
     session.selected_skills.append("pdf")  # saved before skills were events
     assert _skill_events(stream) == []
 
-    sessions.manager.restore_skill_instructions()
-    sessions.manager.restore_skill_instructions()
+    sessions.manager.restore_instructions()
+    sessions.manager.restore_instructions()
     assert [r.event.skill_name for r in _skill_events(stream)] == ["pdf"]
 
 

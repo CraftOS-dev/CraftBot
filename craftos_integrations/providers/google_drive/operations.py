@@ -171,6 +171,7 @@ def build_operations() -> List[Operation]:
             tags=("google_drive_files", "google_drive"),
             unwrap_envelope=True,
             fail_message="Failed to upload file.",
+            local_paths=("file_path",),
             input_schema={
                 "file_path": {
                     "type": "string",
@@ -215,6 +216,7 @@ def build_operations() -> List[Operation]:
             tags=("google_drive_files",),
             unwrap_envelope=True,
             fail_message="Failed to update file content.",
+            local_paths=("file_path",),
             input_schema={
                 "file_id": {
                     "type": "string",
@@ -253,6 +255,7 @@ def build_operations() -> List[Operation]:
             tags=("google_drive_files", "google_drive"),
             unwrap_envelope=True,
             fail_message="Failed to download file.",
+            local_paths=("save_to",),
             input_schema={
                 "file_id": {
                     "type": "string",
@@ -285,6 +288,7 @@ def build_operations() -> List[Operation]:
             tags=("google_drive_files", "google_drive"),
             unwrap_envelope=True,
             fail_message="Failed to export file.",
+            local_paths=("save_to",),
             input_schema={
                 "file_id": {
                     "type": "string",

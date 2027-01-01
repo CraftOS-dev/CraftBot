@@ -71,3 +71,31 @@ test('the top bar holds the menu button and the page\'s own controls; the side p
   await tab.click()
   await expect(page.getByRole('heading', { name: /^Skills/ })).toBeVisible()
 })
+
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test('the "+" menu opens the project folder menu, and its first touch picks nothing', async ({ page }) => {
+    await open(page, 390, '/session/new', 'mobile-layout')
+    await page.evaluate(() => (window as any).panelReceive({ type: 'session_list', data: { sessions: ['one', 'two', 'three'].map(id => (
+      { id, type: 'chat', title: id, createdAt: '2026-10-26', lastActiveAt: '2026-10-26', shownAppKey: null, linkedAppKeys: [], projectFolder: `C:/work/${id}` })) } }))
+    await button(page, 'Attach and tools').tap()
+    const row = page.getByRole('button', { name: /^Project folder/ })
+    await row.tap()
+    const menu = page.getByRole('menu', { name: 'Project folder' })
+    await expect(menu).toBeVisible()
+    await expect(row).toHaveText('Project folder')
+    const box = (await menu.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+
+    await menu.getByRole('menuitem', { name: /two/ }).tap()
+    await expect(menu).toHaveCount(0)
+    await button(page, 'Attach and tools').tap()
+    await expect(row).toContainText('two')
+    await row.tap()
+    await menu.getByRole('menuitem', { name: /^Choose a folder/ }).tap()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    expect(await page.evaluate(() => (window as any).panelRequests.some((r: any) => r.type === 'folder_browse'))).toBe(true)
+  })
+})

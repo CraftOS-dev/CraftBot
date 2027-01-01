@@ -98,7 +98,7 @@ export function renderMessage(message: ChatMessage, columns: number): string[] {
   const inner = messageTextColumns(columns)
   let body = renderMarkdown(message.content ?? '', inner)
   if (message.style === 'error') body = body.map(l => tone.error(l))
-  else if (message.style === 'system' || message.style === 'info') body = body.map(l => tone.muted(l))
+  else if (message.style === 'system' || message.style === 'info' || message.style === 'fork') body = body.map(l => tone.muted(l))
 
   // What hangs under the text: references, files, the answer given, outputs, details.
   const extra: string[] = []

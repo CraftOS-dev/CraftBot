@@ -6,6 +6,9 @@ import {
   Trash2,
   RotateCcw,
   Braces,
+  LogIn,
+  LogOut,
+  X,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button, IconButton, ConfirmModal, Modal, ModalBody, ModalFooter } from '../../components/ui'
@@ -62,6 +65,10 @@ export function MCPSettings() {
   const [customJsonConfig, setCustomJsonConfig] = useState('')
   const [isAdding, setIsAdding] = useState(false)
 
+  // Servers whose sign-in this view started, and which wait for the user in
+  // the browser.
+  const [signingIn, setSigningIn] = useState<string[]>([])
+
   // Form editor (add / edit one server)
   const [editor, setEditor] = useState<EditorState>(null)
   const closeEditor = useCallback(() => setEditor(null), [])
@@ -93,6 +100,14 @@ export function MCPSettings() {
       onMessage('mcp_disable', (data: unknown) => {
         const d = data as { success: boolean; error?: string }
         if (!d.success) showToast('error', d.error || t('settings:mcp.toast.disableFailed'))
+      }),
+      onMessage('mcp_sign_in', (data: unknown) => {
+        const d = data as { success: boolean; cancelled: boolean; to_do?: string; name: string }
+        setSigningIn(names => names.filter(name => name !== d.name))
+        if (d.success) showToast('success', t('settings:mcp.signedIn', { name: d.name }))
+        // Trying again would not help: it stays until the user has read it.
+        else if (d.to_do) showToast('error', t('settings:mcp.signInToDo', { name: d.name }), undefined, { detail: d.to_do, sticky: true })
+        else if (!d.cancelled) showToast('error', t('settings:mcp.signInFailed', { name: d.name }))
       }),
       onMessage('mcp_remove', (data: unknown) => {
         const d = data as { success: boolean; message?: string; error?: string }
@@ -146,6 +161,11 @@ export function MCPSettings() {
     dispatch(setMcpEnabled({ name, enabled }))
   }
 
+  const handleSignIn = (name: string) => {
+    setSigningIn(names => [...names, name])
+    send('mcp_sign_in', { name })
+  }
+
   const handleRemoveServer = (name: string) => {
     confirm({
       title: t('settings:mcp.removeConfirmTitle'),
@@ -179,6 +199,8 @@ export function MCPSettings() {
     if (item.needs_config) lines.push(t('settings:mcp.needsConfig'))
     // Settings > Security did not start it; the reason says what to do.
     if (item.held_back) lines.push(item.held_back)
+    // The row's Sign in button says it.
+    else if (item.sign_in === 'required') return lines.length > 0 ? lines : undefined
     else if (item.enabled && item.status && !item.status.connected && item.status.error) {
       lines.push(t('settings:mcp.connectFailed', { error: item.status.error }))
     }
@@ -237,6 +259,29 @@ export function MCPSettings() {
               warning={warningFor(item)}
               muted={!item.enabled}
             >
+              {signingIn.includes(item.name) ? (
+                <Button
+                  variant="secondary"
+                  icon={<X size={14} />}
+                  onClick={() => send('mcp_sign_in_cancel', { name: item.name })}
+                >
+                  {t('settings:mcp.cancelSignIn')}
+                </Button>
+              ) : item.enabled && item.sign_in === 'required' ? (
+                <Button
+                  variant="primary"
+                  icon={<LogIn size={14} />}
+                  onClick={() => handleSignIn(item.name)}
+                >
+                  {t('settings:mcp.signIn')}
+                </Button>
+              ) : item.sign_in === 'signed_in' ? (
+                <IconButton
+                  icon={<LogOut size={16} />}
+                  tooltip={t('settings:mcp.signOut')}
+                  onClick={() => send('mcp_sign_out', { name: item.name })}
+                />
+              ) : null}
               {!item.invalid && (
                 <IconButton
                   icon={<Edit2 size={16} />}

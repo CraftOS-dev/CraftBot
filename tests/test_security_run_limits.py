@@ -51,7 +51,7 @@ def _gate(answer=None):
                     approvals.resolve, message["data"]["id"], answer
                 )
 
-        approvals.attach_ui(notify, lambda: True)
+        approvals.attach_ui(notify, lambda session_id: True)
     return SecurityGate(approvals, runs), runs, asked
 
 

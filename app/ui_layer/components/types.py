@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 import time
+import uuid
 
 
 @dataclass
@@ -22,6 +23,8 @@ class Attachment:
         url: URL to access the file (for browser display)
         width: Width of a picture in pixels, 0 when unknown
         height: Height of a picture in pixels, 0 when unknown
+        source: Where the file came from, when ``path`` is a copy of one
+            outside the workspace. For apps on this computer that open it.
     """
 
     name: str
@@ -31,6 +34,7 @@ class Attachment:
     url: str
     width: int = 0
     height: int = 0
+    source: str = ""
 
 
 @dataclass
@@ -125,7 +129,9 @@ class ChatMessage:
     def __post_init__(self) -> None:
         """Generate message_id if not provided; normalize session id."""
         if self.message_id is None:
-            self.message_id = f"{self.sender}:{self.timestamp}"
+            # Not the time alone: two chats can get a message in the same
+            # moment, and storage keeps one message for each id.
+            self.message_id = f"{self.sender}:{self.timestamp}:{uuid.uuid4().hex[:12]}"
         if not self.session_id:
             self.session_id = "main"
 
@@ -151,6 +157,7 @@ class ChatMessage:
                     "type": att.type,
                     "size": att.size,
                     "url": att.url,
+                    **({"source": att.source} if att.source else {}),
                     # A picture's size lets the browser give it its final
                     # shape in the chat before the file has loaded.
                     **(

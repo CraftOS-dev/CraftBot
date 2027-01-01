@@ -1,0 +1,55 @@
+{
+  "close": "關閉",
+  "reply": "回覆",
+  "openChat": "開啟對話",
+  "modelSettings": "模型設定",
+  "works": "工作中",
+  "severalWork": "{{number}} 個對話正在工作",
+  "waiting": "{{number}} 項等待中",
+  "hint": "{{name}}。點擊提問，停留顯示選單",
+  "bye": "再見。你可以在設定中重新開啟我。",
+  "menu": {
+    "ask": "提問",
+    "chats": "對話",
+    "apps": "應用",
+    "hide": "隱藏",
+    "settings": "設定",
+    "quiet": "安靜"
+  },
+  "ask": {
+    "to": "傳送到",
+    "main": "主對話",
+    "newChat": "新對話",
+    "placeholder": "我能幫你做什麼？",
+    "part": "給它看螢幕的一部分",
+    "partName": "螢幕的一部分"
+  },
+  "chats": {
+    "working": "工作中",
+    "needsYou": "需要你",
+    "stop": "停止",
+    "empty": "還沒有訊息"
+  },
+  "apps": {
+    "running": "執行中",
+    "stopped": "已停止",
+    "empty": "還沒有 Agent App"
+  },
+  "quiet": {
+    "hour": "1 小時",
+    "tomorrow": "到明天",
+    "end": "直到我結束",
+    "off": "結束安靜"
+  },
+  "settings": {
+    "size": "大小",
+    "small": "小",
+    "medium": "中",
+    "large": "大",
+    "walks": "四處走動",
+    "all": "全部設定"
+  },
+  "allow": {
+    "title": "{{app}} 想給我一個任務"
+  }
+}

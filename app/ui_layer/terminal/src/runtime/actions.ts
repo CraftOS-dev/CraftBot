@@ -6,6 +6,8 @@ import { persistentStorage } from '../platform/globals'
 import { send } from '../state/hooks'
 import { store } from '../state/store'
 import { closeAllScreens, setActiveSession } from '../state/tuiSlice'
+import { UI_STATE } from '../../../browser/frontend/src/store/uiState'
+import { setUiState } from '../../../browser/frontend/src/store/slices/uiSlice'
 import { setBusyProgress } from '../caps/terminal'
 
 let quitting = false
@@ -34,8 +36,10 @@ export function requestQuit(exit: (value?: unknown) => void): void {
   }
 }
 
-/** Open a fresh chat; the backend creates it with the first message. */
+/** Open a fresh chat; the backend creates it with the first message. In a
+ *  client opened for a project (`--folder`), it works in that folder. */
 export function startNewChat(): void {
   store.dispatch(closeAllScreens())
+  store.dispatch(setUiState(UI_STATE.chat.draftProjectFolder('new'), config().folder))
   store.dispatch(setActiveSession('new'))
 }

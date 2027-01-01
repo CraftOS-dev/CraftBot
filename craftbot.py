@@ -17,7 +17,12 @@ Commands:
     python craftbot.py tui [options]      Open the terminal edition in this console,
                                           starting CraftBot in the background first
                                           if it is not running; --message TEXT opens
-                                          a new chat with that message
+                                          a new chat with that message, --folder PATH
+                                          a new chat that works in that project folder
+    python craftbot.py acp                Serve another app (an editor, an agent
+                                          manager) that starts CraftBot as its agent
+                                          over the Agent Client Protocol; --setup
+                                          sets CraftBot up in this console
     python craftbot.py install [options]  Register for auto-start on boot/login
     python craftbot.py autostart enable   Enable automatic startup at login
     python craftbot.py autostart disable  Disable automatic startup (keep installed)
@@ -871,8 +876,11 @@ def _child_env() -> dict:
     return env
 
 
-def cmd_start(extra_args: List[str]) -> bool:
+def cmd_start(extra_args: List[str], *, desktop_icon: bool = True) -> bool:
     """Start CraftBot as a detached background process.
+
+    ``desktop_icon``: also put CraftBot's icon on the desktop. Not when
+    another app starts it for itself.
 
     Returns True once the UI answers, or while the process is alive but still
     starting when the wait runs out. False when it exits first: then the last
@@ -997,7 +1005,9 @@ def cmd_start(extra_args: List[str]) -> bool:
     print(f"  {DIM}░░{RESET} {ORANGE}{browser_url}{RESET}")
 
     # Create a desktop shortcut so the user can reopen the browser anytime
-    if _PLATFORM == "win32":
+    if not desktop_icon:
+        pass
+    elif _PLATFORM == "win32":
         _create_desktop_shortcut_windows(extra_args)
     else:
         _create_desktop_shortcut_unix(extra_args)
@@ -1036,11 +1046,23 @@ def cmd_tui(extra_args: List[str]) -> int:
 
     `--message TEXT` opens a new chat with that message once the agent is
     ready (after onboarding, if it still needs it), as a launcher passes one.
+    `--folder PATH` opens a new chat that works in that project folder.
+    `--setup` shows only the setup and ends when it is done.
     """
     from app import edition, node_runtime
 
     message, extra_args = _take_value(extra_args, "--message")
-    message_args = ["--message", message] if message and message.strip() else []
+    folder, extra_args = _take_value(extra_args, "--folder")
+    client_args = ["--message", message] if message and message.strip() else []
+    if folder and folder.strip():
+        folder = os.path.abspath(os.path.expanduser(folder))
+        if not os.path.isdir(folder):
+            print(f"  {RED}✗{RESET} {WHITE}This folder does not exist: {folder}{RESET}")
+            return 1
+        client_args += ["--folder", folder]
+    if "--setup" in extra_args:
+        extra_args = [a for a in extra_args if a != "--setup"]
+        client_args.append("--setup")
 
     ui = _instance.read_ui()
     if ui is None or not _instance.http_answers(str(ui["url"])):
@@ -1082,12 +1104,108 @@ def cmd_tui(extra_args: List[str]) -> int:
                 str(paths.STATE_ROOT),
                 "--log",
                 LOG_FILE,
-                *message_args,
+                *client_args,
             ],
             env=node_runtime.child_env(),
         ).returncode
     except KeyboardInterrupt:
         return 130
+
+
+def cmd_acp(args: List[str]) -> int:
+    """CraftBot as an agent in another app (Agent Client Protocol).
+
+    The app starts this command and talks to it over stdin and stdout, so
+    nothing here may print to stdout before the bridge (app/ui_layer/acp)
+    runs. The bridge calls it back with `--start` when CraftBot does not run.
+    `--setup` is for a terminal: an app offers it to the user before CraftBot
+    is set up.
+    """
+    import json
+
+    if "--setup" in args or "--start" in args:
+        # The edition with the browser interface, also for the setup in the
+        # terminal: CraftBot goes on running, and the user opens it there.
+        url, started = _running_or_start(
+            [],
+            lambda text: None,
+            lambda: cmd_start(["--no-open-browser"], desktop_icon=False),
+        )
+        if not (url or started):
+            return 1
+        if "--start" in args:
+            return 0
+        code = cmd_tui(["--setup"])
+        if code:
+            return code
+        # The client also ends without an error when the user closes it early.
+        if not _is_set_up():
+            print(
+                f"  {WHITE}The setup is not finished. To go on with it, run this "
+                f"command again.{RESET}"
+            )
+            return 1
+        print(
+            f"  {GREEN}▸{RESET} {WHITE}CraftBot is set up. Go back to your app.{RESET}"
+        )
+        return 0
+
+    from app import node_runtime
+
+    node = node_runtime.node_cmd()
+    if not node:
+        print(
+            "Node.js 24 or later is required. Run `craftbot install` to set it up.",
+            file=sys.stderr,
+        )
+        return 1
+    # The version this code ships as, also in a source checkout.
+    with open(
+        os.path.join(BASE_DIR, "app", "config", "settings.default.json"),
+        encoding="utf-8",
+    ) as defaults:
+        version = str(json.load(defaults).get("version") or "")
+    launcher = {
+        "program": _installed_python(),
+        "args": [os.path.join(BASE_DIR, "craftbot.py")],
+        "cwd": BASE_DIR,
+    }
+    command = [
+        node,
+        os.path.join(BASE_DIR, "app", "ui_layer", "acp", "main.mjs"),
+        "--state-dir",
+        str(paths.STATE_ROOT),
+        "--launcher",
+        json.dumps(launcher),
+        "--version",
+        version,
+    ]
+    env = {**_child_env(), **node_runtime.path_env()}
+    if _PLATFORM != "win32":
+        # The app's signals and pipes then belong to the bridge itself.
+        os.execve(node, command, env)
+    import ctypes
+
+    # An app can start this without a console: Windows would then open one for
+    # Node, in a window of its own. Node with a hidden console of its own gets
+    # the app's pipes only when they are named.
+    hidden = {} if ctypes.windll.kernel32.GetConsoleWindow() else _quiet_windows_flags()
+    pipes = {"stdin": sys.stdin, "stdout": sys.stdout, "stderr": sys.stderr}
+    try:
+        return subprocess.run(command, env=env, **pipes, **hidden).returncode
+    except KeyboardInterrupt:
+        return 130
+
+
+def _is_set_up() -> bool:
+    """Whether the user finished the first setup of this CraftBot."""
+    import json
+
+    saved = paths.STATE_ROOT / "app" / "config" / "onboarding_config.json"
+    try:
+        return bool(json.loads(saved.read_text(encoding="utf-8"))["hard_completed"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def _running_ui_url(args: List[str]) -> Optional[str]:
@@ -1176,16 +1294,19 @@ def _start_failure() -> str:
     return f"{detail}\n\nFull log: {LOG_FILE}"
 
 
-def _open_or_start(args: List[str], status) -> tuple:
-    """(ok, failure detail): open CraftBot, starting it first if needed."""
+def _running_or_start(
+    args: List[str], status, start: Callable[[], bool]
+) -> Tuple[Optional[str], bool]:
+    """(address, started): the CraftBot that runs, or that is starting
+    already; else start it with ``start``. Several callers at once start it
+    once. (None, False): it could not be started."""
     url = _running_ui_url(args)
     if url is None:
         pid = _owned_pid()
         if pid is not None:
             url = _wait_for_running(pid, args, status)
     if url:
-        _open_browser_detached(url)
-        return True, None
+        return url, False
 
     other_click = _claim_start()
     if other_click is not None:
@@ -1195,19 +1316,24 @@ def _open_or_start(args: List[str], status) -> tuple:
         url = _wait_for_running(other_click, args, status)
         if url is None and _owned_pid() is not None:
             url = _wait_for_running(_owned_pid(), args, status)
-        if url:
-            _open_browser_detached(url)
-            return True, None
-        return False, _start_failure()
+        return url, False
 
     try:
         status("Starting CraftBot. Your browser opens when it is ready.")
-        # cmd_start opens the browser itself once the UI answers.
-        if cmd_start(_port_args(args)):
-            return True, None
-        return False, _start_failure()
+        return None, start()
     finally:
         _release_start()
+
+
+def _open_or_start(args: List[str], status) -> tuple:
+    """(ok, failure detail): open CraftBot, starting it first if needed."""
+    # cmd_start opens the browser itself once the UI answers.
+    url, started = _running_or_start(args, status, lambda: cmd_start(_port_args(args)))
+    if url:
+        _open_browser_detached(url)
+    if url or started:
+        return True, None
+    return False, _start_failure()
 
 
 def _has_console() -> bool:
@@ -2053,6 +2179,8 @@ def _install_linux(run_args: List[str]) -> bool:
     service_dir = os.path.expanduser("~/.config/systemd/user")
     os.makedirs(service_dir, exist_ok=True)
 
+    from app.supervisor import EXIT_GAVE_UP
+
     service_file = os.path.join(service_dir, f"{SYSTEMD_SERVICE}.service")
     command = _autostart_launch(run_args)
     if not command:
@@ -2080,6 +2208,7 @@ ExecStart={exec_start}
 WorkingDirectory={_startup.systemd_path(directory)}
 Restart=on-failure
 RestartSec=5
+RestartPreventExitStatus={EXIT_GAVE_UP}
 {environment}
 
 [Install]
@@ -3096,6 +3225,9 @@ def main() -> None:
 
     elif command == "tui":
         sys.exit(cmd_tui(rest))
+
+    elif command == "acp":
+        sys.exit(cmd_acp(rest))
 
     elif command == "status":
         cmd_status(rest)

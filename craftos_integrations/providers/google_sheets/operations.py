@@ -159,6 +159,7 @@ def _files() -> List[Operation]:
             description="Turn a local Excel, CSV or ODS file into a spreadsheet.",
             tags=(FILES, MAIN),
             parallelizable=False,
+            local_paths=("file",),
             input_schema={
                 "file": _p("string", "Local file.", "C:/data/leads.xlsx", True),
                 "name": _p("string", "Name (default: the file's).", "Leads"),
@@ -174,6 +175,7 @@ def _files() -> List[Operation]:
             ),
             tags=(FILES, MAIN),
             parallelizable=False,
+            local_paths=("file",),
             input_schema={
                 **_BOOK,
                 "file": _p("string", "New file.", "C:/data/sales.xlsx", True),
@@ -299,6 +301,7 @@ def _values() -> List[Operation]:
             description="Load a local CSV file into a sheet.",
             tags=(VALUES,),
             parallelizable=False,
+            local_paths=("file",),
             input_schema={
                 **_BOOK,
                 "file": _p("string", "Local file.", "C:/data/leads.csv", True),

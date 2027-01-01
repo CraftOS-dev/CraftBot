@@ -840,6 +840,7 @@ def _assets() -> List[Operation]:
             description="Add local pictures beside search ads (square or wide).",
             tags=(ASSETS,),
             parallelizable=False,
+            local_paths=("files",),
             input_schema={
                 "files": _p("array", "PNG or JPG files.", ["C:/ads/shoe.jpg"], True),
                 **_CUSTOMER,

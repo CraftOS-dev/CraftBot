@@ -177,11 +177,6 @@ export const RESOURCES = {
     pollWhileVisible: 30_000,
     request: (send) => send({ type: 'model_settings_get' }),
   },
-  slowMode: {
-    key: 'slowMode',
-    resource: 'model_settings',
-    request: (send) => send({ type: 'slow_mode_get' }),
-  },
   /** Step reasoning. Its default follows the LLM provider, so a provider
    *  change (a model_settings change) refetches it. */
   decisionReasoning: {

@@ -59,12 +59,18 @@ export function onDraftSession(listener: (draftId: string, sessionId: string) =>
 }
 
 /** What a draft's first message adds: the effort chosen for it (none when
- *  untouched: the model's default applies) and the Agent App it is for. */
+ *  untouched: the model's default applies), its project folder and the Agent
+ *  App it is for. */
 function draftFields(sessionId: string): Record<string, unknown> {
   if (!isDraftSession(sessionId)) return {}
   const effort = selectUiState(store.getState(), UI_STATE.chat.draftReasoningEffort(sessionId))
+  const projectFolder = selectUiState(store.getState(), UI_STATE.chat.draftProjectFolder(sessionId))
   const agentApp = draftSessionApp(sessionId)
-  return { ...(effort === null ? {} : { reasoningEffort: effort }), ...(agentApp ? { agentApp } : {}) }
+  return {
+    ...(effort === null ? {} : { reasoningEffort: effort }),
+    ...(projectFolder && !agentApp ? { projectFolder } : {}),
+    ...(agentApp ? { agentApp } : {}),
+  }
 }
 
 /** The comments on passages that go with a session's next message. */
@@ -91,11 +97,20 @@ onInboundMessage(msg => {
   store.dispatch(setSessionRunState({ sessionId: d.session.id, state: d.startsRun === false ? 'idle' : 'running' }))
   // The session holds the draft's effort now; the next draft starts untouched.
   store.dispatch(resetUiState(UI_STATE.chat.draftReasoningEffort(draft)))
+  store.dispatch(resetUiState(UI_STATE.chat.draftProjectFolder(draft)))
   if (store.getState().tui.activeSessionId === draft) {
     adoptSession(draft, d.session.id)
     store.dispatch(setActiveSession(d.session.id))
   }
   for (const listener of [...draftListeners]) listener(draft, d.session.id)
+})
+
+// A fork (/fork) opens where the original is open. The shared store slices
+// hold the copy already.
+onInboundMessage(msg => {
+  if (msg.type !== 'session_forked') return
+  const { session, sourceId } = msg.data as { session: { id: string }; sourceId: string }
+  if (store.getState().tui.activeSessionId === sourceId) store.dispatch(setActiveSession(session.id))
 })
 
 /** Sends that may still be rejected: their payload, and the run state before them. */

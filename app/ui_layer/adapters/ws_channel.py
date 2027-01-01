@@ -34,8 +34,8 @@ class ClientChannel:
         self._queue: "asyncio.Queue[str]" = asyncio.Queue()
         self._closed = False
         self._writer = asyncio.create_task(self._write_loop())
-        # Declared by the client's ``client_hello`` (the terminal client sends
-        # one; the browser never does). Messages gated on a capability go only
+        # Declared by the client's ``client_hello`` (the terminal client, the
+        # desktop app and the desktop mascot send one; the browser never does). Messages gated on a capability go only
         # to channels that declared it, so a client that never says hello
         # receives exactly the frames it always did.
         self.client: str = ""

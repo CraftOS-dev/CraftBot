@@ -3,6 +3,10 @@
     "today": "Hari ini",
     "yesterday": "Kemarin"
   },
+  "fork": {
+    "from": "Dicabangkan dari {{title}}",
+    "fromUnknown": "Dicabangkan dari obrolan lain"
+  },
   "unread": {
     "aria": "Pesan baru",
     "label": "Baru"
@@ -32,6 +36,24 @@
     "stopping": "Menghentikan…",
     "stopRun": "Hentikan proses",
     "stoppingRun": "Menghentikan proses"
+  },
+  "projectFolder": {
+    "picker": "Folder proyek",
+    "hint": "CraftBot membaca dan mengubah file di folder ini, serta menjalankan perintah di dalamnya.",
+    "recent": "Folder terbaru",
+    "none": "Tanpa folder proyek",
+    "choose": "Pilih folder…",
+    "fixed": "Folder proyek sebuah chat tidak dapat diubah. Untuk bekerja di folder lain, mulai chat baru.",
+    "title": "Pilih folder proyek",
+    "path": "Lokasi folder",
+    "go": "Buka",
+    "up": "Folder induk",
+    "home": "Folder beranda",
+    "empty": "Folder ini tidak berisi folder lain.",
+    "loading": "Memuat folder…",
+    "more": "{{value}} folder lain tidak ditampilkan. Masukkan lokasinya di atas untuk membukanya.",
+    "use": "Gunakan folder ini",
+    "failed": "CraftBot tidak terhubung. Coba lagi setelah koneksi pulih."
   },
   "reasoning": {
     "title": "Penalaran",
@@ -135,6 +157,8 @@
     "showMessage": "Tampilkan pesan",
     "selectResponse": "Silakan pilih respons untuk melanjutkan:",
     "replyTooltip": "Balas pesan ini",
+    "forkTooltip": "Cabangkan obrolan dari pesan ini",
+    "forkFailed": "Obrolan tidak dapat dicabangkan.",
     "copyTooltip": "Salin pesan",
     "copiedTooltip": "Tersalin!"
   },

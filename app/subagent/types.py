@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import List, Optional
 
+from app.session.project_folder import Project
 from app.subagent.worktree import Worktree
 
 
@@ -42,6 +43,10 @@ class SubAgent:
     # works on in a git worktree of its own, and that worktree once created.
     repository: Optional[str] = None
     worktree: Optional[Worktree] = None
+
+    # The project folder it works in: that of the chat it works for, or the
+    # same place in its worktree. None in a chat without one.
+    project: Optional[Project] = None
 
     # Lifecycle. Allowed statuses: running | completed | failed | error.
     status: str = "running"

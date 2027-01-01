@@ -77,6 +77,10 @@ class EventType(str, Enum):
     # loaded skill verbatim across folds; `Event.skill_name` names the skill.
     SKILL_INSTRUCTIONS = "skill_instructions"
     SKILL_UNLOADED = "skill_unloaded"
+    # The instructions file of the chat's project folder (AGENTS.md or
+    # CLAUDE.md), logged once when the chat gets its folder and again when
+    # the file changed. A fold keeps the newest one verbatim.
+    PROJECT_INSTRUCTIONS = "project_instructions"
     # An action call that went on as a background task: its handle (task id,
     # whether the run waits for it), logged in place of an action_end. The
     # task's own action_end follows when it finishes (`action_id` pairs

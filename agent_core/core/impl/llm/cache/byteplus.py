@@ -12,6 +12,8 @@ import logging
 import requests
 from typing import Any, Dict, List, Optional
 
+from agent_core.core.impl.llm.errors import LLMContextOverflowError
+
 from .config import get_cache_config
 
 
@@ -27,7 +29,7 @@ except Exception:  # pragma: no cover
 BYTEPLUS_MAX_INPUT_TOKENS = 229376
 
 
-class BytePlusContextOverflowError(Exception):
+class BytePlusContextOverflowError(LLMContextOverflowError):
     """Raised when BytePlus API rejects input due to context length exceeding maximum."""
 
     pass

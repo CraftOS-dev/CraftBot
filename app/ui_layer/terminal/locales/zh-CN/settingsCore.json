@@ -43,22 +43,12 @@
     "language": "语言",
     "languagePicker": "界面语言",
     "languageSaved": "语言已保存",
+    "keepAwake": "保持电脑唤醒",
+    "keepAwakeWorking": "CraftBot 工作时",
+    "keepAwakeAlways": "始终",
+    "keepAwakeNever": "从不",
+    "keepAwakeSaved": "设置已保存",
     "saveFailed": "无法保存：{{error}}",
-    "avatar": {
-      "label": "头像文件",
-      "action": "更换头像",
-      "custom": "自定义图片 · x 移除",
-      "default": "默认图片",
-      "pathPlaceholder": "PNG、JPG、WEBP 或 GIF 文件的路径（最大 5 MB）",
-      "badType": "头像必须是 PNG、JPG、WEBP 或 GIF 文件",
-      "tooBig": "头像文件超过 5 MB",
-      "unreadable": "无法读取文件：{{error}}",
-      "uploading": "上传中...",
-      "uploaded": "头像已更新",
-      "removed": "头像已移除",
-      "removeConfirm": "移除自定义头像？",
-      "failed": "更换头像失败：{{error}}"
-    },
     "files": {
       "title": "智能体文件",
       "aside": "Enter 在编辑器中打开",
@@ -97,6 +87,10 @@
       "updateTo": "更新到 v{{version}}",
       "updateLatest": "更新到最新版",
       "updating": "更新中...",
+      "waiting_one": "正在等待 {{count}} 个聊天完成工作，之后开始更新。",
+      "waiting_other": "正在等待 {{count}} 个聊天完成工作，之后开始更新。",
+      "updateNow": "立即更新",
+      "cancel": "取消更新",
       "confirm": "将 CraftBot 更新到 v{{version}}？更新完成后会重新启动。",
       "confirmMain": "将 CraftBot 更新到 main 上的最新更改？更新完成后会重新启动。"
     },
@@ -319,13 +313,6 @@
       "title": "视频生成",
       "picker": "视频生成供应商",
       "save": "保存视频设置"
-    },
-    "slow": {
-      "label": "慢速模式",
-      "desc": "在请求之间等待，以免超出速率限制",
-      "enabled": "慢速模式已开启",
-      "disabled": "慢速模式已关闭",
-      "failed": "无法更改慢速模式"
     },
     "reasoning": {
       "label": "步骤理由",
@@ -593,6 +580,9 @@
       },
       "network_guard": {
         "label": "阻止访问本地网络"
+      },
+      "allow_other_apps": {
+        "label": "允许其他应用使用 CraftBot（ACP）"
       },
       "scrub_child_env": {
         "label": "向工具隐藏 API 密钥"

@@ -23,10 +23,7 @@ export function OnboardingMascot({ stepIndex, outroPhase = 'idle' }: Props) {
   const eyeGroupRef = useRef<SVGGElement>(null)
 
   // Eyes track the cursor for the whole wizard, but not once the outro starts.
-  useCursorEyeTracking(mascotRef, eyeGroupRef, {
-    enabled: outroPhase === 'idle',
-    facing: 'right',
-  })
+  useCursorEyeTracking(mascotRef, eyeGroupRef, { enabled: outroPhase === 'idle' })
 
   // Celebrate (wiggle) when the user advances a step, but not on mount.
   // CraftBotMascot spaces wiggles at least 30s apart, so a quick step skips it.

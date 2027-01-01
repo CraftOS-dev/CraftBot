@@ -845,6 +845,7 @@ def build_operations() -> List[Operation]:
             tags=("outlook_attachments", "outlook"),
             unwrap_envelope=True,
             fail_message="Failed to download.",
+            local_paths=("save_to",),
             input_schema={
                 "message_id": {
                     "type": "string",
@@ -874,6 +875,7 @@ def build_operations() -> List[Operation]:
             tags=("outlook_attachments",),
             unwrap_envelope=True,
             fail_message="Failed to add attachment.",
+            local_paths=("file_path",),
             input_schema={
                 "message_id": {
                     "type": "string",

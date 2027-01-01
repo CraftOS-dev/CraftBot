@@ -24,7 +24,9 @@ import pytest
 
 from agent_core.core.impl.action import router as router_module
 from agent_core.core.impl.event_stream.event_stream import EventStream
-from agent_core.core.impl.llm import LLMCallType
+from agent_core.core.errors import ErrorCategory
+from agent_core.core.impl.llm import LLMCallType, rate_limit
+from agent_core.core.impl.llm.errors import LLMErrorInfo, LLMRateLimitedError
 from agent_core.core.impl.llm.interface import LLMReply
 
 ACTION = LLMCallType.ACTION_SELECTION
@@ -489,3 +491,33 @@ def test_a_reply_that_was_not_cut_off_gets_no_warning(monkeypatch):
     _decide_on(_real_router(monkeypatch, llm, stream), stream)
 
     assert CUT_OFF_WARNING not in llm.sent[1]["user"]
+
+
+# ── a rate limit ─────────────────────────────────────────────────────────────
+
+
+def _limited():
+    info = LLMErrorInfo(
+        category=ErrorCategory.RATE_LIMIT, title="t", message="m", provider="p"
+    )
+    return LLMRateLimitedError(None, info)
+
+
+@pytest.mark.parametrize("sessions", [True, False])
+def test_a_rate_limited_decision_is_asked_for_again_unchanged(monkeypatch, sessions):
+    monkeypatch.setattr(rate_limit, "PAUSES", (0,) * 6)
+    # More refusals than the three attempts a failing decision gets.
+    llm = _LLM([_limited()] * 5 + [END_TURN], sessions=sessions)
+    router = _router(monkeypatch, llm, _Stream())
+    _decide(router)
+    assert len(llm.sent) == 6
+    assert all(request == llm.sent[0] for request in llm.sent)
+
+
+def test_a_rate_limit_that_never_clears_stops_the_run_with_its_cause(monkeypatch):
+    monkeypatch.setattr(rate_limit, "PAUSES", (0,) * 6)
+    llm = _LLM([_limited()] * 7)
+    router = _router(monkeypatch, llm, _Stream())
+    with pytest.raises(LLMRateLimitedError):
+        _decide(router)
+    assert len(llm.sent) == 7

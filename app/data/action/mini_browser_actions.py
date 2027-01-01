@@ -663,7 +663,7 @@ async def mini_browser_wait(input_data: dict) -> dict:
 
 
 @action(
-    name="mini_browser_upload_file",
+    name="mini_browser_upload_file", path_params=["paths"],
     effects=["send_external"],
     result_source="network",
     description=(

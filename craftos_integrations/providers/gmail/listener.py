@@ -58,9 +58,13 @@ class GmailListener:
             return
         client._message_callback = emit_callback(self._emit)
 
+        # Proves the login works; raises when it does not.
+        profile = await client._async_get_profile()
         saved = self._initial_cursor or {}
         history_id = saved.get("history_id")
-        if history_id:
+        if client._history_id:
+            pass  # The poll loop ended and is started again: carry on.
+        elif history_id:
             # Resume: trust the persisted baseline so mail that arrived
             # while we were down is still delivered (history.list replays
             # from it); seen ids stop replayed records from double-emitting.
@@ -69,10 +73,6 @@ class GmailListener:
         else:
             # Fresh start: baseline at the live profile, exactly like the
             # start_listening — no historical backfill.
-            try:
-                profile = await client._async_get_profile()
-            except Exception as e:
-                raise RuntimeError(f"Failed to connect to Gmail: {e}")
             client._history_id = profile.get("historyId")
             client._seen_message_ids = set()
             logger.info(

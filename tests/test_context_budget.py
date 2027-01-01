@@ -427,7 +427,7 @@ class _KeepRecordingStream:
         self.keep_tokens = []
         self.skill_tokens = skill_tokens
 
-    def loaded_skill_tokens(self):
+    def loaded_instruction_tokens(self):
         return self.skill_tokens
 
     def summarize_by_LLM(self, keep_tokens, prune=True, summarizer=None):

@@ -6,13 +6,56 @@
   "general": {
     "title": "一般設定",
     "subtitle": "エージェントの基本設定と環境設定を構成します",
-    "avatar": {
-      "label": "アバター",
-      "alt": "エージェントのアバター",
-      "hint": "チャットのエージェントメッセージの横に表示されます。PNG/JPG/WEBP/GIF、最大 5 MB。"
+    "mascot": {
+      "label": "見た目",
+      "customize": "カスタマイズ",
+      "body": "ボディ",
+      "accent": "アンテナと目",
+      "original": "元の色に戻す",
+      "anyColor": "好きな色",
+      "colors": {
+        "white": "白",
+        "cream": "クリーム",
+        "peach": "ピーチ",
+        "lilac": "ライラック",
+        "sky": "スカイブルー",
+        "mint": "ミント",
+        "gray": "グレー",
+        "black": "黒",
+        "orange": "オレンジ",
+        "gold": "ゴールド",
+        "green": "緑",
+        "blue": "青",
+        "purple": "紫",
+        "pink": "ピンク"
+      }
+    },
+    "desktop": {
+      "show": "デスクトップに表示",
+      "size": "大きさ",
+      "speaks": "話しかけるとき",
+      "speaksNeed": "返事が必要なとき",
+      "speaksDone": "終わったときも",
+      "speaksNews": "お知らせも",
+      "walks": "歩き回る",
+      "fullScreen": "全画面のときは隠れる",
+      "private": "画面共有では見せない",
+      "shortcut": "質問のショートカット",
+      "noShortcut": "なし",
+      "pressKeys": "キーを押してください",
+      "shortcutTaken": "ほかのアプリが使っているショートカットです",
+      "starting": "起動中...",
+      "failed": {
+        "no_screen": "このコンピューターには画面がありません。",
+        "wayland": "このデスクトップ（Wayland）では、アプリをほかのウィンドウの上に表示し続けられません。",
+        "no_program": "このバージョンには、このコンピューター向けのデスクトップマスコットがまだありません。",
+        "download": "ダウンロードできませんでした。一度オフにしてからオンにすると再試行します。",
+        "start": "起動できませんでした。ログは launcher.log にあります。",
+        "ended": "閉じられました。一度オフにしてからオンにすると戻ってきます。"
+      }
     },
     "agentName": {
-      "label": "エージェント名",
+      "label": "名前",
       "placeholder": "エージェント名を入力",
       "hint": "会話で表示される名前"
     },
@@ -25,6 +68,13 @@
     "language": {
       "label": "言語",
       "hint": "CraftBot インターフェースの言語"
+    },
+    "keepAwake": {
+      "label": "コンピューターのスリープを防ぐ",
+      "hint": "操作がないことによるスリープを防ぎます。画面はオフになることがあり、ノート PC のふたを閉じると通常どおりスリープします。",
+      "working": "CraftBot の作業中",
+      "always": "常に",
+      "never": "しない"
     },
     "tour": {
       "label": "プロダクトツアー",
@@ -46,6 +96,9 @@
       "updateButton": "v{{latestVersion}} に更新",
       "updateToLatest": "最新に更新",
       "updatingButton": "更新中...",
+      "waiting_one": "{{count}} 件のチャットの作業が終わるのを待っています。その後に更新を開始します。",
+      "waiting_other": "{{count}} 件のチャットの作業が終わるのを待っています。その後に更新を開始します。",
+      "updateNow": "今すぐ更新",
       "confirmTitle": "CraftBot を更新",
       "confirmMessage": "CraftBot を v{{version}} に更新してもよろしいですか？更新後、アプリケーションは自動的に再起動します。",
       "confirmMessageMain": "CraftBot を main の最新の変更に更新してもよろしいですか？更新後、アプリケーションは自動的に再起動します。",
@@ -101,6 +154,74 @@
       "advanced": "詳細"
     }
   },
+  "agentImport": {
+    "title": "他のエージェントからインポート",
+    "tip": "OpenClaw、Hermes、Claude Code、ChatGPT などからエージェントを引き継ぎます。元のエージェントは変わりません。",
+    "import": "インポート",
+    "from": "どのエージェントから移りますか？",
+    "here": "このパソコンで見つかりました",
+    "elsewhere": "その他",
+    "other": "別のエージェント",
+    "yourAgent": "エージェント",
+    "which": "どのエージェントですか？",
+    "searching": "エージェントを検索しています",
+    "reading": "エージェントを読み取っています",
+    "copy": "依頼文をコピー",
+    "copyButton": "コピー",
+    "copied": "コピー済み",
+    "send": "{{name}} に送る",
+    "openButton": "開く",
+    "dropFile": "作成されたファイルをここにドロップ",
+    "dropAny": "作成されたファイル、またはフォルダーをここにドロップ",
+    "choose": "またはクリックして選択",
+    "chooseOrPaste": "クリックして選択、または回答を貼り付け",
+    "folder": "ファイルまたはフォルダー: ここにドロップするか、場所を入力",
+    "importedOn": "{{date}} にインポート済み",
+    "planTitle": "{{name}} からインポート",
+    "doneTitle": "{{name}} をインポートしました",
+    "comes": "引き継ぐもの",
+    "already": "すでにあるもの",
+    "staysTitle": "引き継がないもの",
+    "nothingNew": "新しくインポートできるものはありません。",
+    "nothingDone": "何もインポートされませんでした。",
+    "failed": "インポートできなかったもの",
+    "failedOne": "インポートできませんでした: {{name}}",
+    "show": "表示",
+    "persona": "性格",
+    "about": "あなたについての情報",
+    "instructions": "あなたの指示",
+    "name": "名前を使う: {{name}}",
+    "memory_other": "メモリー {{count}} 件",
+    "memoryOff": "メモリーがオフ",
+    "problem": "うまくいきませんでした。もう一度お試しください。",
+    "notes_other": "日々のメモ {{count}} 件",
+    "skills_other": "スキル {{count}} 個",
+    "schedules_other": "スケジュール {{count}} 件",
+    "tools_other": "ツール {{count}} 個",
+    "edited": "あなたの変更を置き換えます",
+    "needsKey": "キーが必要",
+    "when": {
+      "hourly": "毎時 {{minute}} 分",
+      "daily": "毎日 {{time}}",
+      "weekly": "{{day}} {{time}}",
+      "monthly": "毎月 {{day}} 日 {{time}}"
+    },
+    "stays": {
+      "often": "{{name}}: 定期タスクで設定できる頻度を超えています",
+      "once": "{{name}}: 1 回だけ実行されます",
+      "event": "{{name}}: イベントで開始されます",
+      "script": "{{name}}: スクリプトまたはコマンドを実行します",
+      "unclear": "{{name}}: 実行日時を変換できません",
+      "schedulesUnread": "スケジュール: {{app}} のデータを読み取れませんでした",
+      "tools": "{{names}}: アドレスまたはコマンドにキーが含まれています",
+      "channels": "{{names}}: 「設定 > 連携」でもう一度接続してください",
+      "bundled_other": "{{app}} に付属のスキル {{count}} 個",
+      "secrets_other": "キーやパスワードと思われる行 {{count}} 行",
+      "always": "キー、ログイン情報、チャット、モデルの設定"
+    },
+    "switchOn": "スケジュールはオフです。元のエージェントを止めてからオンにしてください。",
+    "showSchedules": "スケジュールを表示"
+  },
   "nav": {
     "credentials": "認証情報",
     "general": "一般",
@@ -135,9 +256,6 @@
       "saveFailed": "保存に失敗しました",
       "modelDownloaded": "モデル {{model}} をダウンロードしました — ローカルモデルに切り替えます",
       "modelDownloadFailed": "モデルのダウンロードに失敗しました",
-      "slowModeEnabled": "スローモードを有効にしました",
-      "slowModeDisabled": "スローモードを無効にしました",
-      "slowModeFailed": "スローモードの更新に失敗しました",
       "decisionReasoningEnabled": "ステップの理由を有効にしました",
       "decisionReasoningDisabled": "ステップの理由を無効にしました",
       "decisionReasoningFailed": "ステップの理由の更新に失敗しました",
@@ -223,10 +341,6 @@
     "videoGen": {
       "title": "動画生成",
       "subtitle": "動画生成に使用するプロバイダーを設定します"
-    },
-    "slowMode": {
-      "label": "スローモード",
-      "desc": "API のレート制限内に収まるようトークン使用量を制限します。プロバイダーからレート制限エラーが発生する場合は有効にしてください。"
     },
     "decisionReasoning": {
       "label": "ステップの理由",
@@ -642,6 +756,12 @@
     "needsConfig": "設定が必要",
     "configure": "設定",
     "remove": "削除",
+    "signIn": "サインイン",
+    "cancelSignIn": "サインインをキャンセル",
+    "signOut": "サインアウト",
+    "signedIn": "{{name}} にサインインしました",
+    "signInFailed": "{{name}} にサインインできませんでした。もう一度お試しください。",
+    "signInToDo": "{{name}} にサインインする前に、もう一つ手順が必要です",
     "addServer": "サーバーを追加",
     "addHint": "JSON 設定で新しい MCP サーバーを追加します",
     "toast": {
@@ -856,8 +976,8 @@
       "settingsScope": "接続済みのすべての {{name}} アカウントに適用されます。",
       "loadingSettings": "設定を読み込み中…",
       "makeDefault": "デフォルトに設定",
-      "relinkNotice": "このアカウントはサインアウトされました。QR コードをもう一度スキャンして再接続してください。",
-      "relink": "再リンク",
+      "relinkNotice": "このアカウントはサインアウトされました。引き続き使うには、もう一度接続してください。",
+      "relink": "再接続",
       "nickname": "ニックネーム",
       "nicknamePlaceholder": "例: 仕事",
       "nicknameHint": "完全なアドレスの代わりに使用する短い名前。",
@@ -1054,7 +1174,6 @@
   },
   "security": {
     "title": "セキュリティ",
-    "subtitle": "コンピューター、キー、データを保護します",
     "loading": "セキュリティ設定を読み込み中...",
     "about": "{{name}} について",
     "autoMode": {
@@ -1140,6 +1259,10 @@
         "label": "許可するローカルアドレス",
         "placeholder": "localhost",
         "tip": "Web ツールと Mini Browser は、開発サーバーや Ollama など、このコンピューターやネットワーク上のこれらのアドレスにアクセスできます。名前または IP アドレスで指定します。"
+      },
+      "allow_other_apps": {
+        "label": "他のアプリにCraftBotの使用を許可（ACP）",
+        "tip": "Agent Client Protocolに対応したこのコンピューター上のアプリ（ZedやT3 Codeなど）が、CraftBotとチャットし、プロジェクトフォルダのあるチャットを開けるようになります。オフにすると、接続中のアプリは切断され、どのアプリも接続できません。進行中の作業はCraftBotで続きます。"
       },
       "scrub_child_env": {
         "label": "コマンドと MCP サーバーに API キーを渡さない",

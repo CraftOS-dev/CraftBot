@@ -43,22 +43,12 @@
     "language": "語言",
     "languagePicker": "介面語言",
     "languageSaved": "語言已儲存",
+    "keepAwake": "讓電腦保持喚醒",
+    "keepAwakeWorking": "CraftBot 工作時",
+    "keepAwakeAlways": "一律",
+    "keepAwakeNever": "永不",
+    "keepAwakeSaved": "設定已儲存",
     "saveFailed": "無法儲存：{{error}}",
-    "avatar": {
-      "label": "頭像檔案",
-      "action": "更換頭像",
-      "custom": "自訂圖片 · x 移除",
-      "default": "預設圖片",
-      "pathPlaceholder": "PNG、JPG、WEBP 或 GIF 檔案的路徑（最大 5 MB）",
-      "badType": "頭像必須是 PNG、JPG、WEBP 或 GIF 檔案",
-      "tooBig": "頭像檔案超過 5 MB",
-      "unreadable": "無法讀取檔案：{{error}}",
-      "uploading": "上傳中...",
-      "uploaded": "頭像已更新",
-      "removed": "頭像已移除",
-      "removeConfirm": "要移除自訂頭像嗎？",
-      "failed": "更換頭像失敗：{{error}}"
-    },
     "files": {
       "title": "代理檔案",
       "aside": "Enter 在編輯器中開啟",
@@ -97,6 +87,10 @@
       "updateTo": "更新至 v{{version}}",
       "updateLatest": "更新至最新版",
       "updating": "更新中...",
+      "waiting_one": "正在等待 {{count}} 個聊天完成工作，之後開始更新。",
+      "waiting_other": "正在等待 {{count}} 個聊天完成工作，之後開始更新。",
+      "updateNow": "立即更新",
+      "cancel": "取消更新",
       "confirm": "要將 CraftBot 更新至 v{{version}} 嗎？更新完成後會重新啟動。",
       "confirmMain": "要將 CraftBot 更新至 main 上的最新變更嗎？更新完成後會重新啟動。"
     },
@@ -319,13 +313,6 @@
       "title": "影片產生",
       "picker": "影片產生供應商",
       "save": "儲存影片設定"
-    },
-    "slow": {
-      "label": "慢速模式",
-      "desc": "在請求之間等待，以免超出速率限制",
-      "enabled": "慢速模式已開啟",
-      "disabled": "慢速模式已關閉",
-      "failed": "無法變更慢速模式"
     },
     "reasoning": {
       "label": "步驟理由",
@@ -593,6 +580,9 @@
       },
       "network_guard": {
         "label": "封鎖對本機網路的請求"
+      },
+      "allow_other_apps": {
+        "label": "允許其他應用程式使用 CraftBot（ACP）"
       },
       "scrub_child_env": {
         "label": "對工具隱藏 API 金鑰"

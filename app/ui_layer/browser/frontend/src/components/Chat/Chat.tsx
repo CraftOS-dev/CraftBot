@@ -20,6 +20,7 @@ import { useToast } from '../../contexts/ToastContext'
 import { SlashCommandAutocomplete, AttachmentPreviewModal, PlaybookModal } from '../ui'
 import type { SlashCommandAutocompleteHandle } from '../ui'
 import { ChatMessageItem } from '../../pages/Chat/ChatMessage'
+import { ForkedFrom } from '../../pages/Chat/ForkedFrom'
 import { ChatWorkspace, type PanelLayout } from '../ChatWorkspace/ChatWorkspace'
 import { useChatBrowser } from '../MiniBrowser/useChatBrowser'
 import { TypingIndicatorRow } from '../../pages/Chat/TypingIndicator'
@@ -51,6 +52,7 @@ import {
 } from '../../store/slices/chatInputSlice'
 import { RESOURCES, useResource } from '../../store/resources'
 import { DraftMascot, DRAFT_MASCOT_EXIT_MS } from '@mascot'
+import { ChatMascot } from '../../features/mascot'
 import { CommentsButton, QuoteCard, SelectionComment, withComments } from '../../features/quote'
 import {
   selectSessionMessages,
@@ -62,8 +64,9 @@ import {
 import { ApprovalCards } from './ApprovalCard'
 import { BackgroundTasksButton } from './BackgroundTasksButton'
 import { ContextButton } from './ContextButton'
+import { ProjectFolderDialog, ProjectFolderMenu } from './ProjectFolderMenu'
 import { ReasoningPicker } from './ReasoningPicker'
-import { mergeTimeline, type TimelineEntry } from './timeline'
+import { forkedFromText, mergeTimeline, withForkMark, type TimelineEntry, type Translate } from './timeline'
 import { selectSessionActivity } from '../../store/selectors/activity'
 import {
   selectSessionBusy,
@@ -105,6 +108,9 @@ interface ChatProps {
   /** Only the input: a draft written beside something else (an Agent App's
    *  panel). Its first message makes the session and opens it. */
   composerOnly?: boolean
+  /** The actions that wait for an approval show above the input. Off where the
+   *  host shows them itself (the mascot on the desktop). */
+  approvals?: boolean
   /** Shown centered in the timeline while the session has no messages, once
    *  its history has loaded (so it never flashes before them). */
   emptyState?: React.ReactNode
@@ -205,7 +211,7 @@ const formatDateDivider = (tsMs: number): string => {
   return formatDate(date, { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
-export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisible = true, showAgentApps = true, composerOnly = false, emptyState, appFrameId }: ChatProps) {
+export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisible = true, showAgentApps = true, composerOnly = false, approvals = true, emptyState, appFrameId }: ChatProps) {
   const { t } = useTranslation(['chat', 'common'])
   const navigate = useNavigate()
   const { state: routeState } = useLocation()
@@ -225,6 +231,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     enhancePrompt,
     clearEnhancedPrompt,
     closeGenerativeUI,
+    forkSession,
   } = useWebSocket()
   const connected = useAppSelector(selectConnected)
   const [lastSeenBySession] = usePersistedState(UI_STATE.chat.lastSeenMessageIds)
@@ -291,9 +298,11 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   // Chat-send items stay in the timeline HERE so chunking can tell a
   // "reply-only" chunk apart from real work — they are dropped from the
   // rendered rows in the chunking pass below.
+  const forkedFrom = useAppSelector(state => state.sessions.sessions.find(session => session.id === sessionId)?.forkedFrom)
+  const forkSource = useAppSelector(state => forkedFrom ? state.sessions.sessions.find(session => session.id === forkedFrom.sessionId) : undefined)
   const timeline = useMemo<TimelineEntry[]>(
-    () => mergeTimeline(messages, activity),
-    [messages, activity],
+    () => mergeTimeline(withForkMark(messages, sessionId, forkedFrom, forkedFromText(forkSource, t as unknown as Translate)), activity),
+    [messages, activity, sessionId, forkedFrom, forkSource, t],
   )
 
   // The reply messages being written, as bubbles, until the real message
@@ -547,18 +556,6 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     element.setSelectionRange(pending.position, pending.position)
     setCaret({ start: pending.position, end: pending.position })
   }, [input, sessionId])
-  const restoredSubmission = useAppSelector(state => state.chatInput.pendingSubmissions[sessionId])
-  useEffect(() => {
-    if (!restoredSubmission) return
-    setInput(input ? `${input}\n${restoredSubmission.content}` : restoredSubmission.content)
-    setPendingAttachments(previous => [...previous, ...restoredSubmission.attachments])
-    setPendingReferences(previous => [...new Map([...previous, ...restoredSubmission.references.map(r => ({ ...r, description: '', updatedAt: '' }))].map(r => [referenceKey(r), r])).values()])
-    if (restoredSubmission.replyContext?.originalMessage) {
-      setReplyTarget({ originalContent: restoredSubmission.replyContext.originalMessage })
-    }
-    dispatch(consumeSubmission(sessionId))
-    inputRef.current?.focus()
-  }, [restoredSubmission, dispatch, sessionId, input, setInput, setReplyTarget])
 
   const autocompleteRef = useRef<SlashCommandAutocompleteHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -590,6 +587,8 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
 
   // "+" menu inside the input shell (attach file / AI enhance)
   const [plusOpen, setPlusOpen] = useState(false)
+  const [folderMenuOpen, setFolderMenuOpen] = useState(false)
+  const [choosingFolder, setChoosingFolder] = useState(false)
   // A narrow screen: the input is one line with "+", the mic and send. Its
   // other controls are rows of the "+" menu, which gets the room above it.
   const narrow = useNarrowScreen()
@@ -714,12 +713,23 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
     (waitingForTasks || !tailIsFinalAgentBubble) &&
     (!tailChunk || tailChunk.expanded)
   const rowCount = displayRows.length + (showLiveRowEffective ? 1 : 0)
+  // The mascot is beside the row of the running work, else beside the agent's
+  // latest message, an error it ended with too (features/mascot/ChatMascot).
+  const runHasMascot = showLiveRowEffective || (showLiveRow && !!tailChunk && !tailChunk.expanded)
+  const mascotMessageId = useMemo(() => {
+    if (runHasMascot) return null
+    for (let i = displayRows.length - 1; i >= 0; i--) {
+      const row = displayRows[i]
+      if (row.kind === 'message' && (row.message.style === 'agent' || row.message.style === 'error')) return row.message.messageId
+    }
+    return null
+  }, [runHasMascot, displayRows])
 
   // Fresh draft: the input floats at the vertical center of the panel
   // (hero layout). The first send adds the optimistic message row, which
   // flips this off and the animated bottom spacer eases the input down to
-  // its docked position.
-  const centered = sessionId === 'new' && rowCount === 0
+  // its docked position. The input alone (composerOnly) has no hero.
+  const centered = !composerOnly && sessionId === 'new' && rowCount === 0
 
   // Draft mascot lifecycle: shown while centered; on the first send it
   // plays its exit dive (into the input box) and unmounts after the
@@ -834,6 +844,22 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
       setIsListening(false)
     }
   })
+
+  // A message back in the input: one that was not sent, or the one a chat was
+  // forked at. After the reset above, which empties the input of the chat
+  // that was open before.
+  const restoredSubmission = useAppSelector(state => state.chatInput.pendingSubmissions[sessionId])
+  useEffect(() => {
+    if (!restoredSubmission) return
+    setInput(input ? `${input}\n${restoredSubmission.content}` : restoredSubmission.content)
+    setPendingAttachments(previous => [...previous, ...restoredSubmission.attachments])
+    setPendingReferences(previous => [...new Map([...previous, ...restoredSubmission.references.map(r => ({ ...r, description: '', updatedAt: '' }))].map(r => [referenceKey(r), r])).values()])
+    if (restoredSubmission.replyContext?.originalMessage) {
+      setReplyTarget({ originalContent: restoredSubmission.replyContext.originalMessage })
+    }
+    dispatch(consumeSubmission(sessionId))
+    inputRef.current?.focus()
+  }, [restoredSubmission, dispatch, sessionId, input, setInput, setReplyTarget])
 
   // Wait for the session's real history page before locking in the unread
   // marker — computing it against the partial init seed picks an id that
@@ -1243,6 +1269,15 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
   const handleQuote = useCallback((text: string) => {
     setReplyTarget({ originalContent: text })
   }, [setReplyTarget])
+
+  const handleFork = useCallback((message: ChatMessage, text: string, quoted: string | null) => {
+    forkSession(sessionId, message.messageId, {
+      content: text,
+      replyContext: quoted ? { originalMessage: quoted } : undefined,
+      attachments: (message.attachments ?? []).map(({ name, type, size, path, url }) => ({ name, type, size, content: '', serverPath: path, url })),
+      references: (message.references ?? []).map(({ kind, targetId, label }) => ({ kind, targetId, label })),
+    })
+  }, [forkSession, sessionId])
 
   // A comment on selected agent text, added from its comment card: it waits,
   // counted in the input's controls row, for the message the user writes
@@ -1690,6 +1725,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
               <Loader2 size={14} style={{ display: 'inline', animation: 'spin 1s linear infinite' }} /> {t('chat:history.loadingOlder')}
             </div>
           )}
+          <ChatMascot sessionId={sessionId} messageId={mascotMessageId}>
           {rowCount === 0 ? (
             emptyState && historyReady ? <div className={styles.emptyState}>{emptyState}</div> : null
           ) : (
@@ -1813,7 +1849,9 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         <span className={styles.unreadDividerLine} />
                       </div>
                     )}
-                    {entry.kind === 'message' ? (
+                    {entry.kind === 'message' && entry.message.style === 'fork' ? (
+                      <ForkedFrom message={entry.message} source={forkSource} />
+                    ) : entry.kind === 'message' ? (
                       <ChatMessageItem
                         message={entry.message}
                         onOpenFile={openFile}
@@ -1821,6 +1859,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         onOptionClick={handleOptionClick}
                         onQuestionSend={handleQuestionSend}
                         onReply={handleQuote}
+                        onFork={handleFork}
                         onShowReplied={showRepliedMessage}
                         highlighted={entry.message.messageId === pointedAtMessageId}
                       />
@@ -1846,6 +1885,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
               <DraftWidthGate drafts={waitingDrafts} onSettled={settleDraft} />
             </div>
           )}
+          </ChatMascot>
         </div>
         <SelectionComment root={parentRef} onAdd={handleAddComment} />
         {/* Draft hero: the lightweight mascot wanders just above the
@@ -1871,12 +1911,13 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
 
       {/* Input area: one self-contained shell — textarea on top, controls
           row inside it ("+" menu on the left, mic/lang + send on the
-          right). The area is width-capped and centered like the timeline. */}
-      <div className={styles.inputArea}>
+          right). The area is width-capped and centered like the timeline, and
+          under a conversation it starts on the same line. */}
+      <div className={`${styles.inputArea}${!composerOnly && !(rowCount === 0 && (centered || historyReady)) ? ` ${styles.inputAreaDocked}` : ''}`}>
         {/* Security approval cards (Auto mode off): above the composer,
             outside the scrolling timeline, since the waiting action blocks
             the agent. */}
-        <ApprovalCards sessionId={sessionId} />
+        {approvals && <ApprovalCards sessionId={sessionId} />}
         <input ref={fileInputRef} type="file" multiple className={styles.hiddenFileInput} onChange={handleFileSelect} />
         {narrow && <div className={styles.composerPills}>{composerPills}</div>}
         <div
@@ -1973,6 +2014,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                     setPlusRoom(event.currentTarget.getBoundingClientRect().top - 60)
                     setLangOpen(false)
                     setReferencePickerOpen(false)
+                    setFolderMenuOpen(false)
                     setPlusOpen(o => !o)
                   }}
                   title={t('chat:composer.attachAndTools')}
@@ -1994,12 +2036,12 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                       <span>{t('chat:composer.attachFiles')}</span>
                     </button>
                     <div className={styles.contextSubmenu}
-                      onMouseEnter={() => { if (contextHoverTimer.current) clearTimeout(contextHoverTimer.current); setReferencePickerOpen(true) }}
+                      onMouseEnter={() => { if (contextHoverTimer.current) clearTimeout(contextHoverTimer.current); setFolderMenuOpen(false); setReferencePickerOpen(true) }}
                       onMouseLeave={() => { contextHoverTimer.current = setTimeout(() => setReferencePickerOpen(false), 180) }}>
                       <button type="button" data-context-trigger className={styles.plusMenuItem}
                         aria-haspopup="dialog" aria-expanded={referencePickerOpen}
                         onClick={() => setReferencePickerOpen(true)}
-                        onFocus={() => setReferencePickerOpen(true)}
+                        onFocus={() => { setFolderMenuOpen(false); setReferencePickerOpen(true) }}
                         onKeyDown={event => { if (event.key === 'ArrowRight') { event.preventDefault(); setReferencePickerOpen(true); requestAnimationFrame(() => plusMenuRef.current?.querySelector<HTMLInputElement>('[data-context-search]')?.focus()) } }}>
                         <BookOpen size={15} /><span>{t('chat:references.title')}</span><ChevronRight size={13} className={styles.submenuArrow} />
                       </button>
@@ -2007,6 +2049,13 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                         onSelect={addReference} onRemove={item => setPendingReferences(previous => previous.filter(r => referenceKey(r) !== referenceKey(item)))}
                         onClose={() => { setReferencePickerOpen(false); setPlusOpen(false); inputRef.current?.focus() }} />
                     </div>
+                    <ProjectFolderMenu
+                      sessionId={sessionId}
+                      open={folderMenuOpen}
+                      onOpenChange={open => { if (open) setReferencePickerOpen(false); setFolderMenuOpen(open) }}
+                      onChoose={() => { setPlusOpen(false); setFolderMenuOpen(false); setChoosingFolder(true) }}
+                      onDone={() => { setPlusOpen(false); setFolderMenuOpen(false); inputRef.current?.focus() }}
+                    />
                     <button
                       className={styles.plusMenuItem}
                       onClick={() => { setPlusOpen(false); handleEnhancePrompt() }}
@@ -2033,6 +2082,7 @@ export function Chat({ sessionId, placeholder, panelLayout = 'side', panelVisibl
                   </div>
                 )}
               </div>
+              {choosingFolder && <ProjectFolderDialog sessionId={sessionId} onClose={() => setChoosingFolder(false)} />}
               {!narrow && <>
                 <ReasoningPicker sessionId={sessionId} compact={composerCompact} />
                 {composerPills}

@@ -199,7 +199,7 @@ class TestGmailListener:
         run(scenario())
 
         assert events == []  # m1 replayed by history.list but deduped
-        assert fake.profile_calls == 0  # resume never re-baselines
+        assert fake.profile_calls == 1  # only proves the login works
         assert listener.cursor() == cursor  # round-trip stable
 
     def test_self_messages_are_dropped(self, monkeypatch):

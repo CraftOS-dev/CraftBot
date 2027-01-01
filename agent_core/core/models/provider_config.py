@@ -845,7 +845,7 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
         # `prompt_cache_key` field (cached tokens billed at 10%, reported in
         # usage.prompt_tokens_details.cached_tokens — the field we read).
         # Without this we send no cache key and get 0% hits on repeated
-        # prefixes (observed in a live session at slow_mode's TPM ceiling).
+        # prefixes (observed in a live session).
         supports_prompt_cache_key=True,
         default_models={
             # Mistral Small 4: the tier below Large 4 now that Medium 3.5 is

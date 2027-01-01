@@ -346,6 +346,7 @@ def _install_dispatch() -> None:
         # So are a loaded skill's instructions and its unload marker.
         EventType.SKILL_INSTRUCTIONS: EventTransformer._build_hidden,
         EventType.SKILL_UNLOADED: EventTransformer._build_hidden,
+        EventType.PROJECT_INSTRUCTIONS: EventTransformer._build_hidden,
     }
 
 

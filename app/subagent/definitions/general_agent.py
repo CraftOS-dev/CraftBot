@@ -74,4 +74,5 @@ register_subagent(
         "http_request",
         "convert_to_markdown",
     ],
+    app_tools=True,
 )

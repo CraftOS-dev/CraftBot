@@ -354,6 +354,7 @@ def _performance() -> List[Operation]:
             description="Save a report with many rows as a CSV file.",
             tags=(PERFORMANCE,),
             parallelizable=False,
+            local_paths=("file",),
             input_schema={
                 "file": _p("string", "New .csv file.", "C:/reports/searches.csv", True),
                 "dimensions": _p("array", "As in a report.", ["query", "page"], True),

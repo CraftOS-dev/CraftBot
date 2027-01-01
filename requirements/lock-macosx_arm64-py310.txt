@@ -6,7 +6,7 @@
 # every file published for it, so pip can pick the wheel that fits the
 # machine (older macOS, older glibc) and still verify it.
 #
-# Source: requirements.txt (sha256:779f201945e60aef)
+# Source: requirements.txt (sha256:0df98518c291a7bf)
 # Packages: 213
 
 --require-hashes

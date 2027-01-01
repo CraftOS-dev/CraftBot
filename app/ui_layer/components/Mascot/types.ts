@@ -27,6 +27,8 @@ export interface MascotPose {
  *  builds it in its useMascotState hook and provides it through
  *  MascotAgentContext; any other host provides its own. */
 export interface MascotStateSnapshot {
+  /** What the user calls it. */
+  name: string
   state: MascotState
   /** Total completed actions. CraftBotMascot wiggles when this rises. */
   completedCount: number

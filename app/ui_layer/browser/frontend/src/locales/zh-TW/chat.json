@@ -3,6 +3,10 @@
     "today": "今天",
     "yesterday": "昨天"
   },
+  "fork": {
+    "from": "分支自 {{title}}",
+    "fromUnknown": "分支自另一個聊天"
+  },
   "unread": {
     "aria": "新訊息",
     "label": "新"
@@ -32,6 +36,24 @@
     "stopping": "停止中…",
     "stopRun": "停止執行",
     "stoppingRun": "正在停止執行"
+  },
+  "projectFolder": {
+    "picker": "專案資料夾",
+    "hint": "CraftBot 會讀取和修改此資料夾中的檔案，並在其中執行指令。",
+    "recent": "最近使用的資料夾",
+    "none": "不使用專案資料夾",
+    "choose": "選擇資料夾…",
+    "fixed": "聊天的專案資料夾無法變更。如需在其他資料夾中工作，請開新聊天。",
+    "title": "選擇專案資料夾",
+    "path": "資料夾路徑",
+    "go": "開啟",
+    "up": "上層資料夾",
+    "home": "個人資料夾",
+    "empty": "此資料夾中沒有其他資料夾。",
+    "loading": "正在載入資料夾…",
+    "more": "還有 {{value}} 個資料夾未列出。請在上方輸入路徑開啟。",
+    "use": "使用此資料夾",
+    "failed": "CraftBot 未連線。請在連線恢復後重試。"
   },
   "reasoning": {
     "title": "推理",
@@ -135,6 +157,8 @@
     "showMessage": "顯示訊息",
     "selectResponse": "請選取一個回應以繼續：",
     "replyTooltip": "回覆此訊息",
+    "forkTooltip": "從此訊息分支聊天",
+    "forkFailed": "無法分支聊天。",
     "copyTooltip": "複製訊息",
     "copiedTooltip": "已複製！"
   },

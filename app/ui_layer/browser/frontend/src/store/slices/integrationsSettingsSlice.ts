@@ -22,6 +22,7 @@ export interface ManagedListAccount {
   alias: string | null
   isPrimary: boolean
   listen: boolean
+  sessionState?: string
 }
 
 // Schema for a single config input rendered by the Configure section in

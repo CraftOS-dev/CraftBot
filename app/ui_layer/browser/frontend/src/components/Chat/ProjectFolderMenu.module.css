@@ -1,0 +1,108 @@
+/* The project folder row of the "+" menu, and the submenu beside it. */
+.label {
+  white-space: nowrap;
+}
+
+/* The folder that is picked, at the end of the row. */
+.value {
+  max-width: 130px;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.value + svg {
+  flex-shrink: 0;
+  margin-left: 0;
+}
+
+.menu {
+  position: fixed;
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  overflow-y: auto;
+  z-index: 1000;
+}
+
+.header {
+  padding: 6px 10px 4px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 7px 10px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+button.item {
+  cursor: pointer;
+}
+
+button.item:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.current {
+  color: var(--text-primary);
+}
+
+.check {
+  display: flex;
+  width: 14px;
+  flex-shrink: 0;
+}
+
+.itemText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.itemName,
+.itemPath {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.itemPath {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.actions {
+  padding-top: 4px;
+}
+
+.item + .actions {
+  margin-top: 4px;
+  border-top: 1px solid var(--border-primary);
+}
+
+.note {
+  margin-top: 4px;
+  padding: 6px 10px 4px;
+  border-top: 1px solid var(--border-primary);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.4;
+}

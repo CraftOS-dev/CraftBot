@@ -3,7 +3,7 @@ from agent_core import action
 
 @action(
     name="write_file",
-    effects=["write_files"],
+    effects=["write_files"], path_params=["file_path"],
     description="Write or overwrite a text file with the provided content. Creates parent directories if they don't exist.",
     mode="CLI",
     action_sets=["core"],

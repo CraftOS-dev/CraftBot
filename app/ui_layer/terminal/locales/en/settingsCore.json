@@ -43,22 +43,12 @@
     "language": "Language",
     "languagePicker": "Interface language",
     "languageSaved": "Language saved",
+    "keepAwake": "Keep the computer awake",
+    "keepAwakeWorking": "While CraftBot works",
+    "keepAwakeAlways": "Always",
+    "keepAwakeNever": "Never",
+    "keepAwakeSaved": "Setting saved",
     "saveFailed": "Could not save: {{error}}",
-    "avatar": {
-      "label": "Avatar file",
-      "action": "Change avatar",
-      "custom": "Custom picture · x removes it",
-      "default": "Default picture",
-      "pathPlaceholder": "Path to a PNG, JPG, WEBP or GIF (max 5 MB)",
-      "badType": "The avatar must be a PNG, JPG, WEBP or GIF file",
-      "tooBig": "The avatar file is larger than 5 MB",
-      "unreadable": "Could not read the file: {{error}}",
-      "uploading": "Uploading...",
-      "uploaded": "Avatar updated",
-      "removed": "Avatar removed",
-      "removeConfirm": "Remove the custom avatar?",
-      "failed": "Avatar change failed: {{error}}"
-    },
     "files": {
       "title": "Agent files",
       "aside": "Enter opens your editor",
@@ -97,6 +87,10 @@
       "updateTo": "Update to v{{version}}",
       "updateLatest": "Update to the latest",
       "updating": "Updating...",
+      "waiting_one": "Waiting for {{count}} chat to finish its work. The update starts after that.",
+      "waiting_other": "Waiting for {{count}} chats to finish their work. The update starts after that.",
+      "updateNow": "Update now",
+      "cancel": "Cancel the update",
       "confirm": "Update CraftBot to v{{version}}? It restarts when the update is done.",
       "confirmMain": "Update CraftBot to the latest changes on main? It restarts when the update is done."
     },
@@ -319,13 +313,6 @@
       "title": "Video generation",
       "picker": "Video generation provider",
       "save": "Save video settings"
-    },
-    "slow": {
-      "label": "Slow mode",
-      "desc": "waits between requests to stay under rate limits",
-      "enabled": "Slow mode on",
-      "disabled": "Slow mode off",
-      "failed": "Could not change slow mode"
     },
     "reasoning": {
       "label": "Step reasoning",
@@ -593,6 +580,9 @@
       },
       "network_guard": {
         "label": "Block requests to local networks"
+      },
+      "allow_other_apps": {
+        "label": "Let other apps use CraftBot (ACP)"
       },
       "scrub_child_env": {
         "label": "Hide API keys from tools"

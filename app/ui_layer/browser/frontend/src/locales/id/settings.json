@@ -6,13 +6,56 @@
   "general": {
     "title": "Pengaturan Umum",
     "subtitle": "Konfigurasikan pengaturan dan preferensi dasar agen",
-    "avatar": {
-      "label": "Avatar",
-      "alt": "Avatar agen",
-      "hint": "Ditampilkan di samping pesan agen dalam obrolan. PNG/JPG/WEBP/GIF, maks 5 MB."
+    "mascot": {
+      "label": "Tampilan",
+      "customize": "Sesuaikan",
+      "body": "Badan",
+      "accent": "Antena dan mata",
+      "original": "Warna asli",
+      "anyColor": "Warna lain",
+      "colors": {
+        "white": "Putih",
+        "cream": "Krem",
+        "peach": "Persik",
+        "lilac": "Lila",
+        "sky": "Biru langit",
+        "mint": "Mint",
+        "gray": "Abu-abu",
+        "black": "Hitam",
+        "orange": "Oranye",
+        "gold": "Emas",
+        "green": "Hijau",
+        "blue": "Biru",
+        "purple": "Ungu",
+        "pink": "Merah muda"
+      }
+    },
+    "desktop": {
+      "show": "Tampilkan di desktop",
+      "size": "Ukuran",
+      "speaks": "Berbicara",
+      "speaksNeed": "Saat perlu saya",
+      "speaksDone": "Juga saat selesai",
+      "speaksNews": "Juga saat ada kabar",
+      "walks": "Berjalan-jalan",
+      "fullScreen": "Pergi saat layar penuh",
+      "private": "Tersembunyi saat saya berbagi layar",
+      "shortcut": "Pintasan untuk bertanya",
+      "noShortcut": "Tidak ada",
+      "pressKeys": "Tekan tombolnya",
+      "shortcutTaken": "Program lain memakai pintasan ini",
+      "starting": "Memulai...",
+      "failed": {
+        "no_screen": "Komputer ini tidak punya layar.",
+        "wayland": "Desktop ini (Wayland) tidak mengizinkan aplikasi tetap di atas jendela lain.",
+        "no_program": "Versi ini belum punya maskot desktop untuk komputer ini.",
+        "download": "Unduhan gagal. Matikan lalu nyalakan lagi untuk mencoba ulang.",
+        "start": "Tidak bisa dimulai. Lognya ada di launcher.log.",
+        "ended": "Maskot ditutup. Matikan lalu nyalakan lagi untuk memunculkannya."
+      }
     },
     "agentName": {
-      "label": "Nama Agen",
+      "label": "Nama",
       "placeholder": "Masukkan nama agen",
       "hint": "Nama yang ditampilkan dalam percakapan"
     },
@@ -25,6 +68,13 @@
     "language": {
       "label": "Bahasa",
       "hint": "Bahasa antarmuka CraftBot"
+    },
+    "keepAwake": {
+      "label": "Jaga komputer tetap aktif",
+      "hint": "Mencegah mode tidur karena tidak ada aktivitas. Layar tetap dapat mati, dan menutup layar laptop tetap membuatnya tidur.",
+      "working": "Saat CraftBot bekerja",
+      "always": "Selalu",
+      "never": "Tidak pernah"
     },
     "tour": {
       "label": "Tur Produk",
@@ -46,6 +96,9 @@
       "updateButton": "Perbarui ke v{{latestVersion}}",
       "updateToLatest": "Perbarui ke terbaru",
       "updatingButton": "Memperbarui...",
+      "waiting_one": "Menunggu {{count}} obrolan menyelesaikan pekerjaannya. Pembaruan dimulai setelah itu.",
+      "waiting_other": "Menunggu {{count}} obrolan menyelesaikan pekerjaannya. Pembaruan dimulai setelah itu.",
+      "updateNow": "Perbarui sekarang",
       "confirmTitle": "Perbarui CraftBot",
       "confirmMessage": "Apakah Anda yakin ingin memperbarui CraftBot ke v{{version}}? Aplikasi akan memulai ulang secara otomatis setelah pembaruan.",
       "confirmMessageMain": "Apakah Anda yakin ingin memperbarui CraftBot ke perubahan terbaru di main? Aplikasi akan memulai ulang secara otomatis setelah pembaruan.",
@@ -101,6 +154,74 @@
       "advanced": "Lanjutan"
     }
   },
+  "agentImport": {
+    "title": "Impor dari agen lain",
+    "tip": "Membawa agen dari OpenClaw, Hermes, Claude Code, ChatGPT, dan lainnya. Agen itu tidak berubah.",
+    "import": "Impor",
+    "from": "Anda datang dari agen mana?",
+    "here": "Ditemukan di komputer ini",
+    "elsewhere": "Lainnya",
+    "other": "Agen lain",
+    "yourAgent": "agen Anda",
+    "which": "Yang mana?",
+    "searching": "Mencari agen",
+    "reading": "Membaca agen",
+    "copy": "Salin permintaan",
+    "copyButton": "Salin",
+    "copied": "Disalin",
+    "send": "Kirim ke {{name}}",
+    "openButton": "Buka",
+    "dropFile": "Lepaskan berkas yang dibuatnya di sini",
+    "dropAny": "Lepaskan berkas yang dibuatnya, atau foldernya, di sini",
+    "choose": "atau klik untuk memilih",
+    "chooseOrPaste": "atau klik untuk memilih, atau tempel jawabannya",
+    "folder": "Berkas atau foldernya: lepaskan di sini, atau ketik lokasinya",
+    "importedOn": "diimpor pada {{date}}",
+    "planTitle": "Impor dari {{name}}",
+    "doneTitle": "{{name}} telah diimpor",
+    "comes": "Diimpor",
+    "already": "Sudah ada",
+    "staysTitle": "Tidak diimpor",
+    "nothingNew": "Tidak ada hal baru untuk diimpor.",
+    "nothingDone": "Tidak ada yang diimpor.",
+    "failed": "Gagal diimpor",
+    "failedOne": "Tidak diimpor: {{name}}",
+    "show": "Tampilkan",
+    "persona": "Kepribadian",
+    "about": "Yang diketahuinya tentang Anda",
+    "instructions": "Instruksi Anda",
+    "name": "Pakai namanya: {{name}}",
+    "memory_other": "{{count}} memori",
+    "memoryOff": "Memori nonaktif",
+    "problem": "Ini tidak berhasil. Coba lagi.",
+    "notes_other": "{{count}} catatan harian",
+    "skills_other": "{{count}} keahlian",
+    "schedules_other": "{{count}} jadwal",
+    "tools_other": "{{count}} alat",
+    "edited": "Mengganti perubahan Anda",
+    "needsKey": "Perlu kunci",
+    "when": {
+      "hourly": "Setiap jam pada menit {{minute}}",
+      "daily": "Setiap hari {{time}}",
+      "weekly": "{{day}} {{time}}",
+      "monthly": "Tanggal {{day}}, {{time}}"
+    },
+    "stays": {
+      "often": "{{name}}: berjalan lebih sering daripada yang didukung tugas berulang",
+      "once": "{{name}}: hanya berjalan sekali",
+      "event": "{{name}}: dimulai oleh suatu peristiwa",
+      "script": "{{name}}: menjalankan skrip atau perintah",
+      "unclear": "{{name}}: waktunya tidak dapat dikonversi",
+      "schedulesUnread": "Jadwal: data {{app}} tidak dapat dibaca",
+      "tools": "{{names}}: alamat atau perintahnya memuat kunci",
+      "channels": "{{names}}: hubungkan lagi di Pengaturan > Integrasi",
+      "bundled_other": "{{count}} keahlian bawaan {{app}}",
+      "secrets_other": "{{count}} baris yang tampak seperti kunci atau kata sandi",
+      "always": "Kunci, login, obrolan, dan pengaturan model"
+    },
+    "switchOn": "Jadwal nonaktif. Aktifkan setelah agen lain berhenti.",
+    "showSchedules": "Lihat jadwal"
+  },
   "nav": {
     "credentials": "Kredensial",
     "general": "Umum",
@@ -135,9 +256,6 @@
       "saveFailed": "Gagal menyimpan",
       "modelDownloaded": "Model {{model}} diunduh — beralih ke model lokal",
       "modelDownloadFailed": "Gagal mengunduh model",
-      "slowModeEnabled": "Mode lambat diaktifkan",
-      "slowModeDisabled": "Mode lambat dinonaktifkan",
-      "slowModeFailed": "Gagal memperbarui mode lambat",
       "decisionReasoningEnabled": "Alasan per langkah diaktifkan",
       "decisionReasoningDisabled": "Alasan per langkah dinonaktifkan",
       "decisionReasoningFailed": "Gagal memperbarui alasan per langkah",
@@ -223,10 +341,6 @@
     "videoGen": {
       "title": "Pembuatan Video",
       "subtitle": "Konfigurasikan penyedia yang digunakan untuk pembuatan video"
-    },
-    "slowMode": {
-      "label": "Mode Lambat",
-      "desc": "Membatasi penggunaan token agar tetap dalam batas kecepatan API. Aktifkan ini jika Anda mengalami kesalahan pembatasan kecepatan dari penyedia Anda."
     },
     "decisionReasoning": {
       "label": "Alasan per Langkah",
@@ -642,6 +756,12 @@
     "needsConfig": "Perlu Konfigurasi",
     "configure": "Konfigurasikan",
     "remove": "Hapus",
+    "signIn": "Masuk",
+    "cancelSignIn": "Batalkan masuk",
+    "signOut": "Keluar",
+    "signedIn": "Berhasil masuk ke {{name}}",
+    "signInFailed": "Proses masuk ke {{name}} tidak berhasil. Coba lagi.",
+    "signInToDo": "{{name}} memerlukan satu langkah lagi sebelum Anda bisa masuk",
     "addServer": "Tambah Server",
     "addHint": "Tambahkan server MCP baru dengan konfigurasi JSON",
     "toast": {
@@ -856,8 +976,8 @@
       "settingsScope": "Berlaku untuk setiap akun {{name}} yang telah Anda sambungkan.",
       "loadingSettings": "Memuat pengaturan…",
       "makeDefault": "Jadikan default",
-      "relinkNotice": "Akun ini telah keluar. Pindai kode QR lagi untuk menyambungkannya kembali.",
-      "relink": "Tautkan ulang",
+      "relinkNotice": "Akun ini telah keluar. Sambungkan kembali untuk terus menggunakannya.",
+      "relink": "Sambungkan kembali",
       "nickname": "Nama panggilan",
       "nicknamePlaceholder": "mis. kerja",
       "nicknameHint": "Nama singkat untuk digunakan sebagai ganti alamat lengkap.",
@@ -1054,7 +1174,6 @@
   },
   "security": {
     "title": "Keamanan",
-    "subtitle": "Lindungi komputer, kunci, dan data Anda",
     "loading": "Memuat pengaturan keamanan...",
     "about": "Tentang {{name}}",
     "autoMode": {
@@ -1140,6 +1259,10 @@
         "label": "Izinkan alamat lokal ini",
         "placeholder": "localhost",
         "tip": "Alat web dan Mini Browser boleh menjangkau alamat ini di komputer atau jaringan Anda, seperti server pengembangan atau Ollama. Gunakan nama atau alamat IP."
+      },
+      "allow_other_apps": {
+        "label": "Izinkan aplikasi lain memakai CraftBot (ACP)",
+        "tip": "Aplikasi di komputer ini yang mendukung Agent Client Protocol, seperti Zed atau T3 Code, dapat mengobrol dengan CraftBot dan membuka chat Anda yang memiliki folder proyek. Jika dimatikan, aplikasi yang tersambung diputus dan tidak ada aplikasi yang dapat tersambung. Pekerjaan yang sedang berjalan tetap berlanjut di CraftBot."
       },
       "scrub_child_env": {
         "label": "Jauhkan kunci API dari perintah dan server MCP",
