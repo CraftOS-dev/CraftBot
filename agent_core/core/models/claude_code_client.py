@@ -26,15 +26,21 @@ STRUCTURED_OUTPUT = "StructuredOutput"
 #: rejected by the CLI and written again in the next turn.
 SCHEMA_MAX_TURNS = 3
 
+_REPLY_AS_TEXT = "Continue this conversation: write your next reply to its final user message in exactly the format the system prompt asks for, not as a message to the user."
+#: With a schema the CLI accepts a reply only through StructuredOutput. Asked
+#: for JSON text instead, the model wrote text most of the time, and the CLI
+#: made it write the same reply again in a second request.
+_REPLY_WITH_TOOL = f"Continue this conversation: write your next reply to its final user message by calling the {STRUCTURED_OUTPUT} tool. The tool's input is the JSON object the system prompt asks for. Never write that object as text."
 
-def _content(messages: list[dict]) -> list[dict]:
+
+def _content(messages: list[dict], schema=None) -> list[dict]:
     # A single message renders in the same labelled shape as a longer
     # conversation, so each call's blocks are a prefix of the next call's
     # and the CLI's prompt cache carries over from turn 1 to turn 2.
     blocks = [
         {
             "type": "text",
-            "text": "Continue this conversation: write your next reply to its final user message in exactly the format the system prompt asks for, not as a message to the user.",
+            "text": _REPLY_WITH_TOOL if schema else _REPLY_AS_TEXT,
         }
     ]
     for message in messages:
@@ -312,7 +318,7 @@ class ClaudeCodeClient:
         schema = current_response_schema()
         payload = {
             "type": "user",
-            "message": {"role": "user", "content": _content(messages)},
+            "message": {"role": "user", "content": _content(messages, schema)},
         }
         env = {"CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(max_tokens)}
         # The Messages API omits thinking for Off on Claude 4.x; the CLI
