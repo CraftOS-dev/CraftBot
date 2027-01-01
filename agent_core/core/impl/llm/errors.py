@@ -122,7 +122,11 @@ _PROVIDER_DISPLAY: Dict[str, str] = {
     "minimax": "MiniMax",
     "remote": "Ollama",
     "bedrock": "AWS Bedrock",
+    "voight": "Voight",
 }
+
+
+_VOIGHT_BILLING_URL = "https://dashboard.voight.xyz/billing"
 
 
 def provider_display_name(provider: Optional[str]) -> str:
@@ -971,6 +975,8 @@ def _append_hint(
             return f"{base}. Manage billing at https://platform.openai.com/account/billing."
         if provider == "anthropic":
             return f"{base}. Manage billing at https://console.anthropic.com/settings/billing."
+        if provider == "voight":
+            return f"{base}. Top up at {_VOIGHT_BILLING_URL}."
         return f"{base}."
 
     if category == ErrorCategory.RATE_LIMIT:
@@ -1053,6 +1059,8 @@ def _default_actions(
                     url="https://console.anthropic.com/settings/billing",
                 )
             )
+        elif provider == "voight":
+            actions.append(ErrorAction(label="Top up credits", url=_VOIGHT_BILLING_URL))
         actions.append(ErrorAction(label="Open settings", action="open_settings_model"))
 
     elif category == ErrorCategory.RATE_LIMIT:

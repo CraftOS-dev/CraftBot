@@ -76,6 +76,11 @@
     "openai/gpt-6-astra": {"cache_lifetime": {"kind": "exact", "seconds": 1800}},
     "openai/gpt-6.1-sol": {"cache_lifetime": {"kind": "exact", "seconds": 1800}},
     "gemini/gemini-nano-banana-3": {"context_window": 131072, "note": "Input token limit, https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3; models.dev lists it only under openrouter."},
-    "gemini/gemini-nano-banana-2.1": {"context_window": 131072, "note": "Input token limit, https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-2.1; models.dev lists it only under openrouter."}
+    "gemini/gemini-nano-banana-2.1": {"context_window": 131072, "note": "Input token limit, https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-2.1; models.dev lists it only under openrouter."},
+    "voight/mistralai/mistral-5-nano": {"context_window": 200000, "note": "Context length, https://gateway.voight.xyz/v1/models."},
+    "voight/qwen/qwen3.8-27b": {"context_window": 131072, "note": "Context length, https://gateway.voight.xyz/v1/models."},
+    "voight/qwen/qwen4-35b-a3b": {"context_window": 131072, "note": "Context length, https://gateway.voight.xyz/v1/models."},
+    "voight/z-ai/glm-5.3-flash": {"context_window": 1000000, "note": "Context length, https://gateway.voight.xyz/v1/models."},
+    "voight/z-ai/glm-5.4": {"context_window": 1000000, "note": "Context length, https://gateway.voight.xyz/v1/models."}
   }
 }

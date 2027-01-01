@@ -89,6 +89,9 @@ class ProviderProfile:
     # to append /models to (OpenAI, Anthropic, Gemini). The request's auth
     # and response shape follow ``wire``.
     model_list_url: Optional[str] = None
+    # Path the connection test reads to check a key when no model is given. A
+    # public model list answers any key, so it cannot be the check.
+    key_check_path: str = "/models"
     # Model ids the settings model fields suggest, per interface, best first.
     # Hand-picked from what this version knows (model_catalog.json, i.e.
     # models.dev, plus the defaults): current general models, no special
@@ -1177,6 +1180,44 @@ PROVIDER_CONFIG: Dict[str, ProviderProfile] = {
                 "sonar-pro",
                 "sonar",
                 "sonar-reasoning-pro",
+            ),
+        },
+    ),
+    "voight": ProviderProfile(
+        key="voight",
+        session_accumulation=True,
+        streams_usage=True,
+        api_key_env="VOIGHT_API_KEY",
+        base_url_env="VOIGHT_BASE_URL",
+        default_base_url="https://gateway.voight.xyz/v1",
+        display_name="Voight",
+        error_display_name="Voight",
+        settings_key="voight",
+        connection_test_model="qwen/qwen4-35b-a3b",
+        supports_model_discovery=True,
+        # GET /models is public and answers any key.
+        key_check_path="/key",
+        default_models={
+            # Takes text and images, so one model covers both interfaces.
+            InterfaceType.LLM: "qwen/qwen4-35b-a3b",
+            InterfaceType.VLM: "qwen/qwen4-35b-a3b",
+            InterfaceType.EMBEDDING: None,
+            InterfaceType.IMAGE_GEN: None,
+            InterfaceType.VIDEO_GEN: None,
+        },
+        suggested_models={
+            InterfaceType.LLM: (
+                "qwen/qwen4-35b-a3b",
+                "z-ai/glm-5.4",
+                "z-ai/glm-5.3-flash",
+                "qwen/qwen3.8-27b",
+                "mistralai/mistral-5-nano",
+            ),
+            InterfaceType.VLM: (
+                "qwen/qwen4-35b-a3b",
+                "z-ai/glm-5.4",
+                "z-ai/glm-5.3-flash",
+                "qwen/qwen3.8-27b",
             ),
         },
     ),
